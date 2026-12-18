@@ -21,7 +21,7 @@
         </div>
         <div class="pl-segmented" role="radiogroup" aria-label="Tipo de etiqueta">
           <button v-for="option in typeOptions" :key="option.value" type="button" role="radio" :aria-checked="filters.type === option.value" @click="filters.type = option.value">
-            {{ option.label }}<span v-if="option.count !== null" class="ml-2 text-[var(--pl-faint)]">{{ option.count }}</span>
+            {{ option.label }}<span v-if="option.count !== null" class="ml-2" :class="{ 'text-[var(--pl-faint)]': filters.type !== option.value }">{{ option.count }}</span>
           </button>
         </div>
         <div class="pl-segmented" role="radiogroup" aria-label="Estado">

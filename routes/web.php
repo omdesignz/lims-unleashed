@@ -167,8 +167,6 @@ use App\Models\CustomerRequest;
 use App\Models\InventoryItem;
 use App\Models\QualityCertificate;
 use App\Models\VAPSampleEntry;
-use App\Services\ModelsListingService;
-use App\Services\NIFIdentificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
@@ -227,24 +225,6 @@ Route::get('/', function (Request $request) {
 })->name('landing');
 
 Route::redirect('/welcome', '/')->name('welcome');
-
-Route::get('/models', function () {
-
-    return collect((new ModelsListingService)->getModels())->map(function ($item) {
-
-        $model = ! str()->contains($item, 'Settings') ? 'App?Models?'.$item : 'App?Settings?'.$item;
-        $model = str_replace('?', '\\', $model);
-
-        return [
-            'model' => $model::MENU_NAME,
-            'abilities' => method_exists($model, 'getAbilities') ? $model::ABILITIES : null,
-        ];
-    })->filter(function ($item) {
-        return ! is_null($item['model']);
-    })->values();
-
-    // return (new NIFIdentificationService())->getCustomerData('000062398LN033');
-})->middleware('auth', 'account.deactivated');
 
 Route::post('/language', LanguageStoreController::class)->name('language.store');
 

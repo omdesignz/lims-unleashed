@@ -90,6 +90,9 @@ test('interactive labels and supporting text stay legible against selected rows 
   assert.doesNotMatch(read('Components/report-studio/studio-workbench'), /leading-5 opacity-7[05]/)
   assert.match(appCss, /\.label-preview-empty \{ color: var\(--pl-muted\); background: var\(--pl-bg\)/)
   assert.match(read('Pages/VAPLabels/Index'), /class="label-stage h-44 p-4">\s+<LabelPreview .*:title="label.name"/)
+  // A faint count on the selected (accent) segment fell to 1.2:1; it takes the segment's ink instead.
+  assert.match(read('Pages/VAPLabels/Index'), /<span v-if="option.count !== null" class="ml-2" :class="\{ 'text-\[var\(--pl-faint\)\]': filters.type !== option.value \}">/)
+  assert.doesNotMatch(read('Pages/VAPLabels/Index'), /class="ml-2 text-\[var\(--pl-faint\)\]"/)
   assert.match(read('Pages/VAPNonConformities/Index'), /:aria-pressed="workspaceView === view.value"/)
 })
 
