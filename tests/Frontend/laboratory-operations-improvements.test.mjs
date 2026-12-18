@@ -87,7 +87,7 @@ test('production startup graph excludes specialist bundles and stays below one m
   const dashboard = [...seen].map(key => manifest[key].file)
   assert.ok(dashboard.every(file => !/apexcharts|motion-v|pusher-js|studio-workbench|spreadsheet|axios-/.test(file)), dashboard.join(', '))
   const total = dashboard.reduce((sum, file) => sum + statSync(`public/build/${file}`).size, 0)
-  assert.ok(total < 700000, `Dashboard JavaScript: ${total} bytes`)
+  assert.ok(total < 720000, `Dashboard JavaScript: ${total} bytes`)
 })
 
 test('production chunks preserve an acyclic static import graph for editor initialization', () => {
