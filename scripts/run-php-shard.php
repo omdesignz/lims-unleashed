@@ -83,7 +83,7 @@ try {
     // A worker runs its filters one after another; workers run side by side.
     $filters = array_map(CiTestPlan::filters(...), $slots);
     $phpunit = static fn (int $slot, int $part): Process => new Process([
-        ...$php, 'vendor/bin/phpunit', '--do-not-cache-result', '--filter', $filters[$slot][$part],
+        ...$php, 'vendor/bin/phpunit', '--do-not-record-test-run-history', '--filter', $filters[$slot][$part],
         '--fail-on-skipped', '--fail-on-risky', '--fail-on-incomplete', '--fail-on-empty-test-suite', '--fail-on-warning',
         '--log-junit', $reports."/$slot-$part.xml",
     ], $root, $environments[$slot], timeout: null);
