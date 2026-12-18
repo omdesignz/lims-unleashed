@@ -180,7 +180,7 @@ test('PlanoChart is the only way a chart is drawn: no global chart tag, no globa
   assert.doesNotMatch(bootstrap, /apexchart|applyChartDefaults/i)
   assert.doesNotMatch(read('resources/js/Support/charts.js'), /window\.Apex/)
   const chart = read('resources/js/Components/plano/PlanoChart.vue')
-  const vite = read('vite.config.js')
+  const vite = read('vite.config.mjs')
   assert.match(chart, /defineAsyncComponent\(async \(\) => \{\s*const \[chart\] = await Promise\.all/)
   for (const module of ['vue3-apexcharts/core', 'apexcharts/bar', 'apexcharts/line', 'apexcharts/donut', 'apexcharts/features/annotations', 'apexcharts/features/keyboard']) {
     assert.ok(chart.includes("import('" + module + "')"), module)

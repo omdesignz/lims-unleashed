@@ -38,6 +38,7 @@ export default defineConfig({
             input: ['resources/css/app.css', 'resources/js/app.js'],
             refresh: true,
             detectTls: domain,
+            assets: ['resources/images/**', 'resources/fonts/**'],
         }),
         vue({
             template: {
@@ -52,7 +53,7 @@ export default defineConfig({
     server: {
         https: httpsConfig,
         host: devServerHost,
-        hmr: {
+        ws: {
             host: hmrHost,
         },
     },

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import test from 'node:test'
 import { effectScope, reactive, ref, watch } from 'vue'
 import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
@@ -121,6 +121,18 @@ test('document tools stay on demand and no JavaScript chunk crosses the producti
   assert.ok(manifest[editor].isDynamicEntry)
   assert.ok(manifest[editor].dynamicImports.includes(cropper))
   assert.ok(!Object.values(manifest).some(chunk => chunk.imports?.some(dep => dep === editor || dep === cropper)))
+})
+
+test('every image and font under resources is published in the build, so Vite::asset can version it', () => {
+  const manifest = JSON.parse(readFileSync('public/build/manifest.json', 'utf8'))
+  const published = ['resources/images', 'resources/fonts'].flatMap(folder =>
+    readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile() && !entry.name.startsWith('.'))
+      .map(entry => `${entry.parentPath}/${entry.name}`))
+  assert.ok(published.length > 0)
+  for (const path of published) assert.ok(manifest[path]?.file, path)
+  assert.match(readFileSync('vite.config.mjs', 'utf8'), /assets: \['resources\/images\/\*\*', 'resources\/fonts\/\*\*'\]/)
+  assert.doesNotMatch(readFileSync('resources/js/app.js', 'utf8'), /import\.meta\.glob\(\[/)
 })
 
 test('staff and quality screens describe renewal readiness, evidence and expiry consistently', async () => {
