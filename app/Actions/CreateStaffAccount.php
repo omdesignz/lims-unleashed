@@ -18,7 +18,7 @@ class CreateStaffAccount
 {
     private const NULLABLE_FIELDS = ['email_verified_at', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at',
         'profile_photo_path', 'username', 'password_changed_at', 'primary_phone', 'secondary_phone', 'id_number', 'dob', 'birthday', 'gender', 'deleted_at',
-        'google_id', 'github_id', 'microsoft_id', 'x_id', 'microsoft_data', 'last_login_at', 'last_activity_at'];
+        'google_id', 'github_id', 'microsoft_id', 'x_id', 'microsoft_data', 'last_login_at', 'last_activity_at', 'dashboard_layouts'];
 
     public function __construct(private readonly LaboratoryWorkflowMutationAccess $access, private readonly StaffAccountAccess $accounts, private readonly StaffAccountHistory $history) {}
 
