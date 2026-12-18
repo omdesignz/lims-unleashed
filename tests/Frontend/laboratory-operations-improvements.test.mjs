@@ -104,8 +104,17 @@ test('production chunks preserve an acyclic static import graph for editor initi
 
 test('document tools stay on demand and no JavaScript chunk crosses the production warning size', () => {
   const manifest = JSON.parse(readFileSync('public/build/manifest.json', 'utf8'))
-  for (const { file } of Object.values(manifest)) {
-    if (file.endsWith('.js')) assert.ok(statSync('public/build/' + file).size <= 500000, file)
+  // ApexCharts 8 ships its chart engine as one module that cannot be split. It gets its own ceiling,
+  // provided only the on-demand chart modules load it, so no page pays for it before drawing a chart.
+  const chartEngine = Object.keys(manifest).filter(key => manifest[key].name === 'core.esm')
+  assert.equal(chartEngine.length, 1, 'one ApexCharts engine chunk')
+  const engineImporters = Object.entries(manifest).filter(([, chunk]) => chunk.imports?.includes(chartEngine[0]))
+  assert.ok(engineImporters.length > 0)
+  for (const [key, chunk] of engineImporters) {
+    assert.ok(chunk.isDynamicEntry && !chunk.isEntry && /node_modules\/(vue3-)?apexcharts\//.test(key), key)
+  }
+  for (const [key, { file }] of Object.entries(manifest)) {
+    if (file.endsWith('.js')) assert.ok(statSync('public/build/' + file).size <= (key === chartEngine[0] ? 650000 : 500000), file)
   }
   const editor = 'resources/js/Components/tiptap-textarea.vue'
   const cropper = 'resources/js/Components/image-cropper-modal.vue'
