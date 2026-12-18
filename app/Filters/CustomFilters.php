@@ -2,12 +2,12 @@
 
 namespace App\Filters;
 
-use Spatie\QueryBuilder\Filters\Filter;
 use Illuminate\Database\Eloquent\Builder;
+use Spatie\QueryBuilder\Filters\Filter;
 
 class CustomFilters implements Filter
 {
-    public function __invoke(Builder $query, $value, string $property)
+    public function __invoke(Builder $query, mixed $value, string $property): void
     {
         if (str_starts_with($value, 'begins_with(')) {
             $value = str_replace(['begins_with(', ')'], '', $value);

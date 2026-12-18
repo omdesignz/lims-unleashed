@@ -21,8 +21,8 @@ class ProposalComplianceAgreementController extends Controller
 
         $records = QueryBuilder::for(ProposalComplianceAgreement::class)
             ->with(['proposal' => fn ($query) => $query->withTrashed()])
-            ->allowedFilters(ProposalComplianceAgreement::getAllowedFilters())
-            ->allowedSorts(ProposalComplianceAgreement::getAllowedSorts())
+            ->allowedFilters(...ProposalComplianceAgreement::getAllowedFilters())
+            ->allowedSorts(...ProposalComplianceAgreement::getAllowedSorts())
             ->paginate(request()->query('per_page', 10));
 
         return Inertia::render('ProposalComplianceAgreements/Index', [

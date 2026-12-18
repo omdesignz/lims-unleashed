@@ -47,8 +47,8 @@ class DirectCollectionController extends Controller
 
         $records = QueryBuilder::for($this->ownedCollectionProducts($includeArchivedEntries)->{$scope}())
             ->with(['owner', 'product', 'code', 'end_result', 'customer', 'warehouse', 'temperature', 'packaging', 'vehicle', 'collection.collectionable', 'quality_certificate', 'code.samples', 'code.completed_analysis', 'code.pending_analysis', 'code.in_progress_analysis', 'sampleEntry' => fn (HasOne $entry): HasOne => $entry->withTrashed()])
-            ->allowedFilters(CollectionProduct::getAllowedFilters())
-            ->allowedSorts(CollectionProduct::getAllowedSorts())
+            ->allowedFilters(...CollectionProduct::getAllowedFilters())
+            ->allowedSorts(...CollectionProduct::getAllowedSorts())
             ->paginate(request()->query('per_page', 10));
 
         return Inertia::render('DirectCollections/Index', [

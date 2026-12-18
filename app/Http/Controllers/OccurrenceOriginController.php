@@ -19,8 +19,8 @@ class OccurrenceOriginController extends Controller
         abort_if(! auth()->user()->can('view_occurrence_origins'), 403, '');
 
         $records = QueryBuilder::for(OccurrenceOrigin::class)
-            ->allowedFilters(OccurrenceOrigin::getAllowedFilters())
-            ->allowedSorts(OccurrenceOrigin::getAllowedSorts())
+            ->allowedFilters(...OccurrenceOrigin::getAllowedFilters())
+            ->allowedSorts(...OccurrenceOrigin::getAllowedSorts())
             ->paginate(request()->query('per_page', 10));
 
         return Inertia::render('OccurrenceOrigins/Index', [

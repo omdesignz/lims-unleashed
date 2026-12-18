@@ -19,8 +19,8 @@ class OccurrenceCategoryController extends Controller
         abort_if(! auth()->user()->can('view_occurrence_categories'), 403, '');
 
         $records = QueryBuilder::for(OccurrenceCategory::class)
-            ->allowedFilters(OccurrenceCategory::getAllowedFilters())
-            ->allowedSorts(OccurrenceCategory::getAllowedSorts())
+            ->allowedFilters(...OccurrenceCategory::getAllowedFilters())
+            ->allowedSorts(...OccurrenceCategory::getAllowedSorts())
             ->paginate(request()->query('per_page', 10));
 
         return Inertia::render('OccurrenceCategories/Index', [

@@ -20,8 +20,8 @@ class ItemStatusController extends Controller
 
         $records = QueryBuilder::for(ItemStatus::class)
             ->with('category')
-            ->allowedFilters(ItemStatus::getAllowedFilters())
-            ->allowedSorts(ItemStatus::getAllowedSorts())
+            ->allowedFilters(...ItemStatus::getAllowedFilters())
+            ->allowedSorts(...ItemStatus::getAllowedSorts())
             ->paginate(request()->query('per_page', 10));
 
         return Inertia::render('ItemStatuses/Index', [

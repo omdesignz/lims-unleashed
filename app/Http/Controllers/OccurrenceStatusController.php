@@ -19,8 +19,8 @@ class OccurrenceStatusController extends Controller
         abort_if(! auth()->user()->can('view_occurrence_statuses'), 403, '');
 
         $records = QueryBuilder::for(OccurrenceStatus::class)
-            ->allowedFilters(OccurrenceStatus::getAllowedFilters())
-            ->allowedSorts(OccurrenceStatus::getAllowedSorts())
+            ->allowedFilters(...OccurrenceStatus::getAllowedFilters())
+            ->allowedSorts(...OccurrenceStatus::getAllowedSorts())
             ->paginate(request()->query('per_page', 10));
 
         return Inertia::render('OccurrenceStatuses/Index', [
