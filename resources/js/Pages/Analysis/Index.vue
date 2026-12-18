@@ -2,22 +2,18 @@
 import Layout from "@/Shared/Layouts/Layout.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import ConfirmDialog from "@/Components/confirm-dialog.vue";
-import SelectInput from "@/Components/select-input.vue";
 import VapTable from "@/Components/vap-table/table.vue";
 import { usePermission } from "@/Composables/usePermissions";
 import { computed, ref } from "vue";
-import { Link, router, useForm, usePage } from "@inertiajs/vue3";
+import { Link, router, useForm } from "@inertiajs/vue3";
 import {
   Archive as ArchiveBoxIcon,
   Repeat as ArrowPathRoundedSquareIcon,
-  FlaskConical as BeakerIcon,
-  BadgeCheck as CheckBadgeIcon,
   ClipboardCheck as ClipboardDocumentCheckIcon,
   FileCheck as DocumentCheckIcon,
   FileSearch as DocumentMagnifyingGlassIcon,
   FilePlus as DocumentPlusIcon,
   SquarePen as PencilSquareIcon,
-  Trash2 as TrashIcon,
 } from "@lucide/vue";
 
 defineOptions({
@@ -45,6 +41,11 @@ const props = defineProps({
   query: {
     type: Object,
     default: () => ({}),
+  },
+  // The laboratory's approval chain; with two approvals there is no verification queue.
+  approval_stages: {
+    type: Array,
+    default: () => ["analyze", "verify", "approve"],
   },
   trashedFilter: {
     type: Boolean,
@@ -74,10 +75,6 @@ const props = defineProps({
     type: String,
     default: "",
   },
-  entrypoint: {
-    type: Object,
-    default: () => ({}),
-  },
   slideOverEdit: {
     type: Boolean,
     default: false,
@@ -85,9 +82,6 @@ const props = defineProps({
 });
 
 const { hasPermission } = usePermission();
-const page = usePage();
-
-const department = ref(props.query?.department ?? null);
 const showConfirmation = ref(false);
 const pendingAction = ref(null);
 const pendingActionType = ref(null);
@@ -95,167 +89,55 @@ const pendingRecord = ref(null);
 const selectedIDs = ref([]);
 const archivalForm = useForm({ recordIds: [] });
 
-const resultActions = [
+const resultActions = computed(() => [
+  { value: "insert", label: "Inserir", icon: DocumentPlusIcon },
+  { value: "verify", label: "Verificar", icon: DocumentMagnifyingGlassIcon },
+  { value: "approve", label: "Aprovar", icon: DocumentCheckIcon },
+  { value: "archived", label: "Concluídas", icon: ArchiveBoxIcon },
+].filter((item) => item.value !== "verify" || props.approval_stages.includes("verify")));
+
+const stage = computed(() => props.query.category ?? "insert");
+const tableColumns = [
   {
-    value: "insert",
-    title: "gestlab.general.labels.analysis.insert_result_title",
-    description: "Resultados por lançar",
-    icon: DocumentPlusIcon,
-    dot: "lims-status-dot-hold",
+    field: "sample_entry",
+    label: "gestlab.general.labels.analysis.sample_entry",
+    type: "custom",
+    visible: true,
   },
-  {
-    value: "verify",
-    title: "gestlab.general.labels.analysis.verify_result_title",
-    description: "Revisão técnica",
-    icon: DocumentMagnifyingGlassIcon,
-    dot: "lims-status-dot-instrument",
-  },
-  {
-    value: "approve",
-    title: "gestlab.general.labels.analysis.approve_result_title",
-    description: "Decisão final",
-    icon: DocumentCheckIcon,
-    dot: "lims-status-dot-release",
-  },
-  {
-    value: "archived",
-    title: "gestlab.general.labels.analysis.completed_result_title",
-    description: "Dossiês concluídos",
-    icon: ArchiveBoxIcon,
-    dot: "lims-status-dot-neutral",
-  },
+  ...props.fields.map((field) => ({
+    ...field,
+    field: field.value,
+    label: field.name,
+    visible: true,
+    sortKey: field.filter_field,
+    sortable: ["department.name", "col_date", "status"].includes(field.filter_field),
+  })),
 ];
 
-const selectedResultAction = computed(() => {
-  return resultActions.find((item) => item.value === props.query?.category) ?? resultActions[0];
-});
-
-const selectedDepartmentLabel = computed(() => {
-  const selectedValue = department.value?.value ?? department.value;
-  return props.departments.find((item) => String(item.value) === String(selectedValue))?.label ?? "Todos";
-});
-
-const queueMetrics = computed(() => [
-  {
-    label: "Na fila",
-    value: props.record?.meta?.total ?? props.record?.data?.length ?? 0,
-    note: selectedResultAction.value.description,
-  },
-  {
-    label: "Etapa activa",
-    value: selectedResultAction.value.value.toUpperCase(),
-    note: "estado do fluxo",
-  },
-  {
-    label: "Departamento",
-    value: selectedDepartmentLabel.value,
-    note: "âmbito operacional",
-  },
-  {
-    label: "Nesta página",
-    value: props.record?.data?.length ?? 0,
-    note: "registos carregados",
-  },
-]);
-
-const columns = props.fields.map((field) => ({
-  field: field.value,
-  filter_field: field.filter_field,
-  label: field.name,
-  visible: true,
-  filterable: field.filterable,
-  type: field.type,
-  format: field.format,
-  filter: field.filter,
-  options: field.options ?? [],
-  config: field.config ?? {},
-}));
-
-const entryLineageColumn = {
-  field: "sample_entry",
-  filter_field: "sample_entry",
-  label: "gestlab.general.labels.analysis.sample_entry",
-  visible: true,
-  filterable: false,
-  type: "custom",
-  format: "text",
-  filter: "",
-  options: [],
-  config: {},
-};
-
-const tableColumns = computed(() => [
-  ...columns.filter((column) => column.field !== "actions"),
-  entryLineageColumn,
-  ...columns.filter((column) => column.field === "actions"),
-  {
-    field: "category",
-    filter_field: "category",
-    label: "Categoria",
-    visible: false,
-    filterable: true,
-    type: "select",
-    format: "text",
-    filter: "text",
-    options: [
-      { value: "insert", label: "Inserir" },
-      { value: "verify", label: "Verificar" },
-      { value: "approve", label: "Validar" },
-    ],
-  },
-]);
-
-const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
+const actions = computed(() => [
+  { id: "delete", label: "Arquivar" },
   { id: "restore", label: "gestlab.actions.restore" },
-];
+].filter(({ id }) => hasPermission(id + "_" + props.model)));
 
+const confirmLabel = computed(() => pendingAction.value === "restore" ? "Repor" : "Arquivar");
 const confirmationDialogTitle = computed(() => {
-  return pendingAction.value === "restore" ? "Repor análise" : "Eliminar análise";
+  const target = pendingActionType.value === "bulk"
+    ? `${selectedIDs.value.length} análise${selectedIDs.value.length === 1 ? "" : "s"}`
+    : pendingRecord.value?.sample_entry?.code || pendingRecord.value?.cl || "análise";
+  return `${confirmLabel.value} ${target}?`;
 });
 
-const confirmationDialogDescription = computed(() => {
-  if (pendingAction.value === "restore") {
-    return "A análise regressará à fila operacional e ficará novamente disponível para trabalho.";
-  }
+const confirmationDialogDescription = computed(() => pendingAction.value === "restore"
+  ? "Os registos voltam a ficar disponíveis na fila de trabalho."
+  : "Os registos saem da fila activa e podem ser recuperados no arquivo.");
 
-  return "A análise será removida da fila activa. O registo permanece recuperável no arquivo.";
-});
-
-function changeAnalysisCategory(category = "insert") {
-  router.get(
-    page.url,
-    {
-      ...props.query,
-      category,
-    },
-    {
-      preserveState: true,
-      preserveScroll: true,
-      replace: true,
-    },
-  );
-}
-
-function changeAnalysisDepartment(value) {
-  department.value = value;
-  router.get(
-    page.url,
-    {
-      ...props.query,
-      department: value,
-    },
-    {
-      preserveState: true,
-      preserveScroll: true,
-      replace: true,
-    },
-  );
-}
-
-function handleCreateAnalysis() {
-  router.get(props.entrypoint?.create_sample_url || route("vap_samples.index"));
+function changeQueue(filters) {
+  router.get(route("analysis.index"), { ...props.query, ...filters, page: 1 }, {
+    preserveScroll: true,
+    preserveState: true,
+    replace: true,
+    onSuccess: () => { selectedIDs.value = []; },
+  });
 }
 
 function openAnalysis(row) {
@@ -313,80 +195,45 @@ function handleBulkAction(event) {
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader title="Fila de análises" lede="Registe, verifique e aprove resultados com o departamento, a origem da amostra e a decisão actual sempre visíveis.">
+    <PageHeader title="Fila de análises">
       <template #badges>
-        <span class="ds-chip">
-          <span class="lims-status-dot" :class="selectedResultAction.dot" />
-          {{ selectedResultAction.description }}
+        <span role="status" class="text-sm font-medium text-[var(--pl-muted)]">
+          {{ archivalForm.processing ? "A actualizar o arquivo…" : "" }}
         </span>
       </template>
       <template #actions>
-        <div class="w-full min-w-0 sm:w-64">
-          <label class="ds-field-label" for="analysis-department">Departamento</label>
-          <SelectInput
-            id="analysis-department"
-            v-model="department"
-            :options="departments"
-            :selected="department"
-            placeholder="Todos os departamentos"
-            class="mt-1 w-full"
-            @update:model-value="changeAnalysisDepartment"
-          />
-        </div>
-        <Link :href="route('analysis.data-exports.index')" class="ds-button ds-button-secondary">
-          <ClipboardDocumentCheckIcon class="h-4 w-4" aria-hidden="true" />
+        <BaseSelect
+          id="analysis-department"
+          aria-label="Departamento"
+          class="w-full sm:w-64"
+          :model-value="query.department ?? ''"
+          :options="[{ value: '', label: 'Todos os departamentos' }, ...departments]"
+          placeholder="Todos os departamentos"
+          @update:model-value="changeQueue({ department: $event })"
+        />
+        <Link :href="route('analysis.data-exports.index', { department_id: query.department || undefined })" class="ds-button ds-button-secondary">
+          <ClipboardDocumentCheckIcon class="hidden h-4 w-4 sm:block" aria-hidden="true" />
           Folha diária
         </Link>
-        <button type="button" class="ds-button ds-button-primary" @click="handleCreateAnalysis">
-          <DocumentPlusIcon class="h-4 w-4" aria-hidden="true" />
-          Receber amostra
-        </button>
       </template>
     </PageHeader>
 
-    <dl class="pl-cells">
-      <div v-for="metric in queueMetrics" :key="metric.label" class="pl-cell">
-        <dt class="pl-k pl-muted">{{ metric.label }}</dt>
-        <dd class="pl-cell-text">{{ metric.value }}</dd>
-      </div>
-    </dl>
-
-    <section class="ds-panel overflow-hidden">
-      <div class="border-b border-[var(--ds-border)] px-4 sm:px-5">
-        <nav class="-mb-px flex gap-6 overflow-x-auto" aria-label="Etapas de análise">
-          <button
-            v-for="item in resultActions"
-            :key="item.value"
-            type="button"
-            :class="[
-              'group flex shrink-0 items-center gap-2 border-b-2 px-1 py-4 text-sm font-bold transition',
-              selectedResultAction.value === item.value
-                ? 'border-[rgb(var(--primary-600-rgb))] text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--primary-300-rgb))]'
-                : 'border-transparent text-[var(--ds-text-muted)] hover:border-[var(--ds-border-strong)] hover:text-[var(--ds-text)]',
-            ]"
-            @click="changeAnalysisCategory(item.value)"
-          >
-            <component :is="item.icon" class="h-4 w-4" aria-hidden="true" />
-            {{ $t(item.title) }}
-          </button>
-        </nav>
-      </div>
-
-      <div class="flex flex-col gap-3 border-b border-[var(--ds-border)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p class="ds-table-heading">Lista de trabalho</p>
-          <p class="ds-copy mt-1 text-xs">
-            {{ selectedResultAction.description }} no departamento {{ selectedDepartmentLabel }}.
-          </p>
-        </div>
-        <span class="ds-chip" role="status">
-          <BeakerIcon class="h-4 w-4" />
-          {{ archivalForm.processing ? "A actualizar o arquivo..." : `${props.record?.meta?.total ?? props.record?.data?.length ?? 0} registos` }}
-        </span>
-      </div>
+    <section aria-label="Lista de trabalho" :aria-busy="archivalForm.processing">
+      <nav class="pl-stages" aria-label="Etapas de análise">
+        <button
+          v-for="item in resultActions"
+          :key="item.value"
+          type="button"
+          :aria-current="stage === item.value ? 'step' : undefined"
+          @click="stage !== item.value && changeQueue({ category: item.value })"
+        >
+          <component :is="item.icon" class="h-4 w-4" aria-hidden="true" />
+          {{ $t(item.label) }}
+        </button>
+      </nav>
 
       <div class="min-w-0">
-        <div v-if="archivalForm.hasErrors" role="alert" class="px-5 py-4">
+        <div v-if="archivalForm.hasErrors" role="alert" class="ds-panel px-5 py-4">
           <p v-for="(message, field) in archivalForm.errors" :key="field" class="ds-field-error">{{ message }}</p>
         </div>
         <VapTable
@@ -394,7 +241,6 @@ function handleBulkAction(event) {
           :abilities="abilities"
           :data="record.data"
           :columns="tableColumns"
-          :query="query"
           :initial-filters="initialFilters"
           :initial-sort-field="initialSortField"
           :initial-sort-direction="initialSortDirection"
@@ -405,7 +251,8 @@ function handleBulkAction(event) {
           :pagination="record.meta"
           :actions="actions"
           :action-processing="archivalForm.processing"
-          @create-record="handleCreateAnalysis"
+          :create-action="false"
+          :initial-global-filter="initialGlobalFilter"
           @update-selected-ids="selectedIDs = $event"
           @execute-bulk-action="handleBulkAction"
         >
@@ -418,10 +265,10 @@ function handleBulkAction(event) {
               >
                 <ClipboardDocumentCheckIcon class="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span class="min-w-0">
-                  <span class="block truncate">
+                  <span class="block break-words">
                     {{ row.sample_entry.code || row.sample_entry.name || $t("gestlab.general.labels.analysis.sample_entry") }}
                   </span>
-                  <span class="block truncate text-[11px] font-semibold text-[var(--ds-text-soft)]">
+                  <span class="block break-words text-xs text-[var(--ds-text-soft)]">
                     {{ row.sample?.code || row.entry_origin?.label || "Sem código de amostra" }}
                   </span>
                 </span>
@@ -449,35 +296,35 @@ function handleBulkAction(event) {
                 v-if="row.deleted && hasPermission('restore_' + model)"
                 type="button"
                 class="ds-icon-button"
-                :title="$t('actions.restore')"
+                :title="$t('gestlab.actions.restore')"
                 :disabled="archivalForm.processing"
                 @click="requestConfirmation('restore', 'single', row)"
               >
                 <ArrowPathRoundedSquareIcon class="h-4 w-4" />
-                <span class="sr-only">{{ $t("actions.restore") }}</span>
+                <span class="sr-only">{{ $t("gestlab.actions.restore") }}</span>
               </button>
 
               <button
                 v-if="!row.deleted && hasPermission('edit_' + model)"
                 type="button"
                 class="ds-icon-button"
-                :title="$t('actions.edit')"
+                :title="$t('gestlab.actions.edit')"
                 @click="openAnalysis(row)"
               >
                 <PencilSquareIcon class="h-4 w-4" />
-                <span class="sr-only">{{ $t("actions.edit") }}</span>
+                <span class="sr-only">{{ $t("gestlab.actions.edit") }}</span>
               </button>
 
               <button
                 v-if="!row.deleted && hasPermission('delete_' + model)"
                 type="button"
-                class="ds-icon-button text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10"
-                :title="$t('actions.delete')"
+                class="ds-icon-button"
+                title="Arquivar análise"
                 :disabled="archivalForm.processing"
                 @click="requestConfirmation('delete', 'single', row)"
               >
-                <TrashIcon class="h-4 w-4" />
-                <span class="sr-only">{{ $t("actions.delete") }}</span>
+                <ArchiveBoxIcon class="h-4 w-4" />
+                <span class="sr-only">Arquivar análise</span>
               </button>
             </div>
           </template>
@@ -485,24 +332,12 @@ function handleBulkAction(event) {
       </div>
     </section>
 
-    <section class="lims-status-strip p-4">
-      <div class="flex items-start gap-3">
-        <CheckBadgeIcon class="h-5 w-5 shrink-0 text-[var(--lims-release)]" />
-        <div>
-          <h2 class="ds-heading text-sm">Separação de funções preservada</h2>
-          <p class="ds-copy mt-1 text-xs">
-            A fila mantém inserção, verificação e aprovação como etapas distintas para suportar a rastreabilidade ISO 17025.
-          </p>
-        </div>
-      </div>
-    </section>
-
     <ConfirmDialog
       v-if="showConfirmation"
       :title="confirmationDialogTitle"
       :description="confirmationDialogDescription"
-      confirm="Sim"
-      cancel="Não"
+      :confirm="confirmLabel"
+      cancel="Cancelar"
       @canceled="resetConfirmation"
       @close="resetConfirmation"
       @confirmed="confirmAction"

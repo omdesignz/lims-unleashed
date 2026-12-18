@@ -1,28 +1,27 @@
-/**
- * The Plano chart language. Every chart in the application is built from these
- * values, so a colour, a gridline or a number reads the same on every screen.
- *
- * Colour does exactly one job per chart:
- * - identity: the categorical palette, assigned in this fixed order, never cycled
- *   (a ninth series folds into "Outros");
- * - magnitude: one blue ramp, light to dark;
- * - state: the Plano status tokens, only when a series means good or bad.
- *
- * The categorical slots were validated (OKLab ΔE, Machado 2009 CVD simulation)
- * against the Plano surfaces: light #ffffff, worst adjacent CVD ΔE 9.1 and
- * normal-vision ΔE 19.6; dark #070f1c, 8.4 and 19.3, every slot ≥ 3:1. Three
- * light slots sit under 3:1 on white, so every chart ships its table view.
- */
-export const categoricalPalette = {
-    light: ['#087cf0', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7', '#e34948'],
-    dark: ['#087cf0', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'],
+// The same five source colours as app.css. Apex and the colour editor both
+// need concrete hex values, including when rendering outside the browser.
+const paper = '#ffffff'
+const ink = '#061f46'
+const action = '#0757b5'
+const success = '#176b43'
+const critical = '#b42332'
+
+function mix(first, second, percent) {
+    return '#' + [1, 3, 5].map((offset) => {
+        const from = parseInt(first.slice(offset, offset + 2), 16)
+        const to = parseInt(second.slice(offset, offset + 2), 16)
+
+        return Math.round(from + (to - from) * percent / 100).toString(16).padStart(2, '0')
+    }).join('')
 }
 
-/** One hue, light to dark, for magnitude (heat cells, ordered tiers). */
-export const sequentialBlue = ['#cde2fb', '#b7d3f6', '#9ec5f4', '#86b6ef', '#6da7ec', '#5598e7', '#3987e5', '#2a78d6', '#256abf', '#1c5cab', '#184f95', '#104281', '#0d366b']
-
-/** Series that mean a state wear the Plano status tokens, never a categorical slot. */
-export const statusTones = ['ok', 'warn', 'bad', 'neutral', 'accent']
+// Consistent series order between themes. Neighbours alternate in lightness
+// and are checked both for contrast and simulated colour vision deficiencies.
+const overlap = mix(action, critical, 55)
+export const categoricalPalette = {
+    light: [action, mix(critical, paper, 30), ink, success, mix(action, paper, 26), overlap, mix(success, paper, 26), critical],
+    dark: [mix(action, paper, 60), mix(critical, paper, 25), paper, mix(success, paper, 27), mix(action, paper, 77), mix(overlap, paper, 36), mix(success, paper, 63), mix(critical, paper, 46)],
+}
 
 /** The most slices a part-to-whole chart shows before folding the tail into "Outros". */
 export const maxShareSlices = 6
@@ -30,38 +29,28 @@ export const maxShareSlices = 6
 export const chartFontFamily = "'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 export const chartSansFamily = "'TASA Orbiter', 'Segoe UI', system-ui, sans-serif"
 
-const fallbackTokens = {
-    light: { bg: '#ffffff', layer: '#f3f6fa', line: '#d9e2ec', lineStrong: '#b4c2d2', fg: '#061f46', muted: '#52647a', faint: '#8595a9', ok: '#176b43', warn: '#8a5200', bad: '#b42332', accent: '#0757b5' },
-    dark: { bg: '#070f1c', layer: '#0b1728', line: '#1a2a43', lineStrong: '#2c405f', fg: '#edf2f8', muted: '#8c9cb3', faint: '#5c6e88', ok: '#4cc38a', warn: '#f2b441', bad: '#ff6b6b', accent: '#70b5ff' },
-}
-
 export function isDarkTheme() {
     return typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
 }
 
-/** The live Plano tokens for the current theme (CSS custom properties win over the fallbacks). */
-export function chartTokens(dark = isDarkTheme()) {
-    const fallback = dark ? fallbackTokens.dark : fallbackTokens.light
-
-    if (typeof document === 'undefined' || typeof getComputedStyle === 'undefined') {
-        return { ...fallback }
-    }
-
-    const style = getComputedStyle(document.documentElement)
-    const read = (name, value) => style.getPropertyValue(name).trim() || value
+function chartTokens(dark) {
+    const bg = dark ? ink : paper
+    const fg = dark ? paper : ink
+    const bad = dark ? mix(critical, paper, 56) : critical
 
     return {
-        bg: read('--pl-bg', fallback.bg),
-        layer: read('--pl-layer', fallback.layer),
-        line: read('--pl-line', fallback.line),
-        lineStrong: read('--pl-line-strong', fallback.lineStrong),
-        fg: read('--pl-fg', fallback.fg),
-        muted: read('--pl-muted', fallback.muted),
-        faint: read('--pl-faint', fallback.faint),
-        ok: read('--pl-ok', fallback.ok),
-        warn: read('--pl-warn', fallback.warn),
-        bad: read('--pl-bad', fallback.bad),
-        accent: read('--pl-accent-text', fallback.accent),
+        bg,
+        fg,
+        line: mix(bg, fg, 14),
+        lineStrong: mix(bg, fg, 38),
+        muted: mix(bg, fg, 73),
+        tones: {
+            ok: dark ? mix(success, paper, 56) : success,
+            warn: mix(bad, fg, 20),
+            bad,
+            neutral: mix(bg, fg, 63),
+            accent: dark ? categoricalPalette.dark[0] : action,
+        },
     }
 }
 
@@ -74,7 +63,6 @@ export function chartTokens(dark = isDarkTheme()) {
  */
 export function seriesColors(series, dark = isDarkTheme(), tokens = chartTokens(dark)) {
     const palette = dark ? categoricalPalette.dark : categoricalPalette.light
-    const toneColor = { ok: tokens.ok, warn: tokens.warn, bad: tokens.bad, neutral: tokens.faint, accent: palette[0] }
 
     return series.map((item, index) => {
         // A colour the person chose for this series wins over its slot.
@@ -82,8 +70,8 @@ export function seriesColors(series, dark = isDarkTheme(), tokens = chartTokens(
             return item.color
         }
 
-        if (item?.tone && toneColor[item.tone]) {
-            return toneColor[item.tone]
+        if (item?.tone && tokens.tones[item.tone]) {
+            return tokens.tones[item.tone]
         }
 
         return palette[Math.min(item?.slot ?? index, palette.length - 1)]
@@ -239,7 +227,7 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
             toolbar: { show: false },
             zoom: { enabled: false },
             selection: { enabled: false },
-            animations: { enabled: true, speed: 280, animateGradually: { enabled: false }, dynamicAnimation: { enabled: true, speed: 200 } },
+            animations: { enabled: false },
         },
         theme: { mode: dark ? 'dark' : 'light' },
         colors,
@@ -272,9 +260,9 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
                     size: '70%',
                     labels: {
                         show: true,
-                        name: { show: true, fontFamily: chartFontFamily, fontSize: '10px', color: tokens.muted, offsetY: 18 },
+                        name: { show: true, fontFamily: chartFontFamily, fontSize: '12px', color: tokens.muted, offsetY: 18 },
                         value: { show: true, fontFamily: chartSansFamily, fontSize: '24px', fontWeight: 700, color: tokens.fg, offsetY: -12, formatter: (raw) => value(raw) },
-                        total: { show: true, showAlways: true, label: 'TOTAL', fontFamily: chartFontFamily, fontSize: '10px', color: tokens.muted, formatter: (context) => value(context.globals.seriesTotals.reduce((sum, item) => sum + item, 0)) },
+                        total: { show: true, showAlways: true, label: 'TOTAL', fontFamily: chartFontFamily, fontSize: '12px', color: tokens.muted, formatter: (context) => value(context.globals.seriesTotals.reduce((sum, item) => sum + item, 0)) },
                     },
                 },
             },
@@ -284,7 +272,7 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
             formatter: (raw) => value(raw),
             offsetX: 28,
             textAnchor: 'start',
-            style: { fontFamily: chartFontFamily, fontSize: '10px', fontWeight: 500, colors: [tokens.muted] },
+            style: { fontFamily: chartFontFamily, fontSize: '12px', fontWeight: 500, colors: [tokens.muted] },
             background: { enabled: false },
             dropShadow: { enabled: false },
         } : { enabled: false },
@@ -295,12 +283,13 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
             axisTicks: { show: false },
             crosshairs: { show: !isBar, stroke: { color: tokens.lineStrong, width: 1, dashArray: 0 } },
             tooltip: { enabled: false },
-            tickAmount: !horizontal && categories.length > 12 ? 8 : undefined,
+            tickAmount: horizontal ? (format === 'count' && !hasNegative ? wholeTicks : undefined) : categories.length > 12 ? 8 : undefined,
+            decimalsInFloat: horizontal && format === 'count' ? 0 : undefined,
             labels: {
                 rotate: 0,
                 hideOverlappingLabels: true,
                 trim: false,
-                style: { colors: tokens.muted, fontSize: '10px', fontFamily: chartFontFamily },
+                style: { colors: tokens.muted, fontSize: '12px', fontFamily: chartFontFamily },
                 formatter: horizontal ? (raw) => formatAxisValue(raw, format) : undefined,
             },
         },
@@ -312,7 +301,7 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
             decimalsInFloat: format === 'count' ? 0 : undefined,
             labels: {
                 maxWidth: horizontal ? 180 : 72,
-                style: { colors: horizontal ? tokens.fg : tokens.muted, fontSize: horizontal ? '12px' : '10px', fontFamily: horizontal ? chartSansFamily : chartFontFamily },
+                style: { colors: horizontal ? tokens.fg : tokens.muted, fontSize: '12px', fontFamily: horizontal ? chartSansFamily : chartFontFamily },
                 formatter: horizontal ? undefined : (raw) => formatAxisValue(raw, format),
             },
         },
@@ -350,9 +339,8 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
     // Limits that mean a state (warning, action) take the status tone.
     const references = (Array.isArray(reference) ? reference : [reference]).filter((item) => item && Number.isFinite(Number(item.value)))
     if (references.length && !isShare) {
-        const toneColor = { ok: tokens.ok, warn: tokens.warn, bad: tokens.bad, neutral: tokens.faint }
         const rule = (item) => ({
-            borderColor: toneColor[item.tone] ?? tokens.fg,
+            borderColor: tokens.tones[item.tone] ?? tokens.fg,
             strokeDashArray: 4,
             borderWidth: 1,
             label: {
@@ -363,7 +351,7 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
                 position: horizontal ? 'top' : kind === 'line' ? 'right' : 'left',
                 textAnchor: horizontal ? 'middle' : kind === 'line' ? 'end' : 'start',
                 offsetY: horizontal ? -6 : -2,
-                style: { background: tokens.bg, color: tokens.fg, fontFamily: chartFontFamily, fontSize: '10px', padding: { left: 4, right: 4, top: 1, bottom: 1 } },
+                style: { background: tokens.bg, color: tokens.fg, fontFamily: chartFontFamily, fontSize: '12px', padding: { left: 4, right: 4, top: 1, bottom: 1 } },
             },
         })
         options.annotations = horizontal
@@ -386,13 +374,12 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
 
     // A line whose single values matter (a control chart) shows each point; points that mean a state take its tone.
     if (points && kind === 'line') {
-        const toneColor = { ok: tokens.ok, warn: tokens.warn, bad: tokens.bad, neutral: tokens.faint, accent: tokens.accent }
         options.markers = {
             ...options.markers,
             size: 4,
             discrete: (Array.isArray(points) ? points : [])
-                .filter((item) => toneColor[item.tone] && Number.isInteger(item.index))
-                .map((item) => ({ seriesIndex: item.series ?? 0, dataPointIndex: item.index, fillColor: toneColor[item.tone], strokeColor: tokens.bg, size: 6 })),
+                .filter((item) => tokens.tones[item.tone] && Number.isInteger(item.index))
+                .map((item) => ({ seriesIndex: item.series ?? 0, dataPointIndex: item.index, fillColor: tokens.tones[item.tone], strokeColor: tokens.bg, size: 6 })),
         }
     }
 

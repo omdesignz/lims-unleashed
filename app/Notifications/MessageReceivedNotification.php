@@ -12,7 +12,7 @@ use Illuminate\Notifications\Notification;
 
 class MessageReceivedNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, QueuesInboxDelivery;
 
     protected $message;
 
@@ -29,7 +29,7 @@ class MessageReceivedNotification extends Notification implements ShouldQueue
      *
      * @return array<int, string>
      */
-    public function via(object $notifiable): array
+    public function deliveryChannels(object $notifiable): array
     {
         return ['mail', 'database', 'broadcast'];
     }
@@ -46,7 +46,7 @@ class MessageReceivedNotification extends Notification implements ShouldQueue
             ->greeting($defaults->mailGreeting("Olá, {$notifiable->name}."))
             ->line($defaults->notificationEmailIntro('Recebeu uma nova mensagem na plataforma.'))
             ->line($this->message->message)
-            ->action('Abrir mensagem', url('/messages/' . $this->message->id))
+            ->action('Abrir mensagem', url('/messages/'.$this->message->id))
             ->line($defaults->notificationEmailOutro())
             ->salutation($defaults->salutationWithSignature());
     }
@@ -85,15 +85,8 @@ class MessageReceivedNotification extends Notification implements ShouldQueue
      *
      * @return array<string, mixed>
      */
-    public function toBroadcast(object $notifiable): object
+    public function toBroadcast(object $notifiable): BroadcastMessage
     {
-        $defaults = WhiteLabelMessageDefaults::current();
-
-        return new BroadcastMessage([
-            'title' => $defaults->notificationTitle('Nova mensagem recebida'),
-            'message_id' => $this->message->id,
-            'sender_id' => $this->message->sender_id,
-            'message' => $this->message->message,
-        ]);
+        return $this->queueBroadcast($notifiable, null);
     }
 }

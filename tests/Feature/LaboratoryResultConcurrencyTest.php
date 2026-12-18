@@ -174,8 +174,8 @@ class LaboratoryResultConcurrencyTest extends IsolatedPostgresTestCase
         [$operator, $lab, , , $roots] = $this->fixture();
         $root = $roots->first();
         $this->prepareStage($operator, $lab, $root, $stage);
-        $qualification = Models\PersonnelQualification::query()->create(['user_id' => $operator->id, 'lab_id' => $lab->id,
-            'department_id' => $root->department_id, 'capability' => '*', 'is_active' => true, 'authorized_until' => now()->addYear()]);
+        $qualification = Models\PersonnelQualification::query()->where('user_id', $operator->id)->where('lab_id', $lab->id)
+            ->where('department_id', $root->department_id)->where('capability', $stage === 'verify' ? 'verify_results' : 'approve_results')->sole();
         $snapshot = $this->snapshot();
         $this->assertSame([403], $this->compete($lab, [$this->operation($operator, $lab, $root, $stage)], function () use ($revocation, $operator, $lab, $qualification): void {
             if ($revocation === 'membership') {
@@ -184,6 +184,10 @@ class LaboratoryResultConcurrencyTest extends IsolatedPostgresTestCase
                 $operator->syncPermissions([]);
             } elseif ($revocation === 'qualification') {
                 $qualification->update(['authorized_until' => now()->subDay()]);
+            } elseif ($revocation === 'qualification_missing') {
+                $qualification->delete();
+            } elseif ($revocation === 'qualification_inactive') {
+                $qualification->update(['is_active' => false]);
             } elseif ($revocation === 'laboratory') {
                 $lab->delete();
             } else {
@@ -208,7 +212,7 @@ class LaboratoryResultConcurrencyTest extends IsolatedPostgresTestCase
     {
         $cases = [];
         foreach (['verify', 'approve'] as $stage) {
-            foreach (['membership', 'permission', 'active', 'verification', 'laboratory', 'qualification'] as $revocation) {
+            foreach (['membership', 'permission', 'active', 'verification', 'laboratory', 'qualification', 'qualification_missing', 'qualification_inactive'] as $revocation) {
                 $cases[$stage.'-'.$revocation] = [$stage, $revocation];
             }
         }
@@ -368,6 +372,15 @@ class LaboratoryResultConcurrencyTest extends IsolatedPostgresTestCase
         $lab = Models\VAPLab::factory()->create();
         DB::table('lab_user')->insert(['user_id' => $operator->id, 'lab_id' => $lab->id]);
         $department = Models\Department::factory()->create();
+        foreach (['insert_results', 'verify_results', 'approve_results'] as $capability) {
+            Models\PersonnelQualification::query()->create([
+                'lab_id' => $lab->id, 'user_id' => $operator->id, 'department_id' => $department->id,
+                'capability' => $capability, 'qualified_by_id' => $operator->id,
+                'authorized_from' => now()->subDay()->toDateString(), 'authorized_until' => now()->addYear()->toDateString(),
+                'training_completed_at' => now()->subDay()->toDateString(), 'training_reference' => 'RESULT-CONCURRENCY-FIXTURE', 'is_active' => true,
+            ]);
+        }
+
         $customer = Models\Customer::query()->create(['name' => 'Native result customer']);
         $warehouse = Models\Warehouse::query()->create(['name' => 'Native result site', 'customer_id' => $customer->id]);
         $category = Models\AnalysisCategory::query()->create(['name' => 'Native result category', 'code' => fake()->uuid(), 'department_id' => $department->id]);
@@ -506,7 +519,7 @@ class LaboratoryResultConcurrencyTest extends IsolatedPostgresTestCase
         $pid = $connection->selectOne('select pg_backend_pid() as pid')->pid;
         $connection->beforeExecuting(function (string $query) use ($argv, $pid): void {
             if (str_contains($query, 'from "labs"') && str_contains($query, 'for update')) {
-                file_put_contents($argv[3].'/boundary-'.$argv[4], (string) $pid);
+                Tests\IsolatedPostgresTestCase::signalLockBoundary($argv[3].'/boundary-'.$argv[4], $pid);
             }
         });
         $operation = json_decode($argv[2], true, flags: JSON_THROW_ON_ERROR);
@@ -543,17 +556,7 @@ class LaboratoryResultConcurrencyTest extends IsolatedPostgresTestCase
                 $this->assertTrue($process->isRunning(), $process->getErrorOutput().$process->getOutput());
                 $this->assertSame('', trim($process->getOutput()));
             }
-            $workerIds = array_map(fn (string $path): int => (int) file_get_contents($path), glob($barrier.'/boundary-*') ?: []);
-            $deadline = microtime(true) + 15;
-            do {
-                DB::select('select pg_stat_clear_snapshot()');
-                $waiting = DB::table('pg_stat_activity')->whereIn('pid', $workerIds)->where('wait_event_type', 'Lock')->pluck('pid')->all();
-                if (count($waiting) === count($operations)) {
-                    break;
-                }
-                usleep(10000);
-            } while (microtime(true) < $deadline);
-            $this->assertCount(count($operations), $waiting, 'Every worker must actually wait on the held PostgreSQL access lock.');
+            $this->assertWorkersBlocked(glob($barrier.'/boundary-*') ?: [], microtime(true) + 15, 'Every worker must actually wait on the held PostgreSQL access lock.');
             $beforeRelease?->__invoke();
             DB::commit();
             $results = [];

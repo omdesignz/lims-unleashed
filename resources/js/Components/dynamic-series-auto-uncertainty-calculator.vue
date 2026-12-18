@@ -14,7 +14,7 @@
             v-model.number="seriesData.data[dataIndex]"
             @input="updateMeasurement(seriesIndex, dataIndex, seriesData.data[dataIndex])"
             :placeholder="`Medição ${dataIndex + 1}`"
-            class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
         </div>
         <button @click="addMeasurementToSeries(seriesIndex)" class="rounded-2xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
@@ -26,25 +26,25 @@
             type="number"
             v-model.number="seriesData.technicalUncertainty"
             placeholder="Incerteza técnica"
-            class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
           <BaseInput
             type="number"
             v-model.number="seriesData.confirmationUncertainty"
             placeholder="Incerteza de confirmação"
-            class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
           <BaseInput
             type="number"
             v-model.number="seriesData.environmentalUncertainty"
             placeholder="Incerteza ambiental"
-            class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
           <BaseInput
             type="number"
             v-model.number="seriesData.matrixUncertainty"
             placeholder="Incerteza de matriz"
-            class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
         </div>
 
@@ -52,7 +52,7 @@
           Incerteza combinada da série {{ seriesIndex + 1 }}: {{ combinedUncertainties[seriesIndex] }}
         </div>
       </div>
-      <button @click="addSeries" class="rounded-2xl bg-primary-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-800">
+      <button @click="addSeries" class="rounded-2xl bg-primary-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-800">
         Adicionar série
       </button>
     </div>

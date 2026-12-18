@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Jobs\ProcessNotificationOutbox;
 use App\Models\Analysis;
 use App\Models\CollectionProduct;
 use App\Models\Complaint;
@@ -12,6 +13,7 @@ use App\Models\CreditNoteItem;
 use App\Models\CustomerRequest;
 use App\Models\Department;
 use App\Models\DirectCollection;
+use App\Models\EnvironmentalCondition;
 use App\Models\ExportCertificate;
 use App\Models\ExportCertificateItem;
 use App\Models\ImportCertificate;
@@ -34,6 +36,7 @@ use App\Models\Occurrence;
 use App\Models\PackagingCategory;
 use App\Models\PaidService;
 use App\Models\Parameter;
+use App\Models\ProficiencyTest;
 use App\Models\Profile;
 use App\Models\ProgrammedCollection;
 use App\Models\QualityCertificate;
@@ -42,8 +45,10 @@ use App\Models\Quote;
 use App\Models\QuoteItem;
 use App\Models\ReagentConsumption;
 use App\Models\Receipt;
+use App\Models\ResponsibilityMatrixEntry;
 use App\Models\Result;
 use App\Models\Sample;
+use App\Models\UncertaintySource;
 use App\Models\User;
 use App\Models\VAPFile;
 use App\Models\VAPLab;
@@ -54,13 +59,18 @@ use App\Models\VAPProposalTemplate;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
 use App\Models\Worksheet;
+use App\Notifications\InboxChannel;
 use App\Observers\OperationalModelObserver;
 use App\Services\FinancialDocumentAssembly;
+use App\Services\LaboratoryApprovalChain;
 use App\Services\ProposalActivityAccess;
+use App\Support\ChromePdfSupport;
+use HeadlessChromium\BrowserFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Vite as FoundationVite;
-use Illuminate\Support\Facades\Vite;
+use Illuminate\Notifications\SendQueuedNotifications;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
 use ReflectionClass;
 use Spatie\Activitylog\Models\Activity;
@@ -72,7 +82,20 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->resolving(SendQueuedNotifications::class, static function (SendQueuedNotifications $job): void {
+            // Only the outbox shares the business transaction. Mail keeps its own dispatch policy.
+            if ($job->channels === [InboxChannel::class]) {
+                $job->beforeCommit();
+            }
+        });
+
         $this->app->scoped(FinancialDocumentAssembly::class);
+        $this->app->scoped(LaboratoryApprovalChain::class);
+        $this->app->bind(ChromePdfSupport::class, static function (): ChromePdfSupport {
+            $binary = config('laravel-pdf.chrome.chrome_binary');
+
+            return new ChromePdfSupport(class_exists(BrowserFactory::class), is_string($binary) && $binary !== '' ? $binary : null);
+        });
     }
 
     /**
@@ -80,6 +103,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Queue::looping(ProcessNotificationOutbox::wake(...));
+
         Activity::addGlobalScope('proposal_laboratory', function (Builder $query): void {
             ProposalActivityAccess::constrain($query->getQuery());
         });
@@ -136,6 +161,10 @@ class AppServiceProvider extends ServiceProvider
             'sample_entry' => VAPSampleEntry::class,
             'maintenance_task' => MaintenanceTask::class,
             'management_review' => ManagementReview::class,
+            'environmental_condition' => EnvironmentalCondition::class,
+            'responsibility_matrix_entry' => ResponsibilityMatrixEntry::class,
+            'proficiency_test' => ProficiencyTest::class,
+            'uncertainty_source' => UncertaintySource::class,
             'occurrence' => Occurrence::class,
             'packaging_category' => PackagingCategory::class,
             'inventoryitem' => InventoryItem::class,
@@ -151,13 +180,14 @@ class AppServiceProvider extends ServiceProvider
             'quality_certificate_revision' => QualityCertificateRevision::class,
             'paid_service' => PaidService::class,
             'worksheet' => Worksheet::class,
+            // Older commercial lines use full names. Keep the short aliases first for new writes.
+            Matrix::class => Matrix::class,
+            Parameter::class => Parameter::class,
         ]);
 
         foreach ([Invoice::class, Quote::class, CreditNote::class, Receipt::class, ImportCertificate::class, ExportCertificate::class, QualityCertificate::class] as $model) {
             $model::observe(OperationalModelObserver::class);
         }
-
-        Vite::prefetch(3);
     }
 
     protected function flushCachedViteManifest(): void

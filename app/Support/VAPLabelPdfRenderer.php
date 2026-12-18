@@ -9,7 +9,6 @@ use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\RoundBlockSizeMode;
 use Endroid\QrCode\Writer\PngWriter;
-use HeadlessChromium\BrowserFactory;
 use Illuminate\Support\Str;
 use Milon\Barcode\DNS1D;
 use Mpdf\Mpdf;
@@ -26,19 +25,15 @@ class VAPLabelPdfRenderer
      */
     public function capabilities(): array
     {
-        $chromeBinary = config('laravel-pdf.chrome.chrome_binary');
-        $configuredBinary = is_string($chromeBinary) && $chromeBinary !== '';
-        $executableBinary = $configuredBinary && is_executable($chromeBinary);
-        $chromeAvailable = class_exists(BrowserFactory::class)
-            && (! $configuredBinary || $executableBinary);
+        $chrome = app(ChromePdfSupport::class);
 
         return [
             'chrome' => [
-                'available' => $chromeAvailable,
-                'binary_path' => $configuredBinary ? $chromeBinary : null,
-                'configured' => $configuredBinary,
-                'executable' => $executableBinary,
-                'description' => $chromeAvailable
+                'available' => $chrome->available,
+                'binary_path' => $chrome->binary,
+                'configured' => $chrome->binary !== null,
+                'executable' => $chrome->executable,
+                'description' => $chrome->available
                     ? 'Chrome PDF activo para etiquetas com CSS moderno, cortes, QR, imagens e dimensões personalizadas.'
                     : 'Chrome PDF indisponível; o sistema usa mPDF como fallback seguro.',
             ],
@@ -198,7 +193,7 @@ class VAPLabelPdfRenderer
      */
     private function renderWithPreferredDriver(VAPLabel $label, array $items, array $options, callable $fallback): array
     {
-        if (! $this->canUseChrome()) {
+        if (! app(ChromePdfSupport::class)->available) {
             return [
                 'content' => $fallback(),
                 'renderer' => 'mpdf',
@@ -253,17 +248,6 @@ class VAPLabelPdfRenderer
                 unlink($path);
             }
         }
-    }
-
-    private function canUseChrome(): bool
-    {
-        if (! class_exists(BrowserFactory::class)) {
-            return false;
-        }
-
-        $chromeBinary = config('laravel-pdf.chrome.chrome_binary');
-
-        return ! is_string($chromeBinary) || $chromeBinary === '' || is_executable($chromeBinary);
     }
 
     /**

@@ -16,6 +16,7 @@ class QuoteItemRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'revision' => ['sometimes', 'string', 'size:64'],
             'obs' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'lab_code_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'itemable_id' => ['sometimes', 'nullable', 'integer', 'min:1'],

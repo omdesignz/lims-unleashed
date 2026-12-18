@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\SampleDeadline;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -9,16 +10,20 @@ class ListLaboratorySamplesRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('view_samples') ?? false;
+        return $this->routeIs('dashboard') || $this->user()?->can('view_samples');
     }
 
     /** @return array<string, array<mixed>> */
     public function rules(): array
     {
-        return [
+        $fields = [
             'search' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::in(['POR_INICIAR', 'EN_PROGRESO', 'EN_PAUSA', 'COMPLETADO', 'CANCELADO'])],
+            'status' => ['nullable', Rule::in(SampleDeadline::STATUSES)],
             'page' => ['sometimes', 'integer', 'min:1'],
+        ];
+
+        return $this->routeIs('dashboard') ? $fields : $fields + [
+            'due' => ['nullable', Rule::in(['overdue'])],
             'per_page' => ['sometimes', 'integer', Rule::in([25, 50, 100])],
         ];
     }

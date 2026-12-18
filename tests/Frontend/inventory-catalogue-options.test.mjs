@@ -7,7 +7,7 @@ import { effectScope } from 'vue'
 import { createInventoryCatalogueLoader } from '../../resources/js/Composables/useInventoryCatalogueOptions.js'
 
 const paths = [
-  'Inventory/Index.vue', 'InventoryOrders/Create.vue', 'InventoryOrders/Edit.vue',
+  'Inventory/Index.vue', 'VAPInventory/Orders/Create.vue', 'VAPInventory/Orders/Edit.vue',
   'InventoryDeliveries/InventoryDeliveryForm.vue', 'VAPMaintenance/Tasks/Create.vue',
   'VAPMaintenance/Tasks/Show.vue', 'VAPMaintenance/Tasks/Index.vue',
 ]
@@ -22,6 +22,10 @@ for (const path of paths) {
     assert.deepEqual(result.errors, [])
     if (path.startsWith('VAPMaintenance/')) {
       assert.doesNotMatch(descriptor.scriptSetup.content, /maintenancetasks\.(store|update)/)
+    } else if (path.startsWith('VAPInventory/Orders/')) {
+      assert.match(descriptor.scriptSetup.content, /InventoryOrderFormSurface/)
+      assert.match(descriptor.template.content, /:items="items"/)
+      assert.match(descriptor.template.content, /:warehouses="warehouses"/)
     } else {
       assert.match(descriptor.scriptSetup.content, /useInventoryCatalogueOptions/)
     }
@@ -32,9 +36,15 @@ for (const path of paths) {
 test('canonical maintenance uses server-owned equipment choices while procurement uses the permitted union', () => {
   assert.match(read('VAPMaintenance/Tasks/Create.vue'), /equipment: Array/)
   assert.match(read('VAPMaintenance/Tasks/Index.vue'), /equipment: Array/)
-  for (const path of paths.filter(path => path.startsWith('InventoryOrders/') || path === 'Inventory/Index.vue')) {
-    assert.match(read(path), /const loadItems = useInventoryCatalogueOptions\(\)/)
-  }
+  assert.match(read('Inventory/Index.vue'), /const loadItems = useInventoryCatalogueOptions\(\)/)
+  const options = readFileSync(new URL('../../app/Http/Controllers/VAPInventoryOrderController.php', import.meta.url), 'utf8')
+    .split('private function formOptions()')[1].split('public function update')[0]
+  assert.match(options, /InventoryItem::forLaboratory\(\$labId\)->active\(\)/)
+  assert.ok(options.includes("whereNotNull('unit_id')"))
+  assert.doesNotMatch(options, /reagentsOnly|->reagents\(|->equipment\(/)
+  assert.match(options, /InventoryItemWarehouse::where\('lab_id', \$labId\)->active\(\)/)
+  const routes = readFileSync(new URL('../../routes/web.php', import.meta.url), 'utf8')
+  assert.ok(routes.includes("Route::controller(VAPInventoryOrderController::class)->prefix('iorders')"))
 })
 
 test('standalone JSON loading uses Inertia v3 and disposes on scope exit', () => {

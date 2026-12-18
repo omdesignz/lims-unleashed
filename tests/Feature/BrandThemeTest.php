@@ -27,6 +27,16 @@ class BrandThemeTest extends TestCase
         $this->assertSame(BrandTheme::DEFAULT_COLOURS, BrandTheme::colours(null));
     }
 
+    public function test_the_factory_accent_follows_the_action_without_changing_custom_combinations(): void
+    {
+        $this->assertSame(BrandTheme::DEFAULT_COLOURS['primary'], BrandTheme::DEFAULT_COLOURS['accent']);
+        $original = ['primary' => '#0757b5', 'secondary' => '#061f46', 'accent' => '#087cf0'];
+        $this->assertSame(BrandTheme::DEFAULT_COLOURS, BrandTheme::colours($this->settingsWith($original)));
+        $custom = [...$original, 'primary' => '#1199aa'];
+        $this->assertSame($custom, BrandTheme::colours($this->settingsWith($custom)));
+        $this->assertSame(BrandTheme::DEFAULT_COLOURS, array_diff_key(BrandTheme::PALETTES['corporate'], ['label' => true]));
+    }
+
     public function test_a_palette_sets_the_action_colours_of_both_themes(): void
     {
         $palette = BrandTheme::PALETTES['clinical'];
@@ -43,7 +53,7 @@ class BrandThemeTest extends TestCase
 
         // The dark theme, nested dark panels and the sign-in panel take the dark set.
         $this->assertStringStartsWith("html:root[data-theme='dark'],html.dark:root,html:root .dark,html:root .auth-sheet{", $dark);
-        $this->assertStringContainsString('--pl-accent:#12a37f;--pl-accent-ink:#04101f;', $dark);
+        $this->assertStringContainsString('--pl-accent:#12a37f;--pl-accent-ink:#061f46;', $dark);
         $this->assertDoesNotMatchRegularExpression('/[^#0-9a-z:;,\-\s\[\]=\'.{}]/', $css);
     }
 
@@ -69,11 +79,13 @@ class BrandThemeTest extends TestCase
             $this->assertGreaterThanOrEqual(4.5, BrandTheme::contrast($light['--pl-accent-hover'], $light['--pl-accent-hover-ink']), $label);
             $this->assertGreaterThanOrEqual(4.5, BrandTheme::contrast($light['--pl-band'], $light['--pl-band-ink']), $label);
             $this->assertGreaterThanOrEqual(4.5, BrandTheme::contrast($dark['--pl-accent'], '#070f1c'), $label);
+            $this->assertGreaterThanOrEqual(4.5, BrandTheme::contrast($dark['--pl-accent'], '#061f46'), $label);
             $this->assertGreaterThanOrEqual(4.5, BrandTheme::contrast($dark['--pl-accent'], $dark['--pl-accent-ink']), $label);
 
             // Links and accent text read on the page itself.
             $this->assertGreaterThanOrEqual(4.5, BrandTheme::contrast($light['--pl-accent-text'], '#ffffff'), $label);
             $this->assertGreaterThanOrEqual(7.0, BrandTheme::contrast($dark['--pl-accent-text'], '#070f1c'), $label);
+            $this->assertGreaterThanOrEqual(7.0, BrandTheme::contrast($dark['--pl-accent-text'], '#061f46'), $label);
 
             // Body text takes the secondary colour only when it is dark enough.
             if (isset($light['--pl-fg'])) {
@@ -116,10 +128,14 @@ class BrandThemeTest extends TestCase
         $admin = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
         $admin->assignRole(Role::findOrCreate('admin', 'web'));
 
+        $settings = $this->settingsWith(BrandTheme::PALETTES['clinical']);
+        app()->instance(GeneralSettings::class, $settings);
         $this->actingAs($admin)
             ->get(route('generalsettings.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
+                ->where('settings.brand_css', BrandTheme::css($settings))
+                ->where('settings.app_primary_color', BrandTheme::PALETTES['clinical']['primary'])
                 ->has('brandPalettes', count(BrandTheme::PALETTES))
                 ->where('brandPalettes.0.value', 'corporate')
                 ->where('brandPalettes.0.primary', BrandTheme::DEFAULT_COLOURS['primary'])

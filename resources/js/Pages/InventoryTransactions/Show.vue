@@ -33,7 +33,7 @@ function formatDate(value) {
   <div class="pl-page space-y-6">
     <PageHeader :trail="[{ title: 'Movimentos', url: route('itransactions.index') }, { title: movement.item || 'Movimento de inventário' }]" :title="movement.item || 'Movimento de inventário'" lede="Registo individual do livro de movimentos de materiais e consumíveis.">
       <template #badges>
-        <span class="rounded-full bg-[var(--ds-panel-muted)] px-2.5 py-1 text-xs font-bold text-[var(--ds-text-muted)]">{{ movement.type || "Sem classificação" }}</span>
+        <span class="rounded-full bg-[var(--ds-panel-muted)] px-2 py-1 text-xs font-bold text-[var(--ds-text-muted)]">{{ movement.type || "Sem classificação" }}</span>
       </template>
     </PageHeader>
 

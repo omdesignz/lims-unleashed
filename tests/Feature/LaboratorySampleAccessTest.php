@@ -268,6 +268,39 @@ class LaboratorySampleAccessTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('summary.total_samples', 0)->has('samples.data', 0));
     }
 
+    public function test_receiving_totals_match_the_api_and_luanda_calendar_in_two_aggregate_queries(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 16)->startOfDay());
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        $local = VAPSampleEntry::factory()->state(['lab_id' => $lab->id]);
+        $local->create(['sample_type' => 'RAW_MATERIAL', 'client_submitted_info' => ['request_origin' => 'internal']]);
+        $local->create(['status' => 'EN_PROGRESO', 'sample_type' => 'MATERIA_PRIMA', 'created_at' => now()->subSecond()]);
+        $completed = $local->create(['status' => 'COMPLETADO', 'created_at' => now()->subMonth()]);
+        $this->discard($completed, $user);
+        $this->discard($local->create(['status' => 'CANCELADO', 'created_at' => now()->subMonth()]), $user)
+            ->forceFill(['created_at' => now()->startOfMonth()->subSecond()])->save();
+        $local->create()->delete();
+        VAPSampleEntry::factory()->create(['sample_type' => 'RAW_MATERIAL', 'client_submitted_info' => ['request_origin' => 'internal']]);
+
+        DB::enableQueryLog();
+        $counts = $this->actingAs($user)->get(route('vap_samples.index'))->assertOk()->inertiaProps('stats');
+        $aggregateQueries = collect(DB::getQueryLog())->filter(fn (array $entry) => preg_match(
+            '/count\s*\(.*from "(sample_entries|sample_discards)"/is', $entry['query']
+        ));
+        DB::disableQueryLog();
+        $this->assertCount(2, $aggregateQueries);
+        $this->assertSame([
+            'total_samples' => 4, 'pending_analysis' => 1, 'in_progress' => 1, 'completed_analysis' => 1,
+            'today_samples' => 1, 'week_samples' => 2, 'raw_material_samples' => 2, 'internal_qc_samples' => 1,
+            'total_discarded' => 2, 'discarded_this_month' => 1,
+        ], $counts);
+        $this->getJson(route('vap_samples.samples.stats'))->assertOk()->assertJson([
+            'total_samples' => 4, 'pending_analysis' => 1, 'completed_analysis' => 1,
+            'total_discarded' => 2, 'discarded_this_month' => 1,
+        ])->assertJsonCount(4, 'by_status');
+    }
+
     public function test_sample_statistics_and_exports_exclude_peer_samples(): void
     {
         $lab = VAPLab::factory()->create();

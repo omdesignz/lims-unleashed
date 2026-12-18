@@ -96,7 +96,7 @@ function submit() {
       <header class="pl-panel-head flex-wrap gap-3">
         <div class="relative min-w-[16rem] flex-1">
           <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--pl-faint)]" aria-hidden="true" />
-          <BaseInput v-model="search" type="search" class="ds-field pl-9" placeholder="Pesquisar por carta, método ou material" aria-label="Pesquisar cartas" />
+          <BaseInput v-model="search" type="search" class="ds-field pl-10" placeholder="Pesquisar por carta, método ou material" aria-label="Pesquisar cartas" />
         </div>
         <div class="pl-segmented" role="radiogroup" aria-label="Estado das cartas">
           <button type="button" role="radio" :aria-checked="status === 'active'" @click="setStatus('active')">Activas</button>

@@ -14,6 +14,7 @@ use App\Events\InventoryOrderUpdatedEvent;
 use App\Events\OrderDeliveredEvent;
 use App\Events\ReagentConsumed;
 use App\Events\StockUpdated;
+use App\Services\LaboratoryApprovalChain;
 use App\Support\NotificationTemplateService;
 
 class SendOperationalEventNotification
@@ -24,10 +25,10 @@ class SendOperationalEventNotification
     {
         [$key, $context, $actorId] = match ($event::class) {
             CollectionProcessed::class => ['lab.collection.processed', $this->laboratoryContext($event), $event->user->id],
-            AnalysisResultsInserted::class => ['lab.results.inserted', $this->laboratoryContext($event), $event->user->id],
+            AnalysisResultsInserted::class => [$this->insertedKey('lab.results.inserted', $event), $this->laboratoryContext($event), $event->user->id],
             AnalysisResultsVerified::class => ['lab.results.verified', $this->laboratoryContext($event), $event->user->id],
             AnalysisResultsApproved::class => ['lab.results.approved', $this->laboratoryContext($event), $event->user->id],
-            CounterAnalysisResultsInserted::class => ['lab.counter_results.inserted', $this->laboratoryContext($event), $event->user->id],
+            CounterAnalysisResultsInserted::class => [$this->insertedKey('lab.counter_results.inserted', $event), $this->laboratoryContext($event), $event->user->id],
             CounterAnalysisResultsVerified::class => ['lab.counter_results.verified', $this->laboratoryContext($event), $event->user->id],
             CounterAnalysisResultsApproved::class => ['lab.counter_results.approved', $this->laboratoryContext($event), $event->user->id],
             AnalysisResultsValidated::class => ['lab.results.validated', $this->validationContext($event), $event->user_id],
@@ -41,6 +42,19 @@ class SendOperationalEventNotification
         if ($key) {
             $this->templates->notifyPermission($key, $context, $actorId);
         }
+    }
+
+    /**
+     * Entered results go to the next people in the laboratory's approval chain:
+     * verifiers, or approvers where the laboratory works with two approvals.
+     */
+    private function insertedKey(string $key, object $event): string
+    {
+        $labId = $event->code?->collection?->sampleEntry?->lab_id;
+
+        return app(LaboratoryApprovalChain::class)->forLab($labId === null ? null : (int) $labId)->requiresVerification()
+            ? $key
+            : $key.'_for_approval';
     }
 
     /** @return array<string, scalar|null> */

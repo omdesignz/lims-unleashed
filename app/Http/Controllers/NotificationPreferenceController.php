@@ -6,6 +6,7 @@ use App\Http\Requests\UpdateNotificationPreferencesRequest;
 use App\Models\NotificationPreference;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -16,7 +17,7 @@ class NotificationPreferenceController extends Controller
         $saved = $request->user()->notificationPreferences()->get()->keyBy('category');
 
         return Inertia::render('Profile/NotificationPreferences', [
-            'preferences' => collect($this->categories())->map(function (array $category, string $key) use ($saved): array {
+            'preferences' => collect(NotificationPreference::CATEGORIES)->map(function (array $category, string $key) use ($saved): array {
                 $preference = $saved->get($key);
 
                 return [
@@ -36,11 +37,16 @@ class NotificationPreferenceController extends Controller
 
     public function update(UpdateNotificationPreferencesRequest $request): RedirectResponse
     {
-        collect($request->validated('preferences'))->each(function (array $preference) use ($request): void {
-            NotificationPreference::query()->updateOrCreate(
-                ['user_id' => $request->user()->id, 'category' => $preference['category']],
-                $preference
-            );
+        $user = $request->user();
+        $preferences = $request->validated('preferences');
+
+        DB::transaction(function () use ($user, $preferences): void {
+            foreach ($preferences as $preference) {
+                $user->notificationPreferences()->updateOrCreate(
+                    ['category' => $preference['category']],
+                    $preference
+                );
+            }
         });
 
         return back()->with('toast', [
@@ -48,20 +54,5 @@ class NotificationPreferenceController extends Controller
             'title' => 'Preferências guardadas',
             'message' => 'Os próximos alertas respeitarão os canais e o período de silêncio definidos.',
         ]);
-    }
-
-    /** @return array<string, array{label: string, description: string}> */
-    private function categories(): array
-    {
-        return [
-            'laboratory' => ['label' => 'Operações laboratoriais', 'description' => 'Amostras, resultados, verificações e aprovações.'],
-            'inventory' => ['label' => 'Inventário e reagentes', 'description' => 'Stock, consumos, entregas e encomendas.'],
-            'quality' => ['label' => 'Qualidade', 'description' => 'Não conformidades, certificados e acções correctivas.'],
-            'maintenance' => ['label' => 'Equipamento e manutenção', 'description' => 'Calibração, manutenção e prazos técnicos.'],
-            'commercial' => ['label' => 'Documentos comerciais', 'description' => 'Facturas, cotações, notas de crédito e recibos.'],
-            'trade' => ['label' => 'Importação e exportação', 'description' => 'Certificados e processos de comércio externo.'],
-            'documents' => ['label' => 'Documentos partilhados', 'description' => 'Confirmações de envio e entrega de PDFs.'],
-            'system' => ['label' => 'Processos do sistema', 'description' => 'Importações, exportações e tarefas em segundo plano.'],
-        ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Http\Requests\TradeCertificateRequest;
 use App\Models\Country;
 use App\Models\Currency;
 use App\Models\Customer;
@@ -26,8 +27,8 @@ class SaveTradeCertificate
     public function __construct(private readonly LaboratoryWorkflowMutationAccess $access,
         private readonly TradeCertificateData $data, private readonly IssuedFinancialDocumentIntegrity $integrity) {}
 
-    /** @param array<string, mixed> $input */
-    public function execute(int $userId, int $labId, string $kind, array $input, ?int $id = null): ImportCertificate|ExportCertificate
+    /** @param array<string, mixed>|TradeCertificateRequest $input */
+    public function execute(int $userId, int $labId, string $kind, array|TradeCertificateRequest $input, ?int $id = null): ImportCertificate|ExportCertificate
     {
         [$class, $lineClass] = match ($kind) {
             'import' => [ImportCertificate::class, ImportCertificateItem::class],
@@ -40,7 +41,9 @@ class SaveTradeCertificate
             $operator = $this->access->operator($userId, $labId, $permission);
             $record = $id === null ? new $class : $class::query()->where('lab_id', $labId)->lockForUpdate()->findOrFail($id);
             $locked = $record->exists && ($record->invoice_id !== null || (bool) $record->invoiced);
-            $attributes = $this->data->validate($kind, $input, $locked);
+            $attributes = $input instanceof TradeCertificateRequest
+                ? $input->validatedFor($kind, $locked)
+                : $this->data->validator($kind, $input, $locked)->validate();
             $lines = $record->exists ? $record->items()->withTrashed()->orderBy('id')->lockForUpdate()->get() : collect();
             $lineEvidence = $lines->mapWithKeys(fn (Model $line): array => [$line->id => $line->getAttributes()])->all();
             if (! $locked) {
@@ -75,7 +78,7 @@ class SaveTradeCertificate
                     $lineEvidence[$line->id] = $retired->getAttributes();
                 }
                 foreach ($attributes['items'] as $item) {
-                    $line = new $lineClass(Arr::only($item, $this->data->lineFields($kind)));
+                    $line = new $lineClass($item);
                     $line->forceFill(['certificate_id' => $record->id, 'lab_id' => $labId]);
                     $intendedLine = clone $line;
                     if (! $line->save()) {
@@ -111,8 +114,10 @@ class SaveTradeCertificate
     private function lockActiveDirectories(string $kind, array $attributes): void
     {
         foreach ($kind === 'import' ? ['exporter', 'importer'] : ['exporter'] as $party) {
-            if (! Customer::query()->whereKey($attributes[$party.'_id'])->sharedLock()->first()
-                || ! Warehouse::query()->whereKey($attributes[$party.'_warehouse_id'])->where('customer_id', $attributes[$party.'_id'])->sharedLock()->first()) {
+            if (! Customer::query()->whereKey($attributes[$party.'_id'])->sharedLock()->first()) {
+                throw ValidationException::withMessages([$party.'_id' => 'A entidade seleccionada já não está disponível.']);
+            }
+            if (! Warehouse::query()->whereKey($attributes[$party.'_warehouse_id'])->where('customer_id', $attributes[$party.'_id'])->sharedLock()->first()) {
                 throw ValidationException::withMessages([$party.'_warehouse_id' => 'O local deve pertencer à entidade seleccionada.']);
             }
         }
@@ -125,8 +130,15 @@ class SaveTradeCertificate
             }
         }
         $ids = collect($attributes['items'])->pluck('product_id')->unique()->sort()->values();
-        if (PhytosanitaryProduct::query()->whereKey($ids)->orderBy('id')->sharedLock()->get()->count() !== $ids->count()) {
-            throw ValidationException::withMessages(['items' => 'Um produto seleccionado já não está disponível.']);
+        $available = PhytosanitaryProduct::query()->whereKey($ids)->orderBy('id')->sharedLock()->pluck('id')->flip();
+        $errors = [];
+        foreach ($attributes['items'] as $index => $item) {
+            if (! $available->has((int) $item['product_id'])) {
+                $errors["items.{$index}.product_id"] = 'O produto seleccionado já não está disponível.';
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => 'Substitua os produtos indisponíveis antes de guardar.', ...$errors]);
         }
     }
 }

@@ -69,16 +69,16 @@ function closeDetails() {
       <template #badges><StatusChip tone="run">Consulta de rede</StatusChip></template>
     </PageHeader>
     <div class="pl-banner mb-10"><ShieldCheck aria-hidden="true" /><span>Consulta apenas. Resultados, clientes, preços e documentos de outros laboratórios permanecem privados.</span></div>
-    <section class="pl-network-cards mb-7" aria-label="Indicadores dos laboratórios">
+    <section class="pl-network-cards mb-6" aria-label="Indicadores dos laboratórios">
       <h2 class="sr-only">Indicadores dos laboratórios</h2>
       <article v-for="lab in labs" :key="lab.id" class="pl-network-card">
-        <div><h3 class="text-[15px] font-semibold">{{ lab.name }}</h3><p>{{ lab.id === network.main_lab_id ? 'Sede da rede' : network.name }}</p></div>
+        <div><h3 class="text-base font-semibold">{{ lab.name }}</h3><p>{{ lab.id === network.main_lab_id ? 'Sede da rede' : network.name }}</p></div>
         <div><span class="pl-num">{{ lab.active_samples }}</span><p>Amostras activas · intervalo</p></div>
-        <p class="pl-num text-[12.5px] text-[var(--pl-muted)]">{{ lab.positions }} posições de existências · {{ lab.stock_alerts }} alertas de reposição</p>
+        <p class="pl-num text-xs text-[var(--pl-muted)]">{{ lab.positions }} posições de existências · {{ lab.stock_alerts }} alertas de reposição</p>
         <button type="button" class="ds-button ds-button-quiet" :disabled="form.processing" @click="consultLab(lab.id)">Consultar existências <ArrowRight aria-hidden="true" /></button>
       </article>
     </section>
-    <details class="my-4 text-[12.5px] text-[var(--pl-muted)]">
+    <details class="my-4 text-xs text-[var(--pl-muted)]">
       <summary>Como são calculados os indicadores</summary>
       <p>Uma posição corresponde a um material num armazém. Há alerta quando a quantidade disponível é igual ou inferior ao ponto de reposição.</p>
       <p>Amostras activas: por iniciar, em progresso ou em pausa; excluem amostras arquivadas. São apresentadas em intervalos: 0, 1–4, 5–9, 10–19, 20–49 e 50+. Os indicadores abrangem o laboratório inteiro e não mudam com os filtros.</p>
@@ -90,7 +90,7 @@ function closeDetails() {
           <Download aria-hidden="true" />Exportar consulta CSV
         </a>
       </div>
-      <p class="mt-3 text-[12.5px] text-[var(--pl-muted)]">Consultado em {{ formatTime(asOf) }}. Pesquise novamente para actualizar. A exportação usa os filtros aplicados.</p>
+      <p class="mt-3 text-xs text-[var(--pl-muted)]">Consultado em {{ formatTime(asOf) }}. Pesquise novamente para actualizar. A exportação usa os filtros aplicados.</p>
       <form class="my-4 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-4" @submit.prevent="search">
         <BaseInput v-model="form.search" label="Material ou código" type="search" placeholder="Nome, código ou lote" maxlength="100" :error="form.errors.search">
           <template #leading><Search aria-hidden="true" /></template>
@@ -100,7 +100,7 @@ function closeDetails() {
         <BaseInput v-model="form.lot" label="Lote" maxlength="100" :error="form.errors.lot" />
         <BaseInput v-model="form.expiry_from" label="Validade desde" type="date" :error="form.errors.expiry_from" />
         <BaseInput v-model="form.expiry_to" label="Validade até" type="date" :error="form.errors.expiry_to" />
-        <label class="flex items-center gap-2.5"><CheckboxInput v-model="form.available" />Só disponíveis</label>
+        <label class="flex items-center gap-2"><CheckboxInput v-model="form.available" />Só disponíveis</label>
         <div class="flex flex-wrap gap-3">
           <button class="ds-button ds-button-secondary" type="submit" :disabled="form.processing">{{ form.processing ? 'A pesquisar…' : 'Pesquisar' }}</button>
           <button class="ds-button ds-button-quiet" type="button" :disabled="form.processing" @click="resetFilters">Limpar filtros</button>
@@ -116,9 +116,9 @@ function closeDetails() {
             <th scope="col">Disponível</th><th scope="col">Validade / estado</th><th scope="col"><span class="sr-only">Detalhes</span></th>
           </tr></thead>
           <tbody><tr v-for="row in stock.data" :key="row.id">
-            <td><strong>{{ row.name }}</strong><small class="block text-[12px] text-[var(--pl-muted)]">{{ row.code || 'Sem código' }} · {{ row.lot || 'Sem lote individual' }}</small></td>
-            <td>{{ row.lab_name }}<small class="block text-[12px] text-[var(--pl-muted)]">{{ row.warehouse_name }}</small></td>
-            <td class="pl-num">{{ formatNetworkQuantity(row.physical_quantity) }}<small class="block text-[12px] text-[var(--pl-muted)]">{{ row.unit || 'Unidade não definida' }}</small></td>
+            <td><strong>{{ row.name }}</strong><small class="block text-xs text-[var(--pl-muted)]">{{ row.code || 'Sem código' }} · {{ row.lot || 'Sem lote individual' }}</small></td>
+            <td>{{ row.lab_name }}<small class="block text-xs text-[var(--pl-muted)]">{{ row.warehouse_name }}</small></td>
+            <td class="pl-num">{{ formatNetworkQuantity(row.physical_quantity) }}<small class="block text-xs text-[var(--pl-muted)]">{{ row.unit || 'Unidade não definida' }}</small></td>
             <td class="pl-num">{{ formatNetworkQuantity(row.reserved_quantity) }}</td>
             <td class="pl-num">{{ formatNetworkQuantity(row.blocked_quantity) }}</td>
             <td class="pl-num">{{ formatNetworkQuantity(row.available_quantity) }}</td>
@@ -131,10 +131,10 @@ function closeDetails() {
         <strong>{{ hasFilters ? 'Nenhum material encontrado' : 'Ainda não há existências para consultar' }}</strong>
         <p>{{ hasFilters ? 'Altere o termo de pesquisa ou os filtros.' : 'As existências registadas nos armazéns autorizados aparecerão aqui.' }}</p>
       </div>
-      <p class="my-4 text-[12.5px] text-[var(--pl-muted)]" role="status">{{ stock.total }} parcelas de existências. Cada lote e saldo sem lote aparece uma vez; quantidades de unidades diferentes não são somadas.</p>
+      <p class="my-4 text-xs text-[var(--pl-muted)]" role="status">{{ stock.total }} parcelas de existências. Cada lote e saldo sem lote aparece uma vez; quantidades de unidades diferentes não são somadas.</p>
       <Pagination v-if="stock.total" v-bind="stock" />
     </section>
-    <section v-if="selected" id="network-stock-detail" ref="detailPanel" tabindex="-1" class="pl-panel mt-7 p-4" aria-live="polite" aria-label="Detalhes do material" @keydown.esc.stop.prevent="closeDetails">
+    <section v-if="selected" id="network-stock-detail" ref="detailPanel" tabindex="-1" class="pl-panel mt-6 p-4" aria-live="polite" aria-label="Detalhes do material" @keydown.esc.stop.prevent="closeDetails">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div><p class="pl-k pl-muted">{{ selected.lab_name }} · {{ selected.warehouse_name }}</p><h2 class="pl-d3 mt-2">{{ selected.name }}</h2></div>
         <button type="button" class="ds-button ds-button-secondary" @click="closeDetails">Fechar</button>
@@ -149,8 +149,8 @@ function closeDetails() {
         <div class="pl-fact"><dt>Validade</dt><dd>{{ formatDate(selected.expiry_date) }}</dd></div>
         <div class="pl-fact"><dt>Último registo da posição</dt><dd>{{ formatTime(selected.updated_at) }}</dd></div>
       </dl>
-      <p class="my-4 text-[12.5px] text-[var(--pl-muted)]">Reservado corresponde a posições comprometidas. Bloqueado inclui validade ultrapassada, retenção ou saldo por reconciliar. A saída pendente já foi deduzida do saldo físico e não é deduzida novamente.</p>
-      <p class="my-4 text-[12.5px] text-[var(--pl-muted)]">A data do último registo refere-se à posição no armazém, não a uma contagem física. Confirme a disponibilidade com o laboratório antes de solicitar materiais.</p>
+      <p class="my-4 text-xs text-[var(--pl-muted)]">Reservado corresponde a posições comprometidas. Bloqueado inclui validade ultrapassada, retenção ou saldo por reconciliar. A saída pendente já foi deduzida do saldo físico e não é deduzida novamente.</p>
+      <p class="my-4 text-xs text-[var(--pl-muted)]">A data do último registo refere-se à posição no armazém, não a uma contagem física. Confirme a disponibilidade com o laboratório antes de solicitar materiais.</p>
     </section>
   </div>
 </template>

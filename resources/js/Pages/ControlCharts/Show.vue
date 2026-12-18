@@ -1,4 +1,7 @@
 <script setup>
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import { useConfirmation } from '@/Composables/useConfirmation'
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
 import ControlChartForm from '@/Components/control-charts/ControlChartForm.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
@@ -12,6 +15,7 @@ import { computed, ref } from 'vue'
 
 defineOptions({ layout: Layout })
 
+const { decision, confirm } = useConfirmation()
 const props = defineProps({
   chart: { type: Object, required: true },
   limits: { type: Object, default: null },
@@ -66,7 +70,7 @@ const chartMarks = computed(() => included.value
 
 // Recording a point.
 const pointForm = useForm({
-  measured_at: new Date().toISOString().slice(0, 10),
+  measured_at: laboratoryDate(new Date()),
   value: '',
   replicate_a: '',
   replicate_b: '',
@@ -142,17 +146,20 @@ function feedResults() {
   feedForm.post(route('control-charts.feed', props.chart.id), { preserveScroll: true })
 }
 
-function destroyChart() {
-  if (window.confirm('Eliminar esta carta e todos os seus pontos?')) {
+async function destroyChart() {
+  if (await confirm({
+    title: 'Eliminar carta de controlo?', description: `A carta ${props.chart.name} deixará de aparecer na lista de cartas.`,
+    confirm: 'Eliminar', variant: 'warning',
+  })) {
     router.delete(route('control-charts.destroy', props.chart.id))
   }
 }
 </script>
 
 <template>
-  <Head :title="chart.name" />
-
   <div class="pl-page space-y-6">
+    <Head :title="chart.name" />
+    <ConfirmDialog v-if="decision" v-bind="decision" />
     <PageHeader :trail="[{ title: 'Cartas de controlo', url: route('control-charts.index') }, { title: chart.name }]" :title="chart.name" :lede="[chart.type_label, chart.parameter, chart.method, chart.control_material].filter(Boolean).join(' · ')">
       <template #badges>
         <StatusChip v-if="chart.status === 'archived'" tone="done">Arquivada</StatusChip>
@@ -216,21 +223,24 @@ function destroyChart() {
       <aside class="pl-panel min-w-0">
         <header class="pl-panel-head"><h2 class="pl-k">Limites</h2></header>
         <dl v-if="limits" class="divide-y divide-[var(--pl-line)] text-sm">
-          <div class="flex justify-between gap-3 px-4 py-2.5"><dt class="text-[var(--pl-muted)]">{{ chart.is_range ? 'Amplitude média (R̄)' : 'Linha central' }}</dt><dd class="pl-num">{{ number(limits.centre) }}</dd></div>
-          <div v-if="!chart.is_range" class="flex justify-between gap-3 px-4 py-2.5"><dt class="text-[var(--pl-muted)]">Desvio-padrão (s)</dt><dd class="pl-num">{{ number(chart.standard_deviation) }}</dd></div>
-          <div class="flex justify-between gap-3 px-4 py-2.5"><dt class="text-[var(--pl-muted)]">Aviso</dt><dd class="pl-num">{{ chart.is_range ? `≤ ${number(limits.upper_warning)}` : `${number(limits.lower_warning)} – ${number(limits.upper_warning)}` }}</dd></div>
-          <div class="flex justify-between gap-3 px-4 py-2.5"><dt class="text-[var(--pl-muted)]">Acção</dt><dd class="pl-num">{{ chart.is_range ? `≤ ${number(limits.upper_action)}` : `${number(limits.lower_action)} – ${number(limits.upper_action)}` }}</dd></div>
-          <div class="px-4 py-2.5">
+          <div class="flex justify-between gap-3 px-4 py-2"><dt class="text-[var(--pl-muted)]">{{ chart.is_range ? 'Amplitude média (R̄)' : 'Linha central' }}</dt><dd class="pl-num">{{ number(limits.centre) }}</dd></div>
+          <div v-if="!chart.is_range" class="flex justify-between gap-3 px-4 py-2"><dt class="text-[var(--pl-muted)]">Desvio-padrão (s)</dt><dd class="pl-num">{{ number(chart.standard_deviation) }}</dd></div>
+          <div class="flex justify-between gap-3 px-4 py-2"><dt class="text-[var(--pl-muted)]">Aviso</dt><dd class="pl-num">{{ chart.is_range ? `≤ ${number(limits.upper_warning)}` : `${number(limits.lower_warning)} – ${number(limits.upper_warning)}` }}</dd></div>
+          <div class="flex justify-between gap-3 px-4 py-2"><dt class="text-[var(--pl-muted)]">Acção</dt><dd class="pl-num">{{ chart.is_range ? `≤ ${number(limits.upper_action)}` : `${number(limits.lower_action)} – ${number(limits.upper_action)}` }}</dd></div>
+          <div class="px-4 py-2">
             <dt class="text-[var(--pl-muted)]">{{ chart.limits_source_label }}<template v-if="chart.limits_point_count"> · {{ chart.limits_point_count }} pontos</template></dt>
             <dd class="mt-1 text-xs text-[var(--pl-muted)]">{{ [chart.limits_set_at, chart.limits_set_by].filter(Boolean).join(' · ') }}</dd>
             <dd v-if="chart.limits_basis" class="mt-2 text-xs text-[var(--pl-fg)]">{{ chart.limits_basis }}</dd>
           </div>
           <div v-if="permissions.edit" class="px-4 py-3">
-            <button type="button" class="ds-button ds-button-secondary w-full" :disabled="!canCompute || computeForm.processing" @click="computeLimits">
-              <CalculatorIcon class="h-4 w-4" aria-hidden="true" />
-              Recalcular a partir dos pontos
-            </button>
-            <p class="mt-2 text-xs text-[var(--pl-muted)]">Usa os {{ statistics.count }} pontos incluídos. Recalcule só com o método sob controlo.</p>
+            <dt class="sr-only">Cálculo dos limites</dt>
+            <dd>
+              <button type="button" class="ds-button ds-button-secondary w-full" :disabled="!canCompute || computeForm.processing" @click="computeLimits">
+                <CalculatorIcon class="h-4 w-4" aria-hidden="true" />
+                Recalcular a partir dos pontos
+              </button>
+              <p class="mt-2 text-xs text-[var(--pl-muted)]">Usa os {{ statistics.count }} pontos incluídos. Recalcule só com o método sob controlo.</p>
+            </dd>
           </div>
         </dl>
         <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem limites definidos.</p>

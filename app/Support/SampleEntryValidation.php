@@ -71,6 +71,7 @@ class SampleEntryValidation
             'collected_by_lab' => ['sometimes', 'boolean'],
             'collected_at' => ['nullable', 'date'],
             'client_submitted_info' => ['nullable', 'array'],
+            'client_submitted_info.priority' => ['nullable', Rule::in(SampleDeadline::PRIORITIES)],
             'client_submitted_info.request_origin' => ['nullable', Rule::in(['client', 'internal'])],
             'client_submitted_info.collection_type' => ['nullable', Rule::in(['direct', 'programmed'])],
             'client_submitted_info.collection_location' => ['nullable', 'string', 'max:255'],
@@ -145,7 +146,7 @@ class SampleEntryValidation
             ];
         }
 
-        return $rules;
+        return array_merge($rules, SampleDecisionRuleAgreement::rules($input, $sampleEntry));
     }
 
     /** @return array<string, string> */

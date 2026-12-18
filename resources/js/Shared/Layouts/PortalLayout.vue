@@ -1,6 +1,8 @@
 <template>
   <div class="lims-app-shell ds-app-canvas" :style="brandingCssVariables" :data-theme-preset="themePreset">
     <Head :title="pageTitle" />
+    <SessionWarning portal />
+    <a class="pl-skip" href="#portal-main">Saltar para o conteúdo</a>
     <header class="sticky top-0 z-40 border-b border-[var(--pl-line)] bg-[var(--pl-bg)]">
       <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
         <div class="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -8,11 +10,10 @@
             <Bars3Icon class="h-5 w-5" aria-hidden="true" />
           </button>
           <Link :href="route('portal.home')" class="flex items-center gap-3">
-            <img v-if="brandLogoUrl" class="h-6 w-auto max-w-16 object-contain sm:max-w-40" :src="brandLogoUrl" :alt="brandAppName">
-            <BrandMark v-else :width="48" :data-initials="brandInitials" />
+            <BrandMark :src="brandLogoUrl" :width="brandLogoUrl ? 160 : 48" class="max-w-16 sm:max-w-40 [&_img]:max-h-6" />
             <span class="hidden h-5 w-px bg-[var(--pl-line)] sm:block" aria-hidden="true" />
             <span class="sr-only sm:not-sr-only">
-              <span class="block text-[15px] font-bold leading-tight tracking-[-0.02em] text-[var(--pl-fg)]">{{ brandAppName }}</span>
+              <span class="block text-base font-bold leading-tight tracking-[-0.02em] text-[var(--pl-fg)]">{{ brandAppName }}</span>
               <span class="pl-k pl-faint mt-1 block">{{ labels.portalArea }}</span>
             </span>
           </Link>
@@ -36,7 +37,7 @@
               <ChevronDownIcon class="h-4 w-4 text-[var(--ds-text-soft)]" aria-hidden="true" />
             </button>
 
-            <div v-if="languageMenuOpen" class="ds-floating-panel absolute right-0 z-10 mt-1.5 w-44 p-1.5">
+            <div v-if="languageMenuOpen" class="ds-floating-panel absolute right-0 z-10 mt-2 w-44 p-2">
               <button
                 v-for="language in page.props?.languages?.data ?? []"
                 :key="language.value"
@@ -55,14 +56,15 @@
           </Link>
 
           <div class="relative">
-            <button type="button" class="ds-button ds-button-secondary gap-2.5 py-1 pl-1 pr-2.5" :aria-expanded="profileMenuOpen" @click="languageMenuOpen = false; profileMenuOpen = !profileMenuOpen">
+            <button type="button" class="ds-button ds-button-secondary gap-2 py-1 pl-1 pr-2" :aria-expanded="profileMenuOpen" @click="languageMenuOpen = false; profileMenuOpen = !profileMenuOpen">
+              <span class="sr-only">{{ labels.profile }}</span>
               <span class="pl-avatar h-7 w-7">{{ portalAccount?.name?.charAt(0)?.toUpperCase() || 'C' }}</span>
-              <span class="hidden max-w-40 truncate md:block">{{ portalAccount?.name || labels.customer }}</span>
+              <span class="sr-only md:not-sr-only md:max-w-40 md:truncate">{{ portalAccount?.name || labels.customer }}</span>
               <ChevronDownIcon class="h-4 w-4 text-[var(--ds-text-soft)]" aria-hidden="true" />
             </button>
 
-            <div v-if="profileMenuOpen" class="ds-floating-panel absolute right-0 mt-1.5 w-60 p-1.5">
-              <p class="truncate px-2.5 pb-1.5 pt-1 text-xs text-[var(--ds-text-soft)]">{{ portalAccount.email }}</p>
+            <div v-if="profileMenuOpen" class="ds-floating-panel absolute right-0 mt-2 w-60 p-2">
+              <p class="truncate px-2 pb-2 pt-1 text-xs text-[var(--ds-text-soft)]">{{ portalAccount.email }}</p>
               <Link :href="route('portal.profile')" class="app-menu-item hover:bg-[var(--ds-panel-muted)]" @click="profileMenuOpen = false">
                 <UserCircleIcon aria-hidden="true" />
                 {{ labels.portalProfile }}
@@ -99,7 +101,7 @@
           <Link :href="route('portal.requests.index', { new: 1 })" class="ds-button ds-button-primary mx-4 mb-2 justify-between" @click="sidebarOpen = false">
             {{ labels.newRequest }}<PlusIcon class="h-4 w-4" aria-hidden="true" />
           </Link>
-          <nav class="grid flex-1 content-start gap-0.5 overflow-y-auto py-2">
+          <nav class="grid flex-1 content-start gap-1 overflow-y-auto py-2">
             <Link
               v-for="item in navigation"
               :key="item.href"
@@ -116,18 +118,18 @@
       </div>
     </Dialog>
 
-    <div class="mx-auto flex max-w-7xl gap-9 px-4 pb-[calc(var(--bottombar-height)+3rem)] pt-9 sm:px-6 md:pb-16 lg:px-8">
-      <aside class="hidden w-60 shrink-0 lg:block">
-        <div class="sticky top-20">
-          <div class="flex items-center gap-2.5 px-2.5 pb-3">
+    <div class="mx-auto flex max-w-7xl gap-10 px-4 pb-[calc(var(--bottombar-height)+3rem)] pt-6 sm:px-6 md:pb-16 lg:px-8">
+      <aside class="hidden w-60 shrink-0 lg:block" :aria-label="labels.portalArea">
+        <div class="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto">
+          <div class="flex items-center gap-2 px-2 pb-3">
             <span class="pl-avatar">{{ portalAccount?.name?.charAt(0)?.toUpperCase() || 'C' }}</span>
             <span class="min-w-0">
-              <span class="block truncate text-[0.8125rem] font-medium leading-tight text-[var(--ds-text)]">{{ portalAccount.name || labels.customer }}</span>
-              <span class="block truncate text-xs leading-tight text-[var(--ds-text-soft)]">{{ portalAccount.customer || portalAccount.email }}</span>
+              <span class="block [overflow-wrap:anywhere] text-sm font-medium leading-tight text-[var(--ds-text)]">{{ portalAccount.name || labels.customer }}</span>
+              <span class="mt-1 block [overflow-wrap:anywhere] text-xs leading-tight text-[var(--ds-text-soft)]">{{ portalAccount.customer || portalAccount.email }}</span>
             </span>
           </div>
 
-          <nav class="grid gap-0.5 border-y border-[var(--pl-line)] py-2" :aria-label="labels.navigation">
+          <nav class="grid gap-1 border-y border-[var(--pl-line)] py-2" :aria-label="labels.navigation">
             <Link
               v-for="item in navigation"
               :key="item.href"
@@ -142,7 +144,7 @@
         </div>
       </aside>
 
-      <main class="min-w-0 flex-1">
+      <main id="portal-main" tabindex="-1" class="min-w-0 flex-1">
         <ToastList />
         <slot />
       </main>
@@ -170,10 +172,12 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { buildBrandingCssVariables } from '@/Utils/brandingPalette'
 import { isThemeShortcut, useTheme } from '@/Composables/useTheme'
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/vue'
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import ToastList from '@/Components/toast-list.vue'
+import SessionWarning from '@/Components/SessionWarning.vue'
 import { loadLanguageAsync } from 'laravel-vue-i18n'
 import BrandMark from '@/Components/brand/BrandMark.vue'
 import {
@@ -261,15 +265,10 @@ const dictionary = {
 
 const labels = computed(() => dictionary[page.props?.language] ?? dictionary.pt)
 const settings = computed(() => page.props?.settings ?? {})
+const brandingCssVariables = computed(() => buildBrandingCssVariables(settings.value))
 const themePreset = computed(() => settings.value.theme_preset || settings.value.app_theme_preset || 'corporate')
 const brandLogoUrl = computed(() => settings.value.logo_url || settings.value.app_logo_url || null)
 const brandAppName = computed(() => settings.value.app_name || 'Espaço laboratorial')
-const brandInitials = computed(() => brandAppName.value
-  .split(/\s+/)
-  .filter(Boolean)
-  .slice(0, 2)
-  .map((word) => word.charAt(0).toUpperCase())
-  .join('') || 'LW')
 const activeLanguageLabel = computed(() => {
   const active = page.props?.languages?.data?.find((item) => item.value === page.props?.language)
 

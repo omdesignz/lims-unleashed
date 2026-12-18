@@ -6,13 +6,13 @@
             <div :class="[stepIdx === 0 ? 'rounded-t-[1.35rem] border-b-0 lg:rounded-l-[1.35rem] lg:rounded-tr-none' : '', stepIdx === steps.length - 1 ? 'rounded-b-[1.35rem] border-t-0 lg:rounded-r-[1.35rem] lg:rounded-bl-none' : '', 'overflow-hidden border border-[color:var(--ds-border)] bg-[color:var(--ds-panel)] lg:border-0']">
               <a v-if="step.status === 'complete'" :href="step.href" class="group">
                 <span class="absolute left-0 top-0 h-full w-1 bg-transparent group-hover:bg-[rgb(var(--primary-200-rgb))] dark:group-hover:bg-[rgb(var(--primary-500-rgb)/0.35)] lg:bottom-0 lg:top-auto lg:h-1 lg:w-full" aria-hidden="true" />
-                <span :class="[stepIdx !== 0 ? 'lg:pl-9' : '', 'flex items-start px-6 py-5 text-sm font-medium']">
+                <span :class="[stepIdx !== 0 ? 'lg:pl-10' : '', 'flex items-start px-6 py-5 text-sm font-medium']">
                   <span class="shrink-0">
                     <span class="flex size-10 items-center justify-center rounded-full bg-[rgb(var(--primary-800-rgb))] shadow-sm dark:bg-[rgb(var(--primary-500-rgb))]">
                       <CheckIcon class="size-6 text-white dark:text-[var(--ds-panel)]" aria-hidden="true" />
                     </span>
                   </span>
-                  <span class="ml-4 mt-0.5 flex min-w-0 flex-col">
+                  <span class="ml-4 mt-1 flex min-w-0 flex-col">
                     <span class="text-sm font-semibold text-[color:var(--ds-text)]">{{ step.name }}</span>
                     <span class="text-sm font-medium text-[color:var(--ds-text-muted)]">{{ step.description }}</span>
                   </span>
@@ -20,13 +20,13 @@
               </a>
               <a v-else-if="step.status === 'current'" :href="step.href" aria-current="step">
                 <span class="absolute left-0 top-0 h-full w-1 bg-[rgb(var(--primary-700-rgb))] dark:bg-[rgb(var(--primary-400-rgb))] lg:bottom-0 lg:top-auto lg:h-1 lg:w-full" aria-hidden="true" />
-                <span :class="[stepIdx !== 0 ? 'lg:pl-9' : '', 'flex items-start px-6 py-5 text-sm font-medium']">
+                <span :class="[stepIdx !== 0 ? 'lg:pl-10' : '', 'flex items-start px-6 py-5 text-sm font-medium']">
                   <span class="shrink-0">
                     <span class="flex size-10 items-center justify-center rounded-full border-2 border-[rgb(var(--primary-700-rgb))] bg-[rgb(var(--primary-50-rgb))] dark:border-[rgb(var(--primary-300-rgb))] dark:bg-[rgb(var(--primary-500-rgb)/0.14)]">
                       <span class="font-semibold text-[rgb(var(--primary-800-rgb))] dark:text-[rgb(var(--primary-100-rgb))]">{{ step.id }}</span>
                     </span>
                   </span>
-                  <span class="ml-4 mt-0.5 flex min-w-0 flex-col">
+                  <span class="ml-4 mt-1 flex min-w-0 flex-col">
                     <span class="text-sm font-semibold text-[rgb(var(--primary-800-rgb))] dark:text-[rgb(var(--primary-100-rgb))]">{{ step.name }}</span>
                     <span class="text-sm font-medium text-[color:var(--ds-text-muted)]">{{ step.description }}</span>
                   </span>
@@ -34,13 +34,13 @@
               </a>
               <a v-else :href="step.href" class="group">
                 <span class="absolute left-0 top-0 h-full w-1 bg-transparent group-hover:bg-[color:var(--ds-border-strong)] lg:bottom-0 lg:top-auto lg:h-1 lg:w-full" aria-hidden="true" />
-                <span :class="[stepIdx !== 0 ? 'lg:pl-9' : '', 'flex items-start px-6 py-5 text-sm font-medium']">
+                <span :class="[stepIdx !== 0 ? 'lg:pl-10' : '', 'flex items-start px-6 py-5 text-sm font-medium']">
                   <span class="shrink-0">
                     <span class="flex size-10 items-center justify-center rounded-full border-2 border-[color:var(--ds-border-strong)] bg-[color:var(--ds-panel-raised)]">
                       <span class="font-semibold text-[color:var(--ds-text-muted)]">{{ step.id }}</span>
                     </span>
                   </span>
-                  <span class="ml-4 mt-0.5 flex min-w-0 flex-col">
+                  <span class="ml-4 mt-1 flex min-w-0 flex-col">
                     <span class="text-sm font-semibold text-[color:var(--ds-text-muted)]">{{ step.name }}</span>
                     <span class="text-sm font-medium text-[color:var(--ds-text-soft)]">{{ step.description }}</span>
                   </span>

@@ -14,7 +14,7 @@
     />
 
     <form class="pl-filter" role="search" data-testid="document-library-toolbar" @submit.prevent>
-      <label for="document-search" class="pl-filter-prompt">Filtro://</label>
+      <label for="document-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput
         id="document-search"
         v-model="searchQuery"
@@ -139,8 +139,8 @@
 
               <td class="min-w-80">
                 <div class="flex items-start gap-3">
-                  <FolderIcon v-if="file.type === 'folder'" class="mt-0.5 h-4 w-4 shrink-0 text-[var(--pl-accent-text)]" aria-hidden="true" />
-                  <DocumentIcon v-else class="mt-0.5 h-4 w-4 shrink-0 text-[var(--pl-muted)]" aria-hidden="true" />
+                  <FolderIcon v-if="file.type === 'folder'" class="mt-1 h-4 w-4 shrink-0 text-[var(--pl-accent-text)]" aria-hidden="true" />
+                  <DocumentIcon v-else class="mt-1 h-4 w-4 shrink-0 text-[var(--pl-muted)]" aria-hidden="true" />
                   <div class="min-w-0">
                     <button
                       type="button"
@@ -149,10 +149,10 @@
                     >
                       {{ file.name }}
                     </button>
-                    <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                      <span class="text-[12.5px] text-[var(--pl-muted)]">{{ file.type === 'folder' ? 'Pasta' : (file.document_type || 'Ficheiro') }}</span>
+                    <div class="mt-1 flex flex-wrap items-center gap-2">
+                      <span class="text-xs text-[var(--pl-muted)]">{{ file.type === 'folder' ? 'Pasta' : (file.document_type || 'Ficheiro') }}</span>
                       <StatusChip v-if="file.status" :tone="statusTone(file)">{{ formatStatusLabel(file.status) }}</StatusChip>
-                      <span v-if="file.document_number" class="pl-num text-[12px] text-[var(--pl-muted)]">{{ file.document_number }}</span>
+                      <span v-if="file.document_number" class="pl-num text-xs text-[var(--pl-muted)]">{{ file.document_number }}</span>
                       <span v-if="file.revision_code" class="pl-tag">{{ file.revision_code }}</span>
                       <StatusChip v-if="isReviewOverdue(file)" tone="bad">Revisão em atraso</StatusChip>
                     </div>
@@ -266,7 +266,7 @@
           <p class="text-sm text-[var(--pl-muted)]">{{ $t('gestlab.general.labels.vap_filemanager.please_wait') }}</p>
           <template v-if="Object.keys(uploadProgress).length > 0">
             <div class="pl-bar"><i :style="{ width: `${totalProgress}%` }"></i></div>
-            <span class="pl-num text-[12px] text-[var(--pl-muted)]">{{ totalProgress }}% {{ $t('gestlab.general.labels.vap_filemanager.complete') }}</span>
+            <span class="pl-num text-xs text-[var(--pl-muted)]">{{ totalProgress }}% {{ $t('gestlab.general.labels.vap_filemanager.complete') }}</span>
           </template>
         </div>
       </div>
@@ -308,7 +308,7 @@
           <div class="grid gap-6 p-6">
             <div class="ds-field-group">
               <span class="ds-field-label">{{ $t('gestlab.general.labels.vap_filemanager.destination_folder') }}</span>
-              <comboboxEnhanced v-model="movingToFolderId" :load-options="loadFolders" />
+              <Combobox v-model="movingToFolderId" :load-options="loadFolders" />
             </div>
             <div class="flex justify-end gap-3">
               <button type="button" class="ds-button ds-button-quiet" @click="showMoveDialog = false">{{ $t('gestlab.general.buttons.cancel') }}</button>
@@ -457,7 +457,7 @@
           <div class="grid gap-5 p-6">
             <div class="ds-field-group">
               <span class="ds-field-label">Destinatário</span>
-              <comboboxEnhanced v-model="shareRecipient" :load-options="loadUsers" />
+              <Combobox v-model="shareRecipient" :load-options="loadUsers" />
             </div>
             <BaseSelect v-model="shareAccess" :label="$t('gestlab.general.labels.vap_filemanager.permissions')">
               <option value="read">{{ $t('gestlab.general.labels.vap_filemanager.read') }}</option>
@@ -563,6 +563,7 @@
 </template>
 
 <script setup lang="ts">
+import { Search } from '@lucide/vue'
 import { ref, computed, watch } from 'vue'
 import { Dialog, DialogPanel, DialogTitle, Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
 import {
@@ -592,12 +593,12 @@ import FilePreview from './file-preview.vue'
 import FileVersionHistory from './file-version-history.vue'
 import TagManager from './tag-manager.vue'
 import { useFileStore } from '../../Stores/fileStore'
-import axios from 'axios'
-import { useToast } from 'vue-toastification'
+import axios from '@/lib/http'
+import toast from '@/Stores/toast'
 import { useDebounceFn } from '@vueuse/core'
 import Breadcrumbs from './breadcrumbs.vue'
 import { trans } from 'laravel-vue-i18n';
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue';
+import Combobox from '@/Components/combobox.vue';
 import { loadSelectOptions, optionMappers } from '@/Utils/selectOptions';
 
 type ComboboxOption = {
@@ -605,7 +606,6 @@ type ComboboxOption = {
   label: string
 }
 
-const toast = useToast()
 const fileStore = useFileStore()
 const fileInput = ref<HTMLInputElement | null>(null)
 const folderInput = ref<HTMLInputElement | null>(null)
@@ -925,7 +925,6 @@ async function handleFileDrop(event: DragEvent, targetFolderId: string | null = 
             await fileStore.uploadSingleFile(formData)
           } catch (error) {
             reportDevError('Error uploading file:', error)
-            // toast.error(`Failed to upload: ${file.name}`)
             toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_uploading_file') + ' - ' + file.name)
           }
         }
@@ -940,7 +939,6 @@ async function handleFileDrop(event: DragEvent, targetFolderId: string | null = 
     }
   } catch (error) {
     reportDevError('Error handling drop:', error)
-    // toast.error('Failed to process dropped items')
     toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_failed_to_process_dropped_items'))
   } finally {
     isUploading.value = false
@@ -968,7 +966,6 @@ async function processDirectoryEntry(entry: any, parentId: string | null = null)
     }
   } catch (error) {
     reportDevError(`Error processing directory ${entry.name}:`, error)
-    // toast.error(`Failed to process directory: ${entry.name}`)
     toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_failed_to_process_folder') + ' - ' + entry.name)
   }
 }
@@ -986,7 +983,6 @@ async function processFileEntry(entry: any, parentId: string | null = null) {
     await fileStore.uploadSingleFile(formData)
   } catch (error) {
     reportDevError(`Error processing file ${entry.name}:`, error)
-    // toast.error(`Failed to upload: ${entry.name}`)
     toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_uploading_file') + ' - ' + entry.name)
   } finally {
     delete uploadProgress.value[entry.fullPath]
@@ -1048,7 +1044,6 @@ async function handleDrop(event: DragEvent, targetId: string | null = null) {
     
     // Only allow dropping into folders or root
     if (targetId && (!targetFile || targetFile.type !== 'folder')) {
-    //   toast.error('Files can only be moved to folders')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_files_can_only_be_moved_to_folders'))
       return
     }
@@ -1056,7 +1051,6 @@ async function handleDrop(event: DragEvent, targetId: string | null = null) {
     // Check if the dragged item exists
     const draggedFile = fileStore.files.find(f => f.id === draggedItem.value)
     if (!draggedFile) {
-    //   toast.error('Source file not found')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_source_file_not_found'))
       return
     }
@@ -1084,7 +1078,6 @@ async function handleDrop(event: DragEvent, targetId: string | null = null) {
       }
 
       if (hasCircular) {
-        // toast.error('Cannot move a folder into its own subfolder')
         toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_cannot_move_folder_into_its_own_subfolder'))
         return
       }
@@ -1097,7 +1090,6 @@ async function handleDrop(event: DragEvent, targetId: string | null = null) {
     fileStore.fetchFiles();
   } catch (error) {
     reportDevError('Error moving file:', error)
-    // toast.error('Failed to move item')
     toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_move_item'))
   } finally {
     draggedItem.value = null
@@ -1170,7 +1162,6 @@ async function previewItem(id: string) {
     }
     showPreviewDialog.value = true
   } catch (error) {
-    // toast.error('Failed to load file preview')
     toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_failed_to_load_preview'))
     reportDevError('Error loading preview:', error)
   }
@@ -1321,13 +1312,11 @@ async function handleFolderUpload(event: Event) {
           });
         } catch (error: any) {
           reportDevError(`Failed to carregamento file ${file.name}:`, error)
-        //   toast.error(`Failed to upload ${file.name}`);
           toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_uploading_file') + ' - ' + file.name);
         }
       }
     }
 
-    // toast.success('Folder uploaded successfully');
     toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.folder_uploaded'));
 
     fileStore.fetchFiles();

@@ -34,5 +34,5 @@ test('procurement decisions compile with one root, accessible errors and quantit
   assert.match(source, /role="alert"/)
   assert.match(source, /Object.values\(actionForm.errors\)/)
   assert.match(source, /Object.values\(conversionForm.errors\)/)
-  assert.match(source, /:aria-label="`Quantidade aprovada:/)
+  assert.match(source, /:aria-label="`\$\{isReview \? 'Quantidade revista' : 'Quantidade aprovada'\}: \$\{item\.name\}`"/)
 })

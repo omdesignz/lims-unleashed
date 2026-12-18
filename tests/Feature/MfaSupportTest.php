@@ -2,8 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Actions\Fortify\DisableTwoFactorAuthentication;
-use App\Actions\Fortify\EnableTwoFactorAuthentication;
 use App\Models\Customer;
 use App\Models\Role;
 use App\Models\User;
@@ -32,16 +30,20 @@ class MfaSupportTest extends TestCase
     {
         $user = $this->verifiedAdmin();
 
-        app(EnableTwoFactorAuthentication::class)($user);
+        $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson(route('two-factor.enable'))->assertSuccessful();
         $user->refresh();
 
         $this->assertNotNull($user->two_factor_secret);
+        $this->assertCount(8, $user->recoveryCodes());
         $this->assertNull($user->two_factor_confirmed_at);
+        $this->assertFalse($user->hasEnabledTwoFactorAuthentication());
 
-        app(DisableTwoFactorAuthentication::class)($user);
+        $this->deleteJson(route('two-factor.disable'))->assertSuccessful();
         $user->refresh();
 
         $this->assertNull($user->two_factor_secret);
+        $this->assertNull($user->two_factor_recovery_codes);
         $this->assertNull($user->two_factor_confirmed_at);
     }
 
@@ -54,16 +56,20 @@ class MfaSupportTest extends TestCase
             'email' => 'mfa-portal-'.fake()->uuid().'@lims-unleashed.test',
         ]);
 
-        app(EnableTwoFactorAuthentication::class)($warehouse);
+        $this->actingAs($warehouse, 'portal')->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson(route('portal.two-factor.enable'))->assertSuccessful();
         $warehouse->refresh();
 
         $this->assertNotNull($warehouse->two_factor_secret);
+        $this->assertCount(8, $warehouse->recoveryCodes());
         $this->assertNull($warehouse->two_factor_confirmed_at);
+        $this->assertFalse($warehouse->hasEnabledTwoFactorAuthentication());
 
-        app(DisableTwoFactorAuthentication::class)($warehouse);
+        $this->deleteJson(route('portal.two-factor.disable'))->assertSuccessful();
         $warehouse->refresh();
 
         $this->assertNull($warehouse->two_factor_secret);
+        $this->assertNull($warehouse->two_factor_recovery_codes);
         $this->assertNull($warehouse->two_factor_confirmed_at);
     }
 }

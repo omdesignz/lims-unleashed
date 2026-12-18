@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CreditNote;
 use App\Models\CreditNoteItem;
+use App\Models\EnvironmentalCondition;
 use App\Models\ExportCertificate;
 use App\Models\ExportCertificateItem;
 use App\Models\ImportCertificate;
@@ -14,10 +15,15 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\InvoiceReceipt;
 use App\Models\Occurrence;
+use App\Models\ProficiencyTest;
 use App\Models\Proposal;
+use App\Models\QualityCertificate;
+use App\Models\QualityCertificateRevision;
 use App\Models\Quote;
 use App\Models\QuoteItem;
 use App\Models\Receipt;
+use App\Models\ResponsibilityMatrixEntry;
+use App\Models\UncertaintySource;
 use App\Models\VAPLab;
 use App\Models\VAPProposal;
 use Illuminate\Database\Query\Builder;
@@ -53,15 +59,23 @@ class ProposalActivityAccess
     {
         $labId = (int) request()->attributes->get('proposal_laboratory_id', 0);
         $operator = app(LaboratoryWorkflowOwnership::class)->eligibleUsers($labId)->find(request()->user('web')?->id);
-        $canView = $operator?->can('view_users') && VAPLab::query()->whereKey($labId)->exists()
-            && request()->hasSession() && ! request()->session()->has('impersonate');
-        $logNames = ['laboratory_membership', 'personnel_qualifications'];
+        $local = $operator && VAPLab::query()->whereKey($labId)->exists() && request()->hasSession()
+            && ! request()->session()->has('impersonate');
+        $access = [
+            'laboratory_membership' => ['view_users'],
+            'personnel_qualifications' => ['view_users'],
+            EnvironmentalCondition::LOG => ['view_temperatures'],
+            ProficiencyTest::LOG => ['view_proficiency_tests'],
+            ResponsibilityMatrixEntry::LOG => ResponsibilityMatrixEntry::READ,
+            UncertaintySource::LOG => UncertaintySource::READ,
+        ];
+        $visible = $local ? array_keys(array_filter($access, fn (array $permissions) => $operator->canAny($permissions))) : [];
 
-        return $query->where(function (Builder $visibility) use ($table, $labId, $canView, $logNames): void {
-            $visibility->whereNull("{$table}.log_name")->orWhereNotIn("{$table}.log_name", $logNames);
-            if ($canView) {
-                $visibility->orWhere(function (Builder $owned) use ($table, $labId, $logNames): void {
-                    $owned->whereIn("{$table}.log_name", $logNames)->where("{$table}.properties->lab_id", $labId);
+        return $query->where(function (Builder $visibility) use ($table, $labId, $visible, $access): void {
+            $visibility->whereNull("{$table}.log_name")->orWhereNotIn("{$table}.log_name", array_keys($access));
+            if ($visible) {
+                $visibility->orWhere(function (Builder $owned) use ($table, $labId, $visible): void {
+                    $owned->whereIn("{$table}.log_name", $visible)->where("{$table}.properties->lab_id", $labId);
                 });
             }
         });
@@ -160,6 +174,18 @@ class ProposalActivityAccess
         }
         $labId = (int) request()->attributes->get('proposal_laboratory_id');
         $operator = app(LaboratoryWorkflowOwnership::class)->eligibleUsers($labId)->find(request()->user('web')?->id);
+        $reports = QualityCertificate::withTrashed()->select('id');
+        $reportTypes = ['quality_certificate', QualityCertificate::class];
+        $revisionTypes = ['quality_certificate_revision', QualityCertificateRevision::class];
+        $query->where(function (Builder $visible) use ($table, $operator, $reports, $reportTypes, $revisionTypes): void {
+            $visible->whereNull("{$table}.subject_type")->orWhereNotIn("{$table}.subject_type", [...$reportTypes, ...$revisionTypes]);
+            if ($operator?->can('view_quality_certificates')) {
+                $visible->orWhere(fn (Builder $records) => $records->whereIn("{$table}.subject_type", $reportTypes)
+                    ->whereIn("{$table}.subject_id", $reports->toBase()));
+                $visible->orWhere(fn (Builder $records) => $records->whereIn("{$table}.subject_type", $revisionTypes)
+                    ->whereIn("{$table}.subject_id", QualityCertificateRevision::withTrashed()->select('id')->whereIn('quality_certificate_id', $reports)->toBase()));
+            }
+        });
         foreach ([
             'invoice' => [Invoice::class, 'view_invoices'],
             'invoice_item' => [InvoiceItem::class, 'view_invoices'],

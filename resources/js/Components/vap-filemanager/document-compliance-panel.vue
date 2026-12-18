@@ -40,7 +40,7 @@
           <li v-for="item in checklist" :key="item.label" class="pl-row items-start">
             <span class="min-w-0">
               <span class="block font-medium">{{ item.label }}</span>
-              <span class="block text-[12.5px] leading-5 text-[var(--pl-muted)]">{{ item.help }}</span>
+              <span class="block text-xs leading-5 text-[var(--pl-muted)]">{{ item.help }}</span>
             </span>
             <StatusChip :tone="item.ok ? 'ok' : 'wait'">{{ item.ok ? 'Cumprido' : 'Em falta' }}</StatusChip>
           </li>
@@ -94,16 +94,16 @@
 </template>
 
 <script setup lang="ts">
-import axios from 'axios'
+import { laboratoryDate } from '@/Utils/presentation.mjs'
+import axios from '@/lib/http'
 import { computed, reactive, watch, ref } from 'vue'
-import { useToast } from 'vue-toastification'
+import toast from '@/Stores/toast'
 import { useFileStore } from '@/Stores/fileStore'
 import { trans } from 'laravel-vue-i18n'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
 
 const fileStore = useFileStore()
-const toast = useToast()
 const busy = ref(false)
 
 const selectedFile = computed(() => {
@@ -250,8 +250,8 @@ watch(selectedFile, (file) => {
   form.category = file?.category || ''
   form.confidentiality_level = file?.confidentiality_level || 'internal'
   form.retention_period_days = file?.retention_period_days ? String(file.retention_period_days) : ''
-  form.review_due_at = file?.review_due_at ? String(file.review_due_at).slice(0, 10) : ''
-  form.effective_at = file?.effective_at ? String(file.effective_at).slice(0, 10) : ''
+  form.review_due_at = laboratoryDate(file?.review_due_at)
+  form.effective_at = laboratoryDate(file?.effective_at)
   form.is_controlled = file?.is_controlled ?? true
   form.requires_periodic_review = file?.requires_periodic_review ?? true
   form.change_reason = ''

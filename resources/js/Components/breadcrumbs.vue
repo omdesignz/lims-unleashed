@@ -1,6 +1,6 @@
 <template>
   <nav :aria-label="$t('gestlab.general.navigation.breadcrumb')" class="flex">
-    <ol role="list" class="flex flex-wrap items-center gap-1.5 rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] px-3 py-2 shadow-[var(--ds-shadow-control)] backdrop-blur">
+    <ol role="list" class="flex flex-wrap items-center gap-2 rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] px-3 py-2 shadow-[var(--ds-shadow-control)] backdrop-blur">
       <!-- Home -->
       <li>
         <div>
@@ -15,7 +15,7 @@
       </li>
 
       <!-- Pages -->
-      <li v-for="page in pages" :key="page.name" class="flex items-center gap-1.5">
+      <li v-for="page in pages" :key="page.name" class="flex items-center gap-2">
         <ChevronRightIcon
           class="h-4 w-4 flex-shrink-0 text-[var(--ds-text-soft)]"
           aria-hidden="true"

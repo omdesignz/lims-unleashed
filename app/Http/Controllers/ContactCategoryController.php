@@ -64,11 +64,7 @@ class ContactCategoryController extends Controller
     {
         abort_if(! auth()->user()->can('add_contact_categories'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('ContactCategories/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -108,10 +104,7 @@ class ContactCategoryController extends Controller
         // Find the record
         $record = ContactCategory::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('ContactCategories/Edit', [
-            'record' => ContactCategoryResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', ContactCategoryResource::make($record));
     }
 
     /**

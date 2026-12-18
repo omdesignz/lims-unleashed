@@ -7,6 +7,7 @@ use App\Models\Permission;
 use App\Models\Result;
 use App\Models\User;
 use App\Models\VAPSampleEntry;
+use App\Services\LaboratoryApprovalChain;
 use App\Services\LaboratoryWorkflowOwnership;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -98,6 +99,11 @@ class LaboratoryWorkflowNotifier
 
         if (! $entry || ! in_array($stage, ['verify', 'approve'], true)) {
             return;
+        }
+
+        // Laboratories with two approvals have no verifiers: the result waits for approval.
+        if ($stage === 'verify' && ! app(LaboratoryApprovalChain::class)->forLab((int) $entry->lab_id)->requiresVerification()) {
+            $stage = 'approve';
         }
 
         $permission = $stage === 'verify' ? 'verify_results' : 'approve_results';

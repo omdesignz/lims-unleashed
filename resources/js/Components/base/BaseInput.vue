@@ -29,8 +29,8 @@
     :placeholder="placeholder"
     :disabled="disabled"
     :required="required"
-    :aria-invalid="Boolean(error)"
-    :aria-describedby="describedBy"
+    :aria-invalid="error ? true : (attrs['aria-invalid'] ?? false)"
+    :aria-describedby="describedBy ?? attrs['aria-describedby']"
     :class="baseInputClasses"
     @input="handleInput"
     @change="handleChange"
@@ -57,9 +57,9 @@
         :placeholder="placeholder"
         :disabled="disabled"
         :required="required"
-        :aria-invalid="Boolean(error)"
-        :aria-describedby="describedBy"
-        :class="[baseInputClasses, $slots.leading ? 'pl-9' : '', $slots.trailing ? 'pr-9' : '']"
+        :aria-invalid="error ? true : (attrs['aria-invalid'] ?? false)"
+        :aria-describedby="describedBy ?? attrs['aria-describedby']"
+        :class="[baseInputClasses, $slots.leading ? 'pl-10' : '', $slots.trailing ? 'pr-10' : '']"
         @input="handleInput"
         @change="handleChange"
       />
@@ -73,7 +73,6 @@
 </template>
 
 <script setup>
-import DateTimePicker from '@/Components/base/DateTimePicker.vue'
 import { computed, ref, useAttrs, useId, useSlots } from 'vue'
 
 defineOptions({
@@ -146,7 +145,7 @@ const controlId = computed(() => attrs.id || attrs.name || `field-${generatedId}
 const hintId = computed(() => `${controlId.value}-hint`)
 const errorId = computed(() => `${controlId.value}-error`)
 const describedBy = computed(() => props.error ? errorId.value : (props.hint ? hintId.value : undefined))
-const isDateTimeField = computed(() => ['date', 'datetime-local', 'time'].includes(props.type))
+const isDateTimeField = computed(() => ['date', 'datetime-local'].includes(props.type))
 const isBare = computed(() => !props.label && !props.hint && !props.error && !slots.leading && !slots.trailing)
 const resolvedValue = computed(() => props.modelValue === undefined ? (props.value ?? '') : props.modelValue)
 const baseInputClasses = computed(() => [

@@ -202,12 +202,13 @@ class LimsWriteSmokeTest extends TestCase
             'warehouse_id' => $warehouse->id, 'department_id' => $department->id,
             'collection_product_id' => $collectionProduct->id,
         ]);
-        $code = LabCode::query()->create(['collection_id' => $collectionProduct->id, 'cl_month' => now()->format('y/m')]);
+        $code = LabCode::query()->create(['collection_id' => $collectionProduct->id, 'cl_month' => now()->format('y/m'), 'codeable_type' => 'analysis']);
         $sample = Sample::query()->create(['cl_id' => $code->id, 'sample_month' => now()->format('y/m')]);
         $analysis = Analysis::query()->create([
             'cl_id' => $code->id, 'sample_id' => $sample->id, 'profile_id' => $profile->id,
             'product_id' => $product->id, 'department_id' => $department->id, 'type_id' => $profile->category_id,
         ]);
+        $code->forceFill(['codeable_id' => $analysis->id])->save();
 
         $results = [];
         foreach ($profile->parameters()->limit($resultCount)->get() as $parameter) {
@@ -239,6 +240,7 @@ class LimsWriteSmokeTest extends TestCase
         $result = $this->resultWorkflowFixture($user, verified: $approved)['result'];
         if ($approved) {
             $result->forceFill(['approved_by_id' => $user->id, 'approved_by' => $user->name, 'approved_date' => now(), 'approved_value' => '1.5'])->save();
+            $result->resultable->forceFill(['status' => true, 'end_date' => now()])->save();
         }
 
         return app(AnalysisReportService::class)->ensureForCollectionProduct($result->code->collection, $user->id);
@@ -2318,6 +2320,7 @@ class LimsWriteSmokeTest extends TestCase
         $lab = VAPLab::query()->firstOrFail();
         $department = Department::query()->firstOrFail();
         $warehouse = Warehouse::query()->firstOrFail();
+        $this->qualifyUser($user, ['sample_intake_validation'], $department);
 
         $this->actingAs($user)
             ->post(route('vap_samples.samples.store'), [

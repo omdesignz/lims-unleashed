@@ -56,3 +56,39 @@ export function safePreviewCssUrl(value) {
 
   return mediaUrl ? `url("${escapePreviewCssString(mediaUrl)}")` : ''
 }
+
+export function safeCssColorValue(value, fallback = '') {
+  const color = String(value || '').trim()
+
+  if (!color) {
+    return fallback
+  }
+
+  if (/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)) {
+    return color
+  }
+
+  if (/^(?:rgb|rgba|hsl|hsla)\([0-9\s,.%+-]+\)$/i.test(color)) {
+    return color
+  }
+
+  if (/^[a-z][a-z0-9-]{2,32}$/i.test(color)) {
+    return color
+  }
+
+  return fallback
+}
+
+export function safeCssImageFitValue(value, fallback = 'cover') {
+  const fit = String(value || '').trim()
+
+  return ['cover', 'contain', 'auto'].includes(fit) ? fit : fallback
+}
+
+export function safeCssRepeatValue(value, fallback = 'no-repeat') {
+  const repeat = String(value || '').trim()
+
+  return ['no-repeat', 'repeat', 'repeat-x', 'repeat-y'].includes(repeat) ? repeat : fallback
+}
+
+export { safeCssPositionValue } from './report-studio-image-position.mjs'

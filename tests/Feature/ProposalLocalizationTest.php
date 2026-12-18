@@ -13,6 +13,8 @@ class ProposalLocalizationTest extends TestCase
             resource_path('js/Pages/VAPProposals/Index.vue'),
             resource_path('js/Pages/VAPProposals/Create.vue'),
             resource_path('js/Pages/VAPProposals/Edit.vue'),
+            resource_path('js/Components/documents/ProposalEditor.vue'),
+            resource_path('js/Components/documents/DocumentPreview.vue'),
             resource_path('js/Pages/VAPProposals/Show.vue'),
             resource_path('js/Pages/VAPProposalTemplates/Index.vue'),
             resource_path('js/Pages/VAPProposalTemplates/Create.vue'),
@@ -36,5 +38,39 @@ class ProposalLocalizationTest extends TestCase
         }
 
         $this->assertSame([], $missingKeys, "Missing Portuguese proposal translations:\n".implode("\n", $missingKeys));
+    }
+
+    public function test_template_library_actions_and_filters_have_portuguese_and_english_labels(): void
+    {
+        $source = file_get_contents(resource_path('js/Pages/VAPProposalTemplates/Index.vue'));
+        preg_match_all("/\\btext\\('([a-z_.]*[a-z_])'/", $source, $matches);
+        $this->assertNotEmpty($matches[1]);
+        $details = file_get_contents(resource_path('js/Pages/VAPProposalTemplates/Show.vue'));
+        preg_match_all("/\\blabel\\('([a-z_]+)'/", $details, $detailsMatches);
+        $this->assertNotEmpty($detailsMatches[1]);
+        $keys = ['show.cannot_delete', 'show.show_raw', 'show.hide_raw', 'show.activate', 'show.deactivate', 'show.pending', 'show.rejected', 'show.accepted',
+            'list.summary', 'stats.accepted', 'stats.used', 'stats.active', 'stats.inactive', 'active', 'inactive',
+            'filters.all', 'filters.active', 'filters.inactive', 'import.busy', 'import.process', 'quick_actions.report', 'list.title'];
+        foreach (['pt', 'en'] as $locale) {
+            foreach (array_unique([...$matches[1], ...$keys, ...array_map(fn (string $key): string => 'show.'.$key, $detailsMatches[1])]) as $key) {
+                $path = 'gestlab.general.labels.vap_proposal_templates.'.$key;
+                $this->assertTrue(Lang::hasForLocale($path, $locale), "{$locale} {$path}");
+            }
+        }
+    }
+
+    public function test_proposal_editor_copy_is_available_in_portuguese_and_english(): void
+    {
+        $source = file_get_contents(resource_path('js/Components/documents/ProposalEditor.vue'));
+        preg_match_all("/\btext\('([a-z_]+)'\)/", $source, $matches);
+
+        $this->assertNotEmpty($matches[1]);
+        $keys = array_unique([...$matches[1], 'discount', 'tax', 'subtotal', 'submit_edit', 'submit_new', 'matrix', 'parameter']);
+        foreach (['pt', 'en'] as $locale) {
+            foreach ($keys as $key) {
+                $path = "gestlab.general.labels.vap_proposals.editor.{$key}";
+                $this->assertTrue(Lang::hasForLocale($path, $locale), "{$locale} {$path}");
+            }
+        }
     }
 }

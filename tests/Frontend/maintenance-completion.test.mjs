@@ -174,3 +174,48 @@ test('archive UI offers restoration without false deletion or notification promi
   assert.match(detail, /:aria-busy="archiving"/)
   assert.match(detail, /archiveMessage/)
 })
+
+test('confirmation is deferred, cannot be doubled, and is cancelled when leaving a screen', async () => {
+  const source = readFileSync(new URL('../../resources/js/Composables/useConfirmation.js', import.meta.url), 'utf8')
+  let leave
+  const { decision, confirm } = new Function('shallowRef', 'onBeforeUnmount',
+    source.replace(/^import.*\n/, '').replace('export function', 'function') + '\nreturn useConfirmation()',
+  )(value => ({ value }), dispose => { leave = dispose })
+  const approval = confirm({ title: 'Arquivar tarefa?', confirm: 'Arquivar' })
+  assert.equal(decision.value.title, 'Arquivar tarefa?')
+  assert.equal(await confirm({ title: 'Outra tarefa' }), false)
+  decision.value.onConfirmed()
+  assert.equal(await approval, true)
+  assert.equal(decision.value, null)
+  const cancel = confirm({ title: 'Concluir?' })
+  decision.value.onCanceled()
+  assert.equal(await cancel, false)
+  const interrupted = confirm({ title: 'Concluir?' })
+  leave()
+  assert.equal(await interrupted, false)
+  assert.equal(decision.value, null)
+})
+
+test('completion feedback respects zero deliveries, service errors and active requests', async () => {
+  const detail = readFileSync(new URL('../../resources/js/Pages/VAPMaintenance/Tasks/Show.vue', import.meta.url), 'utf8')
+  const body = detail.match(/const notifyCompletion = async \(\) => \{([\s\S]*?)\n\}/)[1]
+  const request = { processing: true, errors: {}, async post() { return { success: false, message: 'Nenhum aviso enviado.' } } }
+  const error = { value: '' }
+  const message = { value: '' }
+  const notify = new Function('props', 'notificationRequest', 'notificationError', 'notificationMessage', 'route',
+    `return async () => {${body}}`)({ task: { id: 1 }, can: { edit: true } }, request, error, message, name => name)
+  await notify()
+  assert.equal(error.value, '')
+  request.processing = false
+  await notify()
+  assert.equal(error.value, 'Nenhum aviso enviado.')
+  assert.equal(message.value, '')
+  request.post = async () => ({ success: true, message: 'Processado.' })
+  await notify()
+  assert.equal(message.value, 'Processado.')
+  assert.equal(error.value, '')
+  request.post = async () => { throw Error('Offline') }
+  await notify()
+  assert.ok(error.value)
+  assert.equal(message.value, '')
+})

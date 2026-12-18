@@ -8,7 +8,6 @@ use App\Http\Requests\Portal\StorePortalCustomerRequest;
 use App\Http\Resources\CollectionProductResource;
 use App\Http\Resources\CustomerRequestCategoryResource;
 use App\Http\Resources\CustomerRequestResource;
-use App\Http\Resources\FAQResource;
 use App\Http\Resources\PortalDocumentResource;
 use App\Http\Resources\WarehouseResource;
 use App\Models\CollectionProduct;
@@ -17,6 +16,7 @@ use App\Models\CreditNote;
 use App\Models\CustomerRequest;
 use App\Models\CustomerRequestCategory;
 use App\Models\FAQ;
+use App\Models\FAQCategory;
 use App\Models\Invoice;
 use App\Models\Matrix;
 use App\Models\PackagingCategory;
@@ -27,7 +27,9 @@ use App\Models\Profile;
 use App\Models\Quote;
 use App\Models\Receipt;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Services\PortalDocumentAccess;
+use App\Services\PortalServiceDestinations;
 use App\Services\SharedDocumentDeliveryAccess;
 use App\Settings\GeneralSettings;
 use App\Support\PdfResponse;
@@ -37,11 +39,14 @@ use App\Support\SpreadsheetDownloadResponder;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Inertia\Response;
 use Jenssegers\Agent\Agent;
 use NumberToWords\NumberToWords;
 use PDF;
@@ -54,156 +59,63 @@ class PortalController extends Controller
         private readonly SharedDocumentDeliveryAccess $documentIntegrity,
     ) {}
 
-    private function portalWarehouse()
+    private function portalWarehouse(): Warehouse
     {
         return auth()->guard('portal')->user();
     }
 
-    private function serviceCatalog(): array
+    /** @return array{categories: list<string>, series: list<array{name: string, data: list<int>}>} */
+    private function buildPortalRequestTrendChart(): array
     {
-        return [
-            [
-                'type' => 'complaint',
-                'title' => 'Registar reclamação',
-                'description' => 'Registe uma reclamação formal para tratamento e rastreabilidade.',
-                'icon' => 'shield',
-            ],
-            [
-                'type' => 'analysis_request',
-                'title' => 'Solicitar análise',
-                'description' => 'Peça novas análises laboratoriais com os perfis e datas pretendidas.',
-                'icon' => 'beaker',
-            ],
-            [
-                'type' => 'collection_request',
-                'title' => 'Solicitar colheita',
-                'description' => 'Agende uma colheita no seu local com instruções operacionais.',
-                'icon' => 'truck',
-            ],
-            [
-                'type' => 'certificate_support',
-                'title' => 'Apoio a certificados',
-                'description' => 'Peça revisão, reemissão ou esclarecimentos sobre certificados.',
-                'icon' => 'certificate',
-            ],
-            [
-                'type' => 'document_request',
-                'title' => 'Pedir documentos',
-                'description' => 'Solicite cópias, guias, comprovativos e outros documentos.',
-                'icon' => 'document',
-            ],
-            [
-                'type' => 'billing_support',
-                'title' => 'Apoio de facturação',
-                'description' => 'Abra pedidos sobre facturas, recibos, pagamentos e notas de crédito.',
-                'icon' => 'currency',
-            ],
-            [
-                'type' => 'general_support',
-                'title' => 'Suporte geral',
-                'description' => 'Envie qualquer outro pedido operacional ou comercial.',
-                'icon' => 'support',
-            ],
-        ];
-    }
+        $currentMonth = now()->startOfMonth();
+        $months = collect(range(6, 0))->map(fn (int $offset) => $currentMonth->copy()->subMonths($offset));
+        $totals = $this->portalRequests()
+            ->where('created_at', '>=', $months->first())
+            ->where('created_at', '<', $currentMonth->copy()->addMonth())
+            ->selectRaw("TO_CHAR(created_at, 'YYYY-MM') AS month_key,
+                COUNT(*) FILTER (WHERE request_type = 'analysis_request') AS analysis,
+                COUNT(*) FILTER (WHERE request_type = 'collection_request') AS collections,
+                COUNT(*) FILTER (WHERE request_type NOT IN ('analysis_request', 'collection_request')) AS other")
+            ->groupBy('month_key')->toBase()->get()->keyBy('month_key');
 
-    private function portalChartWindow(): SupportCollection
-    {
-        return collect(range(6, 0))
-            ->map(fn (int $monthsAgo) => now()->startOfMonth()->subMonths($monthsAgo));
-    }
-
-    private function buildPortalRequestTrendChart(int $warehouseId): array
-    {
-        $chartWindow = $this->portalChartWindow();
-        $months = $chartWindow->map(fn (Carbon $month) => $month->format('Y-m'))->all();
-        $categories = $chartWindow->map(fn (Carbon $month) => $month->translatedFormat('M Y'))->all();
-
-        $requests = CustomerRequest::query()
-            ->selectRaw("TO_CHAR(created_at, 'YYYY-MM') as month_key, request_type, COUNT(*) as aggregate")
-            ->where('warehouse_id', $warehouseId)
-            ->where('customer_id', $this->portalWarehouse()->customer_id)
-            ->whereDate('created_at', '>=', $chartWindow->first()->copy()->startOfMonth()->toDateString())
-            ->groupByRaw("TO_CHAR(created_at, 'YYYY-MM'), request_type")
-            ->get()
-            ->groupBy('request_type');
-
-        $seriesFor = function (string $requestType) use ($requests, $months): array {
-            $lookup = collect($requests->get($requestType, []))
-                ->mapWithKeys(fn ($row) => [$row->month_key => (int) $row->aggregate]);
-
-            return array_map(
-                fn (string $month) => (int) $lookup->get($month, 0),
-                $months
-            );
-        };
-
-        $supportLookup = $requests
-            ->except(['analysis_request', 'collection_request'])
-            ->flatten(1)
-            ->groupBy('month_key')
-            ->map(fn ($rows) => (int) $rows->sum('aggregate'));
-
-        return [
-            'categories' => $categories,
-            'series' => [
-                [
-                    'name' => 'Análises',
-                    'data' => $seriesFor('analysis_request'),
-                ],
-                [
-                    'name' => 'Colheitas',
-                    'data' => $seriesFor('collection_request'),
-                ],
-                [
-                    'name' => 'Outros pedidos',
-                    'data' => array_map(
-                        fn (string $month) => (int) $supportLookup->get($month, 0),
-                        $months
-                    ),
-                ],
-            ],
-        ];
-    }
-
-    private function buildPortalStatusChart(int $warehouseId): array
-    {
-        $requests = CustomerRequest::query()
-            ->where('warehouse_id', $warehouseId)
-            ->where('customer_id', $this->portalWarehouse()->customer_id)
-            ->get(['status', 'answered']);
-
-        $statusCounts = [
-            'pending' => 0,
-            'in_progress' => 0,
-            'completed' => 0,
-            'cancelled' => 0,
-        ];
-
-        foreach ($requests as $request) {
-            $status = $request->status;
-
-            if (! $status) {
-                $status = $request->answered ? 'completed' : 'pending';
-            }
-
-            if (array_key_exists($status, $statusCounts)) {
-                $statusCounts[$status]++;
-            }
+        $series = [];
+        foreach (['analysis' => 'Análises', 'collections' => 'Colheitas', 'other' => 'Outros pedidos'] as $key => $name) {
+            $series[] = [
+                'name' => $name,
+                'data' => $months->map(fn (Carbon $month): int => (int) ($totals[$month->format('Y-m')]->{$key} ?? 0))->all(),
+            ];
         }
 
         return [
-            'labels' => [
-                'Pendente',
-                'Em tratamento',
-                'Concluída',
-                'Cancelada',
-            ],
-            'series' => [
-                $statusCounts['pending'],
-                $statusCounts['in_progress'],
-                $statusCounts['completed'],
-                $statusCounts['cancelled'],
+            'categories' => $months->map(fn (Carbon $month): string => $month->translatedFormat('M Y'))->all(),
+            'series' => $series,
+        ];
+    }
+
+    private function portalRequests(): Builder
+    {
+        $warehouse = $this->portalWarehouse();
+
+        return CustomerRequest::query()->where('warehouse_id', $warehouse->id)->where('customer_id', $warehouse->customer_id);
+    }
+
+    /** @return array{total: int, open: int, completed: int, analysis: int, collections: int, statuses: array<string, int>} */
+    private function requestSummary(Builder $query): array
+    {
+        $totals = $query->reorder()
+            ->selectRaw(CustomerRequest::PORTAL_STATUS_SQL.' AS portal_state, request_type, COUNT(*) AS total')
+            ->groupBy('portal_state', 'request_type')->toBase()->get();
+        $status = $totals->groupBy('portal_state')->map->sum('total');
+
+        return [
+            'total' => (int) $totals->sum('total'),
+            'open' => ($status['pending'] ?? 0) + ($status['in_progress'] ?? 0),
+            'completed' => $status['completed'] ?? 0,
+            'analysis' => (int) $totals->where('request_type', 'analysis_request')->sum('total'),
+            'collections' => (int) $totals->where('request_type', 'collection_request')->sum('total'),
+            'statuses' => [
+                'pending' => $status['pending'] ?? 0, 'in_progress' => $status['in_progress'] ?? 0,
+                'completed' => $status['completed'] ?? 0, 'cancelled' => $status['cancelled'] ?? 0,
             ],
         ];
     }
@@ -230,48 +142,29 @@ class PortalController extends Controller
         ];
     }
 
-    private function portalRequestBaseQuery(): Builder
+    private function filteredRequests(): Builder
     {
-        return CustomerRequest::query()
-            ->where('warehouse_id', $this->portalWarehouse()->id)
-            ->where('customer_id', $this->portalWarehouse()->customer_id)
-            ->with('category', 'customer', 'warehouse', 'lab:id,name')
-            ->when(request()->input('search'), function ($query, $search) {
-                $query->where(function ($nested) use ($search) {
-                    $nested->where('title', 'like', "%{$search}%")
-                        ->orWhere('description', 'like', "%{$search}%")
-                        ->orWhere('reference', 'like', "%{$search}%");
-                });
-            })
-            ->when(request()->input('status_filter'), function ($query, $status) {
-                if ($status === 'completed') {
-                    $query->where(function ($nested) {
-                        $nested->where('status', 'completed')
-                            ->orWhere(function ($fallback) {
-                                $fallback->whereNull('status')->where('answered', true);
-                            });
-                    });
+        $filters = request()->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'status_filter' => ['nullable', 'string', 'in:open,pending,in_progress,completed,cancelled'],
+            'request_type' => ['nullable', 'string', 'max:100'],
+        ]);
+        $query = $this->portalRequests()->with('category', 'customer', 'warehouse', 'lab:id,name');
+        if (filled($filters['search'] ?? null)) {
+            $pattern = '%'.addcslashes($filters['search'], '%_\\').'%';
+            $query->where(fn (Builder $search): Builder => $search->whereLike('title', $pattern)
+                ->orWhereLike('description', $pattern)->orWhereLike('reference', $pattern));
+        }
+        if (($filters['status_filter'] ?? null) === 'open') {
+            $query->whereRaw(CustomerRequest::PORTAL_STATUS_SQL." IN ('pending', 'in_progress')");
+        } elseif (filled($filters['status_filter'] ?? null)) {
+            $query->whereRaw(CustomerRequest::PORTAL_STATUS_SQL.' = ?', [$filters['status_filter']]);
+        }
+        if (filled($filters['request_type'] ?? null)) {
+            $query->where('request_type', $filters['request_type']);
+        }
 
-                    return;
-                }
-
-                if ($status === 'pending') {
-                    $query->where(function ($nested) {
-                        $nested->where('status', 'pending')
-                            ->orWhere(function ($fallback) {
-                                $fallback->whereNull('status')->where('answered', false);
-                            });
-                    });
-
-                    return;
-                }
-
-                $query->where('status', $status);
-            })
-            ->when(request()->input('request_type'), function ($query, $requestType) {
-                $query->where('request_type', $requestType);
-            })
-            ->latest();
+        return $query->latest()->orderByDesc('id');
     }
 
     private function portalRequestCategories()
@@ -381,89 +274,93 @@ class PortalController extends Controller
         return $category?->id ?? CustomerRequestCategory::query()->value('id');
     }
 
-    public function dashboard()
+    public function dashboard(): Response
     {
         $warehouse = $this->portalWarehouse();
-        $recentRequests = $this->portalRequestBaseQuery()->limit(5)->get();
+        $recentRequests = $this->portalRequests()->with('category', 'customer', 'warehouse', 'lab:id,name')
+            ->latest()->orderByDesc('id')->limit(5)->get();
+        $requests = $this->requestSummary($this->portalRequests());
+        $invoices = $this->documents->query(Invoice::class, $warehouse);
+        $overdue = (clone $invoices)->paymentStatus('unpaid')->where('due_date', '<', today()->toDateString())->sum('amount_due');
         $stats = [
-            'overdue' => 'AOA '.number_format($this->documents->query(Invoice::class, $warehouse)->unpaid($warehouse->id)->sum('amount_due'), 2),
+            'overdue' => 'AOA '.number_format($overdue, 2),
             'qualitycertificates' => $this->documents->releasedCertificates($warehouse)->count(),
             'contractguides' => $this->documents->query(ContractGuide::class, $warehouse)->count(),
             'collections' => CollectionProduct::where('warehouse_id', $warehouse->id)->count(),
-            'invoices' => $this->documents->query(Invoice::class, $warehouse)->count(),
+            'invoices' => $invoices->count(),
             'creditnotes' => $this->documents->query(CreditNote::class, $warehouse)->count(),
             'receipts' => $this->documents->query(Receipt::class, $warehouse)->count(),
-            'open_requests' => $this->portalRequestBaseQuery()->whereIn('status', ['pending', 'in_progress'])->count(),
-            'analysis_requests' => $this->portalRequestBaseQuery()->where('request_type', 'analysis_request')->count(),
-            'collection_requests' => $this->portalRequestBaseQuery()->where('request_type', 'collection_request')->count(),
+            'open_requests' => $requests['open'],
+            'analysis_requests' => $requests['analysis'],
+            'collection_requests' => $requests['collections'],
         ];
 
         return Inertia::render('ClientPortal/Dashboard', [
-            'auth' => [
-                'user' => WarehouseResource::make($warehouse),
-            ],
             'stats' => $stats,
             'charts' => [
-                'request_trend' => $this->buildPortalRequestTrendChart($warehouse->id),
-                'request_status' => $this->buildPortalStatusChart($warehouse->id),
+                'request_trend' => $this->buildPortalRequestTrendChart(),
+                'request_status' => [
+                    'labels' => ['Pendente', 'Em tratamento', 'Concluído', 'Cancelado'],
+                    'series' => array_values($requests['statuses']),
+                ],
                 'asset_visibility' => $this->buildPortalAssetChart($stats),
             ],
-            'services' => $this->serviceCatalog(),
+            'services' => CustomerRequest::PORTAL_SERVICES,
             'recentRequests' => CustomerRequestResource::collection($recentRequests),
         ]);
     }
 
-    /**
-     * Display a listing of the resource.
-     */
-    public function faqs()
+    public function faqs(Request $request): Response
     {
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'category' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $questions = FAQ::query()->whereRaw("trim(description) <> ''");
+        $categories = FAQCategory::query()
+            ->whereIn('id', (clone $questions)->select('category_id'))
+            ->orderBy('name')->get(['id as value', 'name as label']);
+
+        if (filled($filters['search'] ?? null)) {
+            $questions->whereLike('description', '%'.addcslashes($filters['search'], '%_\\').'%');
+        }
+        if (filled($filters['category'] ?? null)) {
+            $questions->where('category_id', $filters['category']);
+        }
 
         return Inertia::render('ClientPortal/FAQs/Index', [
-            'record' => FAQResource::collection(
-                FAQ::query()
-                    ->with('category', 'answers')
-                    ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('description', 'like', "%{$search}%");
-                    })
-                    ->when(request()->input('category'), function ($query, $category) {
-                        $query->where('category_id', $category);
-                    })
-                    ->when(request()->input('filter'), function ($query, $filter) {
-                        if ($filter === 'trashed') {
-                            $query->withTrashed();
-                        }
-                    })
-                    ->paginate(10)
-                    ->withQueryString()
+            'record' => JsonResource::collection(
+                $questions->with([
+                    'category:id,name',
+                    'answers' => fn (HasMany $answers): HasMany => $answers->select('id', 'faq_id', 'description')
+                        ->whereRaw("trim(description) <> ''")->orderBy('id'),
+                ])->orderBy('description')->orderBy('id')
+                    ->paginate(10, ['id', 'description', 'category_id'])->appends($filters)
             ),
-            'slideOverEdit' => true,
-            'fields' => [
-                [
-                    'name' => 'Pergunta',
-                    'value' => 'description',
-                ],
-                [
-                    'name' => 'Categoria',
-                    'value' => 'category',
-                ],
-            ],
-            'query' => request()->only(['search', 'category', 'filter']),
+            'categories' => $categories,
+            'query' => $filters,
         ]);
     }
 
     /**
      * Display a listing of the resource.
      */
-    public function requests()
+    public function requests(Request $request): Response
     {
         $warehouse = $this->portalWarehouse();
-        $presetType = request()->string('request_type')->toString() ?: request()->string('service')->toString();
-        $requests = $this->portalRequestBaseQuery()
-            ->paginate(6)
-            ->withQueryString();
+        $query = $this->filteredRequests();
+        $input = $request->validate([
+            'service' => ['nullable', 'string', Rule::in(array_column(CustomerRequest::PORTAL_SERVICES, 'type'))],
+            'title' => ['nullable', 'string', 'max:255'],
+        ]);
+        $service = collect(CustomerRequest::PORTAL_SERVICES)->firstWhere('type', $input['service'] ?? $request->input('request_type'));
+        $filters = $request->only(['search', 'status_filter', 'request_type']);
+        $summary = $this->requestSummary(clone $query);
+        $requests = $query->paginate(6, total: $summary['total'])->appends($filters);
 
         return Inertia::render('ClientPortal/Requests/Index', [
+            'status_counts' => $summary['statuses'],
+            'established_laboratories' => app(PortalServiceDestinations::class)->availableTo($warehouse),
             'invitations' => PortalServiceInvitation::query()->availableTo($warehouse)
                 ->with('lab:id,name')->orderBy('expires_at')->get()->map(fn ($invitation): array => [
                     'token' => $invitation->token, 'lab_name' => $invitation->lab->name,
@@ -471,17 +368,8 @@ class PortalController extends Controller
                 ]),
             'warehouse' => WarehouseResource::make($warehouse),
             'request_categories' => $this->portalRequestCategories(),
-            'service_catalog' => $this->serviceCatalog(),
-            'analysis_profiles' => Profile::query()
-                ->select('id', 'name', 'category_id')
-                ->orderBy('name')
-                ->limit(100)
-                ->get()
-                ->map(fn ($profile) => [
-                    'id' => $profile->id,
-                    'name' => $profile->name,
-                    'category_id' => $profile->category_id,
-                ]),
+            'service_catalog' => CustomerRequest::PORTAL_SERVICES,
+            'analysis_profiles' => Profile::query()->orderBy('name')->orderBy('id')->toBase()->get(['id', 'name', 'category_id']),
             'products' => Product::query()
                 ->with('matrix:id,description')
                 ->orderBy('name')
@@ -495,30 +383,19 @@ class PortalController extends Controller
             'matrixes' => Matrix::query()->orderBy('description')->get(['id', 'description']),
             'packaging_categories' => PackagingCategory::query()->orderBy('name')->get(['id', 'name', 'description']),
             'record' => CustomerRequestResource::collection($requests),
-            'slideOverEdit' => true,
-            'fields' => [
-                [
-                    'name' => 'Título',
-                    'value' => 'title',
-                ],
-                [
-                    'name' => 'Tipo',
-                    'value' => 'request_type',
-                ],
-            ],
-            'query' => request()->only(['search', 'status_filter', 'request_type', 'page']),
+            'query' => $filters + ['page' => $requests->currentPage()],
             'prefill' => [
-                'request_type' => $presetType ?: null,
-                'open_form' => request()->boolean('new'),
-                'title' => request()->input('title'),
+                'request_type' => $service['type'] ?? null,
+                'open_form' => $request->boolean('new'),
+                'title' => $input['title'] ?? $service['title'] ?? null,
             ],
         ]);
     }
 
-    public function services()
+    public function services(): Response
     {
         return Inertia::render('ClientPortal/Services/Index', [
-            'services' => $this->serviceCatalog(),
+            'services' => CustomerRequest::PORTAL_SERVICES,
             'warehouse' => WarehouseResource::make($this->portalWarehouse()),
         ]);
     }
@@ -527,11 +404,7 @@ class PortalController extends Controller
     {
         return Inertia::render('ClientPortal/Profile', [
             'warehouse' => WarehouseResource::make($this->portalWarehouse()),
-            'requestStats' => [
-                'total' => $this->portalRequestBaseQuery()->count(),
-                'open' => $this->portalRequestBaseQuery()->whereIn('status', ['pending', 'in_progress'])->count(),
-                'completed' => $this->portalRequestBaseQuery()->where('status', 'completed')->count(),
-            ],
+            'requestStats' => array_intersect_key($this->requestSummary($this->portalRequests()), array_flip(['total', 'open', 'completed'])),
         ]);
     }
 
@@ -994,7 +867,7 @@ class PortalController extends Controller
     public function exportRequests(): StreamedResponse
     {
         $filename = 'portal-requests-'.now()->format('Y-m-d').'.csv';
-        $requests = $this->portalRequestBaseQuery()->get();
+        $requests = $this->filteredRequests()->get();
 
         return response()->streamDownload(function () use ($requests): void {
             $handle = fopen('php://output', 'w');

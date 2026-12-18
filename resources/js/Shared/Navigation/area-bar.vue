@@ -1,11 +1,12 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import BrandMark from '@/Components/brand/BrandMark.vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
-import { motion } from 'motion-v'
-import { Bell, BookOpen, Check, CircleUser, Languages, LogOut, Menu as MenuIcon, Moon, Palette, Plus, Search, Sun } from '@lucide/vue'
+import { Bell, BookOpen, Check, CircleUser, Ellipsis, Languages, ListChecks, LogOut, Menu as MenuIcon, Moon, Palette, Plus, Search, Sun } from '@lucide/vue'
+import { initials } from '@/Utils/brandingPalette'
+import { areaGlyphs, fitAreaStrip } from '@/Support/navigationAreas'
 import { usePermission } from '@/Composables/usePermissions'
-import { springPlane } from '@/Support/motion'
 
 const props = defineProps({
   areas: { type: Array, default: () => [] },
@@ -18,77 +19,125 @@ const props = defineProps({
 const emit = defineEmits(['open-command-palette', 'open-menu', 'toggle-theme', 'switch-language', 'open-branding'])
 
 const page = usePage()
-const { hasPermission } = usePermission()
-const underlineId = `pl-area-underline-${useId()}`
+const { canReceiveSamples } = usePermission()
+const receiving = computed(() => page.component === 'VAPSamples/Index')
 
 const settings = computed(() => page.props?.settings ?? {})
 const user = computed(() => page.props?.auth?.user ?? null)
 const languages = computed(() => page.props.languages?.data ?? [])
 const appName = computed(() => settings.value.app_name || 'VAP LIMS')
-const profileHref = computed(() => user.value?.id ? route('users.edit', user.value.id) : route('dashboard'))
 const unreadLabel = computed(() => props.unreadCount > 99 ? '99+' : String(props.unreadCount))
-const canReceiveSamples = computed(() => hasPermission('add_samples'))
-
-const initials = (name) => String(name || '')
-  .replace(/\[[^\]]*\]/g, ' ')
-  .split(/\s+/)
-  .filter(Boolean)
-  .slice(0, 2)
-  .map((word) => word.charAt(0))
-  .join('')
-  .toUpperCase() || '·'
 
 function logout() {
   router.post(route('logout'))
 }
 
-// Below 1280px the eight areas can outgrow the bar: the strip scrolls, keeps the
-// current area in view and marks the edge that has more areas behind it, which
-// the stylesheet fades (`data-more-before` / `data-more-after`).
+// Below 1280px the eight areas can outgrow the bar. Every area that fits stays in
+// the bar; the rest move, in order, to a "more areas" list after the last one, so
+// no area is ever hidden behind a scroll. The current area always keeps its place
+// in the bar (see fitAreaStrip). This is site navigation, not an application menu:
+// the list holds plain links that stay in the Tab order.
 const bar = ref(null)
-const areaStrip = () => bar.value?.querySelector('.pl-areas') ?? null
-let stripObserver = null
+const areaStrip = ref(null)
+const moreAreas = ref(null)
+const moreButton = ref(null)
+const keptIndexes = ref(null)
+const moreOpen = ref(false)
+let barObserver = null
 
-function measureAreaStrip() {
-  const strip = areaStrip()
+const isKept = (index) => keptIndexes.value === null || keptIndexes.value.includes(index)
+const overflowAreas = computed(() => props.areas.filter((_, index) => !isKept(index)))
 
-  if (!strip) {
+function fitAreas() {
+  const header = bar.value
+  const strip = areaStrip.value
+
+  // Phones hide the strip and use the bottom bar instead.
+  if (!header || !strip || !strip.getClientRects().length) {
     return
   }
 
-  strip.toggleAttribute('data-more-before', strip.scrollLeft > 1)
-  strip.toggleAttribute('data-more-after', strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1)
+  // Lay every area and the "more" button out for one synchronous measurement;
+  // nothing is painted in between.
+  header.classList.add('is-measuring-areas')
+  const widths = [...strip.querySelectorAll('.pl-area')].map((link) => link.getBoundingClientRect().width)
+  const roomWithMore = strip.getBoundingClientRect().width
+  const moreWidth = moreAreas.value?.getBoundingClientRect().width ?? 0
+  header.classList.remove('is-measuring-areas')
+
+  const activeIndex = props.areas.findIndex((area) => area.key === props.activeAreaKey)
+  const kept = fitAreaStrip(widths, roomWithMore + moreWidth, roomWithMore, activeIndex)
+  keptIndexes.value = kept.length === props.areas.length ? null : kept
+
+  if (keptIndexes.value === null) {
+    moreOpen.value = false
+  }
 }
 
-function revealActiveArea() {
-  const strip = areaStrip()
-  const current = strip?.querySelector('[aria-current="page"]')
-
-  if (strip && current && strip.scrollWidth > strip.clientWidth) {
-    const offset = current.getBoundingClientRect().left - strip.getBoundingClientRect().left
-    strip.scrollLeft += offset - (strip.clientWidth - current.offsetWidth) / 2
+function closeMore({ restoreFocus = false } = {}) {
+  if (!moreOpen.value) {
+    return
   }
 
-  measureAreaStrip()
+  moreOpen.value = false
+
+  if (restoreFocus) {
+    moreButton.value?.focus()
+  }
 }
+
+function closeMoreOnEscape(event) {
+  if (moreOpen.value) {
+    event.stopPropagation()
+    closeMore({ restoreFocus: true })
+  }
+}
+
+function closeMoreOnOutsidePointer(event) {
+  if (!moreAreas.value?.contains(event.target)) {
+    closeMore()
+  }
+}
+
+function closeMoreWhenFocusLeaves(event) {
+  if (event.relatedTarget && !moreAreas.value?.contains(event.relatedTarget)) {
+    closeMore()
+  }
+}
+
+watch(moreOpen, (open) => {
+  if (open) {
+    document.addEventListener('pointerdown', closeMoreOnOutsidePointer)
+  } else {
+    document.removeEventListener('pointerdown', closeMoreOnOutsidePointer)
+  }
+})
 
 onMounted(() => {
-  const strip = areaStrip()
-  revealActiveArea()
-  strip?.addEventListener('scroll', measureAreaStrip, { passive: true })
+  fitAreas()
 
-  if (typeof ResizeObserver !== 'undefined' && strip) {
-    stripObserver = new ResizeObserver(measureAreaStrip)
-    stripObserver.observe(strip)
+  if (typeof ResizeObserver !== 'undefined' && bar.value) {
+    barObserver = new ResizeObserver(() => fitAreas())
+    barObserver.observe(bar.value)
+    const trailing = bar.value.querySelector('.pl-top-end')
+
+    if (trailing) {
+      barObserver.observe(trailing)
+    }
   }
+
+  document.fonts?.ready.then(() => fitAreas())
 })
 
 onBeforeUnmount(() => {
-  areaStrip()?.removeEventListener('scroll', measureAreaStrip)
-  stripObserver?.disconnect()
+  barObserver?.disconnect()
+  document.removeEventListener('pointerdown', closeMoreOnOutsidePointer)
 })
 
-watch(() => props.activeAreaKey, () => nextTick(revealActiveArea))
+watch(() => [props.activeAreaKey, props.areas.length], () => {
+  closeMore()
+  nextTick(fitAreas)
+})
 </script>
 
 <template>
@@ -97,32 +146,64 @@ watch(() => props.activeAreaKey, () => nextTick(revealActiveArea))
       <MenuIcon aria-hidden="true" /><span>Menu</span>
     </button>
 
-    <Link :href="route('dashboard')" class="pl-brand" :aria-label="`${appName} — Início`">
-      <img v-if="settings.logo_url" :src="settings.logo_url" :alt="appName" />
-      <template v-else>
-        <img src="/brand/svg/VAP_Small.svg" alt="VAP Sistemas" class="pl-logo-light" />
-        <img src="/brand/svg/VAP_Small_White.svg" alt="" aria-hidden="true" class="pl-logo-dark" />
-      </template>
+    <Link :href="route('dashboard')" class="pl-brand" :aria-label="`LIMS — ${appName} — Início`">
+      <BrandMark :src="settings.logo_url" :width="48" />
       <span class="pl-k">LIMS</span>
     </Link>
 
     <nav class="pl-areas" aria-label="Áreas">
-      <Link
-        v-for="area in props.areas"
-        :key="area.key"
-        :href="area.href"
-        class="pl-area"
-        :aria-current="area.key === props.activeAreaKey ? 'page' : undefined"
+      <div ref="areaStrip" class="pl-areas-strip">
+        <Link
+          v-for="(area, index) in props.areas"
+          :key="area.key"
+          :href="area.href"
+          class="pl-area"
+          :data-overflow="isKept(index) ? undefined : ''"
+          :aria-current="area.key === props.activeAreaKey ? 'page' : undefined"
+        >
+          {{ area.label }}
+        </Link>
+      </div>
+
+      <div
+        ref="moreAreas"
+        class="pl-areas-more"
+        :data-empty="overflowAreas.length ? undefined : ''"
+        @focusout="closeMoreWhenFocusLeaves"
+        @keydown.esc="closeMoreOnEscape"
       >
-        {{ area.label }}
-        <motion.span
-          v-if="area.key === props.activeAreaKey"
-          :layout-id="underlineId"
-          class="pl-area-underline"
-          :transition="springPlane"
-          aria-hidden="true"
-        />
-      </Link>
+        <button
+          ref="moreButton"
+          type="button"
+          class="pl-more"
+          aria-controls="more-areas"
+          :aria-expanded="moreOpen ? 'true' : 'false'"
+          :aria-label="`Mais áreas (${overflowAreas.length})`"
+          @click="moreOpen = !moreOpen"
+        >
+          <Ellipsis aria-hidden="true" />
+        </button>
+        <transition
+          enter-active-class="transition-[opacity,translate] duration-160 ease-[cubic-bezier(0.23,1,0.32,1)]"
+          enter-from-class="-translate-y-1 opacity-0"
+          leave-active-class="transition-opacity duration-100 ease-out"
+          leave-to-class="opacity-0"
+        >
+          <ul v-show="moreOpen" id="more-areas" class="ds-floating-panel pl-more-panel">
+            <li v-for="area in overflowAreas" :key="area.key">
+              <Link
+                :href="area.href"
+                class="pl-menu-item"
+                :aria-current="area.key === props.activeAreaKey ? 'page' : undefined"
+                @click="closeMore()"
+              >
+                <component :is="areaGlyphs[area.key]?.icon" v-if="areaGlyphs[area.key]" aria-hidden="true" />
+                {{ area.label }}
+              </Link>
+            </li>
+          </ul>
+        </transition>
+      </div>
     </nav>
 
     <div class="pl-top-end">
@@ -150,14 +231,17 @@ watch(() => props.activeAreaKey, () => nextTick(revealActiveArea))
         <span v-if="props.unreadCount" class="pl-badge" aria-hidden="true">{{ unreadLabel }}</span>
       </Link>
 
-      <Link v-if="canReceiveSamples" :href="route('vap_samples.index')" class="ds-button ds-button-primary pl-receive">
-        <span>Receber amostra</span><Plus aria-hidden="true" />
+      <Link v-if="canReceiveSamples" :href="receiving ? route('vap_samples.queue') : route('vap_samples.index')"
+        :aria-label="receiving ? 'Fila de amostras' : 'Receber amostra'" class="ds-button ds-button-primary pl-receive">
+        <span>{{ receiving ? 'Fila de amostras' : 'Receber amostra' }}</span>
+        <ListChecks v-if="receiving" aria-hidden="true" /><Plus v-else aria-hidden="true" />
       </Link>
 
       <Menu as="div" class="relative">
-        <MenuButton class="pl-avatar" :title="user?.name" :aria-label="`Conta de ${user?.name ?? 'utilizador'}`">
+        <MenuButton class="pl-avatar" :title="user?.name">
           <img v-if="user?.profile_photo_url" :src="user.profile_photo_url" alt="" />
           <template v-else>{{ initials(user?.name) }}</template>
+          <span class="sr-only"> Conta de {{ user?.name ?? 'utilizador' }}</span>
         </MenuButton>
         <transition
           enter-active-class="transition-[opacity,translate] duration-160 ease-[cubic-bezier(0.23,1,0.32,1)]"
@@ -167,11 +251,11 @@ watch(() => props.activeAreaKey, () => nextTick(revealActiveArea))
         >
           <MenuItems class="ds-floating-panel absolute right-0 z-50 mt-1 w-72 origin-top-right focus:outline-none">
             <div class="pl-menu-head">
-              <p class="truncate text-[13.5px] font-semibold text-[var(--pl-fg)]">{{ user?.name }}</p>
+              <p class="truncate text-sm font-semibold text-[var(--pl-fg)]">{{ user?.name }}</p>
               <p class="truncate text-xs text-[var(--pl-faint)]">{{ user?.email }}</p>
             </div>
             <MenuItem v-slot="{ active }">
-              <Link :href="profileHref" class="pl-menu-item" :data-active="active"><CircleUser aria-hidden="true" />Perfil e segurança</Link>
+              <Link :href="route('security')" class="pl-menu-item" :data-active="active"><CircleUser aria-hidden="true" />Perfil e segurança</Link>
             </MenuItem>
             <MenuItem v-slot="{ active }">
               <Link :href="route('users.help')" class="pl-menu-item" :data-active="active"><BookOpen aria-hidden="true" />Manual do utilizador</Link>

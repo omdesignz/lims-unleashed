@@ -1,5 +1,5 @@
 <script setup>
-import combobox from '@/Components/combobox.vue'
+import Combobox from '@/Components/combobox.vue'
 import confirmDialog from '@/Components/confirm-dialog.vue'
 import { Plus as PlusIcon, Trash2 as TrashIcon, CircleUser as UserCircleIcon, X as XMarkIcon } from '@lucide/vue'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
@@ -182,7 +182,7 @@ async function loadUsers(query, setOptions) {
                             <p v-if="member.email" class="truncate text-xs font-semibold text-[var(--ds-text-muted)]">{{ member.email }}</p>
                           </div>
                         </div>
-                        <combobox
+                        <Combobox
                           v-else
                           v-model="member.user_id"
                           :has-error="false"

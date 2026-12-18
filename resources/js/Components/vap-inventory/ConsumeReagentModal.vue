@@ -80,7 +80,7 @@
             <DateTimePicker
               v-model="form.date"
               type="date"
-              :max="new Date().toISOString().split('T')[0]"
+              :max="laboratoryDate(new Date())"
               required
               :class="[
                 'ds-field',
@@ -150,15 +150,12 @@
             </p>
           </div>
 
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700">
-              Usado Em (Hora)
-            </label>
-            <DateTimePicker
-              v-model="form.used_at"
-              type="time"
-              class="ds-field" />
-          </div>
+          <BaseInput
+            v-model="form.used_at"
+            type="time"
+            label="Hora de utilização"
+            :error="form.errors.used_at"
+          />
         </div>
 
         <!-- USAGE CONTEXT -->
@@ -303,6 +300,7 @@
 </template>
 
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import { ref, computed } from 'vue'
 import { useForm } from '@inertiajs/vue3'
 import {
@@ -336,7 +334,7 @@ const usageTypes = [
 const form = useForm({
   reagent_id: props.item?.id,  
   warehouse_id: '',
-  date: new Date().toISOString().split('T')[0],
+  date: laboratoryDate(new Date()),
   quantity_used: '0.0001',
   used_by: '',
   used_at: new Date().toTimeString().slice(0, 5),
@@ -426,7 +424,7 @@ const submit = () => {
 
 const close = () => {
   form.reset()
-  form.date = new Date().toISOString().split('T')[0]
+  form.date = laboratoryDate(new Date())
   form.used_at = new Date().toTimeString().slice(0, 5)
   selectedInventory.value = null
   emit('close')

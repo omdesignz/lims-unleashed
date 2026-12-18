@@ -26,64 +26,74 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Inertia\Response as PageResponse;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class VAPProposalTemplateController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): PageResponse
     {
-        $query = VAPProposalTemplate::with(['user'])
-            ->withCount([
-                'proposals',
-                'proposals as accepted_proposals_count' => fn ($proposalQuery) => $proposalQuery->where('status', 'ACCEPTED'),
-            ])
-            ->latest();
-
-        // Filtro de busca
-        if ($request->filled('search')) {
-            $search = $request->string('search')->value();
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('content', 'like', "%{$search}%");
-            });
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'category' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:all,active,inactive'],
+            'sort' => ['nullable', 'in:created_at,name,proposals_count'],
+            'report' => ['nullable', 'boolean'],
+        ]);
+        $usage = VAPProposal::query()
+            ->select('template_id')
+            ->selectRaw("count(*) as uses, count(*) filter (where status = 'ACCEPTED') as accepted")
+            ->whereNotNull('template_id')
+            ->groupBy('template_id');
+        $query = VAPProposalTemplate::query()->leftJoinSub($usage, 'usage', 'usage.template_id', '=', 'proposal_templates.id');
+        $search = $filters['search'] ?? null;
+        if (filled($search)) {
+            $query->whereAny(['name', 'description', 'content'], 'ilike', "%{$search}%");
+        }
+        if (($filters['status'] ?? 'all') !== 'all') {
+            $query->where('is_active', $filters['status'] === 'active');
+        }
+        if (($filters['category'] ?? 'all') !== 'all') {
+            $query->whereRaw("coalesce(category, 'general') = ?", [$filters['category']]);
         }
 
-        // Filtro de status
-        if ($request->filled('status') && $request->string('status')->value() !== 'all') {
-            $query->where('is_active', $request->string('status')->value() === 'active');
-        }
-
-        // Filtro de categoria
-        if ($request->filled('category') && $request->string('category')->value() !== 'all') {
-            $query->where('category', $request->string('category')->value());
-        }
-
-        // Ordenação
-        if ($request->filled('sort')) {
-            switch ($request->string('sort')->value()) {
-                case 'name':
-                    $query->orderBy('name');
-                    break;
-                case 'proposals_count':
-                    $query->orderBy('proposals_count', 'desc');
-                    break;
-                case 'created_at':
-                default:
-                    $query->latest();
-                    break;
-            }
-        }
-
-        $templates = $query->paginate(12)->withQueryString()
-            ->through(fn (VAPProposalTemplate $template): array => VAPProposalTemplateResource::make($template)->resolve($request));
+        $totals = (clone $query)->selectRaw('
+            count(*) as total, count(*) filter (where is_active) as active,
+            coalesce(sum(usage.uses), 0)::bigint as proposals, coalesce(sum(usage.accepted), 0)::bigint as accepted
+        ')->toBase()->first();
+        $query->with('user:id,name')
+            ->select(['id', 'name', 'description', 'user_id', 'category', 'is_active', 'created_at', 'updated_at'])
+            ->selectRaw('coalesce(usage.uses, 0) as proposals_count, coalesce(usage.accepted, 0) as accepted_proposals_count');
+        match ($filters['sort'] ?? 'created_at') {
+            'name' => $query->orderBy('name'),
+            'proposals_count' => $query->orderByDesc('proposals_count'),
+            default => $query->latest(),
+        };
 
         return Inertia::render('VAPProposalTemplates/Index', [
-            'templates' => $templates,
-            'filters' => $request->only(['search', 'status', 'category', 'sort']),
+            'templates' => $query->orderByDesc('id')->paginate(12, total: $totals->total)->withQueryString()
+                ->through(fn (VAPProposalTemplate $template): array => VAPProposalTemplateResource::make($template)->forAuthoring()->resolve($request)),
+            'totals' => $totals,
+            'categories' => VAPProposalTemplate::query()->distinct()->whereNotNull('category')->orderBy('category')->pluck('category'),
+            'filters' => $filters,
             'presets' => ProposalTemplatePresetLibrary::summaries(),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function editorOptions(Request $request): array
+    {
+        return [
+            'preview' => [
+                ...app(ReportStudioPdfBuilder::class)->proposalEditorPreview(app(GeneralSettings::class), $request->user()->name),
+                'documentBaseCss' => view('PDFs.partials.premium-document-style')->render(),
+            ],
+            'variables' => VAPProposalTemplate::getPlaceholderLabels(),
+            'presets' => ProposalTemplatePresetLibrary::all(),
+            ...app(ReportStudioAssetLibrary::class)->editorProps(),
+        ];
     }
 
     public function create(Request $request)
@@ -91,10 +101,8 @@ class VAPProposalTemplateController extends Controller
         $preset = ProposalTemplatePresetLibrary::find($request->string('preset')->value());
 
         return Inertia::render('VAPProposalTemplates/Create', [
-            'variables' => VAPProposalTemplate::getPlaceholders(),
             'initialDraft' => $preset,
-            'presets' => ProposalTemplatePresetLibrary::all(),
-            'studioAssets' => app(ReportStudioAssetLibrary::class)->assets(),
+            ...$this->editorOptions($request),
         ]);
     }
 
@@ -108,19 +116,18 @@ class VAPProposalTemplateController extends Controller
 
     public function show(Request $request, VAPProposalTemplate $proposalTemplate)
     {
-        $proposalTemplate->load(['user']);
-
-        $proposalTemplate->loadCount([
+        $proposalTemplate->load('user:id,name')->loadCount([
             'proposals',
             'proposals as accepted_proposals_count' => fn ($query) => $query->where('status', 'ACCEPTED'),
-            'proposals as pending_proposals_count' => fn ($query) => $query->whereIn('status', ['PENDING', 'SENT', 'VIEWED', 'REVISED']),
+            'proposals as pending_proposals_count' => fn ($query) => $query->active()
+                ->where(fn ($dates) => $dates->whereNull('expiry_date')->orWhere('expiry_date', '>=', today())),
+            'proposals as expired_proposals_count' => fn ($query) => $query->expired(),
             'proposals as rejected_proposals_count' => fn ($query) => $query->where('status', 'REJECTED'),
         ]);
 
-        // Carregar propostas recentes que usam este template
-        $recentProposals = VAPProposal::where('template_id', $proposalTemplate->id)
-            ->with(['customer'])
-            ->latest()
+        $recentProposals = $proposalTemplate->proposals()
+            ->with('customer:id,name')
+            ->latest()->orderByDesc('id')
             ->limit(10)
             ->get();
 
@@ -197,9 +204,7 @@ class VAPProposalTemplateController extends Controller
     {
         return Inertia::render('VAPProposalTemplates/Edit', [
             'template' => VAPProposalTemplateResource::make($proposalTemplate->load('user:id,name')->loadCount('proposals'))->resolve($request),
-            'variables' => VAPProposalTemplate::getPlaceholders(),
-            'presets' => ProposalTemplatePresetLibrary::all(),
-            'studioAssets' => app(ReportStudioAssetLibrary::class)->assets(),
+            ...$this->editorOptions($request),
         ]);
     }
 
@@ -232,7 +237,11 @@ class VAPProposalTemplateController extends Controller
 
     public function export(Request $request): BinaryFileResponse|StreamedResponse
     {
-        $format = strtolower($request->string('format')->value() ?: 'xlsx');
+        $options = $request->validate([
+            'format' => ['sometimes', 'in:xlsx,csv,json'],
+            'template_id' => ['sometimes', 'integer', 'min:1', 'prohibited_unless:format,json'],
+        ]);
+        $format = $options['format'] ?? 'xlsx';
 
         if (in_array($format, ['xlsx', 'csv'], true)) {
             $writerType = $format === 'csv'
@@ -246,7 +255,11 @@ class VAPProposalTemplateController extends Controller
             );
         }
 
-        $templates = VAPProposalTemplate::with('user')->get()->map(function (VAPProposalTemplate $template) {
+        $query = VAPProposalTemplate::with('user:id,name');
+        $rows = isset($options['template_id'])
+            ? collect([$query->findOrFail($options['template_id'])])
+            : $query->orderBy('id')->get();
+        $templates = $rows->map(static function (VAPProposalTemplate $template): array {
             return [
                 'name' => $template->name,
                 'content' => $template->content,
@@ -257,11 +270,13 @@ class VAPProposalTemplateController extends Controller
                 'layout_schema' => $template->layout_schema ?? [],
                 'export_settings' => $template->export_settings ?? [],
                 'created_by' => $template->user?->name,
-                'created_at' => $template->created_at->toISOString(),
+                'created_at' => $template->created_at?->toISOString(),
             ];
         });
 
-        $filename = 'modelos-proposta-'.date('Y-m-d').'.json';
+        $filename = isset($options['template_id'])
+            ? 'modelo-proposta-'.$options['template_id'].'.json'
+            : 'modelos-proposta-'.today()->toDateString().'.json';
 
         return response()->streamDownload(function () use ($templates) {
             echo json_encode($templates, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);

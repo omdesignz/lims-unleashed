@@ -1,7 +1,6 @@
 <script setup>
 /**
- * The sample's journey on a dossier: each stage shows who acted and when. The
- * current stage is the accent plane; stages still to come are striped.
+ * The sample's journey on a dossier: each stage shows who acted and when. The current step is also announced to screen readers.
  */
 defineProps({
   steps: { type: Array, required: true },

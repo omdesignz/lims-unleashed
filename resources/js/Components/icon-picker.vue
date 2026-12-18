@@ -144,7 +144,7 @@ function selectIcon(iconName) {
                     id="icon-search"
                     v-model="query"
                     type="search"
-                    class="ds-field min-h-10 py-2 pl-9"
+                    class="ds-field min-h-10 py-2 pl-10"
                     placeholder="Ex.: laboratório, documentos, qualidade"
                   />
                 </div>
@@ -179,7 +179,7 @@ function selectIcon(iconName) {
                       @click="selectIcon(icon.name)"
                     >
                       <component :is="icon.component" class="h-6 w-6 shrink-0" aria-hidden="true" />
-                      <span class="w-full truncate text-[11px] font-bold">{{ icon.label }}</span>
+                      <span class="w-full truncate text-xs font-bold">{{ icon.label }}</span>
                       <span
                         v-if="icon.name === props.modelValue"
                         class="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-full bg-[rgb(var(--primary-600-rgb))] text-white"

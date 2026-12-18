@@ -1,10 +1,9 @@
+import { laboratoryDate, laboratoryInstant } from './presentation.mjs';
+
 const timestampFields = ['received_at', 'collected_at', 'analysis_start_date', 'analysis_end_date'];
 
 export function sampleTimestampInput(value) {
-    if (!value) return '';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    return laboratoryDate(value, true) || value || '';
 }
 
 export function sampleEntryPayload(data, original = null) {
@@ -28,8 +27,7 @@ export function sampleEntryPayload(data, original = null) {
         } else if (!value) {
             payload[field] = null;
         } else {
-            const date = new Date(value);
-            payload[field] = Number.isNaN(date.getTime()) ? value : date.toISOString();
+            payload[field] = laboratoryInstant(value)?.toISOString() ?? value;
         }
     }
 

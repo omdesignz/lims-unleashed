@@ -2,14 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsQualityHistory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use LogicException;
 
 class EnvironmentalCondition extends Model
 {
-    use HasFactory;
+    use HasFactory, KeepsQualityHistory;
+
+    public const LOG = 'environmental_readings';
 
     protected $fillable = [
         'lab_id',
@@ -45,20 +47,6 @@ class EnvironmentalCondition extends Model
         ];
     }
 
-    protected static function booted(): void
-    {
-        static::updating(function (self $condition): void {
-            if ($condition->isDirty('lab_id')) {
-                throw new LogicException('An environmental condition cannot change its owning laboratory.');
-            }
-        });
-    }
-
-    public function lab(): BelongsTo
-    {
-        return $this->belongsTo(VAPLab::class, 'lab_id');
-    }
-
     public function recordedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by_id');
@@ -66,29 +54,27 @@ class EnvironmentalCondition extends Model
 
     public function evaluateStatus(): string
     {
-        $temperatureOutOfRange = $this->temperature_c !== null && (
-            ($this->temperature_min_c !== null && (float) $this->temperature_c < (float) $this->temperature_min_c)
-            || ($this->temperature_max_c !== null && (float) $this->temperature_c > (float) $this->temperature_max_c)
-        );
+        $assessed = false;
+        $missing = false;
+        foreach ([
+            [$this->temperature_c, $this->temperature_min_c, $this->temperature_max_c],
+            [$this->humidity_percent, $this->humidity_min_percent, $this->humidity_max_percent],
+        ] as [$value, $minimum, $maximum]) {
+            if ($value === null && $minimum === null && $maximum === null) {
+                continue;
+            }
+            if ($value === null || ($minimum === null && $maximum === null)) {
+                $missing = true;
 
-        $humidityOutOfRange = $this->humidity_percent !== null && (
-            ($this->humidity_min_percent !== null && (float) $this->humidity_percent < (float) $this->humidity_min_percent)
-            || ($this->humidity_max_percent !== null && (float) $this->humidity_percent > (float) $this->humidity_max_percent)
-        );
+                continue;
+            }
+            if (($minimum !== null && $value < $minimum) || ($maximum !== null && $value > $maximum)) {
+                return 'critical';
+            }
 
-        if ($temperatureOutOfRange || $humidityOutOfRange) {
-            return 'critical';
+            $assessed = true;
         }
 
-        if (
-            $this->temperature_c === null
-            && $this->humidity_percent === null
-            && $this->pressure_kpa === null
-            && $this->co2_ppm === null
-        ) {
-            return 'pending';
-        }
-
-        return 'within_limits';
+        return $assessed && ! $missing ? 'within_limits' : 'pending';
     }
 }

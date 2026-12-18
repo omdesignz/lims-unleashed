@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 
 const source = readFileSync(new URL('../../resources/js/Components/certificates/TradeCertificateForm.vue', import.meta.url), 'utf8')
 const initialize = new Function('source', 'isImport', 'existingItems', 'option', 'emptyItem', 'useForm', `${source.match(/const form = useForm\([\s\S]*?\);/)[0]}\nreturn form`)
@@ -19,6 +19,35 @@ for (const kind of ['import', 'export']) {
     }
   })
 }
+
+test('trade certificate rows identify the product, its errors and every editable value without a scrolling table', () => {
+  const products = source.slice(source.indexOf('<fieldset v-for'), source.indexOf('id="certificate-add-product"'))
+  assert.match(products, /:key="lineKeys\[index\]"/)
+  assert.doesNotMatch(source, /<DataTable|fetchRecords|queryUrl\(/)
+  assert.match(products, /<legend class="sr-only">Produto/)
+  for (const field of ['product_id','qty','origin','validity','lot','bl_no']) {
+    assert.ok(products.includes('items.${index}.' + field))
+    assert.ok(products.includes('item.' + field + '"'))
+  }
+  for (const label of ['Quantidade','Origem','Validade','Lote','Conhecimento de embarque (BL)']) {
+    assert.ok(products.includes('label="' + label + '"'))
+  }
+  assert.match(source, /:disabled="form\.items\.length >= 100"/)
+  assert.match(source, /form\.items\.filter\(item => item\.product_id\?\.value\)\.length/)
+  assert.match(source, /:for="`certificate-product-\${lineKeys\[index\]}`"/)
+  assert.match(source, /:id="`certificate-product-\${lineKeys\[index\]}`"/)
+})
+
+test('the existing percentage on merchandise rounds half-cents consistently for the preview', () => {
+  const setup = source.slice(source.indexOf('if (isImport.value) {\n  watch'), source.indexOf('const loadImporters'))
+  const form = {}
+  let update
+  new Function('isImport', 'form', 'watch', setup)({ value: true }, form, (_, callback) => { update = callback })
+  for (const [base, percentage, expected] of [[0.25, 14, '0.04'], [2.01, 50, '1.01'], ['0.50', '1.00', '0.01'], [10, 14, '1.40'], [99999999.99, 100, '99999999.99'], ['', 10, '0.00']]) {
+    update([base, percentage])
+    assert.equal(form.vat_cost, expected)
+  }
+})
 
 test('certificate billing state is read-only and the actual Vue component compiles', () => {
   const { descriptor } = parse(source)
@@ -100,49 +129,138 @@ test('certificate detail offers only permitted, non-duplicate invoice actions', 
 
 test('quote line correction sends an explicit CL selection, preserves untouched identity and does not submit the parent form', () => {
   const quote = readFileSync(new URL('../../resources/js/Pages/Quotes/Edit.vue', import.meta.url), 'utf8')
-  const submit = new Function('item', 'correctingItemId', 'itemCorrectionErrors', 'useForm', 'route', quote.match(/let submitItem = \(item\) => \{([\s\S]*?)\n\}/)[1])
+  const editor = readFileSync(new URL('../../resources/js/Components/documents/CommercialDocumentForm.vue', import.meta.url), 'utf8')
+  const handler = editor.slice(editor.indexOf('function correctLine('), editor.indexOf('function submit()'))
   const calls = []
-  const busy = ref(null)
-  const errors = ref({})
-  const useForm = data => ({ put: (url, options) => calls.push({ data, options }) })
-  const item = { item: { id: 4, obs: 'Latest observation', unit_id: null, itemable_type: 'collectionproduct', itemable_id: { value: 2, label: 'Existing CL' } } }
-  submit(item, busy, errors, useForm, () => '/line')
-  assert.equal(Object.hasOwn(calls[0].data, 'lab_code_id'), false)
-  assert.equal(Object.hasOwn(calls[0].data, 'itemable_id'), false)
-  assert.equal(calls[0].data.obs, 'Latest observation')
+  const busy = ref(false)
+  const sameSite = ref(true)
+  const stale = ref(false)
+  const saved = ref({ revision: 'first' })
+  const corrected = ref(null)
+  const correction = {
+    errors: {},
+    clearErrors() { this.errors = {} },
+    setError(key, value) { this.errors[key] = value },
+    transform(serialize) { this.data = serialize(); return this },
+    put(url, options) { busy.value = true; calls.push({ url, data: this.data, options }) },
+  }
+  const form = { defaults(key, data) { this[key] = data } }
+  const submit = new Function('form', 'saved', 'correctedLine', 'correction', 'busy', 'sameSite', 'stale', 'newLine', 'saveCommercialForm', 'route', `${handler};return correctLine`)(
+    form, saved, corrected, correction, busy, sameSite, stale, x => x, pricing.saveCommercialForm, (name, params) => name + '/' + params.item)
+  const line = { id: 4, obs: 'Latest observation', unit_id: null, qty: 11, itemable_type: 'collectionproduct', itemable_id: { value: 2, label: 'Existing CL' } }
+  submit({ ...line, id: null })
+  sameSite.value = false
+  submit(line)
+  sameSite.value = true
+  stale.value = true
+  submit(line)
+  assert.equal(calls.length, 0)
+  stale.value = false
+  submit(line)
+  assert.equal(calls[0].url, 'quoteitems.update/4')
+  assert.deepEqual(calls[0].data, { revision: 'first', obs: 'Latest observation', unit_id: null })
   assert.equal(calls[0].options.preserveState, true)
-  submit(item, busy, errors, useForm, () => '/line')
+  submit(line)
   assert.equal(calls.length, 1)
-  calls[0].options.onError({ lab_code_id: 'Unavailable' })
-  assert.equal(errors.value.id, 4)
-  calls[0].options.onFinish()
-  item.item.itemable_id = { value: 2, label: 'Selected CL', lab_code_id: 800 }
-  submit(item, busy, errors, useForm, () => '/line')
+  assert.equal(corrected.value, 4)
+  busy.value = false
+  line.itemable_id = { value: 2, label: 'Selected CL', lab_code_id: 800 }
+  submit(line)
   assert.equal(calls[1].data.lab_code_id, 800)
   assert.equal(Object.hasOwn(calls[1].data, 'itemable_type'), false)
-  calls[1].options.onSuccess({ props: { record: { items: [{ id: 4, itemable_id: { value: 2, label: 'Canonical CL' }, itemable_type: 'collectionproduct' }] } } })
-  assert.deepEqual(item.item.itemable_id, { value: 2, label: 'Canonical CL' })
-  assert.equal(item.item.itemable_type, 'collectionproduct')
-  assert.equal(item.item.obs, 'Latest observation')
-  assert.equal(Object.hasOwn(item.item.itemable_id, 'lab_code_id'), false)
-  calls[1].options.onNetworkError()
-  assert.match(errors.value.errors.request, /Ligação interrompida/)
-  calls[1].options.onFinish()
-  item.item.itemable_id = null
-  submit(item, busy, errors, useForm, () => '/line')
+  calls[1].options.onSuccess({ props: { record: { revision: 'second', items: [{ id: 4, qty: 1, obs: 'Latest observation', itemable_id: { value: 2, label: 'Canonical CL' }, itemable_type: 'collectionproduct' }] } } })
+  assert.deepEqual(line.itemable_id, { value: 2, label: 'Canonical CL' })
+  assert.equal(line.itemable_type, 'collectionproduct')
+  assert.equal(line.obs, 'Latest observation')
+  assert.equal(line.qty, 11)
+  assert.equal(form.items[0].qty, 1)
+  assert.equal(Object.hasOwn(line.itemable_id, 'lab_code_id'), false)
+  assert.equal(calls[1].options.onNetworkError(), false)
+  assert.match(correction.errors.request, /Ligação interrompida/)
+  busy.value = false
+  line.itemable_id = null
+  submit(line)
   assert.equal(calls[2].data.lab_code_id, null)
-  calls[2].options.onFinish()
-  submit(item, busy, errors, () => { throw new Error('Dispatch failed') }, () => '/line')
-  assert.equal(busy.value, null)
-  assert.match(errors.value.errors.request, /iniciar a correcção/)
-  assert.match(quote, /function loadLabCodes[\s\S]*?lab_code_id: result.id/)
-  assert.match(quote, /function loadLabCodes[\s\S]*?value: result.collection_id/)
-  assert.match(quote, /<button type="button" :disabled="correctingItemId !== null" @click="submitItem/)
+  assert.equal(calls[2].data.revision, 'second')
+  busy.value = false
+  correction.put = () => { throw new Error('Dispatch failed') }
+  submit(line)
+  assert.equal(busy.value, false)
+  assert.match(correction.errors.request, /iniciar o pedido/)
+  assert.match(editor, /value: code.collection_id, label: code.code, lab_code_id: code.id/)
+  assert.match(editor, /const loadLineCodes[\s\S]*?warehouse_id: form.warehouse_id\?\.value/)
+  assert.match(editor, /<button type="button"[^>]*:disabled="busy \|\| stale \|\| !sameSite"[^>]*@click="correctLine\(line\)"/)
+  assert.match(editor, /correctedLine === line.id && correction.hasErrors/)
+  assert.match(quote, /<CommercialDocumentForm/)
   const { descriptor } = parse(quote)
   assert.match(quote, /<FinancialObservationForm v-if="record.invoice_id \|\| record.converted_to_invoice" kind="quote"/)
-  assert.match(quote, /useCustomerSiteOptions\(form\)/)
-  assert.match(readFileSync(new URL('../../resources/js/Composables/useCustomerSiteOptions.js', import.meta.url), 'utf8'), /form.customer_id\?\.value/)
+  assert.match(editor, /useCustomerSiteOptions\(form\)/)
+  assert.match(readFileSync(new URL('../../resources/js/Composables/useCustomerSiteOptions.js', import.meta.url), 'utf8'), /party = 'customer_id'[\s\S]*form\[party\]\?\.value/)
   const script = compileScript(descriptor, { id: 'quote-line-correction' })
   const template = compileTemplate({ id: 'quote-line-correction', source: descriptor.template.content, compilerOptions: { bindingMetadata: script.bindings } })
   assert.deepEqual(template.errors, [])
+})
+
+const billing = readFileSync(new URL('../../resources/js/Pages/Invoices/IssueFromSource.vue', import.meta.url), 'utf8')
+const pricing = await import('../../resources/js/Composables/useCommercialAuthoring.js')
+const initializeBilling = new Function(
+  'props', 'computed', 'ref', 'useForm', 'prepareQuoteLine', 'selectQuoteCatalog', 'quoteLinePreview', 'quotePayload', 'quoteTotals',
+  billing.slice(billing.indexOf('const { source }'), billing.indexOf('</script>')) + '\nreturn { form, total, canIssue, submit, blocked }'
+)
+function invoiceDialog(source) {
+  const posts = []
+  const useForm = data => reactive({
+    ...data, processing: false,
+    transform(callback) { this.payload = callback(this); return this },
+    post(url, options) { this.processing = true; posts.push({ url, payload: this.payload, options }) },
+  })
+  const props = { source: { id: 12, customer: 'Cliente', customer_id: 4, warehouse_id: 9, ...source }, categories: [{id: 1}], services: [{value: 20}], url: '/issue' }
+  return { posts, ...initializeBilling(props, computed, ref, useForm, pricing.prepareQuoteLine, pricing.selectQuoteCatalog, pricing.quoteLinePreview, pricing.quotePayload, pricing.quoteTotals) }
+}
+
+test('the shared invoice dialog compiles and posts only the chosen proforma and category once', () => {
+  const { descriptor } = parse(billing)
+  const script = compileScript(descriptor, { id: 'issue-invoice' })
+  const template = compileTemplate({ id: 'issue-invoice', source: descriptor.template.content, compilerOptions: { bindingMetadata: script.bindings } })
+  assert.deepEqual(template.errors, [])
+  const { form, submit, total, posts } = invoiceDialog({ quote: true, total: '12.75' })
+  assert.equal(total.value, '12.75')
+  submit()
+  assert.equal(posts.length, 0)
+  form.type_id = 3
+  submit()
+  submit()
+  assert.equal(posts.length, 1)
+  assert.deepEqual(posts[0].payload, { type_id: 3, quote_id: 12 })
+  assert.equal(posts[0].options.preserveScroll, true)
+})
+
+test('certificate issuance shows the checked price and serializes service inputs without client totals', () => {
+  const { form, total, submit, posts } = invoiceDialog({ quote: false })
+  form.type_id = 4
+  submit()
+  assert.equal(posts.length, 0)
+  const line = form.items[0]
+  Object.assign(line, { qty: '1.50', discount_value: '10.00', item_id: { value: 20, label: 'Serviço', catalog_type: 'paid_service', price: '25.00', charge_tax: true, tax_percentage: '14.00' } })
+  pricing.selectQuoteCatalog(line)
+  assert.equal(total.value, 38.48)
+  line.discount_value = '101'
+  assert.equal(total.value, null)
+  submit()
+  assert.equal(posts.length, 0)
+  line.discount_value = '10.00'
+  submit()
+  assert.equal(posts[0].payload.items[0].catalog_type, 'paid_service')
+  assert.equal(posts[0].payload.items[0].item_id, 20)
+  assert.equal(posts[0].payload.certificate_id, 12)
+  assert.equal(posts[0].payload.customer_id, 4)
+  assert.equal(posts[0].payload.warehouse_id, 9)
+  assert.equal(Object.hasOwn(posts[0].payload, 'total'), false)
+  assert.equal(Object.hasOwn(posts[0].payload.items[0], 'key'), false)
+  for (const state of [{ issued: true }, { customer_id: null }, { warehouse_id: null }]) {
+    const dialog = invoiceDialog(state)
+    assert.ok(dialog.blocked.value)
+    dialog.submit()
+    assert.equal(dialog.posts.length, 0)
+  }
 })

@@ -1,4 +1,5 @@
 <script setup>
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
@@ -63,9 +64,11 @@ const form = useForm({
 })
 
 const resetForm = useForm({})
+const confirmation = ref(null)
 const busy = computed(() => form.processing || resetForm.processing)
 
 const loadTemplate = (template) => {
+  confirmation.value = null
   if (!template) return
 
   form.defaults({
@@ -86,9 +89,12 @@ const loadTemplate = (template) => {
 
 watch([() => props.laboratory.id, selectedKey], () => loadTemplate(selectedTemplate.value), { immediate: true })
 
-function selectTemplate(template) {
+function selectTemplate(template, confirmed = false) {
   if (busy.value || template.key === selectedKey.value) return
-  if (form.isDirty && !window.confirm('Descartar as alterações não guardadas?')) return
+  if (form.isDirty && !confirmed) {
+    confirmation.value = { title: 'Descartar as alterações?', description: 'Ao mudar de modelo irá perder as alterações não guardadas.', label: 'Descartar', apply: () => selectTemplate(template, true) }
+    return
+  }
   selectedKey.value = template.key
 }
 
@@ -122,9 +128,12 @@ function save() {
   })
 }
 
-function restorePreset() {
+function restorePreset(confirmed = false) {
   if (!selectedTemplate.value?.is_overridden || busy.value || !props.canEdit) return
-  if (!window.confirm('Remover a personalização deste laboratório e restaurar o modelo partilhado?')) return
+  if (!confirmed) {
+    confirmation.value = { title: 'Restaurar modelo partilhado?', description: 'Esta acção remove a personalização do laboratório e as alterações não guardadas.', label: 'Restaurar', apply: () => restorePreset(true) }
+    return
+  }
   resetForm.clearErrors()
   form.clearErrors('request')
   resetForm.delete(route('admin.notification-templates.destroy', { key: selectedTemplate.value.key }), {
@@ -158,7 +167,7 @@ function restorePreset() {
           <p class="ds-kicker">Catálogo</p>
           <div class="relative mt-3">
             <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" />
-            <BaseInput v-model="search" :disabled="busy" aria-label="Pesquisar modelos" class="ds-field pl-9" type="search" placeholder="Pesquisar modelos" />
+            <BaseInput v-model="search" :disabled="busy" aria-label="Pesquisar modelos" class="ds-field pl-10" type="search" placeholder="Pesquisar modelos" />
           </div>
           <BaseSelect v-model="category" :disabled="busy" aria-label="Filtrar área" class="mt-2" :options="categoryOptions" />
         </header>
@@ -249,7 +258,7 @@ function restorePreset() {
                 <p v-if="form.errors.channels" class="ds-field-error mt-2">{{ form.errors.channels }}</p>
               </div>
               <div class="flex min-w-0 flex-wrap gap-2">
-                <button v-if="selectedTemplate.is_overridden && canEdit" type="button" class="ds-button ds-button-secondary" :disabled="busy" @click="restorePreset">
+                <button v-if="selectedTemplate.is_overridden && canEdit" type="button" class="ds-button ds-button-secondary" :disabled="busy" @click="restorePreset()">
                   {{ resetForm.processing ? 'A restaurar…' : 'Usar modelo partilhado' }}
                 </button>
                 <button type="button" class="ds-button ds-button-secondary" :disabled="busy || !form.isDirty" @click="form.reset()">
@@ -273,5 +282,14 @@ function restorePreset() {
         <p v-for="(error, field) in resetForm.errors" :key="field" role="alert" class="ds-field-error p-5">{{ error }}</p>
       </form>
     </div>
+    <ConfirmDialog
+      v-if="confirmation"
+      :title="confirmation.title"
+      :description="confirmation.description"
+      :confirm="confirmation.label"
+      :disabled="busy"
+      @confirmed="confirmation.apply(); confirmation = null"
+      @canceled="confirmation = null"
+    />
   </div>
 </template>

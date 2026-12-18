@@ -10,6 +10,8 @@ use Illuminate\Validation\Rule;
 
 class GeneralSettingsRequest extends FormRequest
 {
+    public const REVISION = ['required', 'string', 'regex:/^[a-f0-9]{64}$/'];
+
     public function authorize(): bool
     {
         return $this->user()?->can('edit_settings') ?? false;
@@ -44,7 +46,7 @@ class GeneralSettingsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'settings_revision' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/'],
+            'settings_revision' => self::REVISION,
             'app_name' => ['nullable', 'string', 'max:255'],
             'app_version' => ['nullable', 'string', 'max:255'],
             'app_slogan' => ['nullable', 'string', 'max:255'],
@@ -68,8 +70,8 @@ class GeneralSettingsRequest extends FormRequest
             'app_notification_email_outro' => ['nullable', 'string', 'max:500'],
             'app_notification_default_title' => ['nullable', 'string', 'max:255'],
             'app_notification_default_message' => ['nullable', 'string', 'max:500'],
-            'app_private_key' => ['nullable', 'string'],
-            'app_public_key' => ['nullable', 'string'],
+            'app_private_key' => ['nullable', 'string', 'max:16384'],
+            'app_public_key' => ['nullable', 'string', 'max:16384'],
             'app_nif' => ['nullable', 'string', 'max:60'],
             'app_agt_valid_name' => ['nullable', 'string', 'max:255'],
             'app_agt_validation_number' => ['nullable', 'string', 'max:255'],

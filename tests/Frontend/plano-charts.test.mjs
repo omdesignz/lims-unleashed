@@ -60,6 +60,26 @@ test('series keep their slot, a chosen colour or a status tone; slots are never 
   assert.equal(shareSlices(['Crítica'], {}, { Crítica: 'bad' })[0].tone, 'bad')
 })
 
+test('chart series use the five surface colours and reach 3:1 on either canvas', () => {
+  const source = read('resources/js/Support/charts.js')
+  const css = read('resources/css/app.css')
+  const colours = ['paper', 'ink', 'action', 'success', 'critical'].map(name => css.match(new RegExp('--' + name + ': (#[0-9a-f]{6});'))[1])
+  assert.deepEqual(new Set(source.match(/#[a-f0-9]{6}/gi)), new Set(colours))
+  const luminance = hex => [1, 3, 5]
+    .map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255)
+    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, value, index) => sum + [0.2126, 0.7152, 0.0722][index] * value, 0)
+  for (const [theme, palette] of Object.entries(categoricalPalette)) {
+    assert.equal(new Set(palette).size, 8)
+    const background = luminance(colours[theme === 'light' ? 0 : 1])
+    const states = seriesColors(['bad', 'warn', 'neutral', 'accent', 'ok'].map(tone => ({ tone })), theme === 'dark')
+    for (const colour of [...palette, ...states]) {
+      const value = luminance(colour)
+      assert.ok((Math.max(value, background) + 0.05) / (Math.min(value, background) + 0.05) >= 3, theme + ' ' + colour)
+    }
+  }
+})
+
 test('part-to-whole charts show at most six slices, folding the tail into Outros', () => {
   const folded = foldShareSlices(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [8, 7, 6, 5, 4, 3, 2, 0])
   assert.deepEqual(folded.labels, ['a', 'b', 'c', 'd', 'e', 'Outros'])
@@ -79,12 +99,20 @@ test('values read in Portuguese, axis ticks stay compact and whole counts never 
   const counts = planoChartOptions({ kind: 'column', categories: ['a', 'b'], series: [{ name: 'Amostras', data: [0, 2] }] })
   assert.equal(counts.yaxis.tickAmount, 2)
   assert.equal(counts.yaxis.decimalsInFloat, 0)
+
+  for (const peak of [1, 2, 3, 12]) {
+    const horizontal = planoChartOptions({ kind: 'bar', categories: ['a', 'b'], series: [{ name: 'Rondas', data: [peak, 0] }] })
+    assert.equal(horizontal.xaxis.tickAmount, Math.min(4, peak))
+    assert.equal(horizontal.xaxis.decimalsInFloat, 0)
+  }
 })
 
 test('the chart chrome follows the Plano language and never needs a second axis', () => {
   const options = planoChartOptions({ kind: 'column', categories: ['a', 'b', 'c'], series: [{ name: 'A', data: [1, 2, 3] }, { name: 'B', data: [3, 2, 1] }], width: 640, dark: false })
 
   assert.equal(options.grid.strokeDashArray, 0, 'gridlines are solid hairlines')
+  assert.equal(options.chart.animations.enabled, false, 'never draw laboratory values up from an artificial zero')
+  assert.equal(options.xaxis.labels.style.fontSize, '12px')
   assert.equal(options.legend.show, false, 'the legend is HTML, drawn by PlanoChart')
   assert.equal(options.plotOptions.bar.borderRadius, 0)
   assert.ok(!Array.isArray(options.yaxis), 'one value axis')
@@ -151,13 +179,21 @@ test('PlanoChart is the only way a chart is drawn: no global chart tag, no globa
   const bootstrap = read('resources/js/app.js')
   assert.doesNotMatch(bootstrap, /apexchart|applyChartDefaults/i)
   assert.doesNotMatch(read('resources/js/Support/charts.js'), /window\.Apex/)
-  assert.match(read('resources/js/Components/plano/PlanoChart.vue'), /await import\('vue3-apexcharts'\)/)
+  const chart = read('resources/js/Components/plano/PlanoChart.vue')
+  const vite = read('vite.config.js')
+  assert.match(chart, /defineAsyncComponent\(async \(\) => \{\s*const \[chart\] = await Promise\.all/)
+  for (const module of ['vue3-apexcharts/core', 'apexcharts/bar', 'apexcharts/line', 'apexcharts/donut', 'apexcharts/features/annotations', 'apexcharts/features/keyboard']) {
+    assert.ok(chart.includes("import('" + module + "')"), module)
+    assert.ok(vite.includes("'" + module + "'"), module)
+  }
+  assert.doesNotMatch(chart, /import\('vue3-apexcharts'\)/)
 })
 
 test('every chart offers its data as a table or a value list', () => {
   const chart = read('resources/js/Components/plano/PlanoChart.vue')
   assert.match(chart, /<details v-if="showTable" :id="tableId" class="pl-chart-data">/)
   assert.match(chart, /<ol v-if="kind === 'donut'" class="pl-chart-shares">/)
+  assert.ok(chart.includes('class="pl-chart-plot" :style="{ minHeight: `${chartHeight}px` }"'))
   assert.match(chart, /role="img" :aria-label="summary"/)
   assert.match(chart, /attributeFilter: \['data-theme', 'class'\]/)
 })

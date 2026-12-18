@@ -10,7 +10,6 @@ use App\Traits\HasScopedSequence;
 use Endroid\QrCode\Color\Color;
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
-use Endroid\QrCode\Label\Label;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\RoundBlockSizeMode;
 use Endroid\QrCode\Writer\SvgWriter;
@@ -113,14 +112,7 @@ class Proposal extends Model
             backgroundColor: new Color(255, 255, 255)
         );
 
-        $label = new Label(
-            text: 'Label',
-            textColor: new Color(255, 0, 0)
-        );
-
-        $result = $writer->write($qrCode, null, $label);
-
-        return $result->getDataUri();
+        return $writer->write($qrCode)->getDataUri();
     }
 
     public function customer()
@@ -181,8 +173,6 @@ class Proposal extends Model
     {
         parent::boot();
 
-        static::saving(function ($proposal) {});
-
         static::creating(function (Proposal $proposal) {
             $proposal->proposal_no = 'PROP '.Department::find($proposal->department_id)->name.'/'.$proposal->seq.'/'.$proposal->proposal_year;
 
@@ -192,8 +182,6 @@ class Proposal extends Model
         static::created(function ($proposal) {
             Artisan::call('app:sign-proposal-with-hash', ['proposal' => $proposal->id]);
         });
-
-        self::deleting(function ($proposal) {});
     }
 
     public function complianceAgreement()
@@ -210,7 +198,7 @@ class Proposal extends Model
     {
         return [
             AllowedFilter::partial('proposal_no'),
-            AllowedFilter::partial('customer_id'),
+            AllowedFilter::exact('customer_id'),
             AllowedFilter::partial('service_location'),
             AllowedFilter::partial('created_at'),
             AllowedFilter::custom('globalFilter', new GlobalFilter(['proposal_no', 'service_location'])),
@@ -233,6 +221,7 @@ class Proposal extends Model
                 'name' => trans('gestlab.general.labels.proposals.proposal_no'),
                 'value' => 'proposal_no',
                 'filter_field' => 'proposal_no',
+                'sortable' => true,
                 'filterable' => true,
                 'type' => 'string',
                 'format' => '',
@@ -264,18 +253,10 @@ class Proposal extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.proposals.service_location'),
-                'value' => 'service_location',
-                'filter_field' => 'service_location',
-                'filterable' => true,
-                'type' => 'string',
-                'format' => '',
-                'filter' => '',
-            ],
-            [
                 'name' => trans('gestlab.general.labels.created_at'),
                 'value' => 'created_at',
                 'filter_field' => 'created_at',
+                'sortable' => true,
                 'filterable' => true,
                 'type' => 'date',
                 'format' => '',

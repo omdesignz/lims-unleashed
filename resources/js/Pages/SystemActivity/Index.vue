@@ -1,5 +1,5 @@
 <script setup>
-import ComboboxEnhanced from "@/Components/combobox-enhanced.vue";
+import Combobox from "@/Components/combobox.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import ConfirmDialog from "@/Components/confirm-dialog.vue";
 import { usePermission } from "@/Composables/usePermissions";
@@ -389,23 +389,23 @@ function confirmDelete() {
       <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <div>
           <label class="ds-field-label">Nome do log</label>
-          <ComboboxEnhanced v-model="filters.log_name" class="mt-2" :load-options="loadLogNames" placeholder="Todos os logs" />
+          <Combobox v-model="filters.log_name" class="mt-2" :load-options="loadLogNames" placeholder="Todos os logs" />
         </div>
         <div>
           <label class="ds-field-label">Ator</label>
-          <ComboboxEnhanced v-model="filters.causer_id" class="mt-2" :load-options="loadCausers" placeholder="Todos os utilizadores" />
+          <Combobox v-model="filters.causer_id" class="mt-2" :load-options="loadCausers" placeholder="Todos os utilizadores" />
         </div>
         <div>
           <label class="ds-field-label">Tipo de entidade</label>
-          <ComboboxEnhanced v-model="filters.subject_type" class="mt-2" :load-options="loadSubjects" placeholder="Todas as entidades" />
+          <Combobox v-model="filters.subject_type" class="mt-2" :load-options="loadSubjects" placeholder="Todas as entidades" />
         </div>
         <div>
           <label class="ds-field-label">Evento</label>
-          <ComboboxEnhanced v-model="filters.event" class="mt-2" :load-options="loadEvents" placeholder="Todos os eventos" />
+          <Combobox v-model="filters.event" class="mt-2" :load-options="loadEvents" placeholder="Todos os eventos" />
         </div>
         <div>
           <label class="ds-field-label">Propriedade</label>
-          <ComboboxEnhanced v-model="filters.property" class="mt-2" :load-options="loadProperties" placeholder="Qualquer propriedade" />
+          <Combobox v-model="filters.property" class="mt-2" :load-options="loadProperties" placeholder="Qualquer propriedade" />
         </div>
         <div>
           <label for="activity-description" class="ds-field-label">Descrição</label>
@@ -520,11 +520,11 @@ function confirmDelete() {
               v-if="link.url"
               :href="link.url"
               preserve-scroll
-              class="ds-button min-h-9 px-3 py-1.5"
+              class="ds-button min-h-9 px-3 py-2"
               :class="link.active ? 'ds-button-primary' : 'ds-button-ghost'"
               v-html="link.label"
             />
-            <span v-else class="ds-button min-h-9 cursor-not-allowed px-3 py-1.5 opacity-40" v-html="link.label" />
+            <span v-else class="ds-button min-h-9 cursor-not-allowed px-3 py-2 opacity-40" v-html="link.label" />
           </template>
         </nav>
       </div>

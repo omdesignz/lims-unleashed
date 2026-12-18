@@ -2,10 +2,11 @@
 
 namespace App\Models;
 
-use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class GestlabMedia extends Model
@@ -16,7 +17,7 @@ class GestlabMedia extends Model
 
     protected $guarded = [];
 
-    protected static $types = [
+    public const TYPES = [
         'image' => [
             'image/gif',
             'image/avif',
@@ -50,65 +51,49 @@ class GestlabMedia extends Model
         ],
     ];
 
-    public function author()
+    public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'author_id');
     }
 
-    public function getPreviewUrlAttribute()
+    public function getPreviewUrlAttribute(): string
     {
-        $urls = collect([
-            'image' => route('media.download', $this->id),
-            'audio' => asset('images/file-type-audio.svg'),
-            'video' => asset('images/file-type-video.svg'),
-            'document' => asset('images/file-type-document.svg'),
-            'archive' => asset('images/file-type-archive.svg'),
-            'other' => asset('images/file-type-other.svg'),
-        ]);
-
-        return $urls[$this->file_type];
+        return $this->file_type === 'image' ? $this->url : asset("images/file-type-{$this->file_type}.svg");
     }
 
-    public function getUrlAttribute()
+    public function getUrlAttribute(): string
     {
         return route('media.download', $this->id);
     }
 
-    public function getPathAttribute()
+    public function getPathAttribute(): string
     {
         return "media/{$this->created_at->format('Y/m/d')}/{$this->id}/{$this->file_name}";
     }
 
-    public static function getMimes($fileType)
+    public function scopeType(Builder $builder, ?string $type): Builder
     {
-        return self::$types[$fileType] ?? [];
+        return match ($type) {
+            null => $builder,
+            'other' => $builder->whereNotIn('mime_type', array_merge(...array_values(self::TYPES))),
+            default => $builder->whereIn('mime_type', self::TYPES[$type] ?? []),
+        };
     }
 
-    public function scopeType(Builder $builder, $type)
+    public function scopeMonth(Builder $builder, ?string $date): Builder
     {
-        if (! is_null($type)) {
-            $builder->whereIn('mime_type', self::getMimes($type));
+        if ($date === null) {
+            return $builder;
         }
+        $month = CarbonImmutable::createFromFormat('d-m-Y', $date)->startOfMonth();
 
-        return $builder;
+        return $builder->where('created_at', '>=', $month)->where('created_at', '<', $month->addMonth());
     }
 
-    public function scopeMonth(Builder $builder, $date)
+    public function getFileTypeAttribute(): string
     {
-        if (! is_null($date)) {
-            $builder->whereBetween('created_at', [
-                Carbon::createFromFormat('d-m-Y', $date)->startOfMonth(),
-                Carbon::createFromFormat('d-m-Y', $date)->endOfMonth(),
-            ]);
-        }
-
-        return $builder;
-    }
-
-    public function getFileTypeAttribute()
-    {
-        foreach (self::$types as $type => $mimes) {
-            if (in_array($this->mime_type, $mimes)) {
+        foreach (self::TYPES as $type => $mimes) {
+            if (in_array($this->mime_type, $mimes, true)) {
                 return $type;
             }
         }
@@ -116,12 +101,8 @@ class GestlabMedia extends Model
         return 'other';
     }
 
-    public function scopeSearch(Builder $builder, $term)
+    public function scopeSearch(Builder $builder, ?string $term): Builder
     {
-        if (! is_null($term)) {
-            $builder->where('name', 'LIKE', "%$term%");
-        }
-
-        return $builder;
+        return $term === null ? $builder : $builder->whereLike('name', '%'.addcslashes($term, '%_\\').'%');
     }
 }

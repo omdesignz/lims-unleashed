@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ResultApprovalChain;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -10,8 +11,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\AllowedSort;
-
-// use App\Filters\AnalysisByParametersFilter;
 
 class Analysis extends Model
 {
@@ -111,14 +110,6 @@ class Analysis extends Model
         return $this->belongsTo(Sample::class);
     }
 
-    // public function scopeInsert($query) {
-
-    //     return $this->whereHas('sample', function($q) {
-    //         $q->doesnthave('results');
-    //         $q->whereNull('end_date');
-    //     });
-    // }
-
     public function results()
     {
         return $this->hasManyThrough(Result::class, Sample::class, 'id', 'sample_id', 'id');
@@ -129,7 +120,7 @@ class Analysis extends Model
         return $query->whereHas('sample', function ($q) {
             $q->whereDoesntHave('results');
         })
-            ->whereNull('end_date'); // ✅ Already correct
+            ->whereNull('end_date');
     }
 
     public function scopeVerify($query)
@@ -146,55 +137,33 @@ class Analysis extends Model
             ->whereNull('end_date'); // ✅ Exclude archived
     }
 
-    public function scopeApprove($query)
+    /**
+     * Analyses whose results wait for approval: every result verified, or with
+     * a two-approval chain, every result entered.
+     */
+    public function scopeApprove($query, ?ResultApprovalChain $chain = null)
     {
-        return $query->whereHas('sample', function ($q) {
-            $q->whereHas('results', function ($q) {
-                $q->whereNotNull('verified_date')
+        $previous = ($chain ?? ResultApprovalChain::THREE_LEVELS)->requiresVerification() ? 'verified_date' : 'inserted_date';
+
+        return $query->whereHas('sample', function ($q) use ($previous) {
+            $q->whereHas('results', function ($q) use ($previous) {
+                $q->whereNotNull($previous)
                     ->whereNull('approved_date');
             })
                 ->whereDoesntHave('results', function ($q) {
                     $q->whereNotNull('approved_date');
                 })
-                ->whereDoesntHave('results', function ($q) {
-                    $q->whereNull('verified_date');
+                ->whereDoesntHave('results', function ($q) use ($previous) {
+                    $q->whereNull($previous);
                 });
         })
             ->whereNull('end_date'); // ✅ Exclude archived
     }
 
-    // public function scopeVerify($query) {
-
-    //     return $this->whereHas('sample', function(Builder $q) {
-    //         $q->whereHas('results', function(Builder $q) {
-    //             $q->whereNotNull('inserted_value');
-    //             $q->whereNull('verified_value');
-    //             $q->whereNull('approved_value');
-    //         });
-    //     });
-    // }
-
-    // public function scopeApprove($query) {
-
-    //     return $this->whereHas('sample', function(Builder $q) {
-    //         $q->whereHas('results', function(Builder $q) {
-    //             $q->whereNotNull('inserted_value');
-    //             $q->whereNotNull('verified_value');
-    //             $q->whereNull('approved_value');
-    //         });
-    //     });
-    // }
-
-    // public function scopeArchived($query) {
-
-    //     return $this->whereNotNull('end_date');
-    // }
-
     public function scopeArchived($query)
     {
         return $query->whereNotNull('end_date')
             ->whereHas('sample', function ($q) {
-                // Ensure all results are fully approved (no pending work)
                 $q->whereDoesntHave('results', function ($q) {
                     $q->whereNull('approved_date'); // No unapproved results
                 });
@@ -211,91 +180,23 @@ class Analysis extends Model
         });
     }
 
-    // public static function getAllowedFilters(): array
-    // {
-    //     return [
-    //         AllowedFilter::partial('entry_date'),
-    //         AllowedFilter::partial('init_date'),
-    //         // AllowedFilter::partial('col_date'),
-    //         AllowedFilter::callback('col_date', function($query, $value) {
-    //             // dd($value['start'], $value['end']);
-    //             if(empty($value['start']) || empty($value['end'])){
-    //                 return $query;
-    //             }
-    //             // $start = explode(',', $value['start'])[0];
-    //             // $end = explode(',', $value['end'])[0];
-
-    //             // dd($start, $end);
-
-    //             return $query->whereBetween('col_date', [Carbon::parse($value['start'])->startOfDay(), Carbon::parse($value['end'])->endOfDay()]);
-
-    //             // if($value == 'today'){
-    //             //     $query->whereBetwee('col_date', '=', date('Y-m-d'));
-    //             // }
-    //         }),
-    //         AllowedFilter::partial('end_date'),
-    //         AllowedFilter::partial('code.code'),
-    //         AllowedFilter::partial('product.name'),
-    //         AllowedFilter::partial('status'),
-    //         // AllowedFilter::callback('category', function($query, $value) {
-    //         //     if($value == 'insert'){
-    //         //         $query->Insert();
-    //         //     }
-
-    //         //     if($value == 'verify'){
-    //         //         return $query->Verify();
-    //         //     }
-
-    //         //     if($value == 'approve'){
-    //         //         return $query->Approve();
-    //         //     }
-    //         // }),
-    //         AllowedFilter::callback('category', function($query, $value) {
-    //             match($value) {
-    //                 'insert' => $query->Insert(),
-    //                 'verify' => $query->Verify(),
-    //                 'approve' => $query->Approve(),
-    //                 'archived' => $query->Archived(),
-    //                 default => $query->Insert(),
-    //             };
-    //         }),
-    //         AllowedFilter::partial('department.name'),
-    //         AllowedFilter::partial('created_at'),
-    //         AllowedFilter::custom('globalFilter', new GlobalFilter(['entry_date'])),
-    //         AllowedFilter::trashed(),
-    //     ];
-    // }
-
     public static function getAllowedFilters(): array
     {
         return [
             AllowedFilter::partial('entry_date'),
             AllowedFilter::partial('init_date'),
-            AllowedFilter::callback('col_date', function ($query, $value) {
-                if (empty($value['start']) || empty($value['end'])) {
-                    return $query;
+            AllowedFilter::callback('col_date', function (Builder $query, array $value): void {
+                if (! empty($value['start'])) {
+                    $query->where('col_date', '>=', Carbon::parse($value['start'])->startOfDay());
                 }
-
-                return $query->whereBetween('col_date', [
-                    Carbon::parse($value['start'])->startOfDay(),
-                    Carbon::parse($value['end'])->endOfDay(),
-                ]);
+                if (! empty($value['end'])) {
+                    $query->where('col_date', '<=', Carbon::parse($value['end'])->endOfDay());
+                }
             }),
             AllowedFilter::partial('end_date'),
             AllowedFilter::partial('code.code'),
             AllowedFilter::partial('product.name'),
-            AllowedFilter::partial('status'),
-
-            // FIXED: Remove return statements, call scopes directly on $query
-            // AllowedFilter::callback('category', function($query, $value) {
-            //     match($value) {
-            //         'insert' => $query->Insert(),
-            //         'verify' => $query->Verify(),
-            //         'approve' => $query->Approve(),
-            //         'archived' => $query->Archived(),
-            //         default => $query->Insert(), // Default fallback
-            //     };
-            // }),
+            AllowedFilter::exact('status'),
 
             AllowedFilter::partial('department.name'),
             AllowedFilter::partial('created_at'),
@@ -368,23 +269,7 @@ class Analysis extends Model
                     'value' => 'id',
                 ],
             ],
-            // [
-            //     'name' => trans('gestlab.general.labels.analysis.profile_id'),
-            //     'value' => 'profile',
-            //     'filter_field' => 'profile.name',
-            //     'filterable' => true,
-            //     'type' => 'string',
-            //     'format' => '',
-            //     'filter' => '',
-            //     'options' => [
 
-            //     ],
-            //     'config' => [
-            //         'url' => route('profiles.getProfile'),
-            //         'label' => 'name',
-            //         'value' => 'id',
-            //     ],
-            // ],
             [
                 'name' => trans('gestlab.general.labels.analysis.product_id'),
                 'value' => 'product',
@@ -417,17 +302,10 @@ class Analysis extends Model
                 'filter_field' => 'status',
                 'filterable' => true,
                 'type' => 'boolean',
+                'booleanLabels' => ['Activa', 'Pendente'],
                 'format' => '',
                 'filter' => '',
             ],
-            // [
-            //     'name' => trans('gestlab.general.labels.created_at'),
-            //     'value' => 'created_at',
-            //     'filterable' => true,
-            //     'type' => 'date',
-            //     'format' => '',
-            //     'filter' => '',
-            // ],
             [
                 'name' => trans('gestlab.actions.action'),
                 'value' => 'actions',

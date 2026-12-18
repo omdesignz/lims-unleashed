@@ -1,14 +1,16 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { Head, router, useForm } from '@inertiajs/vue3'
-import { ArrowDown, ArrowUp, Ellipsis, Pencil, Plus, RotateCcw, Trash2 } from '@lucide/vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { Head, Link, router, useForm } from '@inertiajs/vue3'
+import { ArrowDown, ArrowUp, ChartNoAxesCombined, Ellipsis, Pencil, Plus, RotateCcw, Trash2 } from '@lucide/vue'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import PlanoChart from '@/Components/plano/PlanoChart.vue'
+import DashboardGrid from '@/Components/plano/DashboardGrid.vue'
 import SlideOver from '@/Components/slide-over.vue'
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import ColorInput from '@/Components/base/ColorInput.vue'
 import { categoricalPalette, isDarkTheme } from '@/Support/charts'
+import { planoShellKey } from '@/Support/planoShell'
 import { confusablePairs } from '@/Support/colourDistance'
 
 /**
@@ -194,7 +196,8 @@ onBeforeUnmount(() => {
 
 // --- Colours -------------------------------------------------------------
 
-const palette = computed(() => (isDarkTheme() ? categoricalPalette.dark : categoricalPalette.light))
+const isDark = inject(planoShellKey, null)?.isDark ?? ref(isDarkTheme())
+const palette = computed(() => isDark.value ? categoricalPalette.dark : categoricalPalette.light)
 
 /** The names a colour can belong to: the series, or the slices of a donut. */
 const colourTargets = computed(() => {
@@ -234,6 +237,16 @@ function move(chart, offset) {
   router.patch(route('analytics.charts.reorder'), { order }, { preserveScroll: true, onFinish: () => { working.value = false } })
 }
 
+// Dragging or the arranging buttons give the charts a new order, saved on the board.
+const arranging = ref(false)
+const chartBlocks = computed(() => props.charts.map((chart) => ({ key: `chart-${chart.id}`, label: chart.title })))
+const chartOrder = computed(() => chartBlocks.value.map((block) => block.key))
+
+function saveChartOrder(order) {
+  working.value = true
+  router.patch(route('analytics.charts.reorder'), { order: order.map((key) => Number(key.replace('chart-', ''))) }, { preserveScroll: true, onFinish: () => { working.value = false } })
+}
+
 function remove() {
   const chart = pendingRemoval.value
   pendingRemoval.value = null
@@ -252,9 +265,12 @@ const colourFields = reactive({})
 
 <template>
   <div class="pl-page" data-template="page">
-    <Head title="Análises" />
-    <PageHeader :trail="[{ title: 'Análises' }]" title="Análises" lede="Gráficos que constrói sobre os dados do seu laboratório. Os valores são recalculados a cada visita e respeitam as suas permissões.">
+    <Head title="Indicadores" />
+    <PageHeader :trail="[{ title: 'Indicadores' }]" title="Indicadores" lede="Crie gráficos com os dados do laboratório. Os valores são actualizados a cada visita.">
       <template #actions>
+        <Link v-if="datasetByKey.samples" :href="route('metrics.index')" class="ds-button ds-button-secondary">
+          <ChartNoAxesCombined aria-hidden="true" /> Indicadores laboratoriais
+        </Link>
         <button v-if="datasets.length" type="button" class="ds-button ds-button-primary" @click="openBuilder()">Novo gráfico<Plus aria-hidden="true" /></button>
       </template>
     </PageHeader>
@@ -287,42 +303,54 @@ const colourFields = reactive({})
       </ul>
     </section>
 
-    <section v-else class="pl-board" aria-label="Gráficos do painel">
-      <article v-for="(chart, index) in charts" :key="chart.id" class="pl-panel pl-board-card" :data-kind="chart.kind">
-        <header class="pl-panel-head">
-          <div class="min-w-0">
-            <h2 class="truncate text-[15px] font-semibold">{{ chart.title }}</h2>
-            <p class="pl-k pl-muted mt-1 truncate">{{ describe(chart) }}</p>
-          </div>
-          <Menu as="div" class="relative flex-none">
-            <MenuButton class="ds-icon-button" :aria-label="`Acções de ${chart.title}`"><Ellipsis aria-hidden="true" /></MenuButton>
-            <transition enter-active-class="transition-[opacity,translate] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]" enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition-opacity duration-100 ease-out" leave-to-class="opacity-0">
-              <MenuItems class="ds-floating-panel absolute right-0 z-20 mt-1 w-56 origin-top-right focus:outline-none">
-                <MenuItem v-slot="{ active }"><button type="button" class="pl-menu-item" :data-active="active" @click="openBuilder(chart)"><Pencil aria-hidden="true" />Editar</button></MenuItem>
-                <MenuItem v-slot="{ active, disabled }" :disabled="index === 0 || working"><button type="button" class="pl-menu-item" :data-active="active" :disabled="disabled" @click="move(chart, -1)"><ArrowUp aria-hidden="true" />Mover para cima</button></MenuItem>
-                <MenuItem v-slot="{ active, disabled }" :disabled="index === charts.length - 1 || working"><button type="button" class="pl-menu-item" :data-active="active" :disabled="disabled" @click="move(chart, 1)"><ArrowDown aria-hidden="true" />Mover para baixo</button></MenuItem>
-                <div class="pl-menu-sep" />
-                <MenuItem v-slot="{ active }"><button type="button" class="pl-menu-item pl-menu-item-danger" :data-active="active" @click="pendingRemoval = chart"><Trash2 aria-hidden="true" />Remover do painel</button></MenuItem>
-              </MenuItems>
-            </transition>
-          </Menu>
-        </header>
-        <div class="p-4">
-          <p v-if="chart.unavailable" class="pl-banner pl-banner-bad" role="status">{{ chart.unavailable }}</p>
-          <PlanoChart
-            v-else
-            :kind="chart.kind"
-            :label="chart.title"
-            :categories="chart.data.categories"
-            :series="chart.data.series"
-            :format="chart.data.format"
-            :unit="chart.data.unit"
-            :colors="chart.colors"
-            :height="260"
-            empty-text="Sem registos neste período."
-          />
-        </div>
-      </article>
+    <section v-else aria-label="Gráficos do painel">
+      <DashboardGrid
+        v-model:editing="arranging"
+        :blocks="chartBlocks"
+        :order="chartOrder"
+        :columns="2"
+        :resettable="false"
+        label="o painel de indicadores"
+        @reorder="saveChartOrder"
+      >
+        <template v-for="(chart, index) in charts" :key="chart.id" #[`chart-${chart.id}`]>
+          <article class="pl-panel pl-board-card" :data-kind="chart.kind">
+            <header class="pl-panel-head">
+              <div class="min-w-0">
+                <h2 class="truncate text-base font-semibold">{{ chart.title }}</h2>
+                <p class="pl-k pl-muted mt-1 truncate">{{ describe(chart) }}</p>
+              </div>
+              <Menu as="div" class="relative flex-none">
+                <MenuButton class="ds-icon-button" :aria-label="`Acções de ${chart.title}`"><Ellipsis aria-hidden="true" /></MenuButton>
+                <transition enter-active-class="transition-[opacity,translate] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]" enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition-opacity duration-100 ease-out" leave-to-class="opacity-0">
+                  <MenuItems class="ds-floating-panel absolute right-0 z-20 mt-1 w-56 origin-top-right focus:outline-none">
+                    <MenuItem v-slot="{ active }"><button type="button" class="pl-menu-item" :data-active="active" @click="openBuilder(chart)"><Pencil aria-hidden="true" />Editar</button></MenuItem>
+                    <MenuItem v-slot="{ active, disabled }" :disabled="index === 0 || working"><button type="button" class="pl-menu-item" :data-active="active" :disabled="disabled" @click="move(chart, -1)"><ArrowUp aria-hidden="true" />Mover para cima</button></MenuItem>
+                    <MenuItem v-slot="{ active, disabled }" :disabled="index === charts.length - 1 || working"><button type="button" class="pl-menu-item" :data-active="active" :disabled="disabled" @click="move(chart, 1)"><ArrowDown aria-hidden="true" />Mover para baixo</button></MenuItem>
+                    <div class="pl-menu-sep" />
+                    <MenuItem v-slot="{ active }"><button type="button" class="pl-menu-item pl-menu-item-danger" :data-active="active" @click="pendingRemoval = chart"><Trash2 aria-hidden="true" />Remover do painel</button></MenuItem>
+                  </MenuItems>
+                </transition>
+              </Menu>
+            </header>
+            <div class="p-4">
+              <p v-if="chart.unavailable" class="pl-banner pl-banner-bad" role="status">{{ chart.unavailable }}</p>
+              <PlanoChart
+                v-else
+                :kind="chart.kind"
+                :label="chart.title"
+                :categories="chart.data.categories"
+                :series="chart.data.series"
+                :format="chart.data.format"
+                :unit="chart.data.unit"
+                :colors="chart.colors"
+                :height="260"
+                empty-text="Sem registos neste período."
+              />
+            </div>
+          </article>
+        </template>
+      </DashboardGrid>
     </section>
 
     <SlideOver v-if="builderOpen" :title="editing ? 'Editar gráfico' : 'Novo gráfico'" description="As escolhas que não se combinam ficam indisponíveis, com o motivo." :disabled="form.processing" @close="closeBuilder">

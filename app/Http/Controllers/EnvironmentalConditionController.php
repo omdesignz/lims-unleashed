@@ -2,10 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\SaveEnvironmentalCondition;
 use App\Models\EnvironmentalCondition;
+use App\Models\ISOActivityLog;
+use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -15,97 +21,101 @@ class EnvironmentalConditionController extends Controller
 
     public function index(Request $request): Response
     {
-        abort_if(! auth()->user()->can('view_temperatures'), 403, '');
+        abort_unless($request->user()->can('view_temperatures'), 403);
         $labId = $this->laboratoryAccess->activeLabId();
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', 'in:critical,pending,within_limits,archived'],
+            'per_page' => ['sometimes', 'integer', 'between:1,100'],
+        ]);
+        $status = $filters['status'] ?? null;
+        $term = $filters['search'] ?? '';
+        $register = EnvironmentalCondition::query()->where('lab_id', $labId);
+        $stats = (clone $register)->toBase()->selectRaw(<<<'SQL'
+            COUNT(*) AS total,
+            COUNT(*) FILTER (WHERE status = 'critical') AS critical,
+            COUNT(*) FILTER (WHERE status = 'within_limits') AS within_limits,
+            COUNT(*) FILTER (WHERE status = 'pending') AS pending,
+            COUNT(*) FILTER (WHERE recorded_at::date = ?) AS today
+            SQL, [today()->toDateString()])->first();
 
-        $query = EnvironmentalCondition::query()
-            ->where('lab_id', $labId)
-            ->with('recordedBy:id,name')
-            ->when($request->string('search')->toString(), function ($builder, $search) {
-                $builder->where(function ($nested) use ($search) {
-                    $nested->where('area', 'like', "%{$search}%")
-                        ->orWhere('location', 'like', "%{$search}%")
-                        ->orWhere('notes', 'like', "%{$search}%");
-                });
-            })
-            ->when($request->filled('status'), function ($builder) use ($request) {
-                $builder->where('status', $request->input('status'));
-            })
-            ->latest('recorded_at');
+        $conditions = $register->with(['recordedBy:id,name', 'history.causer:id,name'])
+            ->when($term !== '', fn (Builder $query) => $query->whereAny(['area', 'location', 'notes'], 'ilike', "%{$term}%"))
+            ->when($status, fn (Builder $query) => $status === 'archived' ? $query->onlyTrashed() : $query->where('status', $status))
+            ->latest('recorded_at')->latest('id')
+            ->paginate($filters['per_page'] ?? 15)->withQueryString()
+            ->through(fn (EnvironmentalCondition $record): array => [
+                ...$record->attributesToArray(),
+                'recorded_by' => $record->recordedBy?->name,
+                'revision' => $record->revision(),
+                'history' => $record->history->map(function (ISOActivityLog $event): array {
+                    $before = $event->properties['old'] ?? [];
+                    $after = $event->properties['attributes'] ?? [];
+
+                    return [
+                        'id' => $event->id,
+                        'at' => $event->created_at,
+                        'by' => $event->causer?->name,
+                        'event' => $event->event,
+                        'reason' => $event->properties['reason'] ?? null,
+                        'changes' => $event->event === 'updated' ? collect($before)
+                            ->except(['updated_at', 'deleted_at'])
+                            ->filter(fn (mixed $value, string $key) => $value !== ($after[$key] ?? null))
+                            ->map(fn (mixed $value, string $key): array => [$value, $after[$key] ?? null]) : [],
+                    ];
+                }),
+            ]);
 
         return Inertia::render('EnvironmentalConditions/Index', [
-            'conditions' => $query->paginate($request->integer('per_page', 15))->withQueryString(),
-            'filters' => $request->only(['search', 'status']),
-            'stats' => [
-                'total' => EnvironmentalCondition::query()->where('lab_id', $labId)->count(),
-                'critical' => EnvironmentalCondition::query()->where('lab_id', $labId)->where('status', 'critical')->count(),
-                'within_limits' => EnvironmentalCondition::query()->where('lab_id', $labId)->where('status', 'within_limits')->count(),
-                'today' => EnvironmentalCondition::query()->where('lab_id', $labId)->whereDate('recorded_at', today())->count(),
-            ],
+            'conditions' => $conditions,
+            'filters' => $filters,
+            'stats' => $stats,
+            'contextLabId' => $labId,
+            'canSign' => ! $request->session()->has('impersonate'),
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function save(SaveEnvironmentalCondition $request, LaboratoryWorkflowOwnership $ownership, ?EnvironmentalCondition $environmentalCondition = null): RedirectResponse
     {
-        abort_if(! auth()->user()->can('add_temperatures'), 403, '');
+        $labId = $this->laboratoryAccess->activeLabId();
+        $event = $request->isMethod('delete') ? 'archived' : ($environmentalCondition ? 'updated' : 'created');
+        $description = match ($event) {
+            'created' => 'Registou uma leitura ambiental',
+            'updated' => 'Corrigiu uma leitura ambiental',
+            'archived' => 'Arquivou uma leitura ambiental',
+        };
 
-        $validated = $this->validatePayload($request);
-        $condition = new EnvironmentalCondition($validated);
-        $condition->lab_id = $this->laboratoryAccess->activeLabId();
-        $condition->recorded_by_id = auth()->id();
-        $condition->status = $condition->evaluateStatus();
-        $condition->save();
+        DB::transaction(function () use ($request, $ownership, $labId, $environmentalCondition, $event, $description): void {
+            $actor = $ownership->eligibleUsers($labId)->sharedLock()->find($request->user()->id);
+            abort_unless($actor && DB::table('lab_user')->where(['user_id' => $actor->id, 'lab_id' => $labId])->sharedLock()->first(), 403);
+            $record = $environmentalCondition
+                ? EnvironmentalCondition::where('lab_id', $labId)->lockForUpdate()->findOrFail($environmentalCondition->id)
+                : new EnvironmentalCondition(['lab_id' => $labId, 'recorded_by_id' => $actor->id]);
+            if ($record->exists && $record->revision() !== $request->validated('revision')) {
+                throw ValidationException::withMessages(['revision' => 'A leitura foi alterada. Reabra a versão actual antes de continuar.']);
+            }
 
-        return to_route('environmental-conditions.index')->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => 'Condição ambiental registada com sucesso.',
-        ]);
-    }
+            $before = $record->getRawOriginal();
+            if ($event === 'archived') {
+                abort_unless($record->delete(), 409);
+            } else {
+                $fields = $request->safe()->except(['revision', 'context_lab_id', 'reason']);
+                if ($record->exists && $record->recorded_at->format('Y-m-d\TH:i') === $fields['recorded_at']) {
+                    unset($fields['recorded_at']);
+                }
+                $record->fill($fields);
+                $record->status = $record->evaluateStatus();
+                if ($record->exists && ! $record->isDirty()) {
+                    throw ValidationException::withMessages(['reason' => 'Não há alterações para guardar.']);
+                }
 
-    public function update(Request $request, EnvironmentalCondition $environmentalCondition): RedirectResponse
-    {
-        abort_if(! auth()->user()->can('edit_temperatures'), 403, '');
-        abort_unless($environmentalCondition->lab_id === $this->laboratoryAccess->activeLabId(), 404);
+                abort_unless($record->save(), 409);
+                $record->refresh();
+            }
 
-        $validated = $this->validatePayload($request);
-        $environmentalCondition->fill($validated);
-        $environmentalCondition->status = $environmentalCondition->evaluateStatus();
-        $environmentalCondition->save();
+            ISOActivityLog::recordQualityChange($record, $actor, $event, $description, $before, $request->validated('reason'));
+        });
 
-        return to_route('environmental-conditions.index')->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => 'Condição ambiental actualizada com sucesso.',
-        ]);
-    }
-
-    public function destroy(EnvironmentalCondition $environmentalCondition): RedirectResponse
-    {
-        abort_if(! auth()->user()->can('delete_temperatures'), 403, '');
-        abort_unless($environmentalCondition->lab_id === $this->laboratoryAccess->activeLabId(), 404);
-
-        $environmentalCondition->delete();
-
-        return to_route('environmental-conditions.index')->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => 'Condição ambiental removida com sucesso.',
-        ]);
-    }
-
-    private function validatePayload(Request $request): array
-    {
-        return $request->validate([
-            'area' => ['required', 'string', 'max:255'],
-            'location' => ['nullable', 'string', 'max:255'],
-            'recorded_at' => ['required', 'date'],
-            'temperature_c' => ['nullable', 'numeric'],
-            'humidity_percent' => ['nullable', 'numeric', 'between:0,100'],
-            'pressure_kpa' => ['nullable', 'numeric', 'min:0'],
-            'co2_ppm' => ['nullable', 'numeric', 'min:0'],
-            'temperature_min_c' => ['nullable', 'numeric'],
-            'temperature_max_c' => ['nullable', 'numeric'],
-            'humidity_min_percent' => ['nullable', 'numeric', 'between:0,100'],
-            'humidity_max_percent' => ['nullable', 'numeric', 'between:0,100'],
-            'notes' => ['nullable', 'string'],
-        ]);
+        return to_route('environmental-conditions.index')->with('success', $description.'.');
     }
 }

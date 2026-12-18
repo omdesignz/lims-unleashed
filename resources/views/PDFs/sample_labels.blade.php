@@ -47,7 +47,7 @@
     
     /* Label Header */
     .label-header {
-      background: linear-gradient(to right, #1e3a8a, #1e40af);
+      background: #061f46;
       color: white;
       padding: 4mm 6mm;
       margin: -6mm -6mm 6mm -6mm;
@@ -66,7 +66,7 @@
       left: 0;
       right: 0;
       height: 2px;
-      background: linear-gradient(to right, #1d4ed8, #3b82f6);
+      background: #0757b5;
     }
     
     /* Label Content Layout */

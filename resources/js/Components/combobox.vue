@@ -1,258 +1,185 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
-  Combobox,
-  ComboboxInput,
-  ComboboxButton,
-  ComboboxLabel,
-  ComboboxOptions,
-  ComboboxOption,
-  TransitionRoot,
+  Combobox, ComboboxButton, ComboboxInput, ComboboxLabel, ComboboxOption, ComboboxOptions,
 } from '@headlessui/vue'
-import { Check as CheckIcon, ChevronsUpDown as ChevronUpDownIcon, X as XMarkIcon } from '@lucide/vue'
+import { Check, ChevronsUpDown, LoaderCircle, X } from '@lucide/vue'
+import { vFieldOptions } from '@/Support/fieldOptions'
 
 defineOptions({ inheritAttrs: false })
-
 const emit = defineEmits(['update:modelValue'])
-
 const props = defineProps({
-  modelValue: Object,
-  titleLabel: {
-    type: String,
-    default: ''
-  },
-  placeholder: {
-    type: String,
-    default: ''
-  },
-  options: {
-    type: Array,
-    default: () => [],
-  },
-  hasError: {
-    type: Boolean,
-    default: false
-  },
-  disableInput: {
-    type: Boolean,
-    default: false
-  },
-
+  modelValue: [Object, Array],
+  multiple: Boolean,
+  titleLabel: String,
+  inputLabel: String,
+  placeholder: String,
+  loadingLabel: String,
+  noResultsLabel: String,
+  hasError: [Boolean, String],
+  disableInput: Boolean,
+  loading: Boolean,
+  options: { type: Array, default: () => [] },
   loadOptions: Function,
-  createOption: Function,
 })
 
-const options = ref([...props.options])
+const input = ref(null)
+const disclosure = ref(null)
+const control = ref(null)
+const options = ref([])
 const isLoading = ref(false)
+const loadFailed = ref(false)
+const busy = computed(() => isLoading.value || props.loading)
+const fieldName = computed(() => props.titleLabel || props.inputLabel || props.placeholder || 'Selecção')
+const selections = computed(() => props.multiple && Array.isArray(props.modelValue) ? props.modelValue : [])
+const query = ref('')
+const refresh = ref(0)
 
-const queryOption = computed(() => {
-  return query.value === ''
-    ? null
-    : {
-        missing: true,
-        label: query.value,
-      }
+watch(() => props.disableInput, disabled => {
+  if (disabled) {
+    query.value = ''
+    refresh.value++
+    loadFailed.value = false
+    options.value = []
+  }
 })
 
-const query = ref('')
-function applyLoadedOptions(results = []) {
-  options.value = Array.isArray(results) ? results : []
+watch([query, refresh], ([text], _, onCleanup) => {
+  if (!props.loadOptions || props.disableInput) return
 
-  if (
-    props.modelValue &&
-    !options.value.some(o => {
-      return o.value === props.modelValue?.value
-    })
-  ) {
-    options.value.unshift(props.modelValue)
-  }
-
-  isLoading.value = false
-}
-
-function loadRemoteOptions(q) {
   isLoading.value = true
-
-  try {
-    const maybePromise = props.loadOptions(q, applyLoadedOptions)
-
-    if (maybePromise?.then) {
-      maybePromise
-        .then(results => {
-          if (Array.isArray(results)) {
-            applyLoadedOptions(results)
-          }
-        })
-        .catch(() => applyLoadedOptions([]))
-    } else if (Array.isArray(maybePromise)) {
-      applyLoadedOptions(maybePromise)
+  loadFailed.value = false
+  let active = true
+  const apply = rows => {
+    if (!active) return
+    active = false
+    options.value = Array.isArray(rows) ? [...rows] : []
+    if (!text && !props.multiple && props.modelValue && !options.value.some(row => row.value === props.modelValue.value)) {
+      options.value.unshift(props.modelValue)
     }
-  } catch {
-    applyLoadedOptions([])
+    isLoading.value = false
   }
-}
 
-watch(
-  query,
-  (q) => {
-    if (props.loadOptions) {
-      loadRemoteOptions(q)
-    }
-  },
-  { immediate: true }
-)
-
-watch(
-  () => props.options,
-  (value) => {
-    if (!props.loadOptions) {
-      options.value = Array.isArray(value) ? value : []
-    }
-  },
-  { deep: true }
-)
-
-const filteredOptions = computed(() =>
-  query.value === ''
-    ? options.value
-    : options.value.filter(option =>
-        String(option?.label ?? '')
-          .toLowerCase()
-          .replace(/\s+/g, '')
-          .includes(query.value.toLowerCase().replace(/\s+/g, ''))
-      )
-)
-
-function handleUpdateModelValue(selected) {
-  emit('update:modelValue', selected)
-
-  if (props.createOption && selected?.missing) {
-    isLoading.value = true
-    props.createOption(selected, option => {
-      emit('update:modelValue', option)
-      isLoading.value = false
+  const load = () => Promise.resolve()
+    .then(() => active && props.loadOptions(text, apply))
+    .then(rows => { if (Array.isArray(rows)) apply(rows) })
+    .catch(() => {
+      if (!active) return
+      loadFailed.value = true
+      apply([])
     })
-  }
+  const timer = text ? setTimeout(load, 160) : null
+  if (!timer) load()
+  onCleanup(() => {
+    clearTimeout(timer)
+    active = false
+    isLoading.value = false
+  })
+}, { flush: 'sync' })
+
+const filteredOptions = computed(() => {
+  const rows = props.loadOptions ? options.value : props.options
+  const selected = new Set(selections.value.map(option => String(option.value)))
+  const normalize = text => String(text ?? '').normalize('NFD').replace(/[\p{M}\s]+/gu, '').toLowerCase()
+  const search = normalize(query.value)
+  return rows.filter(row => !selected.has(String(row.value)) && (props.loadOptions || !search || normalize(row.label).includes(search)))
+})
+
+function update(value) {
+  emit('update:modelValue', value)
+  query.value = ''
 }
 
 function clear() {
-  emit('update:modelValue', null)
-  query.value = ''
+  update(null)
+  input.value?.$el?.focus()
+}
+
+function remove(index) {
+  update(selections.value.filter((_, position) => position !== index))
+  input.value?.$el?.focus()
 }
 </script>
 
 <template>
-  <Combobox
-    by="value"
-    :model-value="props.modelValue"
-    @update:model-value="handleUpdateModelValue"
-  >
-    <ComboboxLabel v-if="props.titleLabel" class="ds-field-label mb-2 block">
-      {{ props.titleLabel }}
-    </ComboboxLabel>
-    <div v-bind="$attrs" class="relative mt-0">
-      <div
-        class="ds-combobox-control cursor-default text-left"
-        :data-invalid="props.hasError"
-        :data-disabled="props.disableInput"
-      >
-        <ComboboxInput
-          class="w-full border-0 bg-transparent py-3 pl-4 pr-12 text-sm font-semibold text-[var(--ds-text)] placeholder:text-[var(--ds-text-soft)] focus:ring-0"
-          :displayValue="option => option?.label"
-          @change="query = $event.target.value"
-          :placeholder="props.placeholder"
-          :disabled="props.disableInput"
-        />
-        <ComboboxButton
-          class="absolute inset-y-0 right-0 flex items-center gap-1 rounded-r-2xl px-3 focus:outline-none"
-        >
-          <XMarkIcon
-            v-if="props.modelValue"
-            class="h-4.5 w-4.5 cursor-pointer text-[var(--ds-text-soft)] transition-colors hover:text-[rgb(var(--primary-700-rgb))]"
-            aria-hidden="true"
-            @click.stop="clear"
-          />
-          <ChevronUpDownIcon
-            class="h-5 w-5 text-[var(--ds-text-soft)]"
-            aria-hidden="true"
-          />
-        </ComboboxButton>
-      </div>
-      <TransitionRoot
-        leave="transition ease-out duration-100"
-        leaveFrom="opacity-100"
-        leaveTo="opacity-0"
-        @after-leave="query = ''"
-      >
-        <ComboboxOptions
-          class="ds-floating-panel absolute z-50 mt-2 max-h-72 w-full overflow-auto p-2 text-sm focus:outline-none"
-        >
-          <div
-            v-if="
-              filteredOptions.length === 0 &&
-              !isLoading &&
-              !queryOption &&
-              !props.createOption
-            "
-            class="relative cursor-default select-none rounded-xl px-4 py-3 text-sm font-semibold text-[var(--ds-text-muted)]"
-          >
-            {{ $t('gestlab.general.messages.no_items') }}
+  <div class="min-w-0" :class="$attrs.class">
+    <Combobox
+      by="value"
+      :disabled="props.disableInput"
+      :key="$attrs.id"
+      v-slot="{ open }"
+      :multiple="props.multiple"
+      :model-value="props.multiple ? selections : props.modelValue"
+      as="div"
+      @update:model-value="update"
+    >
+      <ComboboxLabel v-if="props.titleLabel" class="ds-field-label mb-2 block">{{ props.titleLabel }}<span v-if="$attrs.required" class="ds-field-required" aria-hidden="true"> *</span></ComboboxLabel>
+      <ComboboxLabel v-else-if="props.inputLabel" class="sr-only">{{ props.inputLabel }}</ComboboxLabel>
+      <div class="relative">
+        <div class="ds-combobox-control flex flex-wrap items-center gap-x-2 pl-3 pr-10 text-left"
+          ref="control"
+          :data-invalid="Boolean(props.hasError)" :data-disabled="props.disableInput">
+          <span v-for="(option, index) in selections" :key="option.value" class="ds-chip">
+            <span class="min-w-0 wrap-anywhere">{{ option.label }}</span>
+            <button type="button" class="grid size-8 shrink-0 place-items-center" :disabled="props.disableInput"
+              :aria-label="'Remover ' + option.label" @mousedown.prevent @click="remove(index)">
+              <X class="size-4" aria-hidden="true" />
+            </button>
+          </span>
+          <div class="grid min-w-0 flex-1 basis-24 grid-cols-[minmax(0,1fr)] items-center"
+            :class="{ 'pr-10': busy || (!props.multiple && props.modelValue) }">
+            <ComboboxInput
+              ref="input"
+              :id="$attrs.id"
+              :aria-label="$attrs['aria-label'] || fieldName"
+              :aria-labelledby="$attrs['aria-labelledby'] || undefined"
+              :aria-describedby="$attrs['aria-describedby']"
+              :aria-invalid="Boolean(props.hasError)"
+              :aria-busy="busy"
+              :aria-required="$attrs.required || undefined"
+              class="peer col-start-1 row-start-1 w-full min-w-0 text-ellipsis border-0 bg-transparent p-0 text-sm text-[var(--pl-fg)] placeholder:text-[var(--pl-muted)] focus:ring-0"
+              :class="{ 'opacity-0 focus:opacity-100': !props.multiple && props.modelValue?.label }"
+              :display-value="option => props.multiple ? '' : option?.label ?? ''"
+              :placeholder="selections.length ? '' : props.placeholder"
+              :title="props.multiple ? undefined : props.modelValue?.label"
+              @focus="!busy && refresh++"
+              @click="!open && disclosure?.$el.click()"
+              @change="query = $event.target.value"
+            />
+            <span v-if="!props.multiple && props.modelValue?.label" aria-hidden="true"
+              class="ds-combobox-value pointer-events-none col-start-1 row-start-1 min-w-0 wrap-anywhere py-2 text-sm peer-focus:invisible">
+              {{ props.modelValue.label }}
+            </span>
           </div>
-
-          <div
-            v-if="isLoading"
-            class="relative flex cursor-default select-none items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-[var(--ds-text-muted)]"
-          >
-            {{ $t('gestlab.general.buttons.searching') }}
-          </div>
-
-          <template v-if="!isLoading">
-            <ComboboxOption
-              v-if="
-                queryOption && !filteredOptions.length && props.createOption
-              "
-              as="template"
-              :value="queryOption"
-              v-slot="{active}"
-            >
-              <li
-                class="ds-option"
-                :class="{ 'ds-option-active': active }"
-              >
-                {{ $t('gestlab.general.buttons.create') }} "{{ queryOption.label }}"
-              </li>
-            </ComboboxOption>
-            <ComboboxOption
-              v-for="option in filteredOptions"
-              as="template"
-              :key="option.value"
-              :value="option"
-              v-slot="{selected, active}"
-            >
-              <li
-                class="ds-option"
-                :class="{ 'ds-option-active': active }"
-              >
-                <span
-                  class="block truncate"
-                  :class="{'font-medium': selected, 'font-normal': !selected}"
-                >
-                  {{ option.label }}
-                </span>
-                <span
-                  v-if="selected"
-                  class="ds-option-check"
-                >
-                  <CheckIcon
-                    class="h-5 w-5"
-                    aria-hidden="true"
-                  />
-                </span>
+          <button v-if="!props.multiple && props.modelValue && !busy" type="button"
+            class="absolute inset-y-0 right-10 flex w-10 items-center justify-center text-[var(--pl-muted)]"
+            :aria-label="'Limpar ' + fieldName" :disabled="props.disableInput" @mousedown.prevent @click="clear">
+            <X class="size-4" aria-hidden="true" />
+          </button>
+          <LoaderCircle v-if="busy" class="pointer-events-none absolute right-12 size-4 animate-spin text-[var(--pl-accent-text)]" aria-hidden="true" />
+          <ComboboxButton ref="disclosure" :aria-label="'Mostrar opções de ' + fieldName"
+            class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[var(--pl-muted)]">
+            <ChevronsUpDown class="size-4" aria-hidden="true" />
+          </ComboboxButton>
+        </div>
+        <ComboboxOptions v-if="open" class="ds-floating-panel ds-field-options" v-field-options="control" @vue:unmounted="query = ''">
+          <li v-if="loadFailed" class="p-3 text-sm text-[var(--pl-bad)]" role="alert">
+            Não foi possível obter as opções. Volte a pesquisar.
+          </li>
+          <li v-else-if="busy || !filteredOptions.length" class="p-3 text-sm text-[var(--pl-muted)]" role="status">
+            {{ busy ? (loadingLabel || $t('gestlab.general.buttons.searching')) : (noResultsLabel || $t('gestlab.general.messages.no_items')) }}
+          </li>
+          <template v-else>
+            <ComboboxOption v-for="option in filteredOptions" :key="option.value" v-slot="{ selected, active }"
+              as="template" :value="option" :disabled="Boolean(option.disabled)">
+              <li class="ds-option" :class="{ 'ds-option-active': active, 'font-medium': selected }">
+                <span class="min-w-0 flex-1 wrap-anywhere">{{ option.label }}</span>
+                <Check v-if="selected" class="ds-option-check size-4" aria-hidden="true" />
               </li>
             </ComboboxOption>
           </template>
         </ComboboxOptions>
-      </TransitionRoot>
-    </div>
-  </Combobox>
+      </div>
+    </Combobox>
+  </div>
 </template>

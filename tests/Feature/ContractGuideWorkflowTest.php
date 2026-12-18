@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Schema;
+use Inertia\Testing\AssertableInertia as Assert;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -85,6 +86,32 @@ class ContractGuideWorkflowTest extends TestCase
             'brand' => 'Marca controlada',
             'du_no' => 'DU-001',
         ]);
+    }
+
+    public function test_edit_keeps_original_identifiers_when_references_are_archived(): void
+    {
+        $admin = $this->verifiedAdmin();
+        $data = $this->referenceData();
+        $guide = ContractGuide::query()->create([
+            'user_id' => $admin->id,
+            'customer_id' => $data['customer']->id,
+            'warehouse_id' => $data['warehouse']->id,
+            'guide_month' => now()->format('Y'),
+            'date' => now()->toDateString(),
+        ]);
+        $guide->items()->create($this->normalizedItemData($data['product'], $data['country'], 'Item original'));
+        $data['country']->delete();
+        $data['product']->delete();
+        $data['customer']->delete();
+
+        $this->actingAs($admin)->get(route('contractguides.edit', $guide))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('ContractGuides/Edit')
+                ->where('record.customer_id.value', $data['customer']->id)
+                ->where('record.customer_id.label', 'Cliente indisponível')
+                ->where('record.items.0.product_id.value', $data['product']->id)
+                ->where('record.items.0.product_id.label', 'Produto indisponível')
+                ->where('record.items.0.country_id.value', $data['country']->id)
+                ->where('record.items.0.country_id.label', 'País indisponível'));
     }
 
     public function test_update_synchronizes_existing_new_and_removed_guide_items_atomically(): void

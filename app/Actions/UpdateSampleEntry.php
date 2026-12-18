@@ -93,7 +93,7 @@ class UpdateSampleEntry
 
         if ($entry->collection_product_id) {
             $protectedFields = array_merge($protectedFields, [
-                'product_id', 'matrix_id', 'requested_profile_ids', 'collection_type', 'request_origin', 'analysis_discipline', 'batch_sample_index',
+                'product_id', 'matrix_id', 'requested_profile_ids', 'collection_type', 'request_origin', 'analysis_discipline', 'batch_sample_index', 'decision_rule',
             ]);
         }
 
@@ -105,7 +105,9 @@ class UpdateSampleEntry
             }
 
             if (array_key_exists($field, $payload) && ! $this->sameValue($payload[$field], $original, $field === 'requested_profile_ids')) {
-                $errors['client_submitted_info.'.$field] = 'O âmbito e as ligações emitidas da amostra não podem ser alterados.';
+                $errors['client_submitted_info.'.$field] = $field === 'decision_rule'
+                    ? 'A regra de decisão emitida não pode ser alterada numa correcção de metadados. Contacte o responsável técnico para rever o pedido original.'
+                    : 'O âmbito e as ligações emitidas da amostra não podem ser alterados.';
             }
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ResultApprovalChain;
 use App\Http\Requests\CounterAnalysisRequest;
 use App\Http\Requests\RequestCounterAnalysisRequest;
 use App\Http\Resources\CounterAnalysisResource;
@@ -10,6 +11,7 @@ use App\Models\CollectionProduct;
 use App\Models\CounterAnalysis;
 use App\Models\ReportStudioTemplate;
 use App\Models\Result;
+use App\Services\LaboratoryApprovalChain;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\DuplicateSubmissionGuard;
@@ -215,7 +217,8 @@ class CounterAnalysisController extends Controller
             ]);
         }
 
-        $action = $this->resolveCounterAnalysisAction($record);
+        $chain = app(LaboratoryApprovalChain::class)->active();
+        $action = $this->resolveCounterAnalysisAction($record, $chain);
 
         if ($action === 'completed') {
             return to_route('counteranalysis.index')->with([
@@ -229,7 +232,8 @@ class CounterAnalysisController extends Controller
         return Inertia::render('Analysis/ResultsWorkflow', [
             'action' => $action,
             'record' => $this->formatWorkflowRecord($record),
-            'results_summary' => $this->buildResultsSummary($record),
+            'results_summary' => $this->buildResultsSummary($record, $chain),
+            'approval_stages' => $chain->stages(),
             'can_insert' => $user->can('insert_results'),
             'can_verify' => $user->can('verify_results'),
             'can_approve' => $user->can('approve_results'),
@@ -329,17 +333,18 @@ class CounterAnalysisController extends Controller
         ];
     }
 
-    private function buildResultsSummary(CounterAnalysis $record): array
+    private function buildResultsSummary(CounterAnalysis $record, ResultApprovalChain $chain): array
     {
         $results = collect($record->sample?->results ?? []);
         $totalResults = $results->count();
         $expectedResults = $record->profile?->parameters?->count() ?? 0;
+        $readyForApproval = $chain->requiresVerification() ? 'verified_date' : 'inserted_date';
 
         return [
             'total' => $totalResults,
             'pending_insertion' => $totalResults > 0 ? $results->whereNull('inserted_date')->count() : $expectedResults,
-            'pending_verification' => $results->whereNotNull('inserted_date')->whereNull('verified_date')->count(),
-            'pending_approval' => $results->whereNotNull('verified_date')->whereNull('approved_date')->count(),
+            'pending_verification' => $chain->requiresVerification() ? $results->whereNotNull('inserted_date')->whereNull('verified_date')->count() : 0,
+            'pending_approval' => $results->whereNotNull($readyForApproval)->whereNull('approved_date')->count(),
             'approved' => $results->whereNotNull('approved_date')->count(),
         ];
     }
@@ -418,7 +423,7 @@ class CounterAnalysisController extends Controller
         ];
     }
 
-    private function resolveCounterAnalysisAction(CounterAnalysis $record): string
+    private function resolveCounterAnalysisAction(CounterAnalysis $record, ResultApprovalChain $chain): string
     {
         $results = $record->sample?->results;
 
@@ -426,23 +431,13 @@ class CounterAnalysisController extends Controller
             return 'analyze';
         }
 
-        if ($results->contains(fn (Result $result) => ! $result->inserted_date)) {
-            return 'analyze';
+        foreach ($chain->stages() as $stage) {
+            if ($results->contains(fn (Result $result): bool => $chain->pendingStage($result) === $stage)) {
+                return $stage;
+            }
         }
 
-        if ($results->contains(fn (Result $result) => $result->inserted_date && ! $result->verified_date)) {
-            return 'verify';
-        }
-
-        if ($results->contains(fn (Result $result) => $result->verified_date && ! $result->approved_date)) {
-            return 'approve';
-        }
-
-        if ($results->every(fn (Result $result) => $result->approved_date !== null)) {
-            return 'completed';
-        }
-
-        return 'approve';
+        return 'completed';
     }
 
     /**

@@ -2,6 +2,8 @@
 import Combobox from "@/Components/combobox.vue";
 import { ResultsDataService } from "@/Services/ResultsDataService.js";
 import { loadSelectOptions, optionMappers } from "@/Utils/selectOptions";
+import ResultEquipmentField from "@/Components/results/ResultEquipmentField.vue";
+import { equipmentOfResult } from "@/Support/resultEquipment";
 import { computed } from "vue";
 import {
   Calculator as CalculatorIcon,
@@ -348,6 +350,16 @@ function handleParameterSelect(selected) {
           {{ form.errors["results." + index + ".method_deviation"] }}
         </p>
       </div>
+
+      <ResultEquipmentField
+        v-if="!result.requires_calculation"
+        class="lg:col-span-2"
+        :model-value="equipmentOfResult(result)"
+        :read-only="isReadOnly"
+        :error="form.errors['results.' + index + '.equipment_id']"
+        hint="O equipamento e o seu estado metrológico ficam registados com o resultado."
+        @update:model-value="result.equipment_id = $event; emit('update', index, result)"
+      />
     </div>
 
     <p

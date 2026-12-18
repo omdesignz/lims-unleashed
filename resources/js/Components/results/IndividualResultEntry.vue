@@ -1,6 +1,9 @@
 <script setup>
 import Modal from "@/Components/modal.vue";
 import { ResultsDataService } from "@/Services/ResultsDataService.js";
+import ResultEquipmentField from "@/Components/results/ResultEquipmentField.vue";
+import { equipmentOfResult } from "@/Support/resultEquipment";
+import { isOutsideReference } from "@/Support/resultLimits";
 import { computed, ref, watch } from "vue";
 import {
   Calculator as CalculatorIcon,
@@ -34,6 +37,7 @@ const selectedParameterId = ref("");
 const resultValue = ref("");
 const uncertaintyValue = ref("");
 const methodDeviation = ref("");
+const equipment = ref(null);
 const notes = ref("");
 
 const actionText = computed(() => {
@@ -100,6 +104,9 @@ const selectedParameter = computed(() => {
   ) || null;
 });
 
+const outsideReference = computed(() => !selectedParameterIsQualitative.value
+  && isOutsideReference(resultValue.value, selectedParameter.value?.min_ref_value, selectedParameter.value?.max_ref_value));
+
 const selectedParameterIsQualitative = computed(() => {
   return ResultsDataService.isQualitativeResult(selectedParameter.value);
 });
@@ -148,6 +155,7 @@ watch(
       uncertaintyValue.value = "";
       methodDeviation.value = "";
       notes.value = "";
+      equipment.value = null;
       return;
     }
 
@@ -164,6 +172,7 @@ watch(
 
     uncertaintyValue.value = parameter.uncertainty_value || "";
     methodDeviation.value = parameter.method_deviation || "";
+    equipment.value = equipmentOfResult(parameter);
   },
   { immediate: true },
 );
@@ -229,6 +238,7 @@ function saveIndividualResult() {
     },
     uncertainty_value: uncertaintyValue.value || null,
     method_deviation: methodDeviation.value.trim() || null,
+    equipment_id: equipment.value,
     insertion_method: "individual",
   };
 
@@ -356,6 +366,9 @@ function saveIndividualResult() {
             >
               Visualização: {{ formattedResultValue }}
             </p>
+            <p v-if="outsideReference" class="pl-banner pl-banner-bad mt-2 text-sm" role="status">
+              Fora do intervalo de referência. Confirme a leitura antes de guardar; o valor segue assinalado para verificação.
+            </p>
           </div>
 
           <div class="grid gap-4 sm:grid-cols-2">
@@ -380,6 +393,13 @@ function saveIndividualResult() {
                 placeholder="Registe o contexto da medição."
               />
             </div>
+            <ResultEquipmentField
+              v-if="!selectedParameter.requires_calculation"
+              v-model="equipment"
+              class="sm:col-span-2"
+              :read-only="action !== 'analyze'"
+              hint="O equipamento e o seu estado metrológico ficam registados com o resultado."
+            />
             <div class="ds-field-group sm:col-span-2">
               <label class="ds-field-label" for="individual-deviation">Desvio ao método</label>
               <BaseInput

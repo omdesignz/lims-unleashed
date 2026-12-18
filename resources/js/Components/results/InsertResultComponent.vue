@@ -2,6 +2,8 @@
 import CalculationModal from "@/Components/results/CalculationModal.vue";
 import IndividualResultEntry from "@/Components/results/IndividualResultEntry.vue";
 import ResultItem from "@/Components/results/ResultItem.vue";
+import ResultEquipmentField from "@/Components/results/ResultEquipmentField.vue";
+import { applyEquipmentToAll } from "@/Support/resultEquipment";
 import { ResultsDataService } from "@/Services/ResultsDataService.js";
 import { computed, ref } from "vue";
 import {
@@ -181,6 +183,16 @@ function handleCalculatedResults(calculationPayload) {
 
 function submitResults() {
   emit("submit");
+}
+
+const sharedEquipment = ref(null);
+const sharedEquipmentNote = ref("");
+
+function applySharedEquipment() {
+  const filled = applyEquipmentToAll(props.form.results, sharedEquipment.value);
+  sharedEquipmentNote.value = filled
+    ? `${sharedEquipment.value.label} citado em ${filled} ${filled === 1 ? "resultado" : "resultados"}.`
+    : "Todos os resultados já têm equipamento.";
 }
 
 function addResult() {
@@ -424,6 +436,12 @@ function removeResult(index) {
         </div>
 
         <div v-if="groupedResults.manual.length" class="space-y-4 p-5">
+          <!-- One instrument usually serves the whole run: cite it once for every result without one. -->
+          <div class="grid gap-3 border border-[var(--pl-line)] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <ResultEquipmentField v-model="sharedEquipment" label="Equipamento para todos os resultados" hint="Aplica-se aos resultados que ainda não têm equipamento; pode alterar cada um abaixo." />
+            <button type="button" class="ds-button ds-button-secondary" :disabled="!sharedEquipment" @click="applySharedEquipment">Aplicar a todos</button>
+            <p v-if="sharedEquipmentNote" class="text-xs text-[var(--pl-muted)] sm:col-span-2" role="status">{{ sharedEquipmentNote }}</p>
+          </div>
           <ResultItem
             v-for="(result, index) in groupedResults.manual"
             :key="'manual-' + index"

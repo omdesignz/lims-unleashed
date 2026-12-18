@@ -1,56 +1,26 @@
-function normalizeResults(payload) {
-  if (Array.isArray(payload)) {
-    return payload
-  }
+import { optionRows } from '@/Composables/useCommercialDocumentOptions'
 
-  if (Array.isArray(payload?.data)) {
-    return payload.data
-  }
-
-  return []
-}
-
-function buildUrl(path, query, params = {}) {
-  const searchParams = new URLSearchParams()
-  searchParams.set('q', query ?? '')
-
+export async function loadSelectOptions(path, query, setOptions, mapper = optionMappers.name, params = {}) {
+  const url = new URL(path, window.location.origin)
+  url.searchParams.set('q', query ?? '')
   Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') {
-      searchParams.set(key, value)
+      url.searchParams.set(key, value)
     }
   })
-
-  return `${path}?${searchParams.toString()}`
-}
-
-export async function loadSelectOptions(path, query, setOptions, mapper, params = {}) {
-  try {
-    const response = await fetch(buildUrl(path, query, params), {
-      credentials: 'same-origin',
-      headers: {
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-    })
-
-    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
-      setOptions([])
-
-      return []
-    }
-
-    const options = normalizeResults(await response.json())
-      .map(mapper)
-      .filter(option => option?.value !== undefined && option?.label)
-
-    setOptions(options)
-
-    return options
-  } catch {
-    setOptions([])
-
-    return []
+  const response = await fetch(url, {
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+  })
+  if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('Não foi possível obter as opções.')
   }
+
+  const options = optionRows(await response.json())
+    .map(mapper)
+    .filter(option => option?.value != null && option?.label)
+  setOptions(options)
+  return options
 }
 
 export const optionMappers = {

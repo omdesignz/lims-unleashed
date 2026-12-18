@@ -77,6 +77,43 @@ class SampleEntryCollectionEntrypointTest extends TestCase
         Event::fake([fn (string $event): bool => str_starts_with($event, 'App\\Events\\')]);
     }
 
+    public function test_profiles_are_sent_once_and_only_current_parameters_enter_a_new_scope(): void
+    {
+        $profile = $this->product->matrix->profiles->sole();
+        $duplicate = Product::query()->create(['name' => 'Segundo produto', 'matrix_id' => $this->product->matrix_id]);
+        $retired = Parameter::query()->create(['name' => 'Ligação arquivada', 'active' => true]);
+        $inactive = Parameter::query()->create(['name' => 'Parâmetro inactivo', 'active' => false]);
+        DB::table('parameter_profile')->insert([
+            'parameter_id' => $retired->id, 'profile_id' => $profile->id, 'deleted_at' => now(),
+        ]);
+        $profile->parameters()->attach($inactive);
+        $archivedProfile = Profile::query()->create(['name' => 'Perfil retirado', 'category_id' => $profile->category_id]);
+        $this->product->matrix->profiles()->attach($archivedProfile, ['deleted_at' => now()]);
+
+        $props = $this->actingAs($this->operator)->get(route('vap_samples.index'))->assertOk()->inertiaProps();
+        $products = collect($props['products'])->whereIn('id', [$this->product->id, $duplicate->id]);
+        $this->assertCount(2, $products);
+        foreach ($products as $product) {
+            $this->assertArrayNotHasKey('profiles', $product);
+            $this->assertSame([$profile->id], $product['profile_ids']);
+        }
+        $catalogue = collect($props['profiles'])->sole('id', $profile->id);
+        $this->assertSame(1, $catalogue['parameter_count']);
+        $this->assertSame([$this->parameter->only('id', 'name', 'code')], $catalogue['parameters']);
+
+        $department = Department::query()->findOrFail($profile->type->department_id);
+        $this->qualifyUser($this->operator, $department);
+        $this->post(route('vap_samples.samples.store'), [
+            'name' => 'Dados de âmbito', 'code' => 'ENTRY-VALID', 'sample_type' => 'ROTINA',
+            'lab_id' => $this->lab->id, 'department_id' => $department->id,
+            'customer_id' => $this->customer->id, 'warehouse_id' => $this->warehouse->id,
+            'client_submitted_info' => ['product_id' => $this->product->id, 'requested_profile_ids' => [$profile->id]],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $saved = VAPSampleEntry::query()->where('code', 'ENTRY-VALID')->sole()->client_submitted_info;
+        $this->assertSame(1, $saved['resolved_profiles'][0]['parameter_count']);
+        $this->assertSame([$this->parameter->id], array_column($saved['required_parameters'], 'id'));
+    }
+
     private function verifiedAdmin(): User
     {
         return $this->operator;

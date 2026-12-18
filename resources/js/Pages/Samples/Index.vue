@@ -2,7 +2,7 @@
 import Layout from "@/Shared/Layouts/Layout.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import VapTable from "@/Components/vap-table/table.vue";
-import ComboboxMultiple from "@/Components/combobox-multiple-enhanced.vue";
+import Combobox from "@/Components/combobox.vue";
 import { loadSelectOptions } from "@/Utils/selectOptions";
 import { Link, router } from "@inertiajs/vue3";
 import { ExternalLink as ArrowTopRightOnSquareIcon, FlaskConical as BeakerIcon, ClipboardList as ClipboardDocumentListIcon, Funnel as FunnelIcon } from "@lucide/vue";
@@ -189,7 +189,7 @@ watch(selectedParameters, applyParameterFilter, { deep: true });
     <section class="ds-command-surface overflow-hidden">
       <header class="border-b border-[var(--ds-border)] px-5 py-4 sm:px-6">
         <div class="flex items-start gap-3">
-          <ClipboardDocumentListIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
+          <ClipboardDocumentListIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
           <div>
             <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.samples.worksheet_title') }}</h2>
             <p class="ds-copy mt-1 text-sm">{{ $t('gestlab.general.labels.samples.worksheet_description') }}</p>
@@ -198,7 +198,7 @@ watch(selectedParameters, applyParameterFilter, { deep: true });
       </header>
 
       <div class="grid grid-cols-1 gap-4 px-5 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-        <ComboboxMultiple
+        <Combobox
           v-model="selectedParameters"
           :multiple="true"
           :load-options="loadParameters"
@@ -227,7 +227,6 @@ watch(selectedParameters, applyParameterFilter, { deep: true });
       :abilities="props.abilities"
       :data="props.record.data"
       :columns="columns"
-      :query="props.query"
       :filters="filters"
       :initialFilters="props.initialFilters"
       :initialSortField="props.initialSortField"

@@ -32,7 +32,7 @@ class DocumentLogoTest extends TestCase
     {
         $this->actingAs($this->user(true));
 
-        $this->post(route('generalsettings.document-logo.update'), ['logo' => UploadedFile::fake()->image('marca.png', 400, 100)])
+        $this->post(route('generalsettings.document-logo.update'), ['settings_revision' => (new GeneralSettings)->revision(), 'logo' => UploadedFile::fake()->image('marca.png', 400, 100)])
             ->assertRedirect()->assertSessionHasNoErrors();
 
         $path = app(GeneralSettings::class)->app_document_logo;
@@ -55,10 +55,10 @@ class DocumentLogoTest extends TestCase
     public function test_replacing_the_logo_deletes_the_previous_file_and_removing_it_clears_the_letterhead(): void
     {
         $this->actingAs($this->user(true));
-        $this->post(route('generalsettings.document-logo.update'), ['logo' => UploadedFile::fake()->image('primeira.jpg', 200, 200)]);
+        $this->post(route('generalsettings.document-logo.update'), ['settings_revision' => (new GeneralSettings)->revision(), 'logo' => UploadedFile::fake()->image('primeira.jpg', 200, 200)]);
         $first = app(GeneralSettings::class)->app_document_logo;
 
-        $this->post(route('generalsettings.document-logo.update'), ['logo' => UploadedFile::fake()->image('segunda.png', 120, 240)])
+        $this->post(route('generalsettings.document-logo.update'), ['settings_revision' => (new GeneralSettings)->revision(), 'logo' => UploadedFile::fake()->image('segunda.png', 120, 240)])
             ->assertSessionHasNoErrors();
         $second = app(GeneralSettings::class)->app_document_logo;
 
@@ -66,11 +66,29 @@ class DocumentLogoTest extends TestCase
         Storage::disk('public')->assertMissing($first);
         $this->assertStringContainsString('style="width:9mm; height:18mm;"', ControlledDocument::laboratoryLogoHtml(app(GeneralSettings::class)));
 
-        $this->delete(route('generalsettings.document-logo.destroy'))->assertRedirect()->assertSessionHasNoErrors();
+        $this->delete(route('generalsettings.document-logo.destroy'), ['settings_revision' => (new GeneralSettings)->revision()])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertNull(app(GeneralSettings::class)->app_document_logo);
         Storage::disk('public')->assertMissing($second);
         $this->assertSame('', ControlledDocument::laboratoryLogoHtml($this->withoutLogoUrl()));
+    }
+
+    public function test_stale_or_missing_logo_revision_preserves_the_previous_file_and_removes_pending_uploads(): void
+    {
+        $this->actingAs($this->user(true));
+        $revision = (new GeneralSettings)->revision();
+        $update = route('generalsettings.document-logo.update');
+        $remove = route('generalsettings.document-logo.destroy');
+        $this->post($update, ['settings_revision' => $revision, 'logo' => UploadedFile::fake()->image('original.png', 200, 100)])
+            ->assertSessionHasNoErrors();
+        $path = (new GeneralSettings)->app_document_logo;
+        foreach ([[], ['settings_revision' => $revision]] as $input) {
+            $this->post($update, $input + ['logo' => UploadedFile::fake()->image('rascunho.png', 200, 100)])
+                ->assertSessionHasErrors('settings_revision');
+            $this->delete($remove, $input)->assertSessionHasErrors('settings_revision');
+            $this->assertSame($path, (new GeneralSettings)->app_document_logo);
+            $this->assertSame([$path], Storage::disk('public')->allFiles());
+        }
     }
 
     public function test_a_missing_file_falls_back_to_the_brand_logo_or_to_nothing(): void
@@ -106,7 +124,7 @@ class DocumentLogoTest extends TestCase
     {
         $this->actingAs($this->user(true));
 
-        $this->post(route('generalsettings.document-logo.update'), ['logo' => $file])->assertSessionHasErrors('logo');
+        $this->post(route('generalsettings.document-logo.update'), ['settings_revision' => (new GeneralSettings)->revision(), 'logo' => $file])->assertSessionHasErrors('logo');
 
         $this->assertNull(app(GeneralSettings::class)->app_document_logo);
         $this->assertSame([], Storage::disk('public')->allFiles());
@@ -116,8 +134,8 @@ class DocumentLogoTest extends TestCase
     {
         $this->actingAs($this->user(false));
 
-        $this->post(route('generalsettings.document-logo.update'), ['logo' => UploadedFile::fake()->image('marca.png', 100, 100)])->assertForbidden();
-        $this->delete(route('generalsettings.document-logo.destroy'))->assertForbidden();
+        $this->post(route('generalsettings.document-logo.update'), ['settings_revision' => (new GeneralSettings)->revision(), 'logo' => UploadedFile::fake()->image('marca.png', 100, 100)])->assertForbidden();
+        $this->delete(route('generalsettings.document-logo.destroy'), ['settings_revision' => (new GeneralSettings)->revision()])->assertForbidden();
 
         $this->assertSame([], Storage::disk('public')->allFiles());
     }
@@ -125,7 +143,7 @@ class DocumentLogoTest extends TestCase
     public function test_saving_the_other_settings_keeps_the_logo(): void
     {
         $this->actingAs($this->user(true));
-        $this->post(route('generalsettings.document-logo.update'), ['logo' => UploadedFile::fake()->image('marca.png', 100, 100)]);
+        $this->post(route('generalsettings.document-logo.update'), ['settings_revision' => (new GeneralSettings)->revision(), 'logo' => UploadedFile::fake()->image('marca.png', 100, 100)]);
         $path = app(GeneralSettings::class)->app_document_logo;
 
         $this->post(route('generalsettings.update'), ['settings_revision' => (new GeneralSettings)->revision(), 'app_slogan' => 'Outro slogan', 'app_document_logo' => null])

@@ -6,7 +6,7 @@
 
         <TransitionRoot as="template" :show="confirmingPassword">
             <Dialog as="div" class="fixed z-10 inset-0 overflow-y-auto"  @close="closeModal">
-            <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-16 text-center sm:block sm:p-0">
                 <TransitionChild as="template" enter="ease-out duration-200" enter-from="opacity-0" enter-to="opacity-100" leave="ease-out duration-150" leave-from="opacity-100" leave-to="opacity-0">
                 <DialogOverlay class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
                 </TransitionChild>
@@ -61,6 +61,7 @@
 </template>
 
 <script setup>
+import axios from '@/lib/http'
 import { Dialog, DialogOverlay, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
 import {
   CircleAlert as ExclamationCircleIcon,

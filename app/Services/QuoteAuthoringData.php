@@ -2,13 +2,18 @@
 
 namespace App\Services;
 
+use App\Models\Customer;
 use App\Models\Matrix;
 use App\Models\PaidService;
 use App\Models\Parameter;
 use App\Models\Product;
 use App\Models\TaxExemption;
 use App\Models\TaxType;
+use App\Models\Unit;
+use App\Models\Warehouse;
+use App\Support\DocumentAmount;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -93,33 +98,79 @@ class QuoteAuthoringData
         return $validator->validate();
     }
 
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @return Collection<int, int>
+     */
+    public function assertPartyAndUnits(array $attributes): Collection
+    {
+        if (! Customer::query()->whereKey($attributes['customer_id'])->sharedLock()->first()
+            || ! Warehouse::query()->whereKey($attributes['warehouse_id'])->where('customer_id', $attributes['customer_id'])->sharedLock()->first()) {
+            throw ValidationException::withMessages(['warehouse_id' => 'O local deve pertencer ao cliente seleccionado.']);
+        }
+        $units = collect($attributes['items'])->pluck('unit_id')->filter()->unique()->sort()->values();
+        if (Unit::query()->whereKey($units)->orderBy('id')->sharedLock()->get()->count() !== $units->count()) {
+            throw ValidationException::withMessages(['items' => 'Uma unidade seleccionada já não está disponível.']);
+        }
+
+        return $units;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     * @return array{calculations: list<array{line: array<string, mixed>, discount_total: int}>, totals: array{sub_total: string, tax: string, discount: string, total: string}}
+     */
+    public function priceItems(array $items, bool $fixedServicePrice = false): array
+    {
+        $calculations = [];
+        $subtotal = $tax = $discount = 0;
+        foreach ($items as $index => $item) {
+            $calculation = $this->calculate($item, $index, $fixedServicePrice);
+            $calculations[] = $calculation;
+            $subtotal += DocumentAmount::scaled($calculation['line']['total']);
+            $tax += DocumentAmount::scaled($calculation['line']['tax_amount']);
+            $discount += $calculation['discount_total'];
+        }
+
+        return [
+            'calculations' => $calculations,
+            'totals' => [
+                'sub_total' => DocumentAmount::decimal($subtotal), 'tax' => DocumentAmount::decimal($tax),
+                'discount' => DocumentAmount::decimal($discount), 'total' => DocumentAmount::decimal($subtotal + $tax),
+            ],
+        ];
+    }
+
     /** @param array<string, mixed> $input
      * @return array{line: array<string, mixed>, discount_total: int}
      */
-    public function calculate(array $input, int $index): array
+    public function calculate(array $input, int $index, bool $fixedServicePrice = false): array
     {
         $class = self::CATALOGS[$input['catalog_type']];
         $catalog = $class::query()->sharedLock()->find($input['item_id']);
         if (! $catalog) {
             throw ValidationException::withMessages(['items.'.$index.'.item_id' => 'O artigo seleccionado já não está disponível.']);
         }
-        $price = $this->scaled((string) $input['agreed_unit_price']);
-        $value = $this->scaled((string) $input['discount_value']);
-        $quantity = $this->scaled((string) $input['qty']);
+        $price = DocumentAmount::scaled((string) $input['agreed_unit_price']);
+        if ($fixedServicePrice && (! ($catalog instanceof PaidService) || DocumentAmount::scaled((string) $catalog->fixed_price) !== $price)) {
+            throw ValidationException::withMessages(['items.'.$index.'.item_id' => 'O preço do serviço mudou. Reabra o formulário para confirmar o novo preço.']);
+        }
+        $value = DocumentAmount::scaled((string) $input['discount_value']);
+        $quantity = DocumentAmount::scaled((string) $input['qty']);
         if ($input['discount_mode'] === 'percentage' && $value > 10000) {
             throw ValidationException::withMessages(['items.'.$index.'.discount_value' => 'O desconto percentual não pode exceder 100%.']);
         }
-        $discount = $input['discount_mode'] === 'percentage' ? intdiv($price * $value + 5000, 10000) : $value;
+        $discount = $input['discount_mode'] === 'percentage' ? DocumentAmount::multiply($price, $value, 10000) : $value;
         if ($discount > $price) {
             throw ValidationException::withMessages(['items.'.$index.'.discount_value' => 'O desconto não pode exceder o preço unitário acordado.']);
         }
-        $subtotal = $this->multiply($price - $discount, $quantity, 100);
-        $discountTotal = $this->multiply($discount, $quantity, 100);
-        $rate = (bool) $catalog->charge_tax ? $this->scaled((string) ($catalog->tax_percentage ?? 0)) : 0;
+        $subtotal = DocumentAmount::multiply($price - $discount, $quantity, 100);
+        $discountTotal = DocumentAmount::multiply($discount, $quantity, 100);
+        $rate = (bool) $catalog->charge_tax ? DocumentAmount::scaled((string) ($catalog->tax_percentage ?? 0)) : 0;
         if ($rate > 10000) {
             throw ValidationException::withMessages(['items.'.$index.'.item_id' => 'A taxa configurada para o artigo não é suportada.']);
         }
-        $tax = $this->multiply($subtotal, $rate, 10000);
+        $tax = DocumentAmount::multiply($subtotal, $rate, 10000);
         foreach (['tax_id' => TaxType::class, 'exemption_id' => TaxExemption::class] as $field => $model) {
             if ($catalog->$field !== null && ! $model::query()->whereKey($catalog->$field)->sharedLock()->first()) {
                 throw ValidationException::withMessages(['items.'.$index.'.item_id' => 'A classificação fiscal do artigo já não está disponível.']);
@@ -128,42 +179,13 @@ class QuoteAuthoringData
 
         return ['line' => [...Arr::only($input, ['item_id', 'unit_id', 'qty', 'obs']),
             'item_description' => $catalog instanceof Matrix ? $catalog->description : $catalog->name,
-            'unit_price' => $this->decimal($price - $discount), 'total' => $this->decimal($subtotal),
-            'discount_id' => null, 'discount_percentage' => $input['discount_mode'] === 'percentage' ? $this->decimal($value) : '0.00',
-            'discount_amount' => $this->decimal($discount), 'tax_amount' => $this->decimal($tax), 'tax_percentage' => $this->decimal($rate),
+            'unit_price' => DocumentAmount::decimal($price - $discount), 'total' => DocumentAmount::decimal($subtotal),
+            'discount_id' => null, 'discount_percentage' => $input['discount_mode'] === 'percentage' ? DocumentAmount::decimal($value) : '0.00',
+            'discount_amount' => DocumentAmount::decimal($discount), 'tax_amount' => DocumentAmount::decimal($tax), 'tax_percentage' => DocumentAmount::decimal($rate),
             'charge_tax' => (bool) $catalog->charge_tax, 'tax_id' => $catalog->tax_id,
             'exemption_id' => $catalog->exemption_id, 'exemption_code' => $catalog->exemption_code,
             'itemable_id' => $input['collection_product_id'] ?? null, 'itemable_type' => isset($input['collection_product_id']) ? 'collectionproduct' : null,
-            'extra_data' => ['catalog_type' => $input['catalog_type'], 'agreed_unit_price' => $this->decimal($price),
-                'discount_mode' => $input['discount_mode'], 'discount_value' => $this->decimal($value)]], 'discount_total' => $discountTotal];
-    }
-
-    public function scaled(string $value): int
-    {
-        if (! preg_match('/^\d{1,8}(\.\d{1,2})?$/', $value)) {
-            throw ValidationException::withMessages(['items' => 'O valor decimal excede a precisão suportada.']);
-        }
-        [$integer, $fraction] = array_pad(explode('.', $value, 2), 2, '');
-
-        return (int) $integer * 100 + (int) str_pad($fraction, 2, '0');
-    }
-
-    public function decimal(int $value): string
-    {
-        if ($value < 0 || $value > 9999999999) {
-            throw ValidationException::withMessages(['items' => 'O total excede a precisão suportada.']);
-        }
-
-        return intdiv($value, 100).'.'.str_pad((string) ($value % 100), 2, '0', STR_PAD_LEFT);
-    }
-
-    private function multiply(int $left, int $right, int $divisor): int
-    {
-        $half = intdiv($divisor, 2);
-        if ($right > 0 && $left > intdiv(9999999999 * $divisor - $half, $right)) {
-            throw ValidationException::withMessages(['items' => 'O total excede a precisão suportada.']);
-        }
-
-        return intdiv($left * $right + $half, $divisor);
+            'extra_data' => ['catalog_type' => $input['catalog_type'], 'agreed_unit_price' => DocumentAmount::decimal($price),
+                'discount_mode' => $input['discount_mode'], 'discount_value' => DocumentAmount::decimal($value)]], 'discount_total' => $discountTotal];
     }
 }

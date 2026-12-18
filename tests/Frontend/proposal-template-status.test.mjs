@@ -200,21 +200,29 @@ test('real Vue template renders only the requested confirmation with shared comp
   const imports = compiled.code.match(/import \{([^}]+)\} from "vue"/)[1].split(',').map(item => item.trim().split(' as '))
   const render = new Function(...imports.map(([, alias]) => alias), compiled.code.replace(/^import .* from "vue"\n/, '').replace('export function render', 'function render') + '\nreturn render')(...imports.map(([name]) => Vue[name]))
   const Dialog = { props: ['title', 'disabled', 'confirm', 'keepOpenOnConfirm'], setup: (props, { slots }) => () => Vue.h('section', { role: 'dialog', 'data-disabled': props.disabled }, [Vue.h('h2', props.title), slots.default?.()]) }
-  const renderState = async (showStatusModal, showDeleteModal, pending, statusRefreshError = '') => {
+  const renderState = async (showStatusModal, showDeleteModal, pending, statusRefreshError = '', allowed = true) => {
     const bindings = { template: { id: 17, is_active: true, name: 'Retained template', content: '<p>Keep</p>', category: 'general', proposals_count: 0 },
       recentProposals: [], availableVariables: {}, calculateAcceptanceRate: 0, variablesCount: 0, templateVariables: [], statusBadges: {}, templateActive: true,
       showRawView: false, showStatusModal, showDeleteModal, pendingStatus: { id: 17, is_active: false }, statusProcessing: pending, statusError: pending ? '' : 'Could not confirm.',
       archive: { processing: Vue.ref(pending), failed: Vue.ref(!pending), message: Vue.ref('Archive failed.') }, statusRefreshError,
+      DocumentPreview: { render: () => Vue.h('iframe') },
       ConfirmationModal: Dialog, Link: { setup: (_, { slots }) => () => Vue.h('a', slots.default?.()) },
       PageHeader: { props: ['title', 'lede', 'trail'], setup: (props, { slots }) => () => Vue.h('header', [Vue.h('h1', props.title), slots.badges?.(), slots.actions?.(), slots.default?.()]) },
-      getCategoryIcon: () => 'span', getCategoryLabel: value => value, getCategoryColor: () => ({ bg: '', text: '' }), formatDateTime: () => '—' }
-    for (const [name, type] of Object.entries(script.bindings)) {
-      if (type === 'setup-const' && /^[A-Z].*Icon$/.test(name)) bindings[name] = { render: () => Vue.h('svg', { 'aria-hidden': 'true' }) }
+      label: key => key, lab: { id: 1 }, hasPermission: () => allowed, acceptanceRate: () => '—',
+      exporter: { processing: Vue.ref(false), error: Vue.ref('') }, getCategoryLabel: value => value, formatDate: () => '—' }
+    for (const name of Object.keys(script.bindings)) {
+      if (/^[A-Z].*Icon$/.test(name)) bindings[name] = { render: () => Vue.h('svg', { 'aria-hidden': 'true' }) }
     }
     const app = Vue.createSSRApp({ render() { return render.call(this, this, [], bindings, bindings, {}, {}) } })
     app.config.globalProperties.$t = trans
     app.config.globalProperties.route = () => '#'
     return renderToString(app)
+  }
+  const readonly = await renderState(false, false, false, '', false)
+  assert.doesNotMatch(readonly, /edit_template|use_this_template|export_json|export_pdf|deactivate|templates.delete/)
+  const writable = await renderState(false, false, false)
+  for (const action of ['edit_template', 'use_this_template', 'export_json', 'export_pdf', 'deactivate']) {
+    assert.equal(writable.split(action).length, 2, action)
   }
   assert.doesNotMatch(await renderState(false, false, false), /role="dialog"/)
   const failedStatus = await renderState(true, false, false)

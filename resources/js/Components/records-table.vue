@@ -1,15 +1,12 @@
 <script setup>
-import { computed, reactive, ref, useId, watch } from "vue";
+import { computed, reactive, ref, useId, useSlots, watch } from "vue";
 import Pagination from "@/Components/pagination.vue";
 import selectFilter from "@/Components/select-filter.vue";
 import emptyState from "@/Components/empty-state.vue";
-import datePicker from "@/Components/date-picker.vue";
 import selectAction from "@/Components/select-action.vue";
-import debounce from "lodash/debounce";
-import { pickBy } from "lodash";
 import confirmDialog from "@/Components/confirm-dialog.vue";
 import { Link, router, usePage } from "@inertiajs/vue3";
-import { Plus as PlusIcon, X as XMarkIcon } from "@lucide/vue";
+import { Plus as PlusIcon, Search, X as XMarkIcon } from "@lucide/vue";
 import { usePermission } from "@/Composables/usePermissions";
 import { trans } from "laravel-vue-i18n";
 
@@ -32,6 +29,7 @@ const props = defineProps({
     default: false,
   },
   slideOverEdit: Boolean,
+  dateFilter: Boolean,
   fields: {
     type: Array,
     default: () => [],
@@ -49,7 +47,7 @@ const props = defineProps({
     default: () => [],
   },
   query: {
-    type: Object,
+    type: [Object, Array],
     default: () => ({}),
   },
   filterOptions: {
@@ -72,13 +70,13 @@ const emit = defineEmits(["execute-action", "slideover-on", "create-record"]);
 const canCreate = computed(() => props.createAction && hasPermission('add_' + props.model));
 
 // With no query string the server sends an empty list, whose `filter` is the array method.
+const page = usePage();
+const currentFilters = new URLSearchParams(page.url.split("?")[1]);
 const initialQuery = Array.isArray(props.query) ? {} : props.query ?? {};
-
 const query = reactive({
-  search: initialQuery.search ?? "",
-  filter: initialQuery.filter ?? null,
-  date: initialQuery.date ?? null,
-  page: null,
+  search: String(initialQuery.search ?? currentFilters.get("search") ?? ""),
+  filter: initialQuery.filter ?? currentFilters.get("filter"),
+  date: { start: initialQuery.date?.start ?? "", end: initialQuery.date?.end ?? "" },
 });
 
 const actionId = ref(null);
@@ -116,12 +114,12 @@ const allVisibleSelected = computed(() => {
   );
 });
 
-const hasActiveQuery = computed(() => {
-  const hasDate = typeof query.date === "object" && query.date !== null
-    ? Boolean(query.date.start || query.date.end)
-    : Boolean(query.date);
-
-  return Boolean(query.search || query.filter || hasDate);
+const hasActiveQuery = computed(() => Boolean(query.search || query.filter || query.date.start || query.date.end));
+const dateHint = computed(() => {
+  const { start, end } = query.date;
+  if (!props.dateFilter || (!start && !end)) return "";
+  if (!start || !end) return "Indique o início e o fim do período.";
+  return start > end ? "A data final deve ser igual ou posterior à inicial." : "";
 });
 
 const searchId = `records-search-${useId()}`;
@@ -141,17 +139,42 @@ const filters = computed(() => {
   return props.filterOptions.length ? props.filterOptions : defaultFilterOptions;
 });
 
-watch(
-  query,
-  debounce(function (value) {
-    router.get(usePage().url, pickBy(value), {
+watch(query, (_, __, onCleanup) => {
+  if (dateHint.value) return;
+  const timer = window.setTimeout(() => {
+    const url = new URL(page.url, window.location.origin);
+    for (const key of ["page", "search", "filter", "trashed", "date", "date[start]", "date[end]"]) {
+      url.searchParams.delete(key);
+    }
+    const data = {};
+    if (query.search.trim()) data.search = query.search.trim();
+    if (query.filter) data.filter = query.filter;
+    if (props.dateFilter && query.date.start) data.date = { ...query.date };
+    router.get(url.pathname + url.search, data, {
       preserveState: true,
       preserveScroll: true,
       replace: true,
     });
-  }, 300),
-  { deep: true },
-);
+  }, 300);
+  onCleanup(() => window.clearTimeout(timer));
+});
+
+const slots = useSlots();
+
+/**
+ * A cell with nothing recorded. Phones leave it out of the stacked record instead
+ * of listing a column of dashes; wide screens keep the dash so the grid stays
+ * aligned. A cell with its own slot may render other fields, so it always shows.
+ */
+function isBlankCell(field, row) {
+  if (slots[`cell-${field.value}`]) {
+    return false;
+  }
+
+  const value = row[field.value];
+
+  return value === null || value === undefined || (typeof value === "string" && ["", "—", "-"].includes(value.trim()));
+}
 
 function executeAction(selected) {
   emit("execute-action", selected);
@@ -159,10 +182,6 @@ function executeAction(selected) {
 
 function changeFilter(filterId) {
   query.filter = filterId;
-}
-
-function updateRange(value) {
-  query.date = value;
 }
 
 function toggleSelectAll() {
@@ -189,7 +208,7 @@ function requestRowAction(record, action) {
 function clearQueryFilters() {
   query.search = "";
   query.filter = null;
-  query.date = null;
+  query.date = { start: "", end: "" };
 }
 
 function editRecord(record) {
@@ -232,16 +251,12 @@ function processAction(currentActionId) {
   showDeleteConfirmation.value = false;
 }
 
-const masks = ref({
-  modelValue: "YYYY-MM-DD",
-  data: "YYYY-MM-DD",
-});
 </script>
 
 <template>
   <div class="pl-records">
     <form class="pl-filter" role="search" @submit.prevent>
-      <label :for="searchId" class="pl-filter-prompt">Filtro://</label>
+      <label :for="searchId" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput
         :id="searchId"
         v-model="query.search"
@@ -257,23 +272,16 @@ const masks = ref({
         @execute="changeFilter"
       />
 
-      <div class="pl-filter-dates">
-        <date-picker
-          v-model.range.string="query.date"
-          locale="pt-PT"
-          color="primary"
-          mode="date"
-          range
-          :input-debounce="500"
-          :masks="masks"
-          @update:model-value="updateRange"
-        />
-      </div>
-
       <button v-if="hasActiveQuery" type="button" class="ds-chip" @click="clearQueryFilters">
         {{ $t("gestlab.general.buttons.clear") }}
         <XMarkIcon class="h-3.5 w-3.5" aria-hidden="true" />
       </button>
+
+      <div v-if="dateFilter" class="pl-filter-dates grid gap-2 sm:grid-cols-2">
+        <BaseInput v-model="query.date.start" type="date" label="Início" />
+        <BaseInput v-model="query.date.end" type="date" label="Fim" :min="query.date.start" />
+        <p v-if="dateHint" role="status" class="text-sm sm:col-span-2">{{ dateHint }}</p>
+      </div>
 
       <button v-if="canCreate" type="button" class="ds-button ds-button-primary ml-auto" @click="$emit('create-record')">
         <PlusIcon class="h-4 w-4" aria-hidden="true" />
@@ -285,14 +293,15 @@ const masks = ref({
       <DataTable v-if="record.data.length" class="pl-stack-table">
         <thead>
           <tr>
-            <th scope="col" class="w-10">
-              <CheckboxInput
-                :checked="allVisibleSelected"
-                type="checkbox"
-                class="ds-checkbox"
-                :aria-label="$t('gestlab.general.buttons.select_all')"
-                @change="toggleSelectAll"
-              />
+            <th scope="col" class="md:w-10">
+              <label class="pl-stack-select">
+                <span class="md:sr-only">{{ $t("gestlab.general.buttons.select_all") }}</span>
+                <CheckboxInput
+                  :checked="allVisibleSelected"
+                  :indeterminate="selectedRecordIds.length > 0 && !allVisibleSelected"
+                  @change="toggleSelectAll"
+                />
+              </label>
             </th>
             <th v-if="props.hasQr" scope="col"><span class="sr-only">QR</span></th>
             <th v-for="field in displayFields" :key="field.value" scope="col">{{ $t(field.name) }}</th>
@@ -303,12 +312,12 @@ const masks = ref({
         <tbody>
           <tr v-for="row in record.data" :key="row.id" :data-selected="Boolean(row.selected)" :data-archived="row.deleted || undefined">
             <td class="pl-stack-check">
-              <CheckboxInput
-                v-model="row.selected"
-                type="checkbox"
-                class="ds-checkbox"
-                :aria-label="`Seleccionar ${row[displayFields[0]?.value] ?? row.id}`"
-              />
+              <label>
+                <CheckboxInput
+                  v-model="row.selected"
+                  :aria-label="`Seleccionar ${row[displayFields[0]?.value] ?? row.id}`"
+                />
+              </label>
             </td>
 
             <td v-if="props.hasQr" data-label="QR">
@@ -319,9 +328,12 @@ const masks = ref({
               v-for="(field, index) in displayFields"
               :key="`${row.id}-${field.value}`"
               :data-label="$t(field.name)"
+              :data-blank="index > 0 && isBlankCell(field, row) ? '' : undefined"
               :class="index === 0 ? 'pl-stack-lead font-medium' : ''"
             >
-              {{ row[field.value] ?? "—" }}
+              <slot :name="'cell-' + field.value" :data="row" :value="row[field.value]">
+                {{ row[field.value] ?? "—" }}
+              </slot>
             </td>
 
             <td class="pl-stack-actions">

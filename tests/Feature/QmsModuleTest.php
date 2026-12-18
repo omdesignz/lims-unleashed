@@ -7,16 +7,76 @@ use App\Models\PersonnelQualification;
 use App\Models\ReportStudioTemplate;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\VAPFile;
 use App\Models\VAPLab;
 use App\Models\VAPNonConformity;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 class QmsModuleTest extends TestCase
 {
     use DatabaseTransactions;
+
+    public function test_document_coverage_does_not_count_drafts_future_approvals_or_peer_documents_as_effective(): void
+    {
+        $user = $this->verifiedAdmin();
+        $labId = (int) DB::table('lab_user')->where('user_id', $user->id)->value('lab_id');
+        $base = ['lab_id' => $labId, 'name' => 'Quality coverage QA', 'type' => 'file', 'created_by' => $user->id, 'modified_at' => now(), 'is_controlled' => true, 'archived' => false];
+        VAPFile::create($base + ['status' => 'draft']);
+        VAPFile::create($base + ['status' => 'approved', 'approved_at' => now()->addDay(), 'effective_at' => now()->subDay()]);
+        VAPFile::create($base + ['status' => 'effective', 'effective_at' => now()->subDay()]);
+        VAPFile::create($base + ['status' => 'approved', 'approved_at' => now(), 'effective_at' => now()->addDay()]);
+        VAPFile::create($base + ['status' => 'effective', 'approved_at' => now(), 'effective_at' => now()->subDay()]);
+        VAPFile::create(array_replace($base, ['lab_id' => VAPLab::factory()->create()->id, 'status' => 'effective', 'approved_at' => now(), 'effective_at' => now()->subDay()]));
+        $this->actingAs($user)->get(route('qms.index'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('coverage.controlled_documents', 5)->where('coverage.effective_controlled_documents', 1));
+    }
+
+    public function test_document_review_window_includes_day_45_but_excludes_archives_folders_and_obsolete_files(): void
+    {
+        $this->freezeTime();
+        $user = $this->verifiedAdmin();
+        $labId = DB::table('lab_user')->where('user_id', $user->id)->value('lab_id');
+        $file = [
+            'lab_id' => $labId, 'name' => 'Revisão SGQ', 'type' => 'file',
+            'created_by' => $user->id, 'modified_at' => now(), 'archived' => false,
+            'review_due_at' => today()->addDays(45)->endOfDay(),
+        ];
+        $due = VAPFile::create($file);
+        $late = VAPFile::create(['review_due_at' => today()->subDay()] + $file);
+        VAPFile::create(['review_due_at' => today()->addDays(46)] + $file);
+        VAPFile::create(['type' => 'folder'] + $file);
+        VAPFile::create(['archived' => true] + $file);
+        VAPFile::create(['obsolete_at' => now()] + $file);
+
+        $this->actingAs($user)->get(route('qms.index'))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('summary.documents_due_review', 2)
+            ->has('dueDocumentReviews', 2)
+            ->where('dueDocumentReviews.0.id', $late->id)
+            ->where('dueDocumentReviews.1.id', $due->id));
+    }
+
+    public function test_empty_quality_registers_show_missing_coverage_in_the_active_lab(): void
+    {
+        $user = $this->verifiedAdmin();
+        $labId = (int) DB::table('lab_user')->where('user_id', $user->id)->value('lab_id');
+        $peer = VAPLab::factory()->create();
+        PersonnelQualification::create(['lab_id' => $peer->id, 'user_id' => $user->id, 'capability' => '*', 'is_active' => true]);
+        $this->actingAs($user)->get(route('qms.index'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('coverage.active_staff', 1)->where('coverage.staff_without_valid_qualification', 1)
+                ->where('coverage.equipment_records', 0)->where('coverage.controlled_documents', 0));
+
+        PersonnelQualification::create(['lab_id' => $labId, 'user_id' => $user->id, 'capability' => 'insert_results',
+            'authorized_until' => today(), 'is_active' => true]);
+        $this->get(route('qms.index'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('coverage.staff_with_valid_qualification', 1)->where('coverage.staff_without_valid_qualification', 0));
+    }
 
     private function verifiedAdmin(): User
     {

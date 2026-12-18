@@ -78,6 +78,7 @@ function updateCustomer(customer) {
 
         <div class="ds-field-group lg:col-span-2">
           <Combobox
+            :key="form.customer_id?.value"
             v-model="form.warehouse_id"
             :has-error="Boolean(form.errors.warehouse_id)"
             :load-options="loadWarehouses"
@@ -86,7 +87,7 @@ function updateCustomer(customer) {
             :placeholder="form.customer_id ? 'Pesquisar local do cliente' : 'Seleccione primeiro o cliente'"
           />
           <p v-if="form.errors.warehouse_id" class="ds-field-error">{{ form.errors.warehouse_id }}</p>
-          <p v-else class="ds-field-hint inline-flex items-center gap-1.5">
+          <p v-else class="ds-field-hint inline-flex items-center gap-2">
             <MapPinIcon class="h-3.5 w-3.5" />
             O local determina o contexto logistico e de amostragem do pedido.
           </p>
@@ -137,7 +138,7 @@ function updateCustomer(customer) {
               id="customer-request-contact"
               v-model="form.contact"
               type="text"
-              class="ds-field pl-9"
+              class="ds-field pl-10"
               :aria-invalid="Boolean(form.errors.contact)"
               autocomplete="name"
               placeholder="Nome do contacto"
@@ -157,7 +158,7 @@ function updateCustomer(customer) {
               id="customer-request-email"
               v-model="form.email"
               type="email"
-              class="ds-field pl-9"
+              class="ds-field pl-10"
               :aria-invalid="Boolean(form.errors.email)"
               autocomplete="email"
               placeholder="contacto@cliente.ao"

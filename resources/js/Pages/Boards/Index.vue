@@ -16,7 +16,7 @@ import {
 } from '@lucide/vue'
 import * as OutlinedIcons from '@heroicons/vue/24/outline'
 import { Link, router, useForm, usePage } from '@inertiajs/vue3'
-import debounce from 'lodash/debounce'
+import debounce from 'lodash-es/debounce.js'
 import { trans } from 'laravel-vue-i18n'
 import { computed, reactive, ref, watch } from 'vue'
 
@@ -140,24 +140,24 @@ function deleteBoard() {
       </template>
     </PageHeader>
 
-    <dl class="grid border-t border-[var(--ds-border)] sm:grid-cols-3 sm:divide-x sm:divide-[var(--ds-border)]">
+    <div class="grid border-t border-[var(--ds-border)] sm:grid-cols-3 sm:divide-x sm:divide-[var(--ds-border)]">
       <div class="flex items-center gap-3 px-5 py-4">
         <span class="grid h-9 w-9 place-items-center rounded-lg bg-[var(--ds-panel-subtle)] text-[rgb(var(--primary-700-rgb))]">
           <Squares2X2Icon class="h-4 w-4" />
         </span>
-        <div>
+        <dl>
           <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">{{ $t('gestlab.general.labels.records_found') }}</dt>
-          <dd class="mt-0.5 text-lg font-black tabular-nums text-[var(--ds-text)]">{{ props.record.meta.total ?? 0 }}</dd>
-        </div>
+          <dd class="mt-1 text-lg font-black tabular-nums text-[var(--ds-text)]">{{ props.record.meta.total ?? 0 }}</dd>
+        </dl>
       </div>
       <div class="flex items-center gap-3 border-t border-[var(--ds-border)] px-5 py-4 sm:border-t-0">
         <span class="grid h-9 w-9 place-items-center rounded-lg bg-[var(--ds-panel-subtle)] text-cyan-700 dark:text-cyan-300">
           <RectangleStackIcon class="h-4 w-4" />
         </span>
-        <div>
+        <dl>
           <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">{{ $t('gestlab.general.labels.kanban.lists') }}</dt>
-          <dd class="mt-0.5 text-lg font-black tabular-nums text-[var(--ds-text)]">{{ totalLists }}</dd>
-        </div>
+          <dd class="mt-1 text-lg font-black tabular-nums text-[var(--ds-text)]">{{ totalLists }}</dd>
+        </dl>
       </div>
       <div class="border-t border-[var(--ds-border)] px-5 py-4 sm:border-t-0">
         <label for="board-search" class="sr-only">{{ $t('gestlab.general.search_input_placeholder') }}</label>
@@ -167,12 +167,12 @@ function deleteBoard() {
             id="board-search"
             v-model="query.search"
             type="search"
-            class="ds-field min-h-10 py-2 pl-9"
+            class="ds-field min-h-10 py-2 pl-10"
             :placeholder="$t('gestlab.general.search_input_placeholder')"
           />
         </div>
       </div>
-    </dl>
+    </div>
 
     <section v-if="props.record.data.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       <article v-for="board in props.record.data" :key="board.id" class="ds-card group overflow-hidden">
@@ -212,7 +212,7 @@ function deleteBoard() {
       </article>
     </section>
 
-    <section v-else class="ds-panel px-5 py-14 text-center">
+    <section v-else class="ds-panel px-5 py-12 text-center">
       <Squares2X2Icon class="mx-auto h-9 w-9 text-[var(--ds-text-soft)]" />
       <h2 class="ds-heading mt-3 text-sm">{{ $t('gestlab.general.labels.kanban.empty_state.title') }}</h2>
       <p class="ds-copy mt-1 text-sm">{{ $t('gestlab.general.labels.kanban.empty_state.description') }}</p>

@@ -3,7 +3,17 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, useId,
 import DataTable from '@/Components/tables/DataTable.vue'
 import { foldShareSlices, formatChartValue, isDarkTheme, namedSeries, planoChartOptions, seriesColors, shareSlices } from '@/Support/charts'
 
-const ApexChart = defineAsyncComponent(async () => (await import('vue3-apexcharts')).default)
+const ApexChart = defineAsyncComponent(async () => {
+  const [chart] = await Promise.all([
+    import('vue3-apexcharts/core'),
+    import('apexcharts/bar'), // Includes stacked bars and columns.
+    import('apexcharts/line'), // Includes area charts.
+    import('apexcharts/donut'),
+    import('apexcharts/features/annotations'),
+    import('apexcharts/features/keyboard'),
+  ])
+  return chart.default
+})
 
 /**
  * The one chart of the application. Pages pass data, never ApexCharts options:
@@ -170,7 +180,7 @@ watch(() => [props.kind, props.stacked, props.series.length, JSON.stringify(prop
         <li v-for="(item, index) in series" :key="item.name"><span class="pl-chart-key" :data-kind="kind" :style="{ background: legendKeys[index] }" />{{ item.name }}</li>
       </ul>
       <div class="pl-chart-body" :data-kind="kind">
-        <div class="pl-chart-plot" :class="{ 'is-refreshing': loading }" role="img" :aria-label="summary" :aria-describedby="showTable ? tableId : undefined">
+        <div class="pl-chart-plot" :style="{ minHeight: `${chartHeight}px` }" :class="{ 'is-refreshing': loading }" role="img" :aria-label="summary" :aria-describedby="showTable ? tableId : undefined">
           <ApexChart :key="renderKey" :type="options.chart.type" :height="chartHeight" width="100%" :options="options" :series="apexSeries" />
         </div>
         <!-- A part-to-whole chart lists every slice with its value and share: the list is its table. -->

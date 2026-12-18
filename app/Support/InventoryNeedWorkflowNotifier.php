@@ -20,6 +20,17 @@ class InventoryNeedWorkflowNotifier
         );
     }
 
+    /** A reviewed need waits for a second, final approval. */
+    public function reviewed(InventoryNeed $need): void
+    {
+        $this->send(
+            $this->procurementRecipients(),
+            $need,
+            'revista',
+            'Aguarda a aprovação final por outra pessoa.'
+        );
+    }
+
     public function approved(InventoryNeed $need): void
     {
         $this->send(

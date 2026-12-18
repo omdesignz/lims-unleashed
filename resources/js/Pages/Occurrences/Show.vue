@@ -123,7 +123,7 @@ function booleanLabel(value, trueLabel = "Sim", falseLabel = "Não") {
 
     <section v-if="isOverdue" class="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
       <div class="flex gap-3">
-        <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 shrink-0" />
+        <ExclamationTriangleIcon class="mt-1 h-5 w-5 shrink-0" />
         <div>
           <h2 class="text-sm font-bold">Acção correctiva fora do prazo</h2>
           <p class="mt-1 text-sm leading-6">O prazo de implementação terminou e o dossier ainda não tem encerramento registado.</p>
@@ -135,7 +135,7 @@ function booleanLabel(value, trueLabel = "Sim", falseLabel = "Não") {
       <div class="space-y-6">
         <section class="ds-panel p-5 sm:p-6">
           <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-            <BellAlertIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+            <BellAlertIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
             <div>
               <p class="ds-kicker">Ocorrência observada</p>
               <h2 class="ds-heading mt-2 text-lg">Descrição do desvio</h2>
@@ -146,7 +146,7 @@ function booleanLabel(value, trueLabel = "Sim", falseLabel = "Não") {
 
         <section v-if="hasInvestigation" class="ds-panel p-5 sm:p-6">
           <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-            <MagnifyingGlassIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+            <MagnifyingGlassIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
             <div>
               <p class="ds-kicker">Investigação</p>
               <h2 class="ds-heading mt-2 text-lg">Análise de causa e efeito</h2>
@@ -170,7 +170,7 @@ function booleanLabel(value, trueLabel = "Sim", falseLabel = "Não") {
 
         <section class="ds-panel p-5 sm:p-6">
           <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-            <WrenchScrewdriverIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+            <WrenchScrewdriverIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
             <div>
               <p class="ds-kicker">CAPA</p>
               <h2 class="ds-heading mt-2 text-lg">Acção correctiva e eficácia</h2>
@@ -193,7 +193,7 @@ function booleanLabel(value, trueLabel = "Sim", falseLabel = "Não") {
 
         <section v-if="hasClientProcess" class="ds-panel p-5 sm:p-6">
           <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-            <ChatBubbleLeftRightIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+            <ChatBubbleLeftRightIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
             <div>
               <p class="ds-kicker">Comunicação externa</p>
               <h2 class="ds-heading mt-2 text-lg">Processo com o cliente</h2>
@@ -228,7 +228,7 @@ function booleanLabel(value, trueLabel = "Sim", falseLabel = "Não") {
       <aside class="space-y-6 xl:sticky xl:top-24">
         <section class="ds-panel p-5">
           <div class="flex items-start gap-3">
-            <ClockIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+            <ClockIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
             <div>
               <p class="ds-kicker">Linha temporal</p>
               <h2 class="ds-heading mt-2 text-base">Marcos registados</h2>
@@ -244,7 +244,7 @@ function booleanLabel(value, trueLabel = "Sim", falseLabel = "Não") {
               </span>
               <div>
                 <p class="text-sm font-bold text-[var(--ds-text)]">{{ item.label }}</p>
-                <p class="mt-0.5 text-xs font-semibold text-[var(--ds-text-muted)]">{{ formatDate(item.date) }}</p>
+                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ formatDate(item.date) }}</p>
               </div>
             </li>
           </ol>
@@ -252,7 +252,7 @@ function booleanLabel(value, trueLabel = "Sim", falseLabel = "Não") {
 
         <section class="ds-panel p-5">
           <div class="flex items-start gap-3">
-            <BuildingOffice2Icon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+            <BuildingOffice2Icon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
             <div>
               <p class="ds-kicker">Classificação</p>
               <h2 class="ds-heading mt-2 text-base">Origem e responsabilidade</h2>
@@ -284,7 +284,7 @@ function booleanLabel(value, trueLabel = "Sim", falseLabel = "Não") {
 
         <section class="ds-panel p-5">
           <div class="flex items-start gap-3">
-            <ShieldCheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+            <ShieldCheckIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
             <div>
               <p class="ds-kicker">Conformidade</p>
               <h2 class="ds-heading mt-2 text-base">Controlos associados</h2>
@@ -312,7 +312,7 @@ function booleanLabel(value, trueLabel = "Sim", falseLabel = "Não") {
 
         <section class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
           <div class="flex gap-3">
-            <UserCircleIcon class="mt-0.5 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
+            <UserCircleIcon class="mt-1 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
             <div>
               <h2 class="text-sm font-bold text-[var(--ds-text)]">Estado registado</h2>
               <p class="mt-1 text-sm leading-6 text-[var(--ds-text-muted)]">{{ occurrence.status || "Sem estado de fluxo definido" }}</p>

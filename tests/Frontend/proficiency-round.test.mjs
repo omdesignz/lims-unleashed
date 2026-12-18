@@ -1,0 +1,103 @@
+import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { deadlineLabel, editRoster, hasResult, roundDraft, roundPayload } from '../../resources/js/Utils/proficiencyRound.mjs'
+
+const existing = {
+  participants: [{ code: 'A', name: 'Alfa' }, { code: '', name: 'Beta' }],
+  parameters: [{ code: 'X' }, { code: 'Y' }],
+  participant_results: [
+    { code: '', name: 'Beta', results: [{ parameter_code: 'Y', z_score: 0, value: 0 }] },
+    { code: 'A', results: [{ parameter_code: 'Y', value: '9' }, { parameter_code: 'X', value: '3' }] },
+  ],
+}
+
+test('editing both participant and parameter identifiers never erases or exchanges evidence', () => {
+  const draft = roundDraft(existing)
+  assert.equal(draft.participants[0].results[0].value, '3')
+  draft.participants[1].name = 'Beta B'
+  draft.parameters[1].code = 'Y2'
+  const payload = roundPayload(draft)
+  assert.equal(payload.participant_results[0].results[1].value, '9')
+  assert.equal(payload.participant_results[1].name, 'Beta B')
+  assert.equal(payload.participant_results[1].results.length, 1)
+  const result = payload.participant_results[1].results[0]
+  assert.equal(result.parameter_code, 'Y2')
+  assert.equal(result.value, 0)
+  assert.equal(result.z_score, 0)
+  assert.ok(!('recorded' in result) && !('results' in payload.participants[0]))
+  assert.equal(existing.participants[1].name, 'Beta')
+  assert.equal(existing.parameters[1].code, 'Y')
+})
+
+test('removing a row or column preserves the other coordinates, including missing references', () => {
+  const draft = roundDraft({ participant_results: existing.participant_results })
+  assert.equal(draft.participants.length, 2)
+  assert.equal(draft.parameters.length, 2)
+  editRoster(draft, 'parameters', 1)
+  editRoster(draft, 'participants', 0)
+  assert.equal(draft.participants.length, 1)
+  assert.equal(draft.participants[0].results.length, 1)
+  assert.equal(roundPayload(draft).participant_results[0].results[0].value, '9')
+})
+
+test('empty cells remain unreported and new codes do not reuse existing numbers', () => {
+  const draft = roundDraft({ parameters: [{ code: 'p-02' }] })
+  editRoster(draft, 'participants')
+  editRoster(draft, 'parameters')
+  assert.equal(draft.parameters[1].code, 'P-03')
+  assert.equal(draft.participants[0].results.length, 2)
+  assert.deepEqual(roundPayload(draft).participant_results, [])
+  draft.participants[0].results[1].value = 0
+  assert.equal(roundPayload(draft).participant_results[0].results.length, 1)
+})
+
+test('ambiguous saved coordinates remain blocked instead of silently overwriting a result', () => {
+  const draft = roundDraft({ participant_results: [existing.participant_results[0], existing.participant_results[0]] })
+  assert.equal(draft.conflict, true)
+  assert.throws(() => roundPayload(draft))
+})
+
+test('round list and detail distinguish today, tomorrow, past and missing deadlines', () => {
+  const label = days => deadlineLabel({ deadline_state: 'due_soon', days_until_deadline: days })
+  assert.equal(label(0), 'Termina hoje')
+  assert.equal(label(1), 'Termina amanhã')
+  assert.equal(label(14), '14 dias restantes')
+  assert.equal(deadlineLabel({ deadline_state: 'overdue' }), 'Vencido')
+  assert.equal(deadlineLabel({}), 'Sem prazo')
+})
+
+test('previously cleared fields do not inherit changed defaults when saving the next draft', () => {
+  const draft = roundDraft({
+    parameters: [{ code: 'X', unit: 'cm', assigned_value: 10 }],
+    participant_results: [{ code: 'A', results: [{ parameter_code: 'X', value: '0', unit: null, assigned_value: null }] }],
+  })
+  editRoster(draft, 'participants')
+  const cell = draft.participants[1].results[0]
+  assert.equal(hasResult(cell), false)
+  cell.value = 0
+  const [previous, fresh] = roundPayload(draft).participant_results
+  assert.equal(previous.results[0].assigned_value, null)
+  assert.equal(previous.results[0].unit, null)
+  assert.equal(fresh.results[0].assigned_value, 10)
+  assert.equal(fresh.results[0].unit, 'cm')
+})
+
+test('ambiguous rosters and repeated participant groups with different columns block writes', () => {
+  assert.equal(roundDraft({ parameters: [{ name: 'Altura' }, { code: ' altura ' }] }).conflict, true)
+  const duplicate = roundDraft({ participant_results: [
+    { name: 'Alfa', results: [{ parameter_code: 'X', value: '1' }] },
+    { code: 'alfa', results: [{ parameter_code: 'Y', value: '2' }] },
+  ] })
+  assert.throws(() => roundPayload(duplicate))
+})
+
+test('the register and the direct editor use the same page, full filtered counts and one responsive row per result', () => {
+  const index = readFileSync('resources/js/Pages/ProficiencyTest/Index.vue', 'utf8')
+  assert.match(index, /if \(props\.editor\) openEdit\(props\.editor\)/)
+  assert.match(index, /props\.record\.meta\.total/)
+  assert.match(index, /props\.summary\.attention/)
+  assert.equal(index.match(/v-for="item in records"/g).length, 1)
+  assert.match(index, /aria-controls="round-filters"/)
+  assert.match(index, /ds-modal-backdrop fixed inset-0/)
+})

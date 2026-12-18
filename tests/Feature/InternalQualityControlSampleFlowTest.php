@@ -70,6 +70,21 @@ class InternalQualityControlSampleFlowTest extends TestCase
         );
     }
 
+    public function test_decision_history_is_preserved_beyond_twenty_events_and_audited(): void
+    {
+        $history = array_map(fn ($index) => ['decision' => 'quarantined', 'notes' => "Earlier decision {$index}"], range(1, 20));
+        $sample = VAPSampleEntry::factory()->create(['lab_id' => $this->lab->id, 'sample_type' => 'MATERIA_PRIMA',
+            'client_submitted_info' => ['request_origin' => 'internal', 'qc_release_history' => $history]]);
+        $this->actingAs($this->admin)->patch(route('vap_samples.samples.internal-quality-control-decision', $sample), [
+            'decision' => 'quarantined', 'notes' => 'Decision 21',
+        ])->assertSessionHasNoErrors();
+        $stored = $sample->fresh()->client_submitted_info['qc_release_history'];
+        $this->assertCount(21, $stored);
+        $this->assertSame($history[0], $stored[0]);
+        $this->assertSame($this->admin->id, $stored[20]['decided_by_id']);
+        $this->assertDatabaseHas('activity_log', ['log_name' => 'internal_quality_control', 'subject_id' => $sample->id, 'event' => 'decision_recorded']);
+    }
+
     public function test_sample_entry_exposes_internal_raw_material_quality_control_path(): void
     {
         $this->actingAs($this->verifiedAdmin())

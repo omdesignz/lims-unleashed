@@ -593,6 +593,35 @@ class ProposalWorkflowTest extends TestCase
             );
     }
 
+    public function test_queue_counts_match_each_stage_with_search_and_end_of_day_validity(): void
+    {
+        $user = $this->verifiedAdmin();
+        foreach (['PENDING', 'REVISED', 'SENT', 'VIEWED', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED'] as $index => $status) {
+            $proposal = $this->draftProposal($user);
+            $proposal->customer()->update(['name' => 'Fábrica de demonstração']);
+            DB::table('proposals')->where('id', $proposal->id)->update([
+                'status' => $status, 'created_at' => today()->subDays($index > 3 ? 31 : 30),
+                'total' => '250.50',
+            ]);
+        }
+        $extra = $this->draftProposal($user);
+        $extra->customer()->update(['name' => 'Outro cliente']);
+        $this->actingAs($user);
+
+        foreach (['all' => 8, 'READY' => 2, 'WAITING' => 2, 'EXPIRED' => 2, 'ACCEPTED' => 1, 'REJECTED' => 1] as $status => $count) {
+            $result = $this->get(route('vap-proposals.index', ['status' => $status, 'search' => 'fábrica']))->assertOk();
+            $this->assertSame($count, $result->inertiaProps('proposals.total'));
+            $this->assertEquals($count, $result->inertiaProps('stats.'.($status === 'all' ? 'total' : strtolower($status))));
+            $this->assertEquals(250.50, $result->inertiaProps('stats.total_value'));
+            foreach ($result->inertiaProps('proposals.data') as $row) {
+                $this->assertNotSame($extra->id, $row['id']);
+                if ($status !== 'all') {
+                    $this->assertSame($status === 'EXPIRED', $row['is_expired']);
+                }
+            }
+        }
+    }
+
     public function test_proposal_template_create_exposes_full_base_models_for_inline_selection(): void
     {
         $user = $this->verifiedAdmin();
@@ -602,6 +631,14 @@ class ProposalWorkflowTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('VAPProposalTemplates/Create')
+                ->where('preview.values.customer_name', 'Cliente industrial, Lda.')
+                ->where('preview.values.document_code', 'PROP-2026-001')
+                ->where('preview.values.total', '142.500,00')
+                ->where('preview.values.created_by', $user->name)
+                ->where('preview.values.issue_date', now()->format('d/m/Y'))
+                ->has('preview.defaults.body_html')
+                ->has('preview.documentBaseCss')
+                ->missing('preview.values.app_private_key')
                 ->where('presets.0.slug', 'standard-commercial')
                 ->where('presets.0.name', 'Proposta comercial executiva')
                 ->has('presets.0.content')
@@ -622,11 +659,11 @@ class ProposalWorkflowTest extends TestCase
                 ->where('presets.1.layout_schema.canvas_blocks.2.qr_label', 'Validar proposta {proposal_number}')
                 ->where('presets.2.layout_schema.canvas_blocks.1.title', 'Nota de custódia')
                 ->where('presets.0.export_settings.paper_size', 'A4')
-                ->where('variables.27', '{banking_details}')
-                ->where('variables.28', '{document_keywords}')
-                ->where('variables', fn ($variables): bool => collect($variables)->contains('{proposal_authenticity}')
-                    && collect($variables)->contains('{proposal_acceptance_evidence}')
-                    && collect($variables)->contains('{verification_url}'))
+                ->where('variables', fn ($variables): bool => collect($variables)->all() === VAPProposalTemplate::getPlaceholderLabels()
+                    && collect($variables)->keys()->get(27) === '{banking_details}'
+                    && collect($variables)->keys()->get(28) === '{document_keywords}'
+                    && $variables['{lab_signature}'] === 'Assinatura do laboratório'
+                    && isset($variables['{proposal_authenticity}'], $variables['{proposal_acceptance_evidence}'], $variables['{verification_url}']))
             );
 
         $template = VAPProposalTemplate::query()->create([
@@ -642,13 +679,21 @@ class ProposalWorkflowTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('VAPProposalTemplates/Edit')
+                ->where('preview.values.customer_name', 'Cliente industrial, Lda.')
+                ->where('preview.values.document_code', 'PROP-2026-001')
+                ->where('preview.values.total', '142.500,00')
+                ->where('preview.values.created_by', $user->name)
+                ->where('preview.values.issue_date', now()->format('d/m/Y'))
+                ->has('preview.defaults.body_html')
+                ->has('preview.documentBaseCss')
+                ->missing('preview.values.app_private_key')
                 ->where('template.id', $template->id)
                 ->where('presets.1.slug', 'iso-decision-rule')
-                ->where('variables.27', '{banking_details}')
-                ->where('variables.28', '{document_keywords}')
-                ->where('variables', fn ($variables): bool => collect($variables)->contains('{proposal_authenticity}')
-                    && collect($variables)->contains('{proposal_acceptance_evidence}')
-                    && collect($variables)->contains('{verification_url}'))
+                ->where('variables', fn ($variables): bool => collect($variables)->all() === VAPProposalTemplate::getPlaceholderLabels()
+                    && collect($variables)->keys()->get(27) === '{banking_details}'
+                    && collect($variables)->keys()->get(28) === '{document_keywords}'
+                    && $variables['{lab_signature}'] === 'Assinatura do laboratório'
+                    && isset($variables['{proposal_authenticity}'], $variables['{proposal_acceptance_evidence}'], $variables['{verification_url}']))
             );
     }
 
@@ -1115,6 +1160,8 @@ class ProposalWorkflowTest extends TestCase
                         'signature_label' => 'Aceitação do cliente',
                         'signature_name' => '{{customer_name}}',
                         'signature_title' => 'Cliente / representante',
+                        'background_image' => '/storage/proposals/blocks/seal.png',
+                        'background_image_position' => '23% 69%',
                         'signature_image' => '/storage/proposals/signatures/customer.png',
                         'signature_image_fit' => 'cover',
                         'signature_image_position' => '37% 68%',
@@ -1191,6 +1238,8 @@ class ProposalWorkflowTest extends TestCase
         $this->assertStringContainsString('opacity: 0.96;', $payload['data']['bodyHtml']);
         $this->assertStringContainsString('background-image: url("', $payload['data']['bodyHtml']);
         $this->assertStringContainsString('background-size: cover;', $payload['data']['bodyHtml']);
+        $this->assertStringContainsString('background-position: 23% 69%;', $payload['data']['bodyHtml']);
+        $this->assertStringContainsString('background-position: top center;', $payload['data']['bodyHtml']);
         $this->assertStringContainsString('background-position: bottom center;', $payload['data']['bodyHtml']);
         $this->assertStringContainsString('rgba(20,83,45,0.55)', $payload['data']['bodyHtml']);
         $this->assertStringContainsString('opacity:0.4', str_replace(' ', '', $payload['data']['bodyHtml']));
@@ -1398,6 +1447,46 @@ class ProposalWorkflowTest extends TestCase
             ]);
     }
 
+    public function test_the_default_layout_includes_each_service_total_and_signature_once_for_preview_and_issue(): void
+    {
+        $proposal = $this->draftProposal($this->verifiedAdmin())->load(['template', 'customer', 'warehouse', 'department', 'user', 'items.standard', 'items.unit']);
+        $builder = app(ReportStudioPdfBuilder::class);
+        $settings = app(GeneralSettings::class);
+        $template = $proposal->template;
+        $template->content = '<p>Âmbito</p>{items_table}{{summary_table}}{signature_block}{banking_details}<p>{observations}</p>';
+        $preview = $builder->buildProposalTemplatePayload($template, $settings)['data']['bodyHtml'];
+        $this->assertSame(1, substr_count($preview, 'Metais pesados'));
+        $this->assertSame(1, substr_count($preview, 'AOA 142.500,00'));
+        $this->assertSame(1, substr_count($preview, 'Validação técnica e comercial'));
+        $this->assertSame(1, substr_count($preview, 'Pré-visualização do modelo'));
+        $this->assertStringNotContainsString('Serviços propostos', $preview);
+        $this->assertStringContainsString('Verificar proposta', $preview);
+        $this->assertStringNotContainsString('embedded_', $preview);
+
+        $parsed = VAPProposalTemplate::parseContent($template->content, $proposal, $settings);
+        $actual = $builder->buildProposalPayload($proposal, $parsed, $settings)['data']['bodyHtml'];
+        $this->assertStringContainsString($parsed, $actual);
+        $this->assertSame(1, substr_count($actual, 'Smoke proposal'));
+        $this->assertStringNotContainsString('Serviços propostos', $actual);
+        $this->assertStringNotContainsString('doc-split-totals', $actual);
+        $this->assertStringNotContainsString('Dados bancários a configurar nas definições gerais', $actual);
+
+        $template->content = '{if:missing}{items_table}{summary_table}{endif:missing}Âmbito';
+        $fallback = $builder->buildProposalTemplatePayload($template, $settings)['data']['bodyHtml'];
+        $this->assertSame(1, substr_count($fallback, 'Serviços propostos'));
+        $this->assertSame(1, substr_count($fallback, 'Metais pesados'));
+        $this->assertSame(1, substr_count($fallback, 'AOA 142.500,00'));
+        $this->assertSame(1, substr_count($fallback, 'Validação técnica e comercial'));
+        $this->assertStringContainsString('<div class="doc-keep"><table class="doc-parties doc-plain doc-keep">', $fallback);
+        $this->assertStringNotContainsString('{approval_start}', $fallback);
+
+        $template->layout_schema = ['body_html' => '<main>{proposal_content}</main><aside>{summary_table}</aside>'];
+        $template->content = '{summary_table}';
+        $custom = $builder->buildProposalTemplatePayload($template, $settings)['data']['bodyHtml'];
+        $this->assertSame(2, substr_count($custom, 'AOA 142.500,00'));
+        $this->assertStringContainsString('<aside>', $custom);
+    }
+
     public function test_proposal_template_chart_snapshot_blocks_are_persisted_validated_and_rendered(): void
     {
         $user = $this->verifiedAdmin();
@@ -1411,6 +1500,7 @@ class ProposalWorkflowTest extends TestCase
                         [
                             'id' => 'proposal-chart',
                             'title' => 'Âmbito visual',
+                            'flow_with_text' => true,
                             'surface' => 'content',
                             'block_kind' => 'chart_snapshot',
                             'chart_title' => 'Resumo para {customer_name}',
@@ -1439,6 +1529,7 @@ class ProposalWorkflowTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame('chart_snapshot', data_get($template->layout_schema, 'canvas_blocks.0.block_kind'));
+        $this->assertTrue(data_get($template->layout_schema, 'canvas_blocks.0.flow_with_text'));
         $this->assertSame('line', data_get($template->layout_schema, 'canvas_blocks.0.chart_type'));
         $this->assertSame([3, 5, 8], data_get($template->layout_schema, 'canvas_blocks.0.chart_values'));
         $this->assertSame('#f8f4ea', data_get($template->layout_schema, 'canvas_blocks.0.chart_background_color'));
@@ -1457,6 +1548,8 @@ class ProposalWorkflowTest extends TestCase
         $this->assertStringContainsString('data-chart-type="line"', $payload['data']['bodyHtml']);
         $this->assertStringContainsString('Resumo para '.e($proposal->customer->name), $payload['data']['bodyHtml']);
         $this->assertStringContainsString('Visualização comercial gerada pelo estúdio.', $payload['data']['bodyHtml']);
+        $this->assertStringContainsString('margin-left: 8%; width: 58%', $payload['data']['bodyHtml']);
+        $this->assertStringContainsString('data-chart-type="line"', strstr($payload['data']['bodyHtml'], 'Proposta com gráfico', true));
         $this->assertStringContainsString('#f8f4ea', $payload['data']['bodyHtml']);
         $this->assertStringNotContainsString('{customer_name}', $payload['data']['bodyHtml']);
 
@@ -1468,6 +1561,7 @@ class ProposalWorkflowTest extends TestCase
                     'canvas_blocks' => [
                         [
                             'id' => 'invalid-chart',
+                            'flow_with_text' => 'overlay',
                             'block_kind' => 'chart_snapshot',
                             'chart_type' => 'radar',
                             'chart_values' => [18, 'bad'],
@@ -1480,6 +1574,7 @@ class ProposalWorkflowTest extends TestCase
             ])
             ->assertSessionHasErrors([
                 'layout_schema.canvas_blocks.0.chart_type',
+                'layout_schema.canvas_blocks.0.flow_with_text',
                 'layout_schema.canvas_blocks.0.chart_values.1',
                 'layout_schema.canvas_blocks.0.chart_colors.1',
                 'layout_schema.canvas_blocks.0.chart_primary_color',

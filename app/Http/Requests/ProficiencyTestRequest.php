@@ -2,61 +2,109 @@
 
 namespace App\Http\Requests;
 
+use App\Imports\ProficiencyTestResultsImport;
 use App\Models\ProficiencyTest;
 use App\Services\SampleLaboratoryAccess;
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class ProficiencyTestRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         $test = $this->route('test');
         $labId = app(SampleLaboratoryAccess::class)->activeLabId();
-
         if ($test instanceof ProficiencyTest && (int) $test->lab_id !== $labId) {
             abort(404);
         }
 
-        $permission = $this->isMethod('post') ? 'add_proficiency_tests' : 'edit_proficiency_tests';
+        $permission = $test ? 'edit_proficiency_tests' : 'add_proficiency_tests';
 
         return $this->user()->hasRole('admin') || $this->user()->can($permission);
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, ValidationRule|array|string>
-     */
+    /** @return array<string, mixed> */
+    public function validationData(): array
+    {
+        if ($this->routeIs('proficiency_tests.results.import')) {
+            $data = validator($this->all(), ['file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:10240']])->validate();
+
+            return [...$this->only('revision'), ...(new ProficiencyTestResultsImport)->read($this->route('test'), $data['file'])];
+        }
+
+        $input = parent::validationData();
+        if (is_string($input['results'] ?? null)) {
+            $decoded = json_decode($input['results'], true);
+            if (is_array($decoded)) {
+                $input['results'] = $decoded;
+            }
+        }
+        if (! $this->route('test')) {
+            $input['role'] ??= 'participant';
+            $input['outcome'] ??= 'pending';
+        }
+
+        return $input;
+    }
+
+    /** @return array<string, array> */
     public function rules(): array
     {
         $test = $this->route('test');
-        $testId = $test instanceof ProficiencyTest ? $test->getKey() : null;
-        $labId = app(SampleLaboratoryAccess::class)->activeLabId();
-
-        return [
+        $outcomes = ['nullable', 'in:satisfactory,questionable,unsatisfactory,pending'];
+        $rules = [
             'lab_id' => ['prohibited'],
-            'name' => ['required', 'string', 'max:255', Rule::unique('proficiency_tests', 'name')->where('lab_id', $labId)->ignore($testId)],
-            'scheme_type' => ['required', Rule::in(['proficiency', 'interlaboratory'])],
-            'role' => ['required', Rule::in(['participant', 'organizer'])],
-            'provider_name' => ['required', 'string', 'max:255'],
-            'organizer_name' => ['nullable', 'string', 'max:255'],
-            'participants' => ['nullable', 'array'],
+            'revision' => [Rule::requiredIf($test && $this->hasHeader('X-Inertia')), 'nullable', 'string', 'size:64'],
+            'participants' => ['array', 'list'],
+            'participants.*' => ['array:code,name,contact,status'],
             'participants.*.code' => ['nullable', 'string', 'max:100'],
             'participants.*.name' => ['nullable', 'string', 'max:255'],
             'participants.*.contact' => ['nullable', 'string', 'max:255'],
-            'participants.*.status' => ['nullable', Rule::in(['pending', 'enrolled', 'submitted', 'reviewed', 'requires_action'])],
-            'parameters' => ['nullable', 'array'],
+            'participants.*.status' => ['nullable', 'in:pending,enrolled,submitted,reviewed,requires_action'],
+            'parameters' => ['array', 'list'],
+            'parameters.*' => ['array:code,name,unit,assigned_value,standard_deviation'],
             'parameters.*.code' => ['nullable', 'string', 'max:100'],
             'parameters.*.name' => ['nullable', 'string', 'max:255'],
             'parameters.*.unit' => ['nullable', 'string', 'max:100'],
             'parameters.*.assigned_value' => ['nullable', 'numeric'],
             'parameters.*.standard_deviation' => ['nullable', 'numeric'],
+            'participant_results' => ['array', 'list'],
+            'participant_results.*' => ['array:code,name,results'],
+            'participant_results.*.code' => ['nullable', 'string', 'max:100'],
+            'participant_results.*.name' => ['nullable', 'string', 'max:255'],
+            'participant_results.*.results' => ['present', 'array', 'list'],
+            'participant_results.*.results.*' => ['array:parameter_code,parameter,unit,assigned_value,value,z_score,outcome,notes'],
+            'participant_results.*.results.*.parameter_code' => ['nullable', 'string', 'max:100'],
+            'participant_results.*.results.*.parameter' => ['nullable', 'string', 'max:255'],
+            'participant_results.*.results.*.unit' => ['nullable', 'string', 'max:100'],
+            'participant_results.*.results.*.assigned_value' => ['nullable', 'numeric'],
+            'participant_results.*.results.*.value' => ['nullable', function (string $field, mixed $value, \Closure $fail): void {
+                if (! is_numeric($value) && ! is_string($value)) {
+                    $fail('Indique um valor ou texto para o resultado.');
+                }
+            }],
+            'participant_results.*.results.*.z_score' => ['nullable', 'numeric'],
+            'participant_results.*.results.*.outcome' => $outcomes,
+            'participant_results.*.results.*.notes' => ['nullable', 'string', 'max:2000'],
+            'results' => ['nullable', 'array'],
+            'outcome' => $outcomes,
+            'z_score' => ['nullable', 'numeric', 'between:-10,10'],
+            'corrective_actions' => ['nullable', 'string', 'max:2000'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ];
+        if ($this->routeIs('proficiency_tests.results.*')) {
+            return $rules;
+        }
+
+        $labId = app(SampleLaboratoryAccess::class)->activeLabId();
+
+        return $rules + [
+            'name' => ['required', 'string', 'max:255', Rule::unique('proficiency_tests', 'name')->where('lab_id', $labId)->ignore($test?->id)],
+            'scheme_type' => ['required', Rule::in(['proficiency', 'interlaboratory'])],
+            'role' => [$test ? 'sometimes' : 'required', Rule::in(['participant', 'organizer'])],
+            'provider_name' => ['required', 'string', 'max:255'],
+            'organizer_name' => ['nullable', 'string', 'max:255'],
             'round_reference' => ['required', 'string', 'max:255'],
             'status' => ['required', Rule::in(['planned', 'in_progress', 'completed', 'reviewed', 'closed'])],
             'date' => ['required', 'date'],
@@ -65,75 +113,56 @@ class ProficiencyTestRequest extends FormRequest
             'submission_deadline_at' => ['nullable', 'date'],
             'closed_at' => ['nullable', 'date', 'after_or_equal:date'],
             'scope' => ['nullable', 'string', 'max:500'],
-            'outcome' => ['nullable', Rule::in(['satisfactory', 'questionable', 'unsatisfactory', 'pending'])],
-            'z_score' => ['nullable', 'numeric', 'between:-10,10'],
-            'corrective_actions' => ['nullable', 'string', 'max:2000'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-            'results' => ['nullable', 'array'],
-            'participant_results' => ['nullable', 'array'],
             'assigned_values' => ['nullable', 'array'],
-            'performance_summary' => ['nullable', 'array'],
         ];
     }
 
-    /**
-     * Get custom attributes for validator errors.
-     *
-     * @return array
-     */
-    public function attributes()
+    /** @return list<\Closure> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+            $data = $validator->getData();
+            $test = $this->route('test');
+            $roster = [];
+            foreach (['participants', 'parameters'] as $type) {
+                foreach ($data[$type] ?? $test?->{$type} ?? [] as $position => $row) {
+                    $key = ProficiencyTest::rowKey($row['code'] ?? null, $row['name'] ?? null);
+                    if ($key === '' || isset($roster[$type][$key])) {
+                        $validator->errors()->add("{$type}.{$position}.code", 'Utilize um código ou nome único em cada linha.');
+                    }
+                    $roster[$type][$key] = true;
+                }
+            }
+            $seen = [];
+            foreach ($data['participant_results'] ?? $test?->participant_results ?? [] as $index => $group) {
+                $person = ProficiencyTest::rowKey($group['code'] ?? null, $group['name'] ?? null);
+                if (! isset($roster['participants'][$person]) || isset($seen[$person])) {
+                    $validator->errors()->add("participant_results.{$index}", 'O participante está repetido ou não consta da ronda.');
+                }
+                $seen[$person] = [];
+                foreach ($group['results'] as $position => $result) {
+                    $key = ProficiencyTest::rowKey($result['parameter_code'] ?? null, $result['parameter'] ?? null);
+                    if (! isset($roster['parameters'][$key]) || isset($seen[$person][$key])) {
+                        $validator->errors()->add("participant_results.{$index}.results.{$position}", 'O parâmetro está repetido ou não consta da ronda.');
+                    }
+                    $seen[$person][$key] = true;
+                }
+            }
+        }];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
     {
         return [
-            'name' => trans('gestlab.general.labels.proficiency_tests.name'),
-            'date' => trans('gestlab.general.labels.proficiency_tests.date'),
-            'results' => trans('gestlab.general.labels.proficiency_tests.results'),
-            'scheme_type' => 'tipo de ensaio',
-            'role' => 'papel do laboratório',
-            'provider_name' => 'provedor',
-            'organizer_name' => 'organizador',
-            'round_reference' => 'referência da ronda',
-            'status' => 'estado',
-            'outcome' => 'resultado',
+            'name' => 'nome', 'date' => 'data', 'results' => 'resultados', 'scheme_type' => 'tipo de ensaio',
+            'role' => 'papel do laboratório', 'provider_name' => 'provedor', 'organizer_name' => 'organizador',
+            'round_reference' => 'referência da ronda', 'status' => 'estado', 'outcome' => 'resultado',
+            'participants.*.status' => 'estado do participante', 'participant_results.*.results.*.outcome' => 'classificação',
+            'participant_results.*.results.*.z_score' => 'z-score', 'revision' => 'versão da ronda',
         ];
-    }
-
-    /**
-     * Get the error messages for the defined validation rules.
-     *
-     * @return array<string, string>
-     */
-    public function messages(): array
-    {
-        return [];
-    }
-
-    /**
-     * Configure the validator instance.
-     *
-     * @param  Validator  $validator
-     */
-    public function prepareForValidation(): void
-    {
-        $results = $this->input('results');
-        $participants = $this->input('participants');
-        $parameters = $this->input('parameters');
-        $participantResults = $this->input('participant_results');
-
-        if (is_string($results) && trim($results) !== '') {
-            $decoded = json_decode($results, true);
-
-            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                $results = $decoded;
-            }
-        }
-
-        $this->merge([
-            'results' => is_array($results) ? $results : [],
-            'participants' => is_array($participants) ? array_values($participants) : [],
-            'parameters' => is_array($parameters) ? array_values($parameters) : [],
-            'participant_results' => is_array($participantResults) ? array_values($participantResults) : [],
-            'outcome' => $this->input('outcome') ?: 'pending',
-            'role' => $this->input('role') ?: 'participant',
-        ]);
     }
 }

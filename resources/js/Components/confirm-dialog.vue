@@ -1,6 +1,6 @@
 <template>
   <TransitionRoot as="template" :show="open">
-    <Dialog as="div" class="relative z-50" @close="cancelDialog">
+    <Dialog as="div" class="fixed inset-0 z-50" @close="cancelDialog">
       <!-- Backdrop -->
       <TransitionChild
         as="template"
@@ -11,31 +11,31 @@
         leave-from="opacity-100"
         leave-to="opacity-0"
       >
-        <div class="ds-modal-backdrop fixed inset-0 transition-opacity" />
+        <div class="ds-modal-backdrop absolute inset-0 transition-opacity" />
       </TransitionChild>
 
-      <div class="fixed inset-0 z-10 overflow-y-auto">
+      <div class="absolute inset-0 z-10 overflow-y-auto">
         <div class="flex min-h-full items-end justify-center p-4 text-center sm:p-0" :class="alignment">
           <TransitionChild
             as="template"
-            enter="ease-out duration-200"
-            enter-from="opacity-0 translate-y-1"
-            enter-to="opacity-100 translate-y-0"
-            leave="ease-out duration-100"
-            leave-from="opacity-100 translate-y-0"
-            leave-to="opacity-0 translate-y-1"
+            enter="motion-safe:duration-150 ease-out"
+            enter-from="motion-safe:translate-y-1"
+            enter-to="translate-y-0"
+            leave="motion-safe:duration-100 ease-out"
+            leave-from="translate-y-0"
+            leave-to="motion-safe:translate-y-1"
           >
             <DialogPanel
-              class="ds-modal-panel relative w-full transform overflow-hidden transition-[opacity,transform] sm:my-8"
+              class="ds-modal-panel relative w-full overflow-hidden motion-safe:transition-transform sm:my-8"
               :class="size"
             >
               <!-- Plano: a colour strip names the kind of decision; red only for the irreversible. -->
               <div class="pl-strip" :class="{ 'pl-strip-bad': isIrreversible }">{{ stripLabel }}</div>
-              <div class="grid gap-3 px-[22px] pb-5 pt-[22px] text-left">
+              <div class="grid gap-3 p-5 text-left">
                 <DialogTitle as="h3" class="pl-d3">
                   {{ props.title }}
                 </DialogTitle>
-                <p v-if="props.description" class="text-sm leading-6 text-[var(--pl-muted)]">
+                <p v-if="props.description" class="wrap-anywhere text-sm leading-6 text-[var(--pl-muted)]">
                   {{ props.description }}
                 </p>
                 <slot />
@@ -44,16 +44,17 @@
               <!-- Footer -->
               <div
                 v-if="!hideButtons"
-                class="flex flex-col-reverse gap-2 border-t border-[var(--pl-line)] px-[22px] py-3.5 sm:flex-row sm:justify-end"
+                class="flex flex-col-reverse gap-2 border-t border-[var(--pl-line)] px-5 py-4 sm:flex-row sm:justify-end"
               >
                 <button
                   type="button"
                   class="ds-button ds-button-ghost w-full sm:w-auto"
                   :disabled="props.disabled"
+                  aria-keyshortcuts="Escape"
                   @click="cancelDialog"
                 >
                   {{ props.cancel }}
-                  <kbd class="pl-kbd hidden sm:inline-flex">Esc</kbd>
+                  <kbd aria-hidden="true" class="pl-kbd hidden sm:inline-flex">Esc</kbd>
                 </button>
                 <button
                   type="button"

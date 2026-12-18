@@ -1,5 +1,5 @@
 <script setup>
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import {
   ArrowLeft as ArrowLeftIcon,
@@ -137,9 +137,9 @@ function resetForm() {
             <div><p class="ds-kicker">{{ $t('gestlab.general.labels.vap_labs.staff_assignment') }}</p><h2 class="ds-heading mt-1 text-base">{{ $t('gestlab.general.labels.vap_labs.department') }}</h2></div>
           </header>
           <div class="grid gap-5 p-5 md:grid-cols-3">
-            <div class="ds-field-group"><label class="ds-field-label">{{ $t('gestlab.general.labels.vap_labs.supervisor') }}</label><comboboxEnhanced v-model="selectedSupervisor" :options="supervisorOptions" :has-error="Boolean(form.errors.supervisor_id)" :placeholder="$t('gestlab.general.labels.vap_labs.select_supervisor')" /><p v-if="form.errors.supervisor_id" class="ds-field-error">{{ form.errors.supervisor_id }}</p></div>
-            <div class="ds-field-group"><label class="ds-field-label">{{ $t('gestlab.general.labels.vap_labs.technical_head') }}</label><comboboxEnhanced v-model="selectedTechnicalHead" :options="technicalHeadOptions" :has-error="Boolean(form.errors.technical_head_id)" :placeholder="$t('gestlab.general.labels.vap_labs.select_technical_head')" /><p v-if="form.errors.technical_head_id" class="ds-field-error">{{ form.errors.technical_head_id }}</p></div>
-            <div class="ds-field-group"><label class="ds-field-label">{{ $t('gestlab.general.labels.vap_labs.department') }}</label><comboboxEnhanced v-model="selectedDepartment" :options="departmentOptions" :has-error="Boolean(form.errors.department_id)" :placeholder="$t('gestlab.general.labels.vap_labs.select_department')" /><p v-if="form.errors.department_id" class="ds-field-error">{{ form.errors.department_id }}</p></div>
+            <div class="ds-field-group"><label class="ds-field-label">{{ $t('gestlab.general.labels.vap_labs.supervisor') }}</label><Combobox v-model="selectedSupervisor" :options="supervisorOptions" :has-error="Boolean(form.errors.supervisor_id)" :placeholder="$t('gestlab.general.labels.vap_labs.select_supervisor')" /><p v-if="form.errors.supervisor_id" class="ds-field-error">{{ form.errors.supervisor_id }}</p></div>
+            <div class="ds-field-group"><label class="ds-field-label">{{ $t('gestlab.general.labels.vap_labs.technical_head') }}</label><Combobox v-model="selectedTechnicalHead" :options="technicalHeadOptions" :has-error="Boolean(form.errors.technical_head_id)" :placeholder="$t('gestlab.general.labels.vap_labs.select_technical_head')" /><p v-if="form.errors.technical_head_id" class="ds-field-error">{{ form.errors.technical_head_id }}</p></div>
+            <div class="ds-field-group"><label class="ds-field-label">{{ $t('gestlab.general.labels.vap_labs.department') }}</label><Combobox v-model="selectedDepartment" :options="departmentOptions" :has-error="Boolean(form.errors.department_id)" :placeholder="$t('gestlab.general.labels.vap_labs.select_department')" /><p v-if="form.errors.department_id" class="ds-field-error">{{ form.errors.department_id }}</p></div>
           </div>
         </section>
       </div>

@@ -2,11 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Actions\SaveGeneralSettings;
 use App\Models\LabNetwork;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\VAPLab;
 use App\Settings\GeneralSettings;
+use App\Support\BrandTheme;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -22,7 +24,7 @@ class InitializeLaboratory extends Command
     /**
      * Execute the console command.
      */
-    public function handle(): int
+    public function handle(SaveGeneralSettings $settings): int
     {
         $data = Validator::make($this->arguments(), [
             'email' => ['required', 'email', 'max:255'],
@@ -36,14 +38,14 @@ class InitializeLaboratory extends Command
             return self::FAILURE;
         }
 
-        DB::transaction(function () use ($data): void {
+        DB::transaction(function () use ($data, $settings): void {
             $user = User::create([
                 'name' => $data['name'], 'email' => $data['email'], 'is_active' => true,
                 'password' => Hash::make(Str::random(80)), 'email_verified_at' => now(),
             ]);
             $role = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
             $user->assignRole($role);
-            $network = LabNetwork::create(['name' => $data['lab'], 'primary_color' => '#24664f']);
+            $network = LabNetwork::create(['name' => $data['lab'], 'primary_color' => BrandTheme::DEFAULT_COLOURS['primary']]);
             $lab = VAPLab::create(['name' => $data['lab'], 'code' => 'MAIN', 'network_id' => $network->id]);
             $network->update(['main_lab_id' => $lab->id]);
             DB::table('lab_user')->insert([
@@ -51,10 +53,11 @@ class InitializeLaboratory extends Command
                 'can_view_network' => true, 'can_manage_branding' => true,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
-            $settings = app(GeneralSettings::class);
-            $settings->app_client_lab_name = $data['lab'];
-            $settings->app_primary_color = '#24664f';
-            $settings->save();
+            $settings->handle($user->id, [
+                'settings_revision' => (new GeneralSettings)->revision(),
+                'app_client_lab_name' => $data['lab'],
+                'app_primary_color' => BrandTheme::DEFAULT_COLOURS['primary'],
+            ]);
         });
 
         $this->info('Laboratory initialized. Use the password reset flow to set your private password. No email was sent.');

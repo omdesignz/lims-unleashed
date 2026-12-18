@@ -105,7 +105,7 @@ class VAPSampleEntry extends Model
         $initialLinksAreValid = $this->canInitializeAnalyticalLinks($original, $current);
 
         foreach (['product_id', 'matrix_id', 'collection_type', 'request_origin', 'analysis_discipline', 'batch_sample_index', 'batch_sample', 'requested_profile_ids', 'linked_lab_code_id', 'linked_sample_ids',
-            'linked_collection_type', 'resolved_profile_ids', 'resolved_profiles', 'required_parameters', 'required_parameter_count'] as $field) {
+            'linked_collection_type', 'resolved_profile_ids', 'resolved_profiles', 'required_parameters', 'required_parameter_count', 'decision_rule', 'decision_rule_agreement'] as $field) {
             $oldValue = $original[$field] ?? null;
             $newValue = $current[$field] ?? null;
 

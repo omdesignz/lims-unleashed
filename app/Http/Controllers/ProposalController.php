@@ -8,45 +8,48 @@ use App\Http\Requests\SetProposalRecordsArchivedRequest;
 use App\Http\Resources\ProposalResource;
 use App\Models\Proposal;
 use App\Models\VAPProposal;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 use Spatie\QueryBuilder\QueryBuilder;
 
 class ProposalController extends Controller
 {
-    public function index()
+    /** @return Builder<Proposal> */
+    private function records(): Builder
     {
-        // abort_if( !auth()->user()->can('view_proposals'), 403, '');
+        $revisions = static fn (Builder $query): Builder => $query->where(
+            fn (Builder $changes): Builder => $changes->where('event', 'revised')->orWhere('description', 'revised')
+        );
 
-        $records = QueryBuilder::for(Proposal::class)
-            ->with('complianceAgreement', 'customer', 'warehouse')
-            ->withCount('activities as revision_count')
-            ->withMax('activities as last_revision_at', 'created_at')
+        return Proposal::query()->with(['customer:id,name', 'warehouse:id,address,name'])
+            ->withCount(['activities as revision_count' => $revisions])
+            ->withMax(['activities as last_revision_at' => $revisions], 'created_at');
+    }
+
+    public function index(Request $request): InertiaResponse
+    {
+        $sort = $request->string('sort')->value();
+        $records = QueryBuilder::for($this->records())
             ->allowedFilters(Proposal::getAllowedFilters())
             ->allowedSorts(Proposal::getAllowedSorts())
-            ->paginate(request()->query('per_page', 10));
+            ->orderByDesc('id')
+            ->paginate(max(1, min(100, $request->integer('per_page', 10))))
+            ->withQueryString();
 
         return Inertia::render('Proposals/Index', [
             'record' => ProposalResource::collection($records),
-            'initialFilters' => request()->query('filter', ['proposal_no' => '', 'service_location' => '', 'created_at' => '', 'globalFilter' => '']),
-            'initialSortField' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? ltrim(request()->query('sort'), '-') : request()->query('sort')) : '',
-            'initialSortDirection' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? 'desc' : 'asc') : 'asc',
-            'initialIncludes' => request()->query('includes', []),
-            'initialGlobalFilter' => request()->query('globalFilter', ''),
-            'per_page' => request()->query('per_page', 2),
-            'slideOverEdit' => false,
+            'initialFilters' => $request->array('filter'),
+            'initialSortField' => ltrim($sort, '-'),
+            'initialSortDirection' => str_starts_with($sort, '-') ? 'desc' : 'asc',
             'trashedFilter' => true,
             'trashedOptions' => Proposal::getTrashedOptions(),
             'fields' => Proposal::getColumns(),
             'model' => Proposal::MENU_NAME,
-            'abilities' => method_exists(Proposal::class, 'getAbilities') ? collect(Proposal::ABILITIES)->map(function ($item) {
-                return $item.'_'.Proposal::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
-                return $item.'_'.Proposal::MENU_NAME;
-            }),
-            'query' => request()->only(['search', 'trashed', 'date', 'orderBy']),
+            'abilities' => collect(config('gestlab.default_abilities'))->map(fn (string $action): string => $action.'_'.Proposal::MENU_NAME),
         ]);
     }
 
@@ -55,26 +58,18 @@ class ProposalController extends Controller
         return redirect()->route('vap-proposals.create');
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show($id)
+    public function show(int $id): InertiaResponse
     {
-        $proposal = Proposal::query()
-            ->with('complianceAgreement', 'customer', 'warehouse', 'template', 'items', 'user', 'discount_category', 'department')
-            ->withCount('activities as revision_count')
-            ->withMax('activities as last_revision_at', 'created_at')
-            ->findOrFail($id);
-
-        $items = collect($proposal?->items ?? []);
+        $proposal = $this->records()->with(['template:id,name', 'items.unit:id,code,description', 'user:id,name', 'discount_category'])->findOrFail($id);
+        $items = $proposal->items;
         $taxableItems = $items->filter(fn ($item) => (float) ($item->tax_amount ?? 0) > 0)->count();
         $discountedItems = $items->filter(fn ($item) => (float) ($item->discount_amount ?? 0) > 0)->count();
         $withholdingItems = $items->filter(fn ($item) => (bool) ($item->withhold_tax ?? false))->count();
         $plainItems = $items->filter(fn ($item) => (float) ($item->tax_amount ?? 0) <= 0
             && (float) ($item->discount_amount ?? 0) <= 0
             && ! (bool) ($item->withhold_tax ?? false))->count();
-        $daysUntilExpiry = $proposal?->expiry_date
-            ? max((int) now()->diffInDays($proposal->expiry_date, false), 0)
+        $daysUntilExpiry = $proposal->expiry_date
+            ? max((int) today()->diffInDays($proposal->expiry_date, false), 0)
             : 0;
 
         return Inertia::render('Proposals/Show', [
@@ -83,11 +78,11 @@ class ProposalController extends Controller
                 'financial_breakdown' => [
                     'labels' => ['Subtotal', 'Desconto global', 'Imposto', 'Retenção', 'Total'],
                     'series' => [
-                        (float) ($proposal?->sub_total ?? 0),
-                        (float) ($proposal?->global_discount_amount ?? 0),
+                        (float) ($proposal->sub_total ?? 0),
+                        (float) ($proposal->global_discount_amount ?? 0),
                         (float) $items->sum(fn ($item) => (float) ($item->tax_amount ?? 0)),
-                        (float) ($proposal?->withholding_tax_amount ?? 0),
-                        (float) ($proposal?->total ?? 0),
+                        (float) ($proposal->withholding_tax_amount ?? 0),
+                        (float) ($proposal->total ?? 0),
                     ],
                 ],
                 'item_composition' => [
@@ -100,10 +95,10 @@ class ProposalController extends Controller
                     ],
                 ],
                 'workflow_summary' => [
-                    'labels' => ['Revisões', 'Dias tolerância', 'Itens', 'Dias até expirar'],
+                    'labels' => ['Revisões', 'Validade em dias', 'Itens', 'Dias até expirar'],
                     'series' => [
-                        (int) ($proposal?->revision_count ?? 0),
-                        (int) ($proposal?->tolerance_days ?? 0),
+                        (int) ($proposal->revision_count ?? 0),
+                        (int) ($proposal->tolerance_days ?? 0),
                         (int) $items->count(),
                         $daysUntilExpiry,
                     ],
@@ -141,23 +136,6 @@ class ProposalController extends Controller
                 'message' => trans('gestlab.toasts.record_successfully_restored'),
             ],
         ]);
-    }
-
-    public function getProposal()
-    {
-        $data = [];
-
-        if (request()->has('q')) {
-            $search = request()->q;
-
-            $data = Proposal::query()
-                ->where(fn ($query) => $query->where('proposal_no', 'LIKE', "%$search%")
-                    ->orWhere('service_location', 'LIKE', "%$search%"))
-                ->limit(50)
-                ->get();
-        }
-
-        return response()->json($data);
     }
 
     public function getPDF(Request $request, DownloadStaffProposalPdf $download): Response

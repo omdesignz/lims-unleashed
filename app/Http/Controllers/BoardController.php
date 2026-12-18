@@ -45,7 +45,7 @@ class BoardController extends Controller
             }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
                 return $item.'_'.Board::MENU_NAME;
             }),
-            'query' => request()->only(['search', 'filter']),
+            'query' => request()->only(['search', 'filter']) + ['filter' => null],
         ]);
     }
 

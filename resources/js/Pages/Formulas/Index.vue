@@ -18,7 +18,7 @@
         <label class="relative block">
           <span class="sr-only">Pesquisar fórmulas</span>
           <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" />
-          <BaseInput v-model="query.search" type="search" class="ds-field pl-9" placeholder="Nome, código ou categoria" />
+          <BaseInput v-model="query.search" type="search" class="ds-field pl-10" placeholder="Nome, código ou categoria" />
         </label>
         <BaseSelect v-model="query.filter" class="ds-field" aria-label="Estado das fórmulas">
           <option value="">Fórmulas activas</option>
@@ -127,7 +127,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import { Link, router } from '@inertiajs/vue3'
-import debounce from 'lodash/debounce'
+import debounce from 'lodash-es/debounce.js'
 import {
   ArchiveX as ArchiveBoxXMarkIcon,
   Undo2 as ArrowUturnLeftIcon,

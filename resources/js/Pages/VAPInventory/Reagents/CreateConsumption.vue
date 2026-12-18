@@ -1,4 +1,5 @@
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
@@ -42,12 +43,12 @@ const form = useForm({
   warehouse_id: '',
   quantity_used: '0.0001',
   used_by: props.users[0]?.name ?? '',
-  date: new Date().toISOString().split('T')[0],
+  date: laboratoryDate(new Date()),
   remarks: '',
 })
 
 const showSubmitConfirmation = ref(false)
-const maxDate = new Date().toISOString().split('T')[0]
+const maxDate = laboratoryDate(new Date())
 const registerUrl = route('vap-inventory.reagents.consumption.index')
 
 const selectedReagent = computed(() => {

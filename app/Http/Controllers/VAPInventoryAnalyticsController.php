@@ -836,6 +836,7 @@ class VAPInventoryAnalyticsController extends Controller
             ->join('i_orders as o', 'od.order_id', '=', 'o.id')
             ->join('i_suppliers as s', 'o.supplier_id', '=', 's.id')
             ->where('o.lab_id', $this->laboratoryAccess->activeLabId())
+            ->whereNull('o.deleted_at')->whereNull('od.deleted_at')
             ->whereNotNull('od.actual_date')
             ->whereNotNull('od.expected_date')
             ->select(
@@ -867,8 +868,9 @@ class VAPInventoryAnalyticsController extends Controller
 
         // Active orders that are past their expected_date
         $delayedOrders = InventoryOrderDetail::where('lab_id', $this->laboratoryAccess->activeLabId())
-            ->where('status', '!=', 'RECEIVED')
-            ->where('expected_date', '<', now())
+            ->whereHas('order', fn ($query) => $query->whereNotIn('status', ['CANCELLED', 'RECEIVED']))
+            ->whereNotIn('status', ['CANCELLED', 'RECEIVED'])
+            ->where('expected_date', '<', today())
             ->whereNull('actual_date')
             ->count();
 

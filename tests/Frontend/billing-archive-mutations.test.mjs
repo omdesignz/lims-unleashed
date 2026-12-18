@@ -46,9 +46,16 @@ for (const page of registers) {
     archiveRecord('restore', [5])
     assert.equal(calls.length, 1)
     if (page === 'Invoices') {
-      actionId.value = 'mark_as_paid'
-      confirm(archive, showDeleteConfirmation, actionId, pendingIDs, archiveRecord, showPaymentConfirmation)
-      assert.equal(showPaymentConfirmation.value, true)
+      const paymentRecord = ref(null)
+      const pay = new Function('paymentRecord', 'archive', 'hasPermission', 'invoice', body(source, 'recordPayment'))
+      const invoice = {id: 4, payment_status: 'unpaid'}
+      pay(paymentRecord, archive, () => false, invoice)
+      pay(paymentRecord, archive, () => true, {...invoice, payment_status: 'paid'})
+      pay(paymentRecord, archive, () => true, {...invoice, deleted: true})
+      assert.equal(paymentRecord.value, null)
+      pay(paymentRecord, archive, permission => permission === 'edit_invoices', invoice)
+      assert.equal(paymentRecord.value.id, 4)
+      assert.equal(showDeleteConfirmation.value, false)
       assert.equal(calls.length, 1)
     }
     assert.match(source, /:archive-handler="archiveRecord"/)

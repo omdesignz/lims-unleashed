@@ -8,6 +8,7 @@ use App\Models\VAPLab;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class LegacyFilterFamilyTest extends TestCase
@@ -23,6 +24,15 @@ class LegacyFilterFamilyTest extends TestCase
         $this->withSession(['active_lab_id' => $lab->id]);
 
         return $admin;
+    }
+
+    public function test_empty_queries_expose_a_filter_value_instead_of_the_javascript_array_method(): void
+    {
+        $this->actingAs($this->verifiedAdmin());
+        foreach (['proficiency_tests.index', 'boards', 'formulas.index', 'samples.index'] as $route) {
+            $this->get(route($route))->assertOk()
+                ->assertInertia(fn (Assert $page) => $page->where('query.filter', null));
+        }
     }
 
     public function test_verified_admin_can_open_next_legacy_filter_family_pages(): void

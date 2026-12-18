@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Validation\ValidationException;
 
 class Quote extends Model
 {
@@ -17,6 +18,21 @@ class Quote extends Model
     use HasDocumentRevisions, HasFactory, HasScopedSequence, SoftDeletes;
 
     public const MENU_NAME = 'quotes';
+
+    public function draftRevision(): string
+    {
+        return hash('sha256', $this->getKey().'|'.$this->unique_hash.'|'.$this->obs);
+    }
+
+    public function assertEditableDraft(?string $revision): void
+    {
+        if ($this->invoice_id !== null || $this->converted_to_invoice) {
+            throw ValidationException::withMessages(['revision' => 'Esta proforma já foi facturada. Apenas as observações podem ser corrigidas.']);
+        }
+        if ($revision !== null && $revision !== $this->draftRevision()) {
+            throw ValidationException::withMessages(['revision' => 'A proforma foi alterada entretanto. Consulte a versão actual antes de guardar as suas alterações.']);
+        }
+    }
 
     private ?array $authoringIdentity = null;
 
@@ -152,8 +168,6 @@ class Quote extends Model
     {
         parent::boot();
 
-        static::saving(function ($quote) {});
-
         static::creating(function (Quote $quote) {
             $quote->quote_no = 'PP '.$quote->quote_month.'/'.$quote->seq;
             $quote->authoringIdentity = ['quote_month' => $quote->quote_month, 'seq' => $quote->seq, 'quote_no' => $quote->quote_no];
@@ -163,8 +177,12 @@ class Quote extends Model
             if (filled($quote->unique_hash)) {
                 throw new \LogicException('New quotes cannot supply a pre-signed identity.');
             }
-            Artisan::call('app:sign-quote-with-hash', ['quote' => $quote->id]);
-            $quote->authoringIdentity['unique_hash'] = $quote->fresh()->unique_hash;
+            $result = Artisan::call('app:sign-quote-with-hash', ['quote' => $quote->id]);
+            $signature = $quote->fresh()->unique_hash;
+            if ($result !== 0 || blank($signature)) {
+                throw new \LogicException('The quote signature was not persisted.');
+            }
+            $quote->authoringIdentity['unique_hash'] = $signature;
         });
 
     }

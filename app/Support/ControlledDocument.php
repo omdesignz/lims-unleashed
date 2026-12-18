@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Actions\SaveDocumentLogo;
 use App\Settings\GeneralSettings;
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
@@ -274,6 +273,9 @@ HTML;
 
         $signRow = [];
         $nameRow = [];
+        // Up to two signatures share the row in halves; three share it in thirds.
+        $width = count($signatories) > 2 ? 30 : 45;
+        $gap = count($signatories) > 2 ? 5 : 10;
 
         foreach ($signatories as $signatory) {
             $signature = filled($signatory['signature'] ?? null)
@@ -285,8 +287,8 @@ HTML;
                 filled($signatory['caption'] ?? null) ? '<span class="doc-auth-role">'.e((string) $signatory['caption']).'</span>' : null,
                 filled($signatory['date'] ?? null) ? '<span class="doc-auth-role">'.e((string) $signatory['date']).'</span>' : null,
             ]);
-            $signRow[] = '<td class="doc-auth-sign" style="width:45%;">'.$signature.'</td>';
-            $nameRow[] = '<td class="doc-auth-lines" style="width:45%;">'.implode('<br>', $lines).'</td>';
+            $signRow[] = '<td class="doc-auth-sign" style="width:'.$width.'%;">'.$signature.'</td>';
+            $nameRow[] = '<td class="doc-auth-lines" style="width:'.$width.'%;">'.implode('<br>', $lines).'</td>';
         }
 
         if (count($signatories) === 1) {
@@ -294,7 +296,7 @@ HTML;
             $nameRow[] = '<td style="width:45%;"></td>';
         }
 
-        $spacer = '<td class="doc-auth-gap" style="width:10%;"></td>';
+        $spacer = '<td class="doc-auth-gap" style="width:'.$gap.'%;"></td>';
 
         return '<table class="doc-auth doc-plain"><tr>'.implode($spacer, $signRow).'</tr><tr>'.implode($spacer, $nameRow).'</tr></table>';
     }
@@ -375,8 +377,8 @@ HTML;
     {
         $uploaded = trim((string) ($settings->app_document_logo ?? ''));
 
-        if ($uploaded !== '' && ! str_contains($uploaded, '..') && Storage::disk(SaveDocumentLogo::DISK)->exists($uploaded)) {
-            $html = self::localLogoHtml(Storage::disk(SaveDocumentLogo::DISK)->path($uploaded));
+        if ($uploaded !== '' && ! str_contains($uploaded, '..') && Storage::disk(GeneralSettings::LOGO_DISK)->exists($uploaded)) {
+            $html = self::localLogoHtml(Storage::disk(GeneralSettings::LOGO_DISK)->path($uploaded));
 
             if ($html !== '') {
                 return $html;
@@ -485,6 +487,6 @@ HTML;
             return '';
         }
 
-        return '<img src="'.$uri.'" alt="'.e($caption).'" style="'.self::squareCodeStyle(self::VERIFICATION_CODE_MM).'"><div class="doc-qr-caption">'.e($caption).'</div>';
+        return '<img src="'.$uri.'" alt="Código QR para verificar o documento" style="'.self::squareCodeStyle(self::VERIFICATION_CODE_MM).'"><div class="doc-qr-caption">'.e($caption).'</div>';
     }
 }

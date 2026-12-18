@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ResultApprovalChain;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,11 +29,22 @@ class VAPLab extends Model
         'department_id',
         'network_id',
         'primary_color',
+        'approval_levels',
+        'non_conformity_closure_steps',
+        'inventory_need_approvals',
     ];
 
     protected $casts = [
         'deleted_at' => 'datetime',
+        'approval_levels' => 'integer',
+        'non_conformity_closure_steps' => 'integer',
+        'inventory_need_approvals' => 'integer',
     ];
+
+    public function approvalChain(): ResultApprovalChain
+    {
+        return ResultApprovalChain::fromLevels($this->approval_levels);
+    }
 
     public function network(): BelongsTo
     {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\IssueBillingSourceInvoice;
 use App\Actions\RecordInvoicePayment;
 use App\Actions\SetBillingDocumentsArchived;
 use App\Actions\UpdateFinancialDocumentObservation;
@@ -11,23 +12,71 @@ use App\Http\Requests\RecordInvoicePaymentRequest;
 use App\Http\Requests\SetBillingDocumentsArchivedRequest;
 use App\Http\Resources\FinancialObservationResource;
 use App\Http\Resources\InvoiceResource;
-use App\Models\CollectionProduct;
-use App\Models\DiscountCategory;
+use App\Http\Resources\QuoteAuthoringResource;
+use App\Models\ExportCertificate;
+use App\Models\ImportCertificate;
 use App\Models\Invoice;
-use App\Models\InvoiceItem;
-use App\Models\LabCode;
-use App\Services\FinancialDocumentAssembly;
+use App\Models\InvoiceCategory;
+use App\Models\PaidService;
+use App\Models\Quote;
+use App\Models\Unit;
 use App\Settings\GeneralSettings;
 use App\Support\ReportStudioPdfBuilder;
 use App\Support\ReportStudioPdfRenderer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class InvoiceController extends Controller
 {
+    public function fromSource(Request $request): Response
+    {
+        [$class, $permission, $party, $site, $prefix] = match ($request->route()->getName()) {
+            'importcertificates.getIssueInvoiceModal' => [ImportCertificate::class, 'view_import_certificates', 'importer', 'importer_warehouse', 'importcertificates'],
+            'exportcertificates.getIssueInvoiceModal' => [ExportCertificate::class, 'view_export_certificates', 'exporter', 'exporter_warehouse', 'exportcertificates'],
+            'quotes.getConvertToInvoiceModal' => [Quote::class, 'view_quotes', 'customer', 'warehouse', 'quotes'],
+        };
+        abort_unless($request->user()->can($permission) && $request->user()->can('add_invoices'), 403);
+
+        $source = $class::query()->with([$party, $site])->findOrFail($request->integer('id'));
+        $quote = $source instanceof Quote;
+
+        return Inertia::modal('Invoices/IssueFromSource', [
+            'source' => [
+                'id' => $source->id,
+                'quote' => $quote,
+                'number' => $quote ? $source->quote_no : $source->cert_no,
+                'issued' => $source->invoice_id !== null || ($quote ? (bool) $source->converted_to_invoice : (bool) $source->invoiced),
+                'customer_id' => $source->{$party.'_id'},
+                'warehouse_id' => $source->{$site.'_id'},
+                'customer' => $source->{$party}?->name,
+                'site' => $source->{$site}?->name ?: $source->{$site}?->address,
+                'total' => $quote ? $source->total : null,
+            ],
+            'categories' => InvoiceCategory::query()->orderBy('code')->get(['id', 'code', 'description']),
+            'units' => $quote ? [] : Unit::query()->orderBy('code')->get(['id', 'code']),
+            'services' => $quote ? [] : PaidService::query()->orderBy('name')->get(['id', 'name', 'fixed_price', 'charge_tax', 'tax_percentage'])
+                ->map(fn (PaidService $service): array => [
+                    'value' => $service->id, 'label' => $service->name, 'catalog_type' => 'paid_service',
+                    'price' => $service->fixed_price, 'charge_tax' => $service->charge_tax, 'tax_percentage' => $service->tax_percentage,
+                ]),
+            'url' => route($prefix.($quote ? '.convertToInvoice' : '.issueInvoice')),
+        ], route($prefix.'.show', $source->id));
+    }
+
+    public function issueForCertificate(InvoiceRequest $request, IssueBillingSourceInvoice $issueInvoice): RedirectResponse
+    {
+        $import = $request->routeIs('importcertificates.*');
+        $certificateId = $request->integer('certificate_id');
+        $issueInvoice->execute($request->user()->id, (int) $request->attributes->get('proposal_laboratory_id'),
+            $import ? 'import_certificate' : 'export_certificate', $certificateId,
+            $request->safe()->except(['items']), $request->validated('items'));
+
+        return to_route($import ? 'importcertificates.show' : 'exportcertificates.show', $certificateId)
+            ->with('toast', ['title' => trans('gestlab.toasts.notification'), 'message' => trans('gestlab.toasts.record_successfully_created')]);
+    }
+
     /**
      * Display a listing of the resource.
      */
@@ -92,88 +141,31 @@ class InvoiceController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create()
+    public function create(Request $request): Response
     {
-        abort_if(! auth()->user()->can('add_invoices'), 403, '');
+        abort_unless($request->user()->can('add_invoices'), 403);
+        $copy = null;
+        if ($request->has('copy')) {
+            abort_unless($request->user()->can('view_invoices'), 403);
+            $source = Invoice::with('customer', 'warehouse', 'items.unit')->findOrFail($request->integer('copy'));
+            $copy = QuoteAuthoringResource::make($source)->draft($request);
+        }
 
         return Inertia::render('Invoices/Create', [
-            'discount_categories' => collect(DiscountCategory::all())->map(function ($item) {
-                return [
-                    'value' => $item->id,
-                    'label' => $item->symbol,
-                ];
-            }),
+            'categories' => InvoiceCategory::query()->orderBy('code')->get(['id', 'code', 'description']),
+            'copy' => $copy,
         ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(InvoiceRequest $request)
+    public function store(InvoiceRequest $request, IssueBillingSourceInvoice $issue): RedirectResponse
     {
-        abort_if(! auth()->user()->can('add_invoices'), 403, '');
+        $invoice = $issue->direct($request->user()->id, (int) $request->attributes->get('proposal_laboratory_id'), $request->validated());
+        $response = $request->user()->can('view_invoices') ? to_route('invoices.show', $invoice->id) : to_route('invoices.create');
 
-        // dd(collect($request->safe()->only(['items']))->first());
-
-        DB::transaction(function () use ($request): void {
-            $invoice = Invoice::create($request->safe()->except(['items']));
-
-            foreach (collect($request->safe()->only(['items']))->first() as $item) {
-
-                $obj = new InvoiceItem;
-
-                $obj->invoice_id = $invoice->id;
-                $obj->item_id = $item['item_id'];
-                $obj->item_description = $item['item_description'];
-                $obj->exemption_id = $item['exemption_id'];
-                $obj->exemption_code = $item['exemption_code'];
-                $obj->discount_id = $item['discount_id'];
-                $obj->unit_id = $item['unit_id'];
-                $obj->tax_id = $item['tax_id'];
-                $obj->qty = $item['qty'];
-                $obj->unit_price = $item['unit_price'];
-                $obj->total = $item['total'];
-                $obj->charge_tax = $item['charge_tax'];
-                $obj->tax_amount = $item['tax_amount'];
-                $obj->tax_percentage = $item['tax_percentage'];
-                $obj->discount_amount = $item['discount_amount'];
-                $obj->discount_percentage = $item['discount_percentage'];
-                $obj->itemable_id = $item['itemable_id'];
-                $obj->itemable_type = $item['itemable_type'];
-                $obj->obs = $item['obs'];
-
-                abort_unless(app(FinancialDocumentAssembly::class)->withLines($invoice, fn (): bool => $obj->save()), 409);
-
-                if (! is_null($obj->itemable_id) && $obj->itemable_type === 'collectionproduct') {
-                    CollectionProduct::query()->whereKey($obj->itemable_id)->update([
-                        'invoice_id' => $invoice->id,
-                        'invoiced' => true,
-                    ]);
-                }
-
-            }
-
-            if ($request->boolean('assign_lab_code') && ! is_null($request->labcode_id)) {
-
-                $labCode = LabCode::query()->find($request->labcode_id);
-
-                if ($labCode?->collection_id) {
-                    CollectionProduct::query()->whereKey($labCode->collection_id)->update([
-                        'invoice_id' => $invoice->id,
-                        'invoiced' => true,
-                    ]);
-                }
-
-            }
-        });
-
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
-            ],
+        return $response->with('toast', [
+            'title' => trans('gestlab.toasts.notification'),
+            'message' => trans('gestlab.toasts.record_successfully_created'),
         ]);
-
     }
 
     public function changeStatusToPaid(RecordInvoicePaymentRequest $request, RecordInvoicePayment $recordPayment)
@@ -193,8 +185,9 @@ class InvoiceController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show($id)
+    public function show(int $id): Response
     {
+        abort_unless(auth()->user()->can('view_invoices'), 403);
         $record = Invoice::with('items.itemable.code', 'customer', 'warehouse', 'user', 'invoice_category')->findOrFail($id);
 
         return Inertia::render('Invoices/Show', [

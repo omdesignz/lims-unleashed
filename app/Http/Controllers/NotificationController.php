@@ -7,8 +7,10 @@ use App\Http\Requests\StoreAdminNotificationRequest;
 use App\Models\User;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
+use App\Support\LiveNotificationWindow;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
@@ -54,13 +56,17 @@ class NotificationController extends Controller
         return $this->ownership->eligibleUsers($this->laboratoryAccess->activeLabId());
     }
 
+    /** @return Builder<DatabaseNotification> */
+    private function inbox(): Builder
+    {
+        return $this->notificationQuery()
+            ->where('notifiable_id', auth()->id())
+            ->where('notifiable_type', auth()->user()->getMorphClass());
+    }
+
     public function index(Request $request)
     {
-        $notifications = $this->notificationQuery()
-            ->where('notifiable_id', auth()->id())
-            ->where('notifiable_type', auth()->user()->getMorphClass())
-            ->latest()
-            ->paginate(20);
+        $notifications = $this->inbox()->latest()->orderByDesc('id')->paginate(20);
 
         if ($request->expectsJson()) {
             return response()->json($notifications);
@@ -72,87 +78,75 @@ class NotificationController extends Controller
         ]);
     }
 
+    public function live(Request $request, LiveNotificationWindow $window): JsonResponse
+    {
+        $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1', 'max:2147483647'],
+            'cursor' => ['sometimes', 'uuid'],
+        ]);
+        $inbox = $this->inbox();
+
+        return response()->json([
+            ...$window->recover($request, (clone $inbox)->whereNull('read_at')),
+            ...($request->has('page') ? [
+                'inbox' => $inbox->latest()->orderByDesc('id')->paginate(20)->withPath(route('notifications.index')),
+            ] : []),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function show($id)
     {
-        $notification = $this->notificationQuery()
-            ->where('notifiable_id', auth()->id())
-            ->where('notifiable_type', auth()->user()->getMorphClass())
-            ->whereKey($id)
-            ->firstOrFail();
+        $notification = $this->inbox()->whereKey($id)->firstOrFail();
 
         return inertia('Admin/Notifications/Show', [
             'notification' => $notification,
         ]);
     }
 
-    public function markAsRead(DatabaseNotification $notification)
+    public function markAsRead(DatabaseNotification $notification): RedirectResponse
     {
-        $notification = $this->ownedNotification($notification);
-        $notification->markAsRead();
+        $this->ownedNotification($notification)->markAsRead();
 
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
-            ],
-        ]);
+        return $this->inboxUpdated();
     }
 
-    public function markAsUnread(DatabaseNotification $notification)
+    public function markAsUnread(DatabaseNotification $notification): RedirectResponse
     {
-        $notification = $this->ownedNotification($notification);
-        $notification->markAsUnread();
+        $this->ownedNotification($notification)->markAsUnread();
 
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
-            ],
-        ]);
+        return $this->inboxUpdated();
     }
 
-    public function markAllAsRead()
+    public function markAllAsRead(): RedirectResponse
     {
-        $this->ownership->scopeStoredNotifications(auth()->user()->unreadNotifications()->getQuery(), auth()->user())
-            ->update(['read_at' => now()]);
+        $this->inbox()->whereNull('read_at')->update(['read_at' => now()]);
 
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
-            ],
-        ]);
+        return $this->inboxUpdated();
     }
 
-    public function destroy(DatabaseNotification $notification)
+    public function destroy(DatabaseNotification $notification): RedirectResponse
     {
-        $notification = $this->ownedNotification($notification);
-        $notification->delete();
+        $this->ownedNotification($notification)->delete();
 
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
-            ],
-        ]);
+        return $this->inboxUpdated();
     }
 
-    public function clearAll()
+    public function clearAll(): RedirectResponse
     {
-        auth()->user()->notifications()->delete();
+        $this->inbox()->delete();
 
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
-            ],
-        ]);
+        return $this->inboxUpdated();
     }
 
-    public function clearRead()
+    public function clearRead(): RedirectResponse
     {
-        auth()->user()->readNotifications()->delete();
+        $this->inbox()->whereNotNull('read_at')->delete();
 
+        return $this->inboxUpdated();
+    }
+
+    private function inboxUpdated(): RedirectResponse
+    {
         return redirect()->back()->with([
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
@@ -266,12 +260,7 @@ class NotificationController extends Controller
 
     private function ownedNotification(DatabaseNotification $notification): DatabaseNotification
     {
-        abort_unless(
-            $notification->notifiable_id === auth()->id()
-            && $notification->notifiable_type === auth()->user()->getMorphClass()
-            && $this->notificationQuery()->whereKey($notification->getKey())->exists(),
-            403
-        );
+        abort_unless($this->inbox()->whereKey($notification->getKey())->exists(), 403);
 
         return $notification;
     }

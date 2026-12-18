@@ -9,6 +9,7 @@ use App\Actions\UpdateQuoteItem;
 use App\Http\Resources\QuoteResource;
 use App\Models\CollectionProduct;
 use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\InvoiceCategory;
 use App\Models\ISOActivityLog;
 use App\Models\Parameter;
@@ -81,6 +82,29 @@ class QuoteAuthoringTest extends TestCase
         $this->assertSame(1, Quote::query()->where('lab_id', $lab->id)->count());
     }
 
+    public function test_copy_offers_a_new_draft_without_reusing_identity_links_or_signatures(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        $payload = $this->payload('paid_service');
+        $quote = app(SaveQuote::class)->execute($user->id, $lab->id, $payload);
+        $url = route('quotes.create', ['copy' => $quote->id]);
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
+        $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->component('Quotes/Create')
+            ->where('copy.number', $quote->quote_no)->where('copy.customer_id.value', $payload['customer_id'])
+            ->where('copy.warehouse_id.value', $payload['warehouse_id'])->where('copy.items.0.agreed_unit_price', '10.00')
+            ->where('copy.items.0.catalog_type', 'paid_service')->where('copy.is_service', true)
+            ->missing('copy.id')->missing('copy.invoice_id')->missing('copy.unique_hash')->missing('copy.due_date')->missing('copy.obs')
+            ->missing('copy.items.0.id')->missing('copy.items.0.itemable_id')->missing('copy.items.0.itemable_type')->missing('copy.items.0.obs'));
+        $this->assertSame(1, Quote::query()->count());
+        $peer = VAPLab::factory()->create();
+        $other = $this->operator($peer);
+        $this->actingAs($other)->withSession(['active_lab_id' => $peer->id])->get($url)->assertNotFound();
+        $user->syncPermissions([Permission::findOrCreate('add_quotes', 'web')]);
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id])->get($url)->assertForbidden();
+        $this->get(route('quotes.show', $quote))->assertForbidden();
+    }
+
     public function test_saved_site_keeps_a_readable_name_when_its_address_is_absent(): void
     {
         $lab = VAPLab::factory()->create();
@@ -91,6 +115,39 @@ class QuoteAuthoringTest extends TestCase
         $this->get(route('quotes.edit', $quote))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Quotes/Edit')->where('record.warehouse_id.value', $payload['warehouse_id'])
             ->where('record.warehouse_id.label', 'Quote site'));
+    }
+
+    public function test_both_proforma_edits_reject_a_stale_signed_revision_and_preserve_the_latest_change(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        $input = $this->payload();
+        $quote = app(SaveQuote::class)->execute($user->id, $lab->id, $input);
+        $line = $quote->items()->sole();
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
+        $previous = $quote->draftRevision();
+        $this->get(route('quotes.edit', $quote))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('record.revision', $previous)->missing('record.unique_hash'));
+        $this->from(route('quotes.edit', $quote))->put(route('quoteitems.update', $line),
+            ['revision' => $previous, 'obs' => 'Approved note'])->assertSessionHasNoErrors()->assertRedirect();
+
+        $quote->refresh();
+        $current = $quote->draftRevision();
+        $this->assertNotSame($previous, $current);
+        $this->putJson(route('quotes.update', $quote), [...$input, 'revision' => $previous])
+            ->assertUnprocessable()->assertJsonValidationErrors('revision');
+        $this->putJson(route('quoteitems.update', $line), ['revision' => $previous, 'obs' => 'Superseded note'])
+            ->assertUnprocessable()->assertJsonValidationErrors('revision');
+        $this->assertSame('Approved note', $line->fresh()->obs);
+        $this->assertSame($current, $quote->fresh()->draftRevision());
+
+        $this->put(route('quotes.update', $quote), [...$input, 'revision' => $current])
+            ->assertSessionHasNoErrors()->assertRedirect(route('quotes.edit', $quote));
+        $this->assertNotSame($current, $quote->fresh()->draftRevision());
+        $quote->refresh()->forceFill(['converted_to_invoice' => true])->saveQuietly();
+        $this->putJson(route('quoteitems.update', $quote->items()->sole()), ['obs' => 'Late change'])
+            ->assertUnprocessable()->assertJsonValidationErrors('revision');
+        $this->assertNull($quote->items()->sole()->obs);
     }
 
     public function test_line_corrections_reject_archived_units_and_roll_back_audit_stage_retirement(): void
@@ -117,6 +174,105 @@ class QuoteAuthoringTest extends TestCase
         } catch (ValidationException) {
             $this->assertNull($line->fresh()->unit_id);
             $this->assertFalse($unit->fresh()->trashed());
+        } finally {
+            Event::forget($event);
+            foreach ($listeners as $listener) {
+                Event::listen($event, $listener);
+            }
+        }
+    }
+
+    #[DataProvider('kinds')]
+    public function test_invoice_and_proforma_use_the_same_catalogue_price_rounding_and_portable_draft(string $kind): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        $user->givePermissionTo(Permission::findOrCreate('view_invoices', 'web'));
+        $category = InvoiceCategory::firstOrCreate(['code' => 'FT'], ['description' => 'Factura']);
+        $input = [...$this->payload($kind), 'type_id' => $category->id];
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
+        $this->postJson(route('invoices.store'), $input)->assertRedirect();
+        $invoice = Invoice::query()->where('lab_id', $lab->id)->sole();
+        $line = $invoice->items()->sole();
+        $this->assertSame('22.50', $invoice->sub_total);
+        $this->assertSame('3.15', $invoice->tax);
+        $this->assertSame('2.50', $invoice->discount);
+        $this->assertSame('25.65', $invoice->total);
+        $this->assertSame('25.65', $invoice->amount_due);
+        $this->assertSame('9.00', $line->unit_price);
+        $this->assertSame($kind, $line->extra_data->get('catalog_type'));
+        $this->assertSame('Catalogue '.$kind, $line->item_description);
+        $this->assertNotEmpty($invoice->unique_hash);
+        $this->assertSame($user->id, $invoice->user_id);
+        $this->get(route('invoices.create', ['copy' => $invoice->id]))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Invoices/Create')->where('copy.number', $invoice->inv_no)
+            ->where('copy.items.0.catalog_type', $kind)->where('copy.items.0.discount_value', '10.00')
+            ->missing('copy.id')->missing('copy.unique_hash')->missing('copy.items.0.id')->missing('copy.items.0.itemable_id'));
+        $this->assertSame(1, Invoice::count());
+    }
+
+    public function test_direct_invoice_only_consumes_local_sources_once_and_rejects_derived_values(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        $category = InvoiceCategory::firstOrCreate(['code' => 'FT'], ['description' => 'Factura']);
+        $input = [...$this->payload(), 'type_id' => $category->id];
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
+        $url = route('invoices.store');
+        foreach (['total', 'tax', 'amount_due', 'formatted_items', 'invoiceable_id', 'unique_hash', 'user_id'] as $field) {
+            $this->postJson($url, [...$input, $field => '1'])->assertUnprocessable()->assertJsonValidationErrors($field);
+        }
+        $other = Warehouse::create(['name' => 'Outro local', 'customer_id' => Customer::create(['name' => 'Outro cliente'])->id]);
+        $this->postJson($url, [...$input, 'warehouse_id' => $other->id])->assertJsonValidationErrors('warehouse_id');
+        $this->postJson($url, [...$input, 'assign_lab_code' => true])->assertJsonValidationErrors('labcode_id');
+
+        $source = CollectionProduct::create(['customer_id' => $input['customer_id'], 'warehouse_id' => $input['warehouse_id']]);
+        $input['items'][0]['collection_product_id'] = $source->id;
+        $this->postJson($url, $input)->assertJsonValidationErrors('items');
+        $this->assertSame(0, Invoice::count());
+        VAPSampleEntry::factory()->make(['lab_id' => $lab->id, 'customer_id' => $input['customer_id'],
+            'warehouse_id' => $input['warehouse_id'], 'collection_product_id' => $source->id])->saveQuietly();
+        $this->postJson($url, $input)->assertRedirect(route('invoices.create'));
+        $invoice = Invoice::query()->sole();
+        $this->assertSame($invoice->id, $source->fresh()->invoice_id);
+        $this->assertTrue((bool) $source->fresh()->invoiced);
+        $this->postJson($url, $input)->assertJsonValidationErrors('items');
+        $this->get(route('invoices.show', $invoice))->assertForbidden();
+        $this->get(route('invoices.create', ['copy' => $invoice->id]))->assertForbidden();
+        $this->assertSame(1, Invoice::count());
+    }
+
+    public function test_cash_invoices_are_paid_on_issue_regardless_of_the_category_identifier(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        InvoiceCategory::create(['code' => 'OTHER', 'description' => 'Outra categoria']);
+        $category = InvoiceCategory::firstOrCreate(['code' => 'FR'], ['description' => 'Factura-recibo']);
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id])
+            ->postJson(route('invoices.store'), [...$this->payload(), 'type_id' => $category->id])->assertRedirect();
+        $invoice = Invoice::query()->sole();
+        $this->assertSame('25.65', $invoice->total);
+        $this->assertSame('0.00', $invoice->amount_due);
+        $this->assertSame('paid', $invoice->paymentStatus());
+        $this->assertSame(now()->toDateString(), $invoice->paid_date);
+    }
+
+    public function test_failed_direct_invoice_audit_rolls_back_the_header_and_lines(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        $category = InvoiceCategory::firstOrCreate(['code' => 'FT'], ['description' => 'Factura']);
+        $input = [...$this->payload(), 'type_id' => $category->id];
+        $event = 'eloquent.creating: '.ISOActivityLog::class;
+        $listeners = Event::getRawListeners()[$event] ?? [];
+        Event::listen($event, fn (ISOActivityLog $audit): ?bool => $audit->event === 'issued' ? false : null);
+        try {
+            app(IssueBillingSourceInvoice::class)->direct($user->id, $lab->id, $input);
+            $this->fail('A missing audit must roll back the invoice.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('audit', $exception->getMessage());
+            $this->assertSame(0, Invoice::count());
+            $this->assertDatabaseCount('invoice_items', 0);
         } finally {
             Event::forget($event);
             foreach ($listeners as $listener) {
@@ -419,6 +575,25 @@ class QuoteAuthoringTest extends TestCase
                 }
             }
         }
+    }
+
+    public function test_quote_signing_links_the_previous_issued_quote_in_the_same_series_even_if_archived(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        $quote = app(SaveQuote::class)->execute($user->id, $lab->id, $this->payload());
+        $previous = $quote->replicate()->forceFill(['quote_no' => 'PP 1905/1', 'quote_month' => '1905',
+            'seq' => 1, 'unique_hash' => 'previous-signature', 'deleted_at' => now()]);
+        $previous->saveQuietly();
+        $previous->replicate()->forceFill(['quote_no' => 'PP 1906/1', 'quote_month' => '1906',
+            'unique_hash' => 'different-series', 'deleted_at' => null])->saveQuietly();
+        $current = $previous->replicate()->forceFill(['quote_no' => 'PP 1905/2', 'seq' => 2, 'unique_hash' => null, 'deleted_at' => null]);
+        $current->saveQuietly();
+        $signer = $this->mock(DocumentSignature::class);
+        $signer->shouldReceive('sign')->once()->withArgs(fn (string $payload): bool => str_ends_with($payload, ';previous-signature'))
+            ->andReturn('new-signature');
+        $this->artisan('app:sign-quote-with-hash', ['quote' => $current->id])->assertSuccessful();
+        $this->assertSame('new-signature', $current->fresh()->unique_hash);
     }
 
     public function test_legacy_sign_command_cannot_replace_a_signed_revision(): void

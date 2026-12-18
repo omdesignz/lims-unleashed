@@ -29,7 +29,7 @@
         <dd class="pl-cell-value">{{ card.value }}</dd>
       </div>
     </dl>
-    <p class="text-[13px] text-[var(--pl-muted)]">Indicadores e exportações: {{ filters.archived ? 'arquivo' : 'registos activos' }} do laboratório, com os filtros aplicados.</p>
+    <p class="text-sm text-[var(--pl-muted)]">Indicadores e exportações: {{ filters.archived ? 'arquivo' : 'registos activos' }} do laboratório, com os filtros aplicados.</p>
 
     <nav class="pl-tabs" aria-label="Vistas de não conformidades">
       <button
@@ -37,7 +37,7 @@
         :key="view.value"
         type="button"
         class="pl-tab"
-        :aria-selected="workspaceView === view.value"
+        :aria-pressed="workspaceView === view.value"
         @click="workspaceView = view.value"
       >
         {{ view.label }}
@@ -113,14 +113,14 @@
       </div>
     </section>
 
-    <section v-show="workspaceView === 'analytics'" class="grid gap-6 xl:grid-cols-3" aria-label="Análise CAPA">
+    <section :hidden="workspaceView !== 'analytics'" class="grid gap-6 xl:grid-cols-3" aria-label="Análise CAPA">
       <article class="pl-panel min-w-0">
         <header class="pl-panel-head">
           <h2 class="pl-k">Relatadas por mês</h2>
           <span class="pl-k pl-faint">Últimos 6 meses</span>
         </header>
         <div class="p-4">
-          <p class="mb-3 text-[12.5px] text-[var(--pl-muted)]">Datas de relato dos registos filtrados, nos últimos seis meses.</p>
+          <p class="mb-3 text-xs text-[var(--pl-muted)]">Datas de relato dos registos filtrados, nos últimos seis meses.</p>
           <PlanoChart kind="column" label="Não conformidades relatadas por mês" :categories="charts?.trend?.categories || []" :series="charts?.trend?.series || []" />
         </div>
       </article>
@@ -165,7 +165,7 @@
               <h3 class="mt-1 text-base font-black text-[var(--ds-text)]">{{ nc.title }}</h3>
               <p class="mt-1 line-clamp-2 text-sm font-semibold text-[var(--ds-text-muted)]">{{ truncateText(nc.description, 110) }}</p>
             </div>
-            <span :class="['inline-flex shrink-0 items-center gap-2 rounded-full px-2.5 py-1 text-xs font-black ring-1 ring-inset', severityClasses[nc.severity]]">
+            <span :class="['inline-flex shrink-0 items-center gap-2 rounded-full px-2 py-1 text-xs font-black ring-1 ring-inset', severityClasses[nc.severity]]">
               {{ $t(`gestlab.general.labels.vap_non_conformities.severity.${nc.severity}`) }}
             </span>
           </div>
@@ -227,13 +227,13 @@
                 <p class="mt-1 max-w-md truncate text-xs font-semibold text-[var(--ds-text-muted)]">{{ truncateText(nc.description, 100) }}</p>
               </td>
               <td class="px-5 py-4 align-top">
-                <span :class="['inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-black ring-1 ring-inset', statusClasses[nc.status]]">
+                <span :class="['inline-flex items-center gap-2 rounded-full px-2 py-1 text-xs font-black ring-1 ring-inset', statusClasses[nc.status]]">
                   <span :class="['h-2 w-2 rounded-full', statusDotClasses[nc.status] || 'bg-[var(--ds-border-strong)]']"></span>
                   {{ $t(`gestlab.general.labels.vap_non_conformities.status.${nc.status}`) }}
                 </span>
               </td>
               <td class="px-5 py-4 align-top">
-                <span :class="['inline-flex items-center rounded-full px-2.5 py-1 text-xs font-black ring-1 ring-inset', severityClasses[nc.severity]]">
+                <span :class="['inline-flex items-center rounded-full px-2 py-1 text-xs font-black ring-1 ring-inset', severityClasses[nc.severity]]">
                   {{ $t(`gestlab.general.labels.vap_non_conformities.severity.${nc.severity}`) }}
                 </span>
               </td>

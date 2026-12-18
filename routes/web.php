@@ -2,16 +2,14 @@
 
 use App\Http\Controllers\AnalysisCategoryController;
 use App\Http\Controllers\AnalysisController;
+use App\Http\Controllers\Api\UserDashboardLayoutController;
 use App\Http\Controllers\Api\UserThemeController;
 use App\Http\Controllers\APITokenController;
-use App\Http\Controllers\ApplicationEventController;
 use App\Http\Controllers\ArchivedDocumentController;
-use App\Http\Controllers\BackupStatusesController;
 use App\Http\Controllers\BoardController;
 use App\Http\Controllers\BrowserSessionController;
 use App\Http\Controllers\CardController;
 use App\Http\Controllers\CardListController;
-use App\Http\Controllers\CleanBackupsController;
 use App\Http\Controllers\ClientPortal\PortalController;
 use App\Http\Controllers\ClientPortal\PortalPasskeyController;
 use App\Http\Controllers\CollectionCollaborationController;
@@ -35,10 +33,8 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DirectCollectionController;
 use App\Http\Controllers\DiscountCategoryController;
 use App\Http\Controllers\DocumentShareController;
-use App\Http\Controllers\DownloadBackupController;
 use App\Http\Controllers\EnvironmentalConditionController;
 use App\Http\Controllers\EquipmentCategoryController;
-use App\Http\Controllers\ExportCertificateController;
 use App\Http\Controllers\ExportHubController;
 use App\Http\Controllers\FAQAnswerController;
 use App\Http\Controllers\FAQCategoryController;
@@ -46,7 +42,6 @@ use App\Http\Controllers\FAQController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FolderController;
 use App\Http\Controllers\FormulaController;
-use App\Http\Controllers\ImportCertificateController;
 use App\Http\Controllers\IntegrationHubController;
 use App\Http\Controllers\InventoryBatchController;
 use App\Http\Controllers\InventoryController;
@@ -58,7 +53,6 @@ use App\Http\Controllers\InventoryItemSupplierController;
 use App\Http\Controllers\InventoryItemTransferController;
 use App\Http\Controllers\InventoryItemTypeController;
 use App\Http\Controllers\InventoryItemWarehouseController;
-use App\Http\Controllers\InventoryOrderController;
 use App\Http\Controllers\InventoryTransactionController;
 use App\Http\Controllers\InventoryTransactionTypeController;
 use App\Http\Controllers\InventoryUnitController;
@@ -70,7 +64,9 @@ use App\Http\Controllers\ItemCategoryController;
 use App\Http\Controllers\ItemStatusController;
 use App\Http\Controllers\LabCodeController;
 use App\Http\Controllers\LabNetworkController;
+use App\Http\Controllers\LaboratoryApprovalChainController;
 use App\Http\Controllers\LaboratoryDataExportController;
+use App\Http\Controllers\LaboratoryGuideController;
 use App\Http\Controllers\LaboratoryMembershipController;
 use App\Http\Controllers\LaboratorySampleQueueController;
 use App\Http\Controllers\LaboratoryWorkbenchController;
@@ -112,16 +108,18 @@ use App\Http\Controllers\ProposalTemplateController;
 use App\Http\Controllers\ProtocolController;
 use App\Http\Controllers\QMSController;
 use App\Http\Controllers\QualityCertificateController;
+use App\Http\Controllers\QualityRegisterController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\QuoteItemController;
 use App\Http\Controllers\RatingController;
 use App\Http\Controllers\ReagentConsumptionController;
 use App\Http\Controllers\ReagentDashboardController;
 use App\Http\Controllers\ReceiptController;
+use App\Http\Controllers\RecordSearchController;
 use App\Http\Controllers\ReportStudioController;
-use App\Http\Controllers\ResponsibilityMatrixController;
 use App\Http\Controllers\ResultCategoryController;
 use App\Http\Controllers\ResultController;
+use App\Http\Controllers\ResultEquipmentOptionsController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SampleController;
 use App\Http\Controllers\Social\AuthCallbackController;
@@ -135,8 +133,8 @@ use App\Http\Controllers\TagController;
 use App\Http\Controllers\TaxExemptionController;
 use App\Http\Controllers\TaxTypeController;
 use App\Http\Controllers\TemperatureController;
+use App\Http\Controllers\TradeCertificateController;
 use App\Http\Controllers\TransportCategoryController;
-use App\Http\Controllers\UncertaintySourceController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserProfileController;
@@ -163,14 +161,12 @@ use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WorkflowController;
 use App\Http\Controllers\WorksheetController;
 use App\Http\Middleware\EnsureSampleLaboratoryAccess;
-use App\Http\Middleware\UsePortalFortifyConfiguration;
+use App\Http\Middleware\UpdateUserActivity;
+use App\Http\Middleware\UseFortifyConfiguration;
 use App\Models\CustomerRequest;
 use App\Models\InventoryItem;
 use App\Models\QualityCertificate;
 use App\Models\VAPSampleEntry;
-use App\Services\ModelsListingService;
-use App\Services\NIFIdentificationService;
-use App\Settings\GeneralSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
@@ -209,55 +205,26 @@ use Laravel\Fortify\RoutePath;
 //     ]);
 // });
 
-Route::get('/', function (Request $request, GeneralSettings $settings) {
+Route::get('/', function (Request $request) {
     if ($request->user()) {
         return redirect()->route('dashboard');
     }
 
+    if (config('app.public_activity') !== true) {
+        return Inertia::render('Public/Landing');
+    }
+
     return Inertia::render('Public/Landing', [
-        'branding' => [
-            'app_name' => $settings->app_name ?? config('app.name'),
-            'app_slogan' => $settings->app_slogan ?? 'Rastreabilidade, qualidade e conformidade para laboratórios modernos.',
-            'primary_color' => $settings->app_primary_color ?? '#1f87e8',
-            'secondary_color' => $settings->app_secondary_color ?? '#0f172a',
-            'accent_color' => $settings->app_accent_color ?? '#14b8a6',
-            'logo_url' => $settings->app_logo_url ?? null,
-            'portal_enabled' => ($settings->app_operation_mode ?? 'client_only') !== 'internal_only',
-            'validation_name' => $settings->app_agt_valid_name,
-            'validation_number' => $settings->app_agt_validation_number,
-            'lab_name' => $settings->app_client_lab_name,
-            'lab_director' => $settings->app_client_lab_director,
-        ],
-        'metrics' => Cache::remember('public-landing.metrics', now()->addMinutes(15), function () {
-            return [
-                'samples' => VAPSampleEntry::query()->count(),
-                'certificates' => QualityCertificate::query()->count(),
-                'inventory_items' => InventoryItem::query()->count(),
-                'customer_requests' => CustomerRequest::query()->count(),
-            ];
-        }),
+        'metrics' => fn () => Cache::remember('public-landing.metrics', now()->addMinutes(15), fn () => [
+            'samples' => VAPSampleEntry::query()->count(),
+            'certificates' => QualityCertificate::query()->count(),
+            'inventory_items' => InventoryItem::query()->count(),
+            'customer_requests' => CustomerRequest::query()->count(),
+        ]),
     ]);
 })->name('landing');
 
 Route::redirect('/welcome', '/')->name('welcome');
-
-Route::get('/models', function () {
-
-    return collect((new ModelsListingService)->getModels())->map(function ($item) {
-
-        $model = ! str()->contains($item, 'Settings') ? 'App?Models?'.$item : 'App?Settings?'.$item;
-        $model = str_replace('?', '\\', $model);
-
-        return [
-            'model' => $model::MENU_NAME,
-            'abilities' => method_exists($model, 'getAbilities') ? $model::ABILITIES : null,
-        ];
-    })->filter(function ($item) {
-        return ! is_null($item['model']);
-    })->values();
-
-    // return (new NIFIdentificationService())->getCustomerData('000062398LN033');
-})->middleware('auth', 'account.deactivated');
 
 Route::post('/language', LanguageStoreController::class)->name('language.store');
 
@@ -275,6 +242,9 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     });
 
     Route::get('/dashboard', LaboratoryWorkbenchController::class)->name('dashboard');
+    Route::get('/primeiros-passos', [LaboratoryGuideController::class, 'show'])->name('users.guide');
+    Route::patch('/primeiros-passos', [LaboratoryGuideController::class, 'update'])->name('users.guide.update');
+    Route::get('/search/records', RecordSearchController::class)->middleware('throttle:60,1')->name('search.records');
     Route::controller(CustomChartController::class)->prefix('analytics')->name('analytics.')->group(function () {
         Route::get('/', 'index')->name('board');
         Route::get('/charts/preview', 'preview')->name('charts.preview');
@@ -287,6 +257,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     Route::get('/lab-networks/{network}/stock.csv', [LabNetworkController::class, 'export'])->name('lab-network.export');
     Route::post('/laboratory-context/{lab}', [LabNetworkController::class, 'switchLab'])->name('lab-context.switch');
     Route::put('/laboratory-branding/{lab}', [LabNetworkController::class, 'updateBranding'])->name('lab-branding.update');
+    Route::put('/laboratory-approval-chain/{lab}', [LaboratoryApprovalChainController::class, 'update'])->name('lab-approval-chain.update');
     Route::get('/laboratory-workflow', [LaboratoryWorkflowController::class, 'index'])->name('laboratory-workflow.index');
     Route::post('/laboratory-workflow/{proposal}/reports', [LaboratoryWorkflowController::class, 'storeReports'])->name('laboratory-workflow.reports.store');
     Route::get('/report-studios', [ReportStudioController::class, 'index'])->name('report-studios.index');
@@ -301,14 +272,14 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     Route::post('/supplier-assessments', [SupplierAssessmentController::class, 'store'])->name('supplier-assessments.store');
     Route::put('/supplier-assessments/{supplierAssessment}', [SupplierAssessmentController::class, 'update'])->name('supplier-assessments.update');
     Route::delete('/supplier-assessments/{supplierAssessment}', [SupplierAssessmentController::class, 'destroy'])->name('supplier-assessments.destroy');
-    Route::get('/responsibility-matrix', [ResponsibilityMatrixController::class, 'index'])->name('responsibility-matrix.index');
-    Route::post('/responsibility-matrix', [ResponsibilityMatrixController::class, 'store'])->name('responsibility-matrix.store');
-    Route::put('/responsibility-matrix/{responsibilityMatrix}', [ResponsibilityMatrixController::class, 'update'])->name('responsibility-matrix.update');
-    Route::delete('/responsibility-matrix/{responsibilityMatrix}', [ResponsibilityMatrixController::class, 'destroy'])->name('responsibility-matrix.destroy');
-    Route::get('/uncertainty-sources', [UncertaintySourceController::class, 'index'])->name('uncertainty-sources.index');
-    Route::post('/uncertainty-sources', [UncertaintySourceController::class, 'store'])->name('uncertainty-sources.store');
-    Route::put('/uncertainty-sources/{uncertaintySource}', [UncertaintySourceController::class, 'update'])->name('uncertainty-sources.update');
-    Route::delete('/uncertainty-sources/{uncertaintySource}', [UncertaintySourceController::class, 'destroy'])->name('uncertainty-sources.destroy');
+    Route::get('/responsibility-matrix', [QualityRegisterController::class, 'index'])->name('responsibility-matrix.index');
+    Route::post('/responsibility-matrix', [QualityRegisterController::class, 'save'])->name('responsibility-matrix.store');
+    Route::put('/responsibility-matrix/{responsibilityMatrix}', [QualityRegisterController::class, 'save'])->whereNumber('responsibilityMatrix')->name('responsibility-matrix.update');
+    Route::delete('/responsibility-matrix/{responsibilityMatrix}', [QualityRegisterController::class, 'save'])->whereNumber('responsibilityMatrix')->name('responsibility-matrix.destroy');
+    Route::get('/uncertainty-sources', [QualityRegisterController::class, 'index'])->name('uncertainty-sources.index');
+    Route::post('/uncertainty-sources', [QualityRegisterController::class, 'save'])->name('uncertainty-sources.store');
+    Route::put('/uncertainty-sources/{uncertaintySource}', [QualityRegisterController::class, 'save'])->whereNumber('uncertaintySource')->name('uncertainty-sources.update');
+    Route::delete('/uncertainty-sources/{uncertaintySource}', [QualityRegisterController::class, 'save'])->whereNumber('uncertaintySource')->name('uncertainty-sources.destroy');
 
     // Analysis Categories
     Route::controller(AnalysisCategoryController::class)->group(function () {
@@ -325,6 +296,8 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     // User Profile
     Route::controller(UserProfileController::class)->group(function () {
         Route::get('/security', 'show')->name('security');
+        Route::get('users/profile', 'show')->name('users.profile');
+        Route::get('users/security', 'show')->name('users.security');
         Route::delete('/user', 'destroy')->name('current-user.destroy');
     });
 
@@ -333,10 +306,13 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
 
     // Browser Sessions
     Route::controller(BrowserSessionController::class)->group(function () {
+        Route::post('/session/renew', 'renew')->name('session.renew');
         Route::delete('/user/other-browser-sessions', 'destroy')->name('other-browser-sessions.destroy');
     });
 
     Route::patch('/user/theme', [UserThemeController::class, 'update'])->name('user.theme.update');
+    Route::put('/user/dashboard-layouts/{dashboard}', [UserDashboardLayoutController::class, 'update'])->name('user.dashboard-layouts.update');
+    Route::delete('/user/dashboard-layouts/{dashboard}', [UserDashboardLayoutController::class, 'destroy'])->name('user.dashboard-layouts.destroy');
 
     // API Token Management
     Route::controller(APITokenController::class)->group(function () {
@@ -692,11 +668,11 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::post('rate/{rateableType}/{rateableId?}', 'store')->whereNumber('rateableId')->name('rating.store');
     });
 
-    // Application Event Controller
-    Route::controller(ApplicationEventController::class)->group(function () {
+    // Existing event bookmarks use the same per-laboratory catalogue as the notification editor.
+    Route::controller(NotificationTemplateController::class)->group(function (): void {
         Route::get('app-events', 'index')->name('app-events.index');
-        Route::get('app-events/sync', 'sync')->name('app-events.sync');
-        Route::post('app-events/{event}/associate', 'associate')->name('app-events.associate');
+        Route::get('app-events/sync', 'index')->name('app-events.sync');
+        Route::post('app-events/{key}/associate', 'update')->where('key', '[a-z0-9_.]+')->name('app-events.associate');
     });
 
     // Result Categories
@@ -747,39 +723,24 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('taxexemptions/getExemption', 'getExemption')->name('taxexemptions.getExemption');
     });
 
-    // Import Certificates
-    Route::controller(ImportCertificateController::class)->group(function () {
-        Route::get('import-certificates', 'index')->name('importcertificates.index');
-        Route::get('import-certificates/create', 'create')->name('importcertificates.create');
-        Route::post('import-certificates', 'store')->name('importcertificates.store');
-        Route::get('import-certificates/{importcertificate}/edit', 'edit')->name('importcertificates.edit');
-        Route::get('import-certificates/getIssueInvoiceModal', 'getIssueInvoiceModal')->name('importcertificates.getIssueInvoiceModal');
-        Route::post('import-certificates/issue-invoice', 'issueInvoice')->name('importcertificates.issueInvoice');
-        Route::put('import-certificates/{importcertificate}', 'update')->name('importcertificates.update');
-        Route::get('import-certificates/{importcertificate}/show', 'show')->name('importcertificates.show');
-        Route::delete('import-certificates/destroy', 'destroy')->name('importcertificates.destroy');
-        Route::patch('import-certificates/restore', 'restore')->name('importcertificates.restore');
-        Route::get('import-certificates/getImportCertificate', 'getImportCertificate')->name('importcertificates.getImportCertificate');
-        Route::get('import-certificates/getPDF', 'getPDF')->name('importcertificates.getPDF');
-
-    });
-
-    // Export Certificates
-    Route::controller(ExportCertificateController::class)->group(function () {
-        Route::get('export-certificates', 'index')->name('exportcertificates.index');
-        Route::get('export-certificates/create', 'create')->name('exportcertificates.create');
-        Route::post('export-certificates', 'store')->name('exportcertificates.store');
-        Route::get('export-certificates/{exportcertificate}/edit', 'edit')->name('exportcertificates.edit');
-        Route::get('export-certificates/getIssueInvoiceModal', 'getIssueInvoiceModal')->name('exportcertificates.getIssueInvoiceModal');
-        Route::post('export-certificates/issue-invoice', 'issueInvoice')->name('exportcertificates.issueInvoice');
-        Route::put('export-certificates/{exportcertificate}', 'update')->name('exportcertificates.update');
-        Route::get('export-certificates/{exportcertificate}/show', 'show')->name('exportcertificates.show');
-        Route::delete('export-certificates/destroy', 'destroy')->name('exportcertificates.destroy');
-        Route::patch('export-certificates/restore', 'restore')->name('exportcertificates.restore');
-        Route::get('export-certificates/getExportCertificate', 'getExportCertificate')->name('exportcertificates.getExportCertificate');
-        Route::get('export-certificates/getPDF', 'getPDF')->name('exportcertificates.getPDF');
-
-    });
+    foreach (['import', 'export'] as $kind) {
+        Route::controller(TradeCertificateController::class)->prefix($kind.'-certificates')->name($kind.'certificates.')->group(function () use ($kind): void {
+            $id = '{'.$kind.'certificate}';
+            $lookup = 'get'.ucfirst($kind).'Certificate';
+            Route::get('/', 'index')->name('index');
+            Route::get('create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::get($id.'/edit', 'edit')->whereNumber($kind.'certificate')->name('edit');
+            Route::get('getIssueInvoiceModal', [InvoiceController::class, 'fromSource'])->name('getIssueInvoiceModal');
+            Route::post('issue-invoice', [InvoiceController::class, 'issueForCertificate'])->name('issueInvoice');
+            Route::put($id, 'update')->whereNumber($kind.'certificate')->name('update');
+            Route::get($id.'/show', 'show')->whereNumber($kind.'certificate')->name('show');
+            Route::delete('destroy', 'destroy')->name('destroy');
+            Route::patch('restore', 'restore')->name('restore');
+            Route::get($lookup, 'getCertificate')->name($lookup);
+            Route::get('getPDF', 'getPDF')->name('getPDF');
+        });
+    }
 
     // Tax Types
     Route::controller(TaxTypeController::class)->group(function () {
@@ -807,9 +768,9 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
 
     Route::controller(EnvironmentalConditionController::class)->group(function () {
         Route::get('environmental-conditions', 'index')->name('environmental-conditions.index');
-        Route::post('environmental-conditions', 'store')->name('environmental-conditions.store');
-        Route::put('environmental-conditions/{environmentalCondition}', 'update')->name('environmental-conditions.update');
-        Route::delete('environmental-conditions/{environmentalCondition}', 'destroy')->name('environmental-conditions.destroy');
+        Route::post('environmental-conditions', 'save')->name('environmental-conditions.store');
+        Route::put('environmental-conditions/{environmentalCondition}', 'save')->name('environmental-conditions.update');
+        Route::delete('environmental-conditions/{environmentalCondition}', 'save')->name('environmental-conditions.destroy');
     });
 
     // Transport Categories
@@ -942,6 +903,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     Route::controller(NotificationController::class)->group(function () {
 
         Route::get('notifications', 'index')->name('notifications.index');
+        Route::get('notifications/live', 'live')->withoutMiddleware(UpdateUserActivity::class)->name('notifications.live');
 
         // Mark as read/unread
         Route::post('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
@@ -1018,6 +980,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('analysis', 'index')->name('analysis.index');
         Route::get('analysis/create', 'create')->name('analysis.create');
         Route::get('analysis/{analysis}/edit', 'edit')->name('analysis.edit');
+        Route::post('analysis/{analysis}/regularize-scope', 'regularizeScope')->whereNumber('analysis')->name('analysis.regularize-scope');
         Route::post('analysis/destroy', 'destroy')->name('analysis.destroy');
         Route::post('analysis/restore', 'restore')->name('analysis.restore');
         Route::get('analysis/getAnalysis', 'getAnalysis')->name('analysis.getAnalysis');
@@ -1178,54 +1141,50 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::put('users/{user}/password', 'setpass')->whereNumber('user')->name('users.setpass');
         Route::post('users/destroy', 'destroy')->name('users.destroy');
         Route::post('users/restore', 'restore')->name('users.restore');
-        Route::get('users/profile', 'profile')->name('users.profile');
         Route::get('users/help', 'help')->name('users.help');
         Route::get('users/manual.pdf', 'manualPdf')->name('users.manual.pdf');
         Route::post('users/activestatus/{id}', 'setActiveStatus')->whereNumber('id')->name('users.setActiveStatus');
-        Route::get('users/security', 'security')->name('users.security');
         Route::post('users/impersonate', 'impersonate')->name('users.impersonate');
         Route::post('users/stop-impersonating', 'leave')->name('users.stopimpersonating');
         Route::get('users/getUser', 'getUser')->name('users.getUser');
     });
 
-    // System Backup
-    // Route::controller(SystemBackupController::class)->group(function() {
-    //     Route::get('system-backups', 'index')->name('systembackups.index');
-    // });
-
-    Route::controller(SystemBackupController::class)->group(function () {
-        Route::get('system-backups/backups', 'backups')->name('systembackups.backups');
-        Route::get('system-backups', 'index')->name('systembackups.index');
-        Route::post('system-backups', 'create')->name('systembackups.create');
-        Route::delete('system-backups', 'delete')->name('systembackups.destroy');
+    Route::controller(SystemBackupController::class)->name('systembackups.')->group(function () {
+        Route::middleware('can:view_settings')->group(function () {
+            Route::get('system-backups/backups', 'backups')->name('backups');
+            Route::get('system-backups', 'index')->name('index');
+            Route::get('download-backup', 'download')->name('download');
+            Route::get('backup-statuses', 'statuses')->name('statuses');
+        });
+        Route::middleware('can:edit_settings')->group(function () {
+            Route::post('system-backups', 'create')->name('create');
+            Route::delete('system-backups', 'delete')->name('destroy');
+            Route::post('clean-backups', 'clean')->name('clean');
+        });
     });
-
-    Route::get('download-backup', DownloadBackupController::class)->name('systembackups.download');
-    Route::get('backup-statuses', [BackupStatusesController::class, 'index'])->name('systembackups.statuses');
-    Route::post('clean-backups', CleanBackupsController::class)->name('systembackups.clean');
 
     // Warehouses
     Route::controller(WarehouseController::class)->group(function () {
         Route::get('warehouses', 'index')->name('warehouses.index');
         Route::get('warehouses/create', 'create')->name('warehouses.create');
-        Route::post('warehouses', 'store')->name('warehouses.store');
+        Route::post('warehouses', 'save')->name('warehouses.store');
         Route::get('warehouses/{warehouse}/edit', 'edit')->name('warehouses.edit');
-        Route::put('warehouses/{warehouse}', 'update')->name('warehouses.update');
+        Route::put('warehouses/{warehouse}', 'save')->whereNumber('warehouse')->name('warehouses.update');
         Route::get('warehouses/{warehouse}/show', 'show')->name('warehouses.show');
         Route::put('warehouses/{warehouse}/password', 'setpass')->name('warehouses.setpass');
         Route::post('warehouses/{warehouse}/password-reset', 'sendPasswordReset')->name('warehouses.send-password-reset');
-        Route::get('warehouses/destroy', 'destroy')->name('warehouses.destroy');
-        Route::get('warehouses/restore', 'restore')->name('warehouses.restore');
+        Route::delete('warehouses/destroy', 'archive')->name('warehouses.destroy');
+        Route::patch('warehouses/restore', 'archive')->name('warehouses.restore');
         Route::get('warehouses/getWarehouse', 'getWarehouse')->name('warehouses.getWarehouse');
     });
 
     // Lab Codes
     Route::controller(LabCodeController::class)->group(function () {
         Route::get('labcodes/getCode', 'getCode')->name('labcodes.getCode');
-        Route::get('labcodes/getCodeParameters', 'getCodeParameters')->name('labcodes.getCodeParameters');
-        Route::get('labcodes/getCodeProducts', 'getCodeProducts')->name('labcodes.getCodeProducts');
-        Route::get('labcodes/getWarehouseUninvoicedProducts', 'getWarehouseUninvoicedProducts')->name('labcodes.getWarehouseUninvoicedProducts');
-        Route::get('labcodes/getSampleStatus', 'getSampleStatus')->name('labcodes.getSampleStatus');
+        Route::get('labcodes/getCodeParameters', 'items')->name('labcodes.getCodeParameters');
+        Route::get('labcodes/getCodeProducts', 'items')->name('labcodes.getCodeProducts');
+        Route::get('labcodes/getWarehouseUninvoicedProducts', 'items')->name('labcodes.getWarehouseUninvoicedProducts');
+        Route::get('labcodes/getSampleStatus', [AnalysisController::class, 'sampleStatus'])->name('labcodes.getSampleStatus');
     });
 
     // Proposals
@@ -1236,7 +1195,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('proposals/{proposal}/show', 'show')->name('proposals.show');
         Route::delete('proposals/destroy', 'destroy')->name('proposals.destroy');
         Route::patch('proposals/restore', 'restore')->name('proposals.restore');
-        Route::get('proposals/getProposal', 'getProposal')->name('proposals.getProposal');
+        Route::get('proposals/getProposal', [VAPProposalController::class, 'getProposal'])->name('proposals.getProposal');
         Route::get('proposals/getPDF', 'getPDF')->name('proposals.getPDF');
     });
 
@@ -1261,6 +1220,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     // Results
     Route::controller(ResultController::class)->group(function () {
         Route::get('results/getDefaultResultsData', 'getDefaultResultsData')->name('results.getDefaultResultsData');
+        Route::get('results/equipment-options', ResultEquipmentOptionsController::class)->name('results.equipment-options');
         Route::get('results/getCounterAnalysisDefaultResultsData', 'getCounterAnalysisDefaultResultsData')->name('results.getCounterAnalysisDefaultResultsData');
         Route::post('results', 'store')->name('results.store');
         Route::post('results/individual', 'storeIndividual')->name('results.store.individual');
@@ -1284,37 +1244,28 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
 
     });
 
-    // ISO 17025 Revision Management
-    Route::prefix('qualitycertificates/{certificate}')->group(function () {
-        // Main revision management routes
-        Route::get('iso-revisions', [ISORevisionController::class, 'index'])->name('qualitycertificates.iso-revisions.index');
-        Route::post('iso-revisions', [ISORevisionController::class, 'store'])->name('qualitycertificates.iso-revisions.store');
-        Route::get('iso-revisions/create', [ISORevisionController::class, 'create'])->name('qualitycertificates.iso-revisions.create');
+    Route::prefix('qualitycertificates/{certificate}')
+        ->middleware('can:view_quality_certificates')
+        ->controller(ISORevisionController::class)
+        ->group(function (): void {
+            Route::get('iso-revisions', 'index')->name('qualitycertificates.iso-revisions.index');
+            Route::post('iso-revisions', 'store')->name('qualitycertificates.iso-revisions.store');
+            Route::get('iso-revisions/create', 'create')->name('qualitycertificates.iso-revisions.create');
+            Route::get('iso-revisions/compare', 'compare')->name('qualitycertificates.iso-revisions.compare');
+            Route::get('iso-revisions/audit-trail', 'auditTrail')->name('qualitycertificates.iso-revisions.audit-trail');
+            Route::get('iso-revisions/export', 'export')->name('qualitycertificates.iso-revisions.export');
+            Route::get('iso-revisions/approvers', 'approvers')->name('qualitycertificates.iso-revisions.approvers');
+            Route::get('iso-revisions/{revision_a}/compare-with/{revision_b}', 'compare')->name('qualitycertificates.iso-revisions.compare-two');
+            Route::get('iso-revisions/{revision_a}/export-comparison/{revision_b}', 'compare')->name('iso-revisions.export-comparison');
+            Route::get('iso-revisions/{revision}', 'show')->scopeBindings()->name('qualitycertificates.iso-revisions.show');
+            Route::post('iso-revisions/{revision}/restore', 'store')->scopeBindings()->name('qualitycertificates.iso-revisions.restore');
+            Route::get('iso-revisions/{revision}/snapshot', 'snapshot')->scopeBindings()->name('qualitycertificates.iso-revisions.snapshot');
 
-        // Register static ISO 17025 routes before dynamic revision segments.
-        Route::get('iso-revisions/compare', [ISORevisionController::class, 'compare'])->name('qualitycertificates.iso-revisions.compare'); // For query parameters
-        Route::get('iso-revisions/audit-trail', [ISORevisionController::class, 'auditTrail'])->name('qualitycertificates.iso-revisions.audit-trail');
-        Route::get('iso-revisions/export', [ISORevisionController::class, 'export'])->name('qualitycertificates.iso-revisions.export');
-        Route::get('iso-revisions/approvers', [ISORevisionController::class, 'approvers'])->name('qualitycertificates.iso-revisions.approvers');
-
-        // Route::get('iso-revisions/{revision_a}/{revision_b}/compare', [ISORevisionController::class, 'compare'])->name('qualitycertificates.iso-revisions.compare');
-        Route::get('iso-revisions/{revision_a}/compare-with/{revision_b}', [ISORevisionController::class, 'compareTwo'])->name('qualitycertificates.iso-revisions.compare-two');
-
-        Route::get('iso-revisions/{revision}', [ISORevisionController::class, 'show'])->name('qualitycertificates.iso-revisions.show');
-        Route::post('iso-revisions/{revision}/restore', [ISORevisionController::class, 'restore'])->name('qualitycertificates.iso-revisions.restore');
-        // Export comparison
-        Route::get('iso-revisions/{revision_a}/export-comparison/{revision_b}', [ISORevisionController::class, 'exportComparison'])->name('iso-revisions.export-comparison');
-
-        Route::get('iso-revisions/{revision}/snapshot', [ISORevisionController::class, 'snapshot'])->name('qualitycertificates.iso-revisions.snapshot');
-    });
-
-    // Additional revision-specific routes
-    Route::prefix('qualitycertificates/{certificate}/revisions')->group(function () {
-        Route::get('{revision}/compare', [ISORevisionController::class, 'compare'])->name('qualitycertificates.revisions.compare');
-        Route::post('{revision}/restore', [ISORevisionController::class, 'restore'])->name('qualitycertificates.revisions.restore');
-        Route::get('audit-trail', [ISORevisionController::class, 'auditTrail'])->name('qualitycertificates.revisions.audit-trail');
-        Route::get('export', [ISORevisionController::class, 'export'])->name('qualitycertificates.revisions.export');
-    });
+            Route::get('revisions/{revision}/compare', 'compare')->name('qualitycertificates.revisions.compare');
+            Route::post('revisions/{revision}/restore', 'store')->scopeBindings()->name('qualitycertificates.revisions.restore');
+            Route::get('revisions/audit-trail', 'auditTrail')->name('qualitycertificates.revisions.audit-trail');
+            Route::get('revisions/export', 'export')->name('qualitycertificates.revisions.export');
+        });
 
     // Invoices
     Route::controller(InvoiceController::class)->group(function () {
@@ -1373,7 +1324,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('quotes', 'index')->name('quotes.index');
         Route::get('quotes/create', 'create')->name('quotes.create');
         Route::post('quotes', 'store')->name('quotes.store');
-        Route::get('quotes/getConvertToInvoiceModal', 'getConvertToInvoiceModal')->name('quotes.getConvertToInvoiceModal');
+        Route::get('quotes/getConvertToInvoiceModal', [InvoiceController::class, 'fromSource'])->name('quotes.getConvertToInvoiceModal');
         Route::post('quotes/convertToInvoice', 'convertToInvoice')->name('quotes.convertToInvoice');
         Route::get('quotes/{quote}/edit', 'edit')->name('quotes.edit');
         Route::put('quotes/{quote}', 'update')->name('quotes.update');
@@ -1506,6 +1457,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('/media', 'index')->name('media.index');
         Route::get('/media/create', 'create')->name('media.create');
         Route::post('/media', 'store')->name('media.store');
+        Route::get('/media/{id}/studio', 'studio')->whereNumber('id')->name('media.studio');
         Route::get('/media/{id}/download', 'download')->whereNumber('id')->name('media.download');
         Route::get('/users/private-media/{id}', 'personal')->whereNumber('id')->name('users.private-media');
     });
@@ -1529,8 +1481,8 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::prefix('options')->name('options.')->group(function () {
             Route::get('/proposals', [VAPProposalController::class, 'getProposal'])->name('proposals');
             Route::get('/warehouses', [VAPProposalController::class, 'getWarehouse'])->name('warehouses');
-            Route::get('/matrixes', [VAPProposalController::class, 'getMatrix'])->name('matrixes');
-            Route::get('/parameters', [VAPProposalController::class, 'getParameter'])->name('parameters');
+            Route::get('/matrixes', [VAPProposalController::class, 'getService'])->name('matrixes');
+            Route::get('/parameters', [VAPProposalController::class, 'getService'])->name('parameters');
             Route::get('/lab-codes', [VAPProposalController::class, 'getLabCode'])->name('lab-codes');
             Route::get('/lab-code-parameters', [VAPProposalController::class, 'getLabCodeParameters'])->name('lab-code-parameters');
         });
@@ -1607,7 +1559,8 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
             Route::get('/{order}', [VAPInventoryOrderController::class, 'show'])->name('show');
             Route::get('/{order}/edit', [VAPInventoryOrderController::class, 'edit'])->name('edit');
             Route::put('/{order}', [VAPInventoryOrderController::class, 'update'])->name('update');
-            Route::delete('/{order}', [VAPInventoryOrderController::class, 'destroy'])->name('destroy');
+            Route::delete('/{order}', [VAPInventoryOrderController::class, 'archive'])->whereNumber('order')->name('destroy');
+            Route::patch('/{order}/restore', [VAPInventoryOrderController::class, 'archive'])->whereNumber('order')->name('restore');
 
             // Order Status Updates
             Route::post('/{order}/receive', [VAPInventoryOrderController::class, 'receive'])->name('receive');
@@ -2080,20 +2033,17 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     });
 
     // Inventory Orders
-    Route::controller(InventoryOrderController::class)->group(function () {
-        Route::get('iorders', 'index')->name('iorders.index');
-        Route::get('iorders/create', 'create')->name('iorders.create');
-        Route::post('iorders', 'store')->name('iorders.store');
-        Route::get('iorders/{iorder}/edit', 'edit')->name('iorders.edit');
-        Route::put('iorders/{iorder}', 'update')->name('iorders.update');
-        Route::get('iorders/{iorder}/show', 'show')->name('iorders.show');
-        Route::get('iorders/destroy', 'destroy')->name('iorders.destroy');
-        Route::get('iorders/restore', 'restore')->name('iorders.restore');
-        Route::get('iorders/getInventoryOrder', 'getInventoryOrder')->name('iorders.getInventoryOrder');
-
-        // Change order status
-        Route::get('iorders/{iorder}/change-status', 'changeOrderStatus')->name('iorders.changeOrderStatus');
-
+    Route::controller(VAPInventoryOrderController::class)->prefix('iorders')->name('iorders.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{order}/edit', 'edit')->name('edit');
+        Route::put('/{order}', 'update')->name('update');
+        Route::get('/{order}/show', 'show')->name('show');
+        Route::match(['get', 'delete'], '/destroy', 'archive')->name('destroy');
+        Route::match(['get', 'patch'], '/restore', 'archive')->name('restore');
+        Route::get('/getInventoryOrder', 'lookup')->name('getInventoryOrder');
+        Route::get('/{order}/change-status', 'edit')->name('changeOrderStatus');
     });
 
     // Inventory Transaction Types
@@ -2173,15 +2123,10 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
 
 });
 
-Route::prefix('portal')->name('portal.')->middleware(UsePortalFortifyConfiguration::class)->group(function () {
-    Route::get('/login', function () {
-        return inertia('PortalAuth/Login', [
-            'toast' => [
-                'title' => 'Portal do cliente',
-                'message' => 'Aceda aos seus pedidos, propostas, resultados e certificados com segurança.',
-            ],
-        ]);
-    })->middleware('guest:portal')->name('login');
+Route::prefix('portal')->name('portal.')->middleware(UseFortifyConfiguration::class)->group(function () {
+    Route::get('login', [AuthenticatedSessionController::class, 'create'])
+        ->middleware('guest:portal')
+        ->name('login');
 
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
         ->middleware('guest:portal')
@@ -2199,7 +2144,7 @@ Route::prefix('portal')->name('portal.')->middleware(UsePortalFortifyConfigurati
         ->middleware('guest:portal')
         ->name('two-factor.login');
     Route::post('two-factor-challenge', [TwoFactorAuthenticatedSessionController::class, 'store'])
-        ->middleware('guest:portal')
+        ->middleware(['guest:portal', 'throttle:two-factor'])
         ->name('two-factor.login.store');
     Route::get('passkeys/authentication-options', [PortalPasskeyController::class, 'authenticationOptions'])
         ->middleware('guest:portal')
@@ -2219,6 +2164,9 @@ Route::prefix('portal')->name('portal.')->middleware(UsePortalFortifyConfigurati
     Route::put('user/password', [PasswordController::class, 'update'])
         ->middleware('auth:portal')
         ->name('user-password.update');
+    Route::post('session/renew', [BrowserSessionController::class, 'renew'])
+        ->middleware('auth:portal')
+        ->name('session.renew');
     Route::delete('user/other-browser-sessions', [BrowserSessionController::class, 'destroyPortal'])
         ->middleware('auth:portal')
         ->name('other-browser-sessions.destroy');
@@ -2317,14 +2265,9 @@ Route::prefix('vap-proposals')->name('vap-proposals.')->group(function () {
 });
 
 Route::prefix('api')->group(function () {
-    Route::post('/proposals/{proposal:unique_hash}/accept', [VAPProposalController::class, 'accept'])->name('proposals.api.accept');
-    Route::post('/proposals/{proposal:unique_hash}/reject', [VAPProposalController::class, 'reject'])->name('proposals.api.reject');
+    Route::post('/proposals/{proposal:unique_hash}/accept', [VAPPublicProposalController::class, 'decide'])->name('proposals.api.accept');
+    Route::post('/proposals/{proposal:unique_hash}/reject', [VAPPublicProposalController::class, 'decide'])->name('proposals.api.reject');
 });
-
-// Route::prefix('api')->group(function () {
-//     Route::post('/proposals/{proposal}/accept', [ProposalController::class, 'accept'])->name('proposals.api.accept');
-//     Route::post('/proposals/{proposal}/reject', [ProposalController::class, 'reject'])->name('proposals.api.reject');
-// });
 
 Route::get('/auth/redirect/{service}', AuthRedirectController::class)->name('auth.redirect');
 Route::get('/auth/callback/{service}', AuthCallbackController::class)->name('auth.callback');

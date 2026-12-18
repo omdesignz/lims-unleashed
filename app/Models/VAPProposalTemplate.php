@@ -481,7 +481,7 @@ HTML;
             }
 
             if ($item->itemable_type) {
-                $typeLabel = str_contains($item->itemable_type, 'Matrix') ? 'Matriz' : 'Parâmetro';
+                $typeLabel = $item->itemable_type === 'matrix' ? 'Matriz' : 'Parâmetro';
                 $html .= '<div style="font-size: 8pt; color: #4b5563; margin-top: 2px;">'.$typeLabel.' #'.$item->itemable_id.'</div>';
             }
 
@@ -490,19 +490,19 @@ HTML;
             }
 
             if ($item->exemption_code) {
-                $html .= '<div style="font-size: 8pt; color: #4b5563; margin-top: 2px;">Código de isenção: '.$item->exemption_code.'</div>';
+                $html .= '<div style="font-size: 8pt; color: #4b5563; margin-top: 2px;">Código de isenção: '.e($item->exemption_code).'</div>';
             }
 
             $html .= '</td>';
-            $html .= '<td class="doc-center">'.($item->standard->code ?? '-').'</td>';
+            $html .= '<td class="doc-center">'.e($item->standard->code ?? '-').'</td>';
             $html .= '<td class="doc-center">'.number_format($item->qty, 2, ',', '.').'</td>';
-            $html .= '<td class="doc-center">'.($item->unit->code ?? '-').'</td>';
+            $html .= '<td class="doc-center">'.e($item->unit->code ?? '-').'</td>';
             $html .= '<td class="doc-num">AOA '.number_format($item->unit_price, 2, ',', '.').'</td>';
 
             // Discount cell
             $html .= '<td class="doc-num">';
-            if ($item->discount_amount > 0) {
-                if ($item->discount_id == 1) {
+            if ($item->discount_amount > 0 || $item->discount_percentage > 0) {
+                if ($item->discount_percentage > 0) {
                     $html .= '<div style="font-size: 8pt; color: #4b5563;">'.number_format($item->discount_percentage, 2, ',', '.').'%</div>';
                 }
                 $html .= '-AOA '.number_format($item->discount_amount, 2, ',', '.');
@@ -548,14 +548,14 @@ HTML;
 
             $details = [];
             if ($item->standard->code ?? false) {
-                $details[] = 'Padrão: '.$item->standard->code;
+                $details[] = 'Padrão: '.e($item->standard->code);
             }
 
-            $details[] = 'Quantidade: '.number_format($item->qty, 2, ',', '.').' '.($item->unit->code ?? '');
+            $details[] = 'Quantidade: '.number_format($item->qty, 2, ',', '.').' '.e($item->unit->code ?? '');
             $details[] = 'Preço unitário: AOA '.number_format($item->unit_price, 2, ',', '.');
 
-            if ($item->discount_amount > 0) {
-                if ($item->discount_id == 1) {
+            if ($item->discount_amount > 0 || $item->discount_percentage > 0) {
+                if ($item->discount_percentage > 0) {
                     $details[] = 'Desconto: '.number_format($item->discount_percentage, 2, ',', '.').'% (-AOA '.number_format($item->discount_amount, 2, ',', '.').')';
                 } else {
                     $details[] = 'Desconto: -AOA '.number_format($item->discount_amount, 2, ',', '.');

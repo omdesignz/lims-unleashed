@@ -422,7 +422,7 @@ function selectNextParameter() {
               <BaseInput
                 :id="'calc-variable-' + variable"
                 v-model="calculationInputs[variable]"
-                class="ds-field pl-9"
+                class="ds-field pl-10"
                 inputmode="decimal"
                 placeholder="Introduza o valor"
               />
@@ -457,7 +457,7 @@ function selectNextParameter() {
               <BaseInput
                 id="calculation-uncertainty"
                 v-model="uncertaintyValue"
-                class="ds-field pl-9"
+                class="ds-field pl-10"
                 inputmode="decimal"
                 placeholder="Ex.: 0.1"
               />

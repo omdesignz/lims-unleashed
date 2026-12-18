@@ -379,6 +379,33 @@ class ProposalTemplateImportTest extends TestCase
         $this->assertSame($before, $this->snapshot());
     }
 
+    public function test_download_of_a_single_template_can_be_imported_without_overwriting_the_rest_of_the_library(): void
+    {
+        [$actor, $template] = $this->fixture();
+        $actor->givePermissionTo(Permission::findOrCreate('export_proposal_templates', 'web'));
+        $template->update(['layout_schema' => ['footer_html' => '<p>Número de página</p>'], 'export_settings' => ['paper_size' => 'a4']]);
+        $other = VAPProposalTemplate::create(['name' => 'Other template', 'content' => '<p>Unchanged</p>', 'user_id' => $actor->id]);
+        $query = ['format' => 'json', 'template_id' => $template->id];
+        $response = $this->actingAs($actor)->get(route('vap-proposals.templates.export', $query))
+            ->assertDownload('modelo-proposta-'.$template->id.'.json');
+        $content = $response->streamedContent();
+        $rows = json_decode($content, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertCount(1, $rows);
+        $this->assertSame($template->name, $rows[0]['name']);
+        $this->assertSame($template->layout_schema, $rows[0]['layout_schema']);
+        $template->update(['content' => '<p>Replaced</p>']);
+        $this->postJson(route('vap-proposals.templates.import'), [
+            'template_file' => UploadedFile::fake()->createWithContent('template.json', $content),
+        ])->assertOk()->assertJsonPath('counts.updated', 1);
+        $this->assertSame('<p>Retained</p>', $template->fresh()->content);
+        $this->assertSame('A4', $template->fresh()->export_settings['paper_size']);
+        $this->assertSame('<p>Unchanged</p>', $other->fresh()->content);
+        $this->getJson(route('vap-proposals.templates.export', ['template_id' => $other->id]))->assertUnprocessable();
+        $this->getJson(route('vap-proposals.templates.export', ['format' => 'unknown']))->assertUnprocessable();
+        $template->delete();
+        $this->getJson(route('vap-proposals.templates.export', $query))->assertNotFound();
+    }
+
     public function test_spreadsheet_exports_keep_formula_like_content_as_literal_text(): void
     {
         [$actor,$template] = $this->fixture();

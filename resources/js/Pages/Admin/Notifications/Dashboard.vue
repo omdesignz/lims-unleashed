@@ -149,7 +149,7 @@ const readRate = computed(() => Math.min(Number(props.stats.read_rate ?? 0), 100
             <h2 class="ds-heading mt-1 flex items-center gap-2 text-base"><UserGroupIcon class="h-4 w-4" /> Principais emissores</h2>
           </header>
           <ol v-if="stats.top_senders?.length" class="divide-y divide-[var(--ds-border)]">
-            <li v-for="(sender, index) in stats.top_senders" :key="sender.name" class="flex items-center gap-3 px-5 py-3.5">
+            <li v-for="(sender, index) in stats.top_senders" :key="sender.name" class="flex items-center gap-3 px-5 py-3">
               <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] text-xs font-black text-[var(--ds-text)]">{{ index + 1 }}</span>
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-bold text-[var(--ds-text)]">{{ sender.name }}</p>

@@ -1,4 +1,5 @@
 <script setup>
+import { catalogProps } from './catalogProps';
 import Combobox from "@/Components/combobox.vue";
 import ConfirmDialog from "@/Components/confirm-dialog.vue";
 import RecordsTable from "@/Components/records-table.vue";
@@ -18,14 +19,7 @@ import { computed, ref, watch } from "vue";
  */
 
 const props = defineProps({
-  record: { type: Object, default: () => ({ data: [], meta: {} }) },
-  fields: { type: Array, default: () => [] },
-  model: String,
-  abilities: { type: Array, default: () => [] },
-  query: { type: Object, default: () => ({}) },
-  slideOverEdit: { type: Boolean, default: false },
-  openCreate: { type: Boolean, default: false },
-  initialRecord: { type: Object, default: null },
+  ...catalogProps,
   routePrefix: { type: String, required: true },
   routeParameter: { type: String, required: true },
   permissionKey: { type: String, required: true },
@@ -172,12 +166,12 @@ function executeBulkAction() {
     </PageHeader>
 
     <RecordsTable
-      :record="record"
-      :model="model"
-      :abilities="abilities"
-      :fields="fields"
-      :slide-over-edit="slideOverEdit"
-      :query="query"
+      :record="props.record"
+      :model="props.model"
+      :abilities="props.abilities"
+      :fields="props.fields"
+      :slide-over-edit="props.slideOverEdit"
+      :query="props.query"
       :actions="actions"
       :create-action="false"
       @execute-action="requestBulkAction"
@@ -188,7 +182,7 @@ function executeBulkAction() {
     <SlideOver v-if="isPanelOpen" size="narrow" :title="panelTitle" :description="panelDescription" @close="closePanel">
       <template #content>
         <form id="reference-catalog-form" class="grid gap-5 p-6" @submit.prevent="submit">
-          <p class="text-[13px] leading-relaxed text-[var(--pl-muted)]">{{ formDescription }}</p>
+          <p class="text-sm leading-relaxed text-[var(--pl-muted)]">{{ formDescription }}</p>
 
           <div v-if="supportsName" class="ds-field-group">
             <label for="reference-name" class="ds-field-label">{{ nameLabel }} <span class="ds-field-required">*</span></label>

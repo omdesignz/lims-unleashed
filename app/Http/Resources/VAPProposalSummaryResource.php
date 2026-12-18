@@ -15,7 +15,9 @@ class VAPProposalSummaryResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            ...$this->resource->only(['id', 'proposal_number', 'status', 'total']),
+            ...$this->resource->only(['id', 'proposal_number']),
+            'status' => $this->resource->isExpired() ? 'EXPIRED' : $this->status,
+            'total' => $this->total,
             'customer' => $this->whenLoaded('customer', fn (): array => $this->customer->only(['name'])),
             'can_view' => (bool) $request->user()?->can('view_proposals'),
         ];

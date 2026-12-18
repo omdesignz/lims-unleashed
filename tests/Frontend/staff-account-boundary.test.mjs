@@ -164,7 +164,8 @@ test('shared slide-over cannot hide itself while pending and retains its default
     assert.equal(open.value, false);
     assert.deepEqual(events, ['close', 'closed']);
     assert.doesNotMatch(text, /ease-in|transition-all/);
-    assert.match(text, /transition-\[translate,opacity\]/);
+    assert.match(text, /transition-\[translate\]/);
+    assert.doesNotMatch(text, /translate-x-full[^"]*opacity/);
     assert.match(text, /motion-reduce:translate-x-0/);
 });
 

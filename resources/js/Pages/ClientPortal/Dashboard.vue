@@ -1,130 +1,150 @@
 <script setup>
-import PortalLayout from "@/Shared/Layouts/PortalLayout.vue";
-import PageHeader from "@/Components/plano/PageHeader.vue";
-import { Link } from "@inertiajs/vue3";
+import { computed, ref } from 'vue'
+import { Link } from '@inertiajs/vue3'
 import {
-  ArrowRight as ArrowRightIcon,
-  Banknote as BanknotesIcon,
-  FlaskConical as BeakerIcon,
-  BadgeCheck as CheckBadgeIcon,
-  ClipboardCheck as ClipboardDocumentCheckIcon,
-  Clock as ClockIcon,
-  FileText as DocumentTextIcon,
-  Plus as PlusIcon,
-  BadgePercent as ReceiptPercentIcon,
-  ShieldAlert as ShieldExclamationIcon,
-  Truck as TruckIcon,
-  Wrench as WrenchScrewdriverIcon,
-} from "@lucide/vue";
-import { computed } from "vue";
+  ArrowRight, ArrowUpRight, Banknote, ChartColumn, ChevronDown, ClipboardList, Compass,
+  FileCheck2, FileText, MessageSquareText, Plus, Receipt, Truck,
+} from '@lucide/vue'
+import PageHeader from '@/Components/plano/PageHeader.vue'
+import PlanoChart from '@/Components/plano/PlanoChart.vue'
+import StatusChip from '@/Components/plano/StatusChip.vue'
+import PortalLayout from '@/Shared/Layouts/PortalLayout.vue'
+import { formatCurrency, formatDate, requestStatuses } from '@/Utils/presentation.mjs'
 
-defineOptions({ layout: PortalLayout });
-
+defineOptions({ layout: PortalLayout })
 const props = defineProps({
-  auth: { type: Object, default: () => ({}) },
-  stats: { type: Object, default: () => ({}) },
-  charts: { type: Object, default: () => ({}) },
-  services: { type: Array, default: () => [] },
-  recentRequests: { type: Object, default: () => ({ data: [] }) },
-});
+  auth: Object,
+  stats: Object,
+  charts: Object,
+  services: Array,
+  recentRequests: Object,
+})
 
-const warehouse = computed(() => props.auth?.user?.data ?? props.auth?.user ?? {});
-const requests = computed(() => props.recentRequests?.data ?? props.recentRequests ?? []);
+const site = computed(() => props.auth.user)
+const requests = computed(() => props.recentRequests.data)
 const metricCards = computed(() => [
-  { label: "Pedidos em aberto", value: props.stats.open_requests || 0, detail: "em triagem ou tratamento", icon: ClockIcon },
-  { label: "Colheitas", value: props.stats.collections || 0, detail: "histórico visível no portal", icon: TruckIcon },
-  { label: "Certificados", value: props.stats.qualitycertificates || 0, detail: "documentos de qualidade", icon: BeakerIcon },
-  { label: "Saldo vencido", value: props.stats.overdue || "AOA 0,00", detail: "facturação por regularizar", icon: BanknotesIcon },
-]);
+  { label: 'Pedidos abertos', value: props.stats.open_requests, icon: ClipboardList, href: route('portal.requests.index', { status_filter: 'open' }) },
+  { label: 'Colheitas', value: props.stats.collections, icon: Truck, href: route('portal.collections') },
+  { label: 'Certificados', value: props.stats.qualitycertificates, icon: FileCheck2, href: route('portal.qualitycertificates') },
+  { label: 'Saldo vencido', value: formatCurrency(props.stats.overdue), icon: Banknote, href: route('portal.invoices'), overdue: props.stats.overdue !== 'AOA 0.00' },
+])
+const documents = computed(() => [
+  { label: 'Facturas', value: props.stats.invoices, href: route('portal.invoices'), icon: Banknote },
+  { label: 'Recibos', value: props.stats.receipts, href: route('portal.receipts'), icon: Receipt },
+  { label: 'Notas de crédito', value: props.stats.creditnotes, href: route('portal.creditnotes'), icon: FileText },
+  { label: 'Guias contratuais', value: props.stats.contractguides, href: route('portal.contractguides'), icon: ClipboardList },
+])
 
-const documentLinks = computed(() => [
-  { label: "Facturas", value: props.stats.invoices || 0, href: route("portal.invoices"), icon: BanknotesIcon },
-  { label: "Recibos", value: props.stats.receipts || 0, href: route("portal.receipts"), icon: ReceiptPercentIcon },
-  { label: "Notas de crédito", value: props.stats.creditnotes || 0, href: route("portal.creditnotes"), icon: DocumentTextIcon },
-  { label: "Guias contratuais", value: props.stats.contractguides || 0, href: route("portal.contractguides"), icon: ClipboardDocumentCheckIcon },
-]);
-
-function serviceIcon(service) {
-  return {
-    beaker: BeakerIcon,
-    truck: TruckIcon,
-    certificate: CheckBadgeIcon,
-    document: DocumentTextIcon,
-    currency: BanknotesIcon,
-    shield: ShieldExclamationIcon,
-    support: WrenchScrewdriverIcon,
-  }[service.icon] || WrenchScrewdriverIcon;
-}
-
-function statusLabel(status) {
-  return { pending: "Pendente", in_progress: "Em tratamento", completed: "Concluído", cancelled: "Cancelado" }[status] || "Pendente";
-}
-
-function statusClass(status) {
-  return {
-    pending: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20",
-    in_progress: "bg-cyan-50 text-cyan-700 ring-cyan-200 dark:bg-cyan-500/10 dark:text-cyan-200 dark:ring-cyan-400/20",
-    completed: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-400/20",
-    cancelled: "bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-200 dark:ring-rose-400/20",
-  }[status] || "bg-[var(--ds-panel-subtle)] text-[var(--ds-text-muted)] ring-[var(--ds-border)]";
-}
-
-function formatDate(value) {
-  return value ? new Intl.DateTimeFormat("pt-PT", { dateStyle: "medium" }).format(new Date(value)) : "Sem data";
-}
+const steps = [
+  {
+    name: 'Pedir', title: 'Prepare o primeiro pedido',
+    text: 'Confirme o local da conta e escolha o serviço. Seleccione um laboratório ou um convite válido. Se não houver opções, peça um convite ao laboratório para este local.',
+    action: 'Escolher serviço', route: 'portal.services',
+  },
+  {
+    name: 'Acompanhar', title: 'Guarde a referência',
+    text: 'Depois de enviar, use a referência em Pedidos para consultar o estado e a resposta do laboratório. Confirme a resolução antes de concluir o pedido.',
+    action: 'Consultar pedidos', route: 'portal.requests.index',
+  },
+  {
+    name: 'Consultar', title: 'Obtenha os documentos',
+    text: 'Procure o certificado pelo código da amostra. Quando o laboratório o disponibilizar, confira o local, a referência e a data antes de descarregar o PDF.',
+    action: 'Ver certificados', route: 'portal.qualitycertificates',
+  },
+]
+const step = ref(0)
+const selected = computed(() => steps[step.value])
+const activityOpen = ref(false)
 </script>
 
 <template>
-  <div class="space-y-6">
-    <PageHeader :title="warehouse.name || warehouse.customer || 'Resumo da conta'" lede="Acompanhe pedidos, amostras, documentos de qualidade e conta corrente num único espaco.">
-      <template #actions>
-        <Link :href="route('portal.requests.index', { new: 1 })" class="ds-button ds-button-primary">
-          <PlusIcon class="h-4 w-4" /> Novo pedido </Link>
-        <Link :href="route('portal.ratings.index')" class="ds-button ds-button-secondary">Avaliações pendentes</Link>
+  <div class="portal-overview space-y-6">
+    <PageHeader title="Resumo da conta">
+      <template #lede>
+        <Link :href="route('portal.profile')" class="inline-flex items-center gap-2 text-sm font-medium hover:underline">
+          <span class="[overflow-wrap:anywhere]">{{ site.name || site.customer }}</span>
+          <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
+        </Link>
       </template>
-      <template #badges>
-        <span v-if="warehouse.code" class="ds-chip pl-num">{{ warehouse.code }}</span>
-        <span v-if="warehouse.email" class="ds-chip ds-chip-neutral">{{ warehouse.email }}</span>
-        <span v-if="warehouse.address" class="ds-chip ds-chip-neutral">{{ warehouse.address }}</span>
+      <template #actions>
+        <div class="md:hidden">
+          <Link :href="route('portal.requests.index', { new: 1 })" class="ds-button ds-button-primary"><Plus aria-hidden="true" />Novo pedido</Link>
+        </div>
+        <Link :href="route('portal.ratings.index')" class="pl-acc inline-flex min-h-12 items-center gap-2">
+          <MessageSquareText class="size-4" aria-hidden="true" />Avaliações pendentes
+        </Link>
       </template>
     </PageHeader>
 
-    <dl class="pl-cells">
-      <div v-for="metric in metricCards" :key="metric.label" class="pl-cell">
-        <dt class="pl-k pl-muted">{{ metric.label }}</dt>
-        <dd class="pl-cell-value">{{ metric.value }}</dd>
-      </div>
-    </dl>
+    <nav class="pl-cells" aria-label="Resumo da actividade">
+      <Link v-for="item in metricCards" :key="item.label" class="pl-cell" :class="{ 'pl-cell-bad': item.overdue }" :href="item.href">
+        <span class="pl-cell-label"><component :is="item.icon" aria-hidden="true" />{{ item.label }}</span>
+        <strong class="pl-cell-value [overflow-wrap:anywhere]">{{ item.value }}</strong>
+      </Link>
+    </nav>
 
-    <section class="ds-card overflow-hidden">
-      <header class="border-b border-[var(--ds-border)] px-5 py-4 sm:flex sm:items-start sm:justify-between sm:gap-4 sm:px-6">
-        <div><h2 class="text-base font-bold text-[var(--ds-text)]">Pedidos recentes</h2><p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">Últimos pedidos submetidos e respectivo estado.</p></div>
-        <Link :href="route('portal.requests.index')" class="ds-button ds-button-secondary mt-3 sm:mt-0">Ver todos <ArrowRightIcon class="h-4 w-4" /></Link>
-      </header>
-      <div v-if="requests.length" class="divide-y divide-[var(--ds-border)]">
-        <article v-for="request in requests" :key="request.id" class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div class="min-w-0"><div class="flex flex-wrap items-center gap-2"><h3 class="break-words text-sm font-bold text-[var(--ds-text)]">{{ request.title }}</h3><span :class="['ds-chip', statusClass(request.status)]">{{ statusLabel(request.status) }}</span></div><p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]"><span class="font-mono">{{ request.reference || `#${request.id}` }}</span> / {{ formatDate(request.submitted_at) }}</p></div>
-          <span class="ds-chip">{{ request.category || request.request_type }}</span>
-        </article>
-      </div>
-      <div v-else class="ds-empty-state m-5 py-10 text-center sm:m-6"><ClipboardDocumentCheckIcon class="mx-auto h-8 w-8 text-[var(--ds-text-soft)]" /><p class="mt-3 text-sm font-bold text-[var(--ds-text)]">Sem pedidos recentes</p></div>
-    </section>
+    <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]">
+      <div class="min-w-0 space-y-6">
+        <details class="portal-guide group" :open="!requests.length">
+          <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm font-bold">
+            <Compass class="size-5" aria-hidden="true" />Primeiros passos no portal
+            <ChevronDown class="ml-auto size-4 group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div class="border-t border-[var(--pl-line)] px-4 pb-4 sm:px-6 sm:pb-5">
+            <div role="group" aria-label="Etapas do primeiro pedido" class="portal-guide-steps">
+              <button v-for="(item, number) in steps" :key="item.name" type="button" :aria-pressed="step === number" @click="step = number">
+                <span>{{ number + 1 }}</span>{{ item.name }}
+              </button>
+            </div>
+            <div aria-live="polite">
+              <h2 class="pl-d3">{{ selected.title }}</h2>
+              <p class="mt-2 text-sm leading-6 text-[var(--pl-muted)]">{{ selected.text }}</p>
+            </div>
+            <Link :href="route(selected.route)" class="pl-acc mt-2 inline-flex min-h-12 items-center gap-2">
+              {{ selected.action }}<ArrowRight class="size-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </details>
 
-    <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
-      <section>
-        <div class="mb-4"><p class="ds-kicker">Atalhos de serviço</p><h2 class="ds-heading mt-1 text-xl">Como podemos ajudar?</h2></div>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <Link v-for="service in services" :key="service.type" :href="route('portal.requests.index', { request_type: service.type, new: 1, title: service.title })" class="ds-card group p-5 transition hover:border-[rgb(var(--primary-300-rgb))]">
-            <div class="flex items-start gap-3"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--ds-panel-subtle)] text-[rgb(var(--primary-700-rgb))] ring-1 ring-[var(--ds-border)]"><component :is="serviceIcon(service)" class="h-5 w-5" /></span><div class="min-w-0"><h3 class="text-sm font-bold text-[var(--ds-text)]">{{ service.title }}</h3><p class="ds-copy mt-1 text-sm">{{ service.description }}</p></div></div>
+        <section aria-labelledby="portal-recent">
+          <header class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pl-line)] pb-2">
+            <h2 id="portal-recent" class="pl-d3">Pedidos recentes</h2>
+            <Link v-if="requests.length" :href="route('portal.requests.index')" class="pl-acc inline-flex min-h-12 items-center gap-2">Ver todos<ArrowRight class="size-4" aria-hidden="true" /></Link>
+          </header>
+          <p v-if="!requests.length" class="py-4 text-sm text-[var(--pl-muted)]">Ainda não há pedidos para este local. Depois do envio, verá aqui a referência e o estado de cada pedido.</p>
+          <Link v-for="request in requests" :key="request.id" :href="route('portal.requests.index', { search: request.reference || request.title })"
+            class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--pl-line)] py-4 text-sm hover:bg-[var(--pl-layer)]">
+            <span class="min-w-0 [overflow-wrap:anywhere]">
+              <span class="mb-1 block text-xs text-[var(--pl-muted)]"><span class="pl-num">{{ request.reference }}</span> · {{ formatDate(request.submitted_at || request.created_at) }}</span>
+              <strong>{{ request.title || 'Pedido sem título' }}</strong>
+              <span v-if="request.lab_name" class="mt-1 block text-[var(--pl-muted)]">{{ request.lab_name }}</span>
+            </span>
+            <StatusChip :tone="requestStatuses[request.status]?.tone">{{ requestStatuses[request.status]?.label ?? 'Por confirmar' }}</StatusChip>
           </Link>
-        </div>
-      </section>
+        </section>
 
-      <aside class="ds-card overflow-hidden self-start">
-        <header class="border-b border-[var(--ds-border)] px-5 py-4"><h2 class="text-sm font-bold text-[var(--ds-text)]">Documentos da conta</h2></header>
-        <nav class="divide-y divide-[var(--ds-border)]">
-          <Link v-for="item in documentLinks" :key="item.label" :href="item.href" class="flex items-center justify-between gap-3 px-5 py-3.5 text-sm font-bold text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text)]">
-            <span class="inline-flex items-center gap-2"><component :is="item.icon" class="h-4 w-4" />{{ item.label }}</span><span class="font-mono text-xs">{{ item.value }}</span>
+        <details v-if="requests.length" @toggle="activityOpen = $event.target.open">
+          <summary class="flex min-h-12 cursor-pointer items-center gap-2 border-y border-[var(--pl-line)] text-sm font-semibold">
+            <ChartColumn class="size-4" aria-hidden="true" />Actividade dos últimos sete meses
+            <ChevronDown class="ml-auto size-4" :class="{ 'rotate-180': activityOpen }" aria-hidden="true" />
+          </summary>
+          <PlanoChart v-if="activityOpen" class="mt-4" kind="column" label="Pedidos por mês e serviço"
+            :categories="charts.request_trend.categories" :series="charts.request_trend.series" :height="240" stacked />
+        </details>
+      </div>
+
+      <aside class="space-y-6">
+        <nav aria-label="Documentos da conta">
+          <h2 class="pl-d3 border-b border-[var(--pl-line)] pb-3">Documentos da conta</h2>
+          <Link v-for="item in documents" :key="item.label" :href="item.href" class="portal-shortcut">
+            <component :is="item.icon" class="size-4" aria-hidden="true" />{{ item.label }}
+            <span class="pl-num ml-auto">{{ item.value }}</span>
+          </Link>
+        </nav>
+        <nav aria-label="Serviços disponíveis">
+          <h2 class="pl-d3 border-b border-[var(--pl-line)] pb-3">Serviços</h2>
+          <Link v-for="service in services" :key="service.type" :href="route('portal.requests.index', { service: service.type, new: 1 })" class="portal-shortcut">
+            {{ service.title }}<ArrowUpRight class="ml-auto size-4" aria-hidden="true" />
           </Link>
         </nav>
       </aside>

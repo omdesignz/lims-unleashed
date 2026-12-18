@@ -34,7 +34,7 @@ const formatNumber = (num) => {
 </script>
 
 <template>
-  <dl class="mt-4 grid overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] sm:grid-cols-2 xl:grid-cols-4">
+  <div class="mt-4 grid overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] sm:grid-cols-2 xl:grid-cols-4">
     <div
       v-for="item in items"
       :key="item.name"
@@ -42,12 +42,12 @@ const formatNumber = (num) => {
     >
       <span class="absolute inset-y-3 left-0 w-1 rounded-r" :class="item.accent" />
       <div class="flex items-start justify-between gap-4">
-        <div class="min-w-0">
+        <dl class="min-w-0">
           <dt class="truncate text-xs font-bold uppercase text-[var(--ds-text-soft)]">{{ $t(item.name) }}</dt>
           <dd class="mt-2 text-2xl font-bold tabular-nums text-[var(--ds-text)]">{{ formatNumber(item.members) }}</dd>
-        </div>
+        </dl>
         <component :is="item.icon" class="h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" aria-hidden="true" />
       </div>
     </div>
-  </dl>
+  </div>
 </template>

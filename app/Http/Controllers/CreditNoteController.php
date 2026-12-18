@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\IssueCreditNote;
 use App\Actions\SetBillingDocumentsArchived;
 use App\Actions\UpdateFinancialDocumentObservation;
 use App\Http\Requests\CreditNoteRequest;
@@ -9,19 +10,15 @@ use App\Http\Requests\FinancialDocumentObservationRequest;
 use App\Http\Requests\SetBillingDocumentsArchivedRequest;
 use App\Http\Resources\CreditNoteResource;
 use App\Http\Resources\FinancialObservationResource;
-use App\Models\CollectionProduct;
+use App\Http\Resources\OpenInvoiceOptions;
 use App\Models\CreditNote;
-use App\Models\CreditNoteItem;
-use App\Models\DiscountCategory;
 use App\Models\Invoice;
-use App\Services\FinancialDocumentAssembly;
 use App\Settings\GeneralSettings;
 use App\Support\ReportStudioPdfBuilder;
 use App\Support\ReportStudioPdfRenderer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -85,199 +82,38 @@ class CreditNoteController extends Controller
         ]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
+    public function create(Request $request, IssueCreditNote $writer): Response|JsonResponse
     {
-        abort_if(! auth()->user()->can('add_credit_notes'), 403, '');
+        abort_unless($request->user()->can('add_credit_notes'), 403);
+        $labId = (int) $request->attributes->get('proposal_laboratory_id');
+        if ($request->wantsJson()) {
+            if (! $request->has('invoice_id')) {
+                return OpenInvoiceOptions::forSite($request);
+            }
+
+            $filter = $request->validate(['invoice_id' => ['required', 'integer', 'min:1']]);
+            $invoice = Invoice::where('lab_id', $labId)->findOrFail($filter['invoice_id']);
+
+            return response()->json($writer->preview($invoice));
+        }
 
         return Inertia::render('CreditNotes/Create', [
-            'reasons' => collect([
-                [
-                    'value' => CreditNote::REASON_RECTIFICATION,
-                    'label' => 'Rectificação',
-                ],
-                [
-                    'value' => CreditNote::REASON_CANCELATION,
-                    'label' => 'Anulação',
-                ],
-            ]),
-            'discount_categories' => collect(DiscountCategory::all())->map(function ($item) {
-                return [
-                    'value' => $item->id,
-                    'label' => $item->symbol,
-                ];
-            }),
-
-            'invoice_record' => Inertia::optional(fn () => collect(Invoice::with('items.itemable.code', 'customer', 'warehouse', 'user', 'invoice_category')->whereId(request()->id)->get())->map(function ($item) {
-                return [
-                    'id' => $item->id,
-                    'date' => $item->date,
-                    'internal_ref' => $item->internal_ref,
-                    'inv_no' => $item->inv_no,
-                    'obs' => $item->obs,
-                    'status' => $item->status,
-                    'use_matrix_price' => $item->use_matrix_price,
-                    'is_original' => $item->is_original,
-                    'exported_saft' => $item->exported_saft,
-                    'type_id' => [
-                        'value' => $item->type_id,
-                        'label' => $item->invoice_category->code,
-                    ],
-                    'customer_id' => [
-                        'value' => $item->customer_id,
-                        'label' => $item->customer->name,
-                    ],
-                    'user_id' => [
-                        'value' => $item->user_id,
-                        'label' => $item->user->name,
-                    ],
-                    'warehouse_id' => [
-                        'value' => $item?->warehouse?->id,
-                        'label' => $item?->warehouse?->address,
-                    ],
-                    'items' => collect($item->items)->map(function ($item) {
-                        return [
-                            'id' => $item->id ?? null,
-                            'invoice_id' => $item->invoice_id ?? null,
-                            'unit_id' => [
-                                'value' => $item->unit_id,
-                                'label' => $item->unit->code,
-                            ],
-                            'exemption_id' => $item->exemption_id ?? null,
-                            'exemption_code' => $item->exemption_code ?? null,
-                            'discount_id' => $item->discount_id,
-                            'item_id' => [
-                                'value' => $item->item_id,
-                                'label' => $item->item_description,
-                                'price' => $item->unit_price + $item->discount_amount,
-                                'tax_id' => $item->tax_id,
-                                'charge_tax' => $item->charge_tax,
-                                'tax_percentage' => $item->tax_percentage,
-                                'exemption_id' => $item->exemption_id,
-                                'exemption_code' => $item->exemption_code,
-                            ],
-                            'item_description' => $item->item_description,
-                            'itemable_id' => [
-                                'value' => $item->itemable_id ?? '',
-                                // 'label' => $item?->itemable?->code?->code ?? '',
-                                'label' => '',
-                            ],
-                            'itemable_type' => $item->itemable_type,
-                            'qty' => $item->qty ?? 1,
-                            'unit_price' => $item->unit_price,
-                            'tax_id' => $item->tax_id,
-                            'total' => $item->total,
-                            'discount_percentage' => $item->discount_percentage,
-                            'discount_amount' => $item->discount_id == 1 ? $item->discount_percentage : $item->discount_amount,
-                            'tax_percentage' => $item->tax_percentage,
-                            'tax_amount' => $item->tax_amount,
-                            'obs' => $item->obs,
-                            'charge_tax' => $item->charge_tax,
-                        ];
-                    }),
-                ];
-            })
-            ),
-        ]);
-    }
-
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(CreditNoteRequest $request)
-    {
-        abort_if(! auth()->user()->can('add_credit_notes'), 403, '');
-
-        // dd(collect($request->safe()->only(['items']))->first());
-        // dd(request()->all());
-
-        DB::transaction(function () use ($request): void {
-            $note = CreditNote::create($request->safe()->except(['items']));
-
-            foreach (collect($request->safe()->only(['items']))->first() as $item) {
-
-                $obj = new CreditNoteItem;
-
-                $obj->note_id = $note->id;
-                $obj->item_id = $item['item_id'];
-                $obj->item_description = $item['item_description'];
-                $obj->exemption_id = $item['exemption_id'];
-                $obj->exemption_code = $item['exemption_code'];
-                $obj->discount_id = $item['discount_id'];
-                $obj->unit_id = $item['unit_id'];
-                $obj->tax_id = $item['tax_id'];
-                $obj->qty = $item['qty'];
-                $obj->unit_price = $item['unit_price'];
-                $obj->total = $item['total'];
-                $obj->charge_tax = $item['charge_tax'];
-                $obj->tax_amount = $item['tax_amount'];
-                $obj->tax_percentage = $item['tax_percentage'];
-                $obj->discount_amount = $item['discount_amount'];
-                $obj->discount_percentage = $item['discount_percentage'];
-                $obj->obs = $item['obs'];
-
-                abort_unless(app(FinancialDocumentAssembly::class)->withLines($note, fn (): bool => $obj->save()), 409);
-
-            }
-
-            if ($note->reason === CreditNote::REASON_CANCELATION && ! is_null($note->invoice_id)) {
-
-                // Find Invoice and Change status to "A - Anulado"
-                $invoice = Invoice::find($note->invoice_id);
-
-                if ($invoice) {
-                    app(FinancialDocumentAssembly::class)->withInvoiceState($invoice, ['status_code'], fn (): bool => $invoice->update([
-                        'status_code' => Invoice::STATUS_CODE_CANCELED,
-                    ]));
-
-                    // Find Invoice Items IDs
-                    $IDs = $invoice->items->pluck('itemable_id')->toArray();
-
-                    // Update Invoiced and Invoice_id fields from Collection Product
-                    CollectionProduct::whereIn('id', $IDs)->update([
-                        'invoiced' => false,
-                        'invoice_id' => null,
-                    ]);
-                }
-            }
-
-            if ($note->reason === CreditNote::REASON_RECTIFICATION && ! is_null($note->invoice_id)) {
-
-                // Find CNote IDs
-                $IDs = $note->items->pluck('itemable_id')->toArray();
-
-                // Update Invoiced and Invoice_id fields from Collection Product
-
-                CollectionProduct::whereIn('id', $IDs)->update([
-                    'invoiced' => true,
-                    'invoice_id' => null,
-                ]);
-            }
-
-        });
-
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+            'contextLabId' => $labId,
+            'reasons' => [
+                ['value' => CreditNote::REASON_RECTIFICATION, 'label' => 'Rectificação'],
+                ['value' => CreditNote::REASON_CANCELATION, 'label' => 'Anulação'],
             ],
         ]);
-
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show($id)
+    public function store(CreditNoteRequest $request, IssueCreditNote $writer): RedirectResponse
     {
-        //
+        $note = $writer->execute($request->user()->id, (int) $request->attributes->get('proposal_laboratory_id'), $request->validated());
+
+        return to_route($request->user()->can('view_credit_notes') ? 'creditnotes.index' : 'creditnotes.create')
+            ->with('success', "Nota de crédito {$note->note_no} emitida.");
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(int $id): Response
     {
         abort_unless(auth()->user()->can('edit_credit_notes'), 403);
@@ -334,22 +170,6 @@ class CreditNoteController extends Controller
         ]);
     }
 
-    public function getNote()
-    {
-        $data = [];
-
-        if (request()->has('q')) {
-            $search = request()->q;
-
-            $data = DB::table('credit_notes')
-                ->select('credit_notes.*')
-                ->where('inv_no', 'LIKE', "%$search%")
-                ->get();
-        }
-
-        return response()->json($data);
-    }
-
     public function getCreditNote(): JsonResponse
     {
         $search = request()->string('q')->trim()->toString();
@@ -374,84 +194,12 @@ class CreditNoteController extends Controller
         return response()->json($data);
     }
 
-    public function getInvoiceData()
+    public function getInvoiceData(Request $request, IssueCreditNote $writer): JsonResponse
     {
-        $data = collect();
+        $filter = $request->validate(['id' => ['nullable', 'integer', 'min:1']]);
+        $invoice = Invoice::where('lab_id', $request->attributes->get('proposal_laboratory_id'))->find($filter['id'] ?? null);
 
-        if (request()->has('id')) {
-
-            $data = collect(Invoice::with('items.itemable.code', 'customer', 'warehouse', 'user', 'invoice_category')->whereId(request()->id)->get())->map(function ($item) {
-                return [
-                    'id' => $item->id,
-                    'date' => $item->date,
-                    'internal_ref' => $item->internal_ref,
-                    'inv_no' => $item->inv_no,
-                    'obs' => $item->obs,
-                    'status' => $item->status,
-                    'use_matrix_price' => $item->use_matrix_price,
-                    'is_original' => $item->is_original,
-                    'exported_saft' => $item->exported_saft,
-                    'type_id' => [
-                        'value' => $item->type_id,
-                        'label' => $item->invoice_category->code,
-                    ],
-                    'customer_id' => [
-                        'value' => $item->customer_id,
-                        'label' => $item->customer->name,
-                    ],
-                    'user_id' => [
-                        'value' => $item->user_id,
-                        'label' => $item->user->name,
-                    ],
-                    'warehouse_id' => [
-                        'value' => $item?->warehouse?->id,
-                        'label' => $item?->warehouse?->address,
-                    ],
-                    'items' => collect($item->items)->map(function ($item) {
-                        return [
-                            'id' => $item->id ?? null,
-                            'note_id' => '',
-                            'unit_id' => [
-                                'value' => $item->unit_id,
-                                'label' => $item->unit->code,
-                            ],
-                            'exemption_id' => $item->exemption_id ?? null,
-                            'exemption_code' => $item->exemption_code ?? null,
-                            'discount_id' => $item->discount_id,
-                            'item_id' => [
-                                'value' => $item->item_id,
-                                'label' => $item->item_description,
-                                'price' => $item->unit_price + $item->discount_amount,
-                                'tax_id' => $item->tax_id,
-                                'charge_tax' => $item->charge_tax,
-                                'tax_percentage' => $item->tax_percentage,
-                                'exemption_id' => $item->exemption_id,
-                                'exemption_code' => $item->exemption_code,
-                            ],
-                            'item_description' => $item->item_description,
-                            'itemable_id' => [
-                                'value' => $item->itemable_id ?? '',
-                                'label' => $item?->itemable?->code?->code ?? '',
-                            ],
-                            'itemable_type' => $item->itemable_type,
-                            'qty' => $item->qty ?? 1,
-                            'unit_price' => $item->unit_price,
-                            'tax_id' => $item->tax_id,
-                            'total' => $item->total,
-                            'discount_percentage' => $item->discount_percentage,
-                            'discount_amount' => $item->discount_id == 1 ? $item->discount_percentage : $item->discount_amount,
-                            'tax_percentage' => $item->tax_percentage,
-                            'tax_amount' => $item->tax_amount,
-                            'obs' => $item->obs,
-                            'charge_tax' => $item->charge_tax,
-                        ];
-                    }),
-                ];
-            });
-
-        }
-
-        return response()->json($data->first() ?? []);
+        return response()->json($invoice ? [$writer->preview($invoice)] : []);
     }
 
     public function getPDF()

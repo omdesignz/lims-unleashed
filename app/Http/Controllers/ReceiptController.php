@@ -6,9 +6,9 @@ use App\Actions\CreateReceipt;
 use App\Actions\SetBillingDocumentsArchived;
 use App\Actions\UpdateFinancialDocumentObservation;
 use App\Http\Requests\FinancialDocumentObservationRequest;
-use App\Http\Requests\ReceiptRequest;
 use App\Http\Requests\SetBillingDocumentsArchivedRequest;
 use App\Http\Resources\FinancialObservationResource;
+use App\Http\Resources\OpenInvoiceOptions;
 use App\Http\Resources\ReceiptResource;
 use App\Models\PaymentCategory;
 use App\Models\Receipt;
@@ -17,7 +17,8 @@ use App\Support\ReportStudioPdfBuilder;
 use App\Support\ReportStudioPdfRenderer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -81,41 +82,36 @@ class ReceiptController extends Controller
         ]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
+    public function create(Request $request): Response|JsonResponse
     {
-        abort_if(! auth()->user()->can('add_receipts'), 403, '');
+        abort_unless($request->user()->can('add_receipts'), 403);
+        $labId = (int) $request->attributes->get('proposal_laboratory_id');
+        if ($request->wantsJson()) {
+            return OpenInvoiceOptions::forSite($request);
+        }
 
         return Inertia::render('Receipts/Create', [
-            'payment_categories' => collect(PaymentCategory::all())->map(function ($item) {
-                return [
-                    'value' => $item->id,
-                    'label' => $item->name,
-                ];
-            }),
+            'payment_categories' => PaymentCategory::orderBy('name')->get(['id as value', 'name as label']),
+            'contextLabId' => $labId,
         ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(ReceiptRequest $request, CreateReceipt $createReceipt)
+    public function store(Request $request, CreateReceipt $createReceipt): RedirectResponse
     {
-        abort_if(! auth()->user()->can('add_receipts'), 403, '');
+        abort_unless($request->user()->can('add_receipts') && ! $request->session()->has('impersonate'), 403);
+        $labId = (int) $request->attributes->get('proposal_laboratory_id');
+        $request->validate([
+            'context_lab_id' => [Rule::requiredIf($request->hasHeader('X-Inertia')), 'integer', Rule::in([$labId])],
+        ], ['context_lab_id.*' => 'O laboratório activo mudou. Reabra o formulário no laboratório correcto.']);
 
-        $createReceipt->execute((int) $request->user()->id,
-            (int) $request->attributes->get('proposal_laboratory_id'),
-            $request->safe()->except(['items']), $request->validated('items'));
+        $receipt = $createReceipt->execute($request->user()->id, $labId, [
+            'customer_id' => $request->input('customer_id.value', $request->input('customer_id')),
+            'warehouse_id' => $request->input('warehouse_id.value', $request->input('warehouse_id')),
+            'obs' => $request->input('obs'),
+        ], $request->array('formatted_items'));
 
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
-            ],
-        ]);
-
+        return to_route($request->user()->can('view_receipts') ? 'receipts.index' : 'receipts.create')
+            ->with('success', 'Recibo '.$receipt->rec_no.' emitido.');
     }
 
     /**
@@ -183,22 +179,6 @@ class ReceiptController extends Controller
                 'message' => trans('gestlab.toasts.record_successfully_restored'),
             ],
         ]);
-    }
-
-    public function getInvoice()
-    {
-        $data = [];
-
-        if (request()->has('q')) {
-            $search = request()->q;
-
-            $data = DB::table('invoices')
-                ->select('invoices.*')
-                ->where('inv_no', 'LIKE', "%$search%")
-                ->get();
-        }
-
-        return response()->json($data);
     }
 
     public function getReceipt(): JsonResponse

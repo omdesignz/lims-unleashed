@@ -5,7 +5,7 @@ import confirmDialog from '@/Components/confirm-dialog.vue'
 import ArchiveMutationFeedback from '@/Components/archive-mutation-feedback.vue'
 import VapTable from '@/Components/vap-table/table.vue'
 import { computed, ref } from 'vue'
-import { router } from '@inertiajs/vue3'
+import { Link, router } from '@inertiajs/vue3'
 import { trans } from 'laravel-vue-i18n'
 import { Trash2 as TrashIcon, Pencil as PencilIcon, Repeat as ArrowPathRoundedSquareIcon, Eye as EyeIcon } from '@lucide/vue'
 import { usePermission } from '@/Composables/usePermissions'
@@ -79,7 +79,7 @@ function confirmAction() {
     <ArchiveMutationFeedback :processing="archive.processing.value" :message="archive.message.value" :failed="archive.failed.value" @refresh="router.reload()" />
     <vap-table
       :key="tableRevision" :model="props.model" :abilities="props.abilities" :data="props.record.data"
-      :columns="columns" :create-action="true" :query="props.query" :filters="filters"
+      :columns="columns" :create-action="true" :filters="filters"
       :initialFilters="props.initialFilters" :initialSortField="props.initialSortField"
       :initialSortDirection="props.initialSortDirection" :initialIncludes="props.initialIncludes"
       :trashedFilter="props.trashedFilter" :trashedOptions="props.trashedOptions"
@@ -87,13 +87,16 @@ function confirmAction() {
       @create-record="router.get(route('proposals.create'))" @update-selected-ids="selectedIDs = $event"
       @execute-bulk-action="requestArchive($event.action, selectedIDs)"
     >
-      <template #column-name="{ row }"><strong class="text-blue-900">{{ row.name }}</strong></template>
+      <template #column-proposal_no="{ row }">
+        <span v-if="row.deleted" class="pl-num">{{ row.proposal_no }}</span>
+        <Link v-else :href="row.links.show_path" class="pl-num font-medium hover:underline">{{ row.proposal_no }}</Link>
+      </template>
       <template #column-actions="{ row }">
         <button v-if="row.deleted && hasPermission('restore_proposals')" type="button" class="ds-table-action"
           :disabled="archive.processing.value" aria-label="Restaurar proposta" @click="requestArchive('restore', [row.id])">
           <ArrowPathRoundedSquareIcon class="h-4 w-4" />
         </button>
-        <button v-if="!row.deleted && hasPermission('edit_proposals')" type="button" class="ds-table-action"
+        <button v-if="!row.deleted && ['PENDING', 'SENT', 'VIEWED', 'REJECTED'].includes(row.status) && hasPermission('edit_proposals')" type="button" class="ds-table-action"
           :disabled="archive.processing.value" aria-label="Editar proposta" @click="router.get(row.links.edit_path)">
           <PencilIcon class="h-4 w-4" />
         </button>

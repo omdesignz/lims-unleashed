@@ -50,11 +50,11 @@ function deleteBoard() {
         </div>
 
         <div class="flex shrink-0 items-center gap-2">
-          <span class="ds-badge ds-badge-neutral gap-1.5">
+          <span class="ds-badge ds-badge-neutral gap-2">
             <ViewColumnsIcon class="h-3.5 w-3.5" />
             {{ board.lists.length }} {{ $t('gestlab.general.labels.kanban.lists') }}
           </span>
-          <span class="ds-badge ds-badge-neutral gap-1.5">
+          <span class="ds-badge ds-badge-neutral gap-2">
             <RectangleStackIcon class="h-3.5 w-3.5" />
             {{ cardCount }} {{ $t('gestlab.general.labels.kanban.cards_count') }}
           </span>

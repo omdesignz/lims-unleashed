@@ -20,26 +20,26 @@
         <div class="ds-field-group">
           <label class="ds-field-label">Categoria <span class="ds-field-required">*</span></label>
           <input v-if="identityLocks.category" id="inventory-item-category" :value="selectedCategory?.label || 'Sem categoria'" readonly class="ds-field" aria-label="Categoria" aria-describedby="inventory-category-lock" />
-          <comboboxEnhanced v-else v-model="selectedCategory" :has-error="Boolean(errorFor('category_id'))" :options="categoryOptions" placeholder="Escolher categoria" />
-          <p v-if="identityLocks.category" id="inventory-category-lock" class="text-[12.5px] text-[var(--pl-muted)]">Categoria fixa: integra a sequência emitida.</p>
+          <Combobox v-else v-model="selectedCategory" :has-error="Boolean(errorFor('category_id'))" :options="categoryOptions" placeholder="Escolher categoria" />
+          <p v-if="identityLocks.category" id="inventory-category-lock" class="text-xs text-[var(--pl-muted)]">Categoria fixa: integra a sequência emitida.</p>
           <p v-if="errorFor('category_id')" class="ds-field-error" role="alert">{{ errorFor('category_id') }}</p>
         </div>
 
         <div class="ds-field-group">
           <label class="ds-field-label">Unidade <span class="ds-field-required">*</span></label>
           <input v-if="identityLocks.unit" id="inventory-item-unit" :value="selectedUnit?.label || 'Sem unidade'" readonly class="ds-field" aria-label="Unidade" aria-describedby="inventory-unit-lock" />
-          <comboboxEnhanced v-else v-model="selectedUnit" :has-error="Boolean(errorFor('unit_id'))" :options="unitOptions" placeholder="Escolher unidade" />
-          <p v-if="identityLocks.unit" id="inventory-unit-lock" class="text-[12.5px] text-[var(--pl-muted)]">Unidade fixa: o item tem existências registadas, incluindo histórico arquivado.</p>
+          <Combobox v-else v-model="selectedUnit" :has-error="Boolean(errorFor('unit_id'))" :options="unitOptions" placeholder="Escolher unidade" />
+          <p v-if="identityLocks.unit" id="inventory-unit-lock" class="text-xs text-[var(--pl-muted)]">Unidade fixa: o item tem existências registadas, incluindo histórico arquivado.</p>
           <p v-if="errorFor('unit_id')" class="ds-field-error" role="alert">{{ errorFor('unit_id') }}</p>
         </div>
 
         <div v-if="isEquipment" class="ds-field-group">
-          <comboboxEnhanced v-model="selectedType" title-label="Tipo de equipamento" :has-error="Boolean(errorFor('type_id'))" :options="typeOptions" placeholder="Escolher tipo" />
+          <Combobox v-model="selectedType" title-label="Tipo de equipamento" :has-error="Boolean(errorFor('type_id'))" :options="typeOptions" placeholder="Escolher tipo" />
           <p v-if="errorFor('type_id')" class="ds-field-error" role="alert">{{ errorFor('type_id') }}</p>
         </div>
 
         <div class="ds-field-group">
-          <comboboxEnhanced v-model="selectedStatus" title-label="Estado" :has-error="Boolean(errorFor('status_id'))" :options="statusOptions" placeholder="Escolher estado" />
+          <Combobox v-model="selectedStatus" title-label="Estado" :has-error="Boolean(errorFor('status_id'))" :options="statusOptions" placeholder="Escolher estado" />
           <p v-if="errorFor('status_id')" class="ds-field-error" role="alert">{{ errorFor('status_id') }}</p>
         </div>
 
@@ -50,17 +50,17 @@
         </div>
 
         <div class="ds-field-group">
-          <comboboxEnhanced v-model="selectedDepartment" title-label="Departamento" :has-error="Boolean(errorFor('department_id'))" :options="departmentOptions" placeholder="Escolher departamento" />
+          <Combobox v-model="selectedDepartment" title-label="Departamento" :has-error="Boolean(errorFor('department_id'))" :options="departmentOptions" placeholder="Escolher departamento" />
           <p v-if="errorFor('department_id')" class="ds-field-error" role="alert">{{ errorFor('department_id') }}</p>
         </div>
 
         <div class="ds-field-group">
-          <comboboxEnhanced v-model="selectedEquipmentCategory" title-label="Classe de equipamento" :has-error="Boolean(errorFor('eq_cat_id'))" :options="equipmentCategoryOptions" placeholder="Se aplicável" />
+          <Combobox v-model="selectedEquipmentCategory" title-label="Classe de equipamento" :has-error="Boolean(errorFor('eq_cat_id'))" :options="equipmentCategoryOptions" placeholder="Se aplicável" />
           <p v-if="errorFor('eq_cat_id')" class="ds-field-error" role="alert">{{ errorFor('eq_cat_id') }}</p>
         </div>
 
         <div class="ds-field-group">
-          <comboboxEnhanced v-model="selectedPackagingCategory" title-label="Tipo de embalagem" :has-error="Boolean(errorFor('packaging_type_id'))" :options="packagingCategoryOptions" placeholder="Se aplicável" />
+          <Combobox v-model="selectedPackagingCategory" title-label="Tipo de embalagem" :has-error="Boolean(errorFor('packaging_type_id'))" :options="packagingCategoryOptions" placeholder="Se aplicável" />
           <p v-if="errorFor('packaging_type_id')" class="ds-field-error" role="alert">{{ errorFor('packaging_type_id') }}</p>
         </div>
 
@@ -161,7 +161,7 @@
 
       <div class="pl-form-grid">
         <div class="ds-field-group pl-span-2">
-          <comboboxEnhanced v-model="selectedSupplier" title-label="Fornecedor principal" :has-error="Boolean(errorFor('supplier_id'))" :options="supplierOptions" placeholder="Escolher fornecedor" />
+          <Combobox v-model="selectedSupplier" title-label="Fornecedor principal" :has-error="Boolean(errorFor('supplier_id'))" :options="supplierOptions" placeholder="Escolher fornecedor" />
           <p v-if="errorFor('supplier_id')" class="ds-field-error" role="alert">{{ errorFor('supplier_id') }}</p>
         </div>
         <div class="ds-field-group pl-span-2">
@@ -186,17 +186,17 @@
         </div>
         <div class="grid content-start gap-3 pt-1">
           <label class="flex items-start gap-3">
-            <CheckboxInput v-model="form.has_safety_documentation" type="checkbox" class="ds-checkbox mt-0.5" />
+            <CheckboxInput v-model="form.has_safety_documentation" type="checkbox" class="ds-checkbox mt-1" />
             <span>
               <span class="block text-sm font-medium">Documentação de segurança</span>
-              <span class="block text-[12.5px] text-[var(--pl-muted)]">Ficha ou evidência técnica disponível.</span>
+              <span class="block text-xs text-[var(--pl-muted)]">Ficha ou evidência técnica disponível.</span>
             </span>
           </label>
           <label class="flex items-start gap-3">
-            <CheckboxInput v-model="form.refrigerated" type="checkbox" class="ds-checkbox mt-0.5" />
+            <CheckboxInput v-model="form.refrigerated" type="checkbox" class="ds-checkbox mt-1" />
             <span>
               <span class="block text-sm font-medium">Conservação refrigerada</span>
-              <span class="block text-[12.5px] text-[var(--pl-muted)]">Exigir localização com controlo térmico.</span>
+              <span class="block text-xs text-[var(--pl-muted)]">Exigir localização com controlo térmico.</span>
             </span>
           </label>
         </div>
@@ -210,18 +210,9 @@
       </header>
 
       <div class="pl-form-grid">
-        <div class="ds-field-group">
-          <datePickerEnhanced v-model="form.last_calibration_date" label="Última calibração" :has-error="Boolean(errorFor('last_calibration_date'))" />
-          <p v-if="errorFor('last_calibration_date')" class="ds-field-error" role="alert">{{ errorFor('last_calibration_date') }}</p>
-        </div>
-        <div class="ds-field-group">
-          <datePickerEnhanced v-model="form.next_calibration_date" label="Próxima calibração" :has-error="Boolean(errorFor('next_calibration_date'))" />
-          <p v-if="errorFor('next_calibration_date')" class="ds-field-error" role="alert">{{ errorFor('next_calibration_date') }}</p>
-        </div>
-        <div class="ds-field-group">
-          <datePickerEnhanced v-model="form.metrology_review_due_at" label="Próxima revisão metrológica" :has-error="Boolean(errorFor('metrology_review_due_at'))" />
-          <p v-if="errorFor('metrology_review_due_at')" class="ds-field-error" role="alert">{{ errorFor('metrology_review_due_at') }}</p>
-        </div>
+        <DateTimePicker v-model="form.last_calibration_date" label="Última calibração" :error="errorFor('last_calibration_date')" />
+        <DateTimePicker v-model="form.next_calibration_date" label="Próxima calibração" :error="errorFor('next_calibration_date')" />
+        <DateTimePicker v-model="form.metrology_review_due_at" label="Próxima revisão metrológica" :error="errorFor('metrology_review_due_at')" />
         <div class="ds-field-group pl-span-2">
           <label class="ds-field-label" for="inventory-metrology-notes">Notas metrológicas</label>
           <textarea id="inventory-metrology-notes" v-model="form.metrology_notes" rows="3" class="ds-field" :aria-invalid="Boolean(errorFor('metrology_notes'))" placeholder="Restrições, decisão de aptidão ou plano de revisão"></textarea>
@@ -237,14 +228,8 @@
       </header>
 
       <div class="pl-form-grid">
-        <div class="ds-field-group">
-          <datePickerEnhanced v-model="form.reagent_expiry_date" label="Data de validade" :has-error="Boolean(errorFor('reagent_expiry_date'))" />
-          <p v-if="errorFor('reagent_expiry_date')" class="ds-field-error" role="alert">{{ errorFor('reagent_expiry_date') }}</p>
-        </div>
-        <div class="ds-field-group">
-          <datePickerEnhanced v-model="form.reagent_open_date" label="Data de abertura" :has-error="Boolean(errorFor('reagent_open_date'))" />
-          <p v-if="errorFor('reagent_open_date')" class="ds-field-error" role="alert">{{ errorFor('reagent_open_date') }}</p>
-        </div>
+        <DateTimePicker v-model="form.reagent_expiry_date" label="Data de validade" :error="errorFor('reagent_expiry_date')" />
+        <DateTimePicker v-model="form.reagent_open_date" label="Data de abertura" :error="errorFor('reagent_open_date')" />
         <div v-for="dimension in packagingDimensions" :key="dimension.key" class="ds-field-group">
           <label class="ds-field-label" :for="'inventory-' + dimension.key">{{ dimension.label }}</label>
           <div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
@@ -283,7 +268,7 @@
           <div v-if="mode === 'create'" class="pl-form-grid p-4">
             <div class="ds-field-group pl-span-2">
               <label class="ds-field-label">Armazém <span class="ds-field-required">*</span></label>
-              <comboboxEnhanced
+              <Combobox
                 :model-value="warehouse.id_obj"
                 :has-error="Boolean(warehouseErrors[index]?.id)"
                 :options="warehouseOptions"
@@ -312,7 +297,7 @@
             <div class="pl-fact"><dt>Ponto de reposição</dt><dd class="pl-num">{{ warehouse.reorder_point }}</dd></div>
           </dl>
 
-          <p v-if="warehouseInfo[index]" class="border-t border-[var(--pl-line)] px-4 py-3 text-[12.5px] text-[var(--pl-muted)]">
+          <p v-if="warehouseInfo[index]" class="border-t border-[var(--pl-line)] px-4 py-3 text-xs text-[var(--pl-muted)]">
             {{ warehouseInfo[index].location?.name || 'Localização não definida' }}
             · {{ warehouseInfo[index].is_refrigerated ? 'Refrigerado' : 'Temperatura ambiente' }}
             · <span class="pl-num">{{ warehouseInfo[index].code || 'Sem código' }}</span>
@@ -343,7 +328,7 @@
         >
           <DocumentPlusIcon class="h-6 w-6 text-[var(--pl-accent-text)]" aria-hidden="true" />
           <span class="mt-3 text-sm font-medium">Escolha ou arraste ficheiros</span>
-          <span class="mt-1 text-[12.5px] text-[var(--pl-muted)]">PDF, imagens e documentos técnicos.</span>
+          <span class="mt-1 text-xs text-[var(--pl-muted)]">PDF, imagens e documentos técnicos.</span>
           <FileInput type="file" multiple class="sr-only" @change="onSelectedFiles" />
         </label>
 
@@ -351,7 +336,7 @@
           <div v-for="(document, index) in documentItems" :key="document.id || document.name || index" class="pl-row">
             <span class="min-w-0">
               <span class="block truncate font-medium">{{ document.name || 'Documento' }}</span>
-              <span class="pl-num block text-[12.5px] text-[var(--pl-muted)]">{{ readableFileSize(document.size || 0) }}</span>
+              <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ readableFileSize(document.size || 0) }}</span>
             </span>
             <button type="button" class="ds-table-action" :disabled="form.processing || attachmentProcessing" :aria-label="document.id ? 'Arquivar documento' : 'Remover ficheiro não guardado'" @click="removeDocument(document, index)">
               <ArchiveBoxIcon v-if="document.id" class="h-4 w-4" aria-hidden="true" />
@@ -387,8 +372,7 @@ import {
   Trash2 as TrashIcon,
   Archive as ArchiveBoxIcon,
 } from '@lucide/vue'
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue'
-import datePickerEnhanced from '@/Components/date-picker-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 

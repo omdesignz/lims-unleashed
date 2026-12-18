@@ -19,6 +19,7 @@ class InventoryNeed extends Model
         'lab_id',
         'requested_by_id',
         'approved_by_id',
+        'reviewed_by_id',
         'inventory_order_id',
         'status',
         'needed_by_date',
@@ -26,6 +27,8 @@ class InventoryNeed extends Model
         'approval_notes',
         'submitted_at',
         'approved_at',
+        'reviewed_at',
+        'review_notes',
         'rejected_at',
     ];
 
@@ -35,6 +38,7 @@ class InventoryNeed extends Model
             'needed_by_date' => 'date',
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',
+            'reviewed_at' => 'datetime',
             'rejected_at' => 'datetime',
         ];
     }
@@ -71,6 +75,11 @@ class InventoryNeed extends Model
     public function approvedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by_id');
+    }
+
+    public function reviewedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by_id');
     }
 
     public function inventoryOrder(): BelongsTo

@@ -32,7 +32,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Broadcasting\Factory as BroadcastingFactory;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Queue\Jobs\DatabaseJob;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -40,18 +39,12 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
-use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\Process\Process;
-use Tests\TestCase;
+use Tests\IsolatedPostgresTestCase;
 use Throwable;
 
-class LaboratoryNotificationCommitTest extends TestCase
+class LaboratoryNotificationCommitTest extends IsolatedPostgresTestCase
 {
-    private ?string $schema = null;
-
-    /** @var array<string, mixed> */
-    private array $originalConnection = [];
-
     private VAPLab $lab;
 
     private User $sender;
@@ -68,24 +61,7 @@ class LaboratoryNotificationCommitTest extends TestCase
     {
         parent::setUp();
 
-        $connection = DB::connection();
-        $this->assertSame('pgsql', $connection->getDriverName());
-        $this->assertSame('lims_unleashed_test', $connection->getDatabaseName());
-        $this->assertSame(0, $connection->transactionLevel(), 'These tests require real root commits, not DatabaseTransactions.');
-        $this->originalConnection = config('database.connections.pgsql');
-        $this->schema = 'notification_commit_'.bin2hex(random_bytes(8));
-        DB::statement('CREATE SCHEMA "'.$this->schema.'"');
         try {
-            config([
-                'database.connections.pgsql.search_path' => $this->schema,
-                'queue.default' => 'database',
-                'cache.default' => 'array',
-                'mail.default' => 'array',
-            ]);
-            DB::purge('pgsql');
-            $this->assertSame(0, Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]), Artisan::output());
-            app(PermissionRegistrar::class)->forgetCachedPermissions();
-
             $this->lab = VAPLab::factory()->create();
             $this->sender = $this->member($this->lab);
             $this->recipient = $this->member($this->lab);
@@ -101,29 +77,6 @@ class LaboratoryNotificationCommitTest extends TestCase
             $this->removeSchema();
             throw $exception;
         }
-    }
-
-    protected function tearDown(): void
-    {
-        try {
-            $this->removeSchema();
-        } finally {
-            parent::tearDown();
-        }
-    }
-
-    private function removeSchema(): void
-    {
-        if ($this->schema === null) {
-            return;
-        }
-        while (DB::connection()->transactionLevel() > 0) {
-            DB::rollBack();
-        }
-        DB::statement('DROP SCHEMA "'.$this->schema.'" CASCADE');
-        config(['database.connections.pgsql' => $this->originalConnection]);
-        DB::purge('pgsql');
-        $this->schema = null;
     }
 
     #[DataProvider('nestedOutcomes')]

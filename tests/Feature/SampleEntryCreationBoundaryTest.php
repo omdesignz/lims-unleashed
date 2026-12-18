@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\VAPLab;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
+use App\Support\ReportDecisionRule;
 use App\Support\SampleEntryValidation;
 use Closure;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -94,6 +96,60 @@ class SampleEntryCreationBoundaryTest extends TestCase
         $this->assertSame($before, VAPSampleEntry::query()->count());
     }
 
+    #[DataProvider('entryModes')]
+    public function test_every_entrypoint_records_the_explicit_rule_agreement(string $mode): void
+    {
+        $payload = $this->creationPayload();
+        $payload['client_submitted_info'] += ['decision_rule' => ReportDecisionRule::SIMPLE,
+            'decision_rule_reference' => 'QA-AGREEMENT-001', 'decision_rule_agreed_with' => 'Cliente QA',
+            'decision_rule_agreed_on' => today()->toDateString(), 'decision_rule_confirmed' => true];
+        $this->submit($mode, $payload)->assertRedirect()->assertSessionHasNoErrors();
+        $entry = VAPSampleEntry::query()->where('lab_id', $this->lab->id)->latest('id')->firstOrFail();
+        $this->assertSame(ReportDecisionRule::SIMPLE, data_get($entry->client_submitted_info, 'decision_rule'));
+        $this->assertSame('QA-AGREEMENT-001', data_get($entry->client_submitted_info, 'decision_rule_agreement.reference'));
+        $this->assertSame($this->operator->id, data_get($entry->client_submitted_info, 'decision_rule_agreement.recorded_by_id'));
+        $this->assertSame($this->customer->id, data_get($entry->client_submitted_info, 'decision_rule_agreement.customer_id'));
+        $this->assertSame($this->warehouse->id, data_get($entry->client_submitted_info, 'decision_rule_agreement.warehouse_id'));
+        $this->assertSame('staff_recorded', data_get($entry->client_submitted_info, 'decision_rule_agreement.source'));
+    }
+
+    #[DataProvider('entryModes')]
+    public function test_rule_agreement_cannot_be_assumed_when_intake_is_submitted(string $mode): void
+    {
+        $payload = $this->creationPayload();
+        $payload['client_submitted_info']['decision_rule'] = ReportDecisionRule::GUARD_BAND;
+        $before = VAPSampleEntry::query()->count();
+        $this->submit($mode, $payload)->assertUnprocessable();
+        $this->assertSame($before, VAPSampleEntry::query()->count());
+    }
+
+    public function test_partial_intake_retains_its_agreement_for_metadata_edits_but_requires_new_evidence_when_the_request_changes(): void
+    {
+        $payload = $this->creationPayload();
+        $payload['client_submitted_info'] = ['decision_rule' => ReportDecisionRule::SIMPLE,
+            'decision_rule_reference' => 'PARTIAL-QA', 'decision_rule_agreed_with' => 'Cliente QA',
+            'decision_rule_agreed_on' => today()->toDateString(), 'decision_rule_confirmed' => true];
+        $this->submit('single', $payload)->assertRedirect()->assertSessionHasNoErrors();
+        $entry = VAPSampleEntry::query()->where('lab_id', $this->lab->id)->latest('id')->firstOrFail();
+        $this->assertNull($entry->collection_product_id);
+        $agreement = $entry->client_submitted_info['decision_rule_agreement'];
+        $correction = array_merge($payload, ['client_submitted_info' => ['lot' => 'CORRECTED-PARTIAL']]);
+        $this->putJson(route('vap_samples.samples.update', $entry), $correction)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame($agreement, $entry->fresh()->client_submitted_info['decision_rule_agreement']);
+        $this->assertSame('CORRECTED-PARTIAL', $entry->fresh()->client_submitted_info['lot']);
+        $changed = $correction;
+        $changed['client_submitted_info']['decision_rule'] = ReportDecisionRule::GUARD_BAND;
+        $this->putJson(route('vap_samples.samples.update', $entry), $changed)->assertUnprocessable()
+            ->assertJsonValidationErrors('client_submitted_info.decision_rule_reference');
+        $other = Customer::query()->create(['name' => 'Other agreement customer']);
+        $changed = array_replace($correction, ['customer_id' => $other->id,
+            'warehouse_id' => Warehouse::query()->create(['customer_id' => $other->id, 'name' => 'Other agreement site'])->id]);
+        $this->putJson(route('vap_samples.samples.update', $entry), $changed)->assertUnprocessable()
+            ->assertJsonValidationErrors('client_submitted_info.decision_rule_confirmed');
+        $this->assertSame($agreement, $entry->fresh()->client_submitted_info['decision_rule_agreement']);
+        $this->assertSame($this->customer->id, $entry->fresh()->customer_id);
+    }
+
     public static function invalidInputs(): array
     {
         $cases = [];
@@ -108,6 +164,10 @@ class SampleEntryCreationBoundaryTest extends TestCase
             ] as $field => $invalid) {
                 $cases[$mode.' '.$field] = [$mode, $field, $invalid];
             }
+        }
+
+        foreach (['single', 'manual'] as $mode) {
+            $cases[$mode.' client_submitted_info.priority'] = [$mode, 'client_submitted_info.priority', 'whenever'];
         }
 
         return $cases;
@@ -195,6 +255,7 @@ class SampleEntryCreationBoundaryTest extends TestCase
         return [
             'analytical link' => ['linked_sample_ids', [2147483647]],
             'release evidence' => ['qc_release', ['decision' => 'released']],
+            'decision rule provenance' => ['decision_rule_agreement', ['source' => 'customer_confirmed', 'recorded_by_id' => 999]],
             'batch attribution' => ['manual_batch_registered_by_id', 2147483647],
             'import actor' => ['imported_by_id', 2147483647],
             'import timestamp' => ['imported_at', '1999-01-01T00:00:00Z'],
@@ -614,6 +675,70 @@ class SampleEntryCreationBoundaryTest extends TestCase
 
         $this->assertSame($before, VAPSampleEntry::query()->count());
         $this->assertNull(data_get($request->fresh()->extra_data, 'validated_sample_entry_id'));
+    }
+
+    #[DataProvider('entryModes')]
+    public function test_failed_registration_rolls_back_the_entire_intake_and_produces_a_form_error(string $mode): void
+    {
+        $before = VAPSampleEntry::count();
+        $accessions = DB::table('collection_product')->count();
+        $created = 0;
+        $failAt = $mode === 'single' ? 1 : 2;
+        Event::listen('eloquent.created: '.VAPSampleEntry::class, function () use (&$created, $failAt): void {
+            if (++$created === $failAt) {
+                throw new RuntimeException('Simulated failure while registering samples.');
+            }
+        });
+        $row = $this->creationPayload();
+        $next = [...$row, 'name' => 'Second intake'];
+        $response = match ($mode) {
+            'single' => $this->submit('single', $row),
+            'manual' => $this->postJson(route('vap_samples.samples.bulk-store'), ['samples' => [$row, $next]]),
+            'spreadsheet' => $this->postJson(route('vap_samples.samples.import'), [
+                'file' => UploadedFile::fake()->createWithContent('two-rows.csv', $this->csv($row).explode("\n", $this->csv($next))[1]."\n"),
+            ]),
+        };
+        $this->assertSame($failAt, $created);
+        $response->assertUnprocessable()->assertJsonValidationErrors($this->errorField($mode, 'sample'))
+            ->assertSessionMissing('sample_id')->assertSessionMissing('type');
+        $this->assertSame($before, VAPSampleEntry::count());
+        $this->assertSame($accessions, DB::table('collection_product')->count());
+    }
+
+    public function test_reception_displays_only_current_authorisations_for_the_active_laboratory(): void
+    {
+        $anotherLab = VAPLab::factory()->create();
+        $other = $this->qualification->replicate();
+        $other->lab_id = $anotherLab->id;
+        $other->department_id = null;
+        $other->save();
+        $this->qualification->update(['authorized_until' => today()]);
+        $this->get(route('vap_samples.index'))->assertInertia(fn ($page) => $page
+            ->where('intakeDepartments', [$this->department->id])
+            ->missing('personnel_qualifications'));
+        $this->assertTrue($this->operator->hasActiveQualificationFor('sample_intake_validation', $this->department->id, $this->lab->id));
+        $this->assertFalse($this->operator->hasActiveQualificationFor('sample_intake_validation', $this->department->id + 1, $this->lab->id));
+        $this->qualification->update(['authorized_until' => today()->subDay()]);
+        $this->get(route('vap_samples.index'))->assertInertia(fn ($page) => $page->where('intakeDepartments', []));
+        $this->qualification->update(['authorized_from' => today()->addDay(), 'authorized_until' => null]);
+        $this->get(route('vap_samples.index'))->assertInertia(fn ($page) => $page->where('intakeDepartments', []));
+        $this->qualification->update(['authorized_from' => today(), 'department_id' => null, 'capability' => '*']);
+        $this->get(route('vap_samples.index'))->assertInertia(fn ($page) => $page->where('intakeDepartments', [null]));
+        $this->assertTrue($this->operator->hasActiveQualificationFor('sample_intake_validation', $this->department->id + 1, $this->lab->id));
+        $this->qualification->update(['is_active' => false]);
+        $this->get(route('vap_samples.index'))->assertInertia(fn ($page) => $page->where('intakeDepartments', []));
+    }
+
+    public function test_new_entry_receipt_exposes_only_its_feedback_and_pdf_identity_on_the_return_page(): void
+    {
+        $this->submit('single', $this->creationPayload())->assertRedirect()->assertSessionHasNoErrors();
+        $entry = VAPSampleEntry::where('name', 'Creation boundary sample')->sole();
+        $this->get(route('vap_samples.index'))->assertInertia(fn ($page) => $page
+            ->where('flash.sample_id', $entry->id)
+            ->where('flash.message', 'A amostra foi registada com sucesso.')
+            ->where('flash.type', 'success')
+            ->missing('flash.active_lab_id'));
+        $this->get(route('vap_samples.index'))->assertInertia(fn ($page) => $page->where('flash', []));
     }
 
     public function test_duplicate_explicit_codes_in_manual_batch_fail_before_any_writes(): void

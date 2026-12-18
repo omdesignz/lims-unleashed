@@ -4,8 +4,11 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSampleLaboratory;
 use App\Traits\ISO17025Revisionable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\Traits\CausesActivity;
 use Spatie\MediaLibrary\HasMedia;
@@ -156,32 +159,31 @@ class QualityCertificate extends Model implements HasMedia
         return Result::whereIn('sample_id', $sampleIDs)->count() == Result::whereIn('sample_id', $sampleIDs)->where('approved_value', '<1')->count();
     }
 
-    public function revisions()
+    public function revisions(): HasMany
     {
         return $this->hasMany(QualityCertificateRevision::class);
     }
 
-    public function currentRevision()
+    public function currentRevision(): HasOne
     {
         return $this->hasOne(QualityCertificateRevision::class)->where('is_current', true);
     }
 
-    public function getCurrentRevisionAttribute()
+    public function scopeReleased(Builder $query): Builder
     {
-        return $this->currentRevision()->first();
+        return $query->whereNotNull('validated_at')
+            ->whereDoesntHave('currentRevision', fn (Builder $revision) => $revision->where('change_type', 'WITHDRAWN'));
     }
 
-    public function getCurrentVersionAttribute()
+    public function revisionKey(): string
     {
-        $revision = $this->currentRevision;
-
-        return $revision ? $revision->version : '1.0';
+        return hash('sha256', json_encode([$this->getKey(), $this->currentRevision?->id,
+            $this->only(['obs', 'extra_data', 'validated_by_id', 'validated_at'])], JSON_THROW_ON_ERROR));
     }
 
-    // Helper method for ISO-compliant updates
-    public function updateWithIsoCompliance(array $attributes, string $changeReason, ?array $approvalData = null)
+    public function getCurrentVersionAttribute(): string
     {
-        return $this->logIsoChange($attributes, $changeReason, $approvalData);
+        return $this->currentRevision?->version ?? 'Original';
     }
 
     public function getValidationSignatureUrlAttribute(): string

@@ -11,11 +11,13 @@
     }
 @endphp
 <!DOCTYPE html>
-<html class="h-full">
+<html lang="pt-AO" class="h-full">
 <head>
     <meta charset="utf-8" />
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="preload" as="font" type="font/woff2" href="{{ Vite::asset('resources/fonts/tasa-orbiter/tasa-orbiter-latin-wght-normal.woff2') }}" crossorigin>
+    <link rel="preload" as="font" type="font/woff2" href="{{ Vite::asset('resources/fonts/geist-mono/geist-mono-latin-wght-normal.woff2') }}" crossorigin>
     <meta name="application-name" content="{{ $whiteLabelAppName }}">
     <meta name="theme-color" content="#ffffff">
     <meta name="passkeys-authentication-options-url" content="{{ route('passkeys.authentication_options') }}">
@@ -32,12 +34,13 @@
         (function () {
             try {
                 // Plano is light by default; dark is an explicit, remembered choice.
-                var theme = window.localStorage.getItem('theme');
+                var saved = @js(data_get($page, 'props.auth.user.theme'));
+                var theme = saved === 'light' || saved === 'dark' ? saved : window.localStorage.getItem('theme');
                 var dark = theme === 'dark';
 
                 document.documentElement.classList.toggle('dark', dark);
                 document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-                document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#070f1c' : '#ffffff');
+                document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#061f46' : '#ffffff');
             } catch (error) {
                 // Theme boot should never block the application shell.
             }

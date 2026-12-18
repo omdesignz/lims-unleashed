@@ -3,7 +3,51 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
 import { THEME_CHROME, applyThemeToDocument, resolveInitialDark } from '../../resources/js/Composables/useTheme.js'
-import { areaGlyphs, bottomBarAreas } from '../../resources/js/Support/navigationAreas.js'
+import { activeNavigationHref, areaGlyphs, areaKeyForPath, bottomBarAreas, fitAreaStrip, navigationAreas } from '../../resources/js/Support/navigationAreas.js'
+
+test('navigation highlights the actual route, including personal aliases and catalogue filters', () => {
+  const links = [
+    '/dashboard', '/users', '/users/help', '/notification-preferences', '/security',
+    '/vap-inventory/orders', '/vap-inventory/transfers', '/vap-proposals', '/vap-proposals/templates',
+    '/vap-inventory/items', '/vap-inventory/items?inventory_type=equipment', '/vap-inventory/items?inventory_type=material',
+    '/counteranalysis', '/occurrenceorigins', '/occurrencecategories', '/vap-samples/queue', '/vap-samples',
+    '/vap-samples/reports', '/vap-samples/reports?sample_scope=internal_qc', '/maintenance/tasks',
+  ]
+  const areas = navigationAreas(links.map(href => ({ href: 'https://lims.test' + href, label: href })))
+  for (const [key, url, target] of [
+    ['home', '/users/profile?guia=1', '/security'],
+    ['home', '/users/security?guia=1#two-factor', '/security'],
+    ['home', '/users/help', '/users/help'],
+    ['home', '/notification-preferences', '/notification-preferences'],
+    ['admin', '/users/1/edit', '/users'],
+    ['quality', '/occurrenceorigins/42/edit', '/occurrenceorigins'],
+    ['quality', '/occurrencecategories', '/occurrencecategories'],
+    ['analysis', '/counteranalysis', '/counteranalysis'],
+    ['samples', '/vap-samples?edit=42', '/vap-samples'],
+    ['samples', '/vap-samples/dashboard', '/vap-samples'],
+    ['samples', '/vap-samples/queue?due=overdue', '/vap-samples/queue'],
+    ['samples', '/vap-samples/42', '/vap-samples/queue'],
+    ['samples', '/vap-samples/reports?sample_scope=internal_qc', '/vap-samples/reports?sample_scope=internal_qc'],
+    ['inventory', '/vap-inventory/items?guia=1&inventory_type=equipment', '/vap-inventory/items?inventory_type=equipment'],
+    ['inventory', '/vap-inventory/items?inventory_type=material&page=2', '/vap-inventory/items?inventory_type=material'],
+    ['inventory', '/vap-inventory/items?search=Luanda', '/vap-inventory/items'],
+    ['inventory', '/maintenance-tasks/import', '/maintenance/tasks'],
+    ['commercial', '/proposals/1/show', '/vap-proposals'],
+    ['commercial', '/proposaltemplates', '/vap-proposals/templates'],
+    ['commercial', '/proposalcomplianceagreements', '/vap-proposals'],
+    ['inventory', '/iorders/2/show', '/vap-inventory/orders'],
+    ['inventory', '/itransfers/7/edit', '/vap-inventory/transfers'],
+  ]) {
+    assert.equal(areaKeyForPath(url), key, url)
+    assert.equal(activeNavigationHref(areas.find(area => area.key === key), url), 'https://lims.test' + target, url)
+  }
+  assert.equal(activeNavigationHref(areas[0], '/users/42'), null)
+  assert.equal(areaKeyForPath('/proposals-old'), null)
+  assert.equal(areaKeyForPath('/itransactiontypes'), 'inventory')
+  assert.equal(areaKeyForPath('/messages/create'), 'home')
+  assert.equal(activeNavigationHref(null, '/dashboard'), null)
+  assert.equal(areas.flatMap(a => a.sections.flatMap(section => section.items)).length, links.length)
+})
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 
@@ -68,8 +112,8 @@ test('applying a theme also recolours the browser chrome to the shell canvas', (
     delete globalThis.document
   }
 
-  assert.match(appCss, new RegExp(`--pl-bg: ${THEME_CHROME.light};`))
-  assert.match(appCss, new RegExp(`--pl-bg: ${THEME_CHROME.dark};`))
+  assert.match(appCss, new RegExp(`--paper: ${THEME_CHROME.light};`))
+  assert.match(appCss, new RegExp(`--ink: ${THEME_CHROME.dark};`))
   assert.match(appBlade, new RegExp(`dark \\? '${THEME_CHROME.dark}' : '${THEME_CHROME.light}'`))
 })
 
@@ -81,7 +125,8 @@ test('the theme toggle is one tap away in the staff bar and the portal header', 
 
 test('phones keep pinch-zoom and get 16px fields so focusing a field does not zoom the page', () => {
   assert.doesNotMatch(appBlade, /maximum-scale|user-scalable/)
-  assert.match(appCss, /@media \(pointer: coarse\) \{\n  :root \{[^}]*--ds-field-font-size: 16px;/)
+  assert.match(appCss, /--type-lead: 1rem;/)
+  assert.match(appCss, /@media \(pointer: coarse\) \{\n  :root \{[^}]*--ds-field-font-size: var\(--type-lead\);/)
   assert.match(appCss, /font-size: var\(--ds-field-font-size\) !important;/)
 })
 
@@ -95,11 +140,51 @@ test('phone navigation carries glyphs, the primary action and room for the safe 
   assert.match(appCss, /\.pl-main \{ padding-bottom: var\(--bottombar-height\); \}/)
 })
 
-test('the area strip keeps the current area in view and marks hidden areas with a fade', () => {
-  assert.match(areaBar, /strip\.toggleAttribute\('data-more-after', /)
+test('areas that do not fit move to a "more areas" list of links instead of a hidden scroll', () => {
   assert.match(areaBar, /<nav class="pl-areas" aria-label="Áreas">/)
-  assert.match(areaBar, /watch\(\(\) => props\.activeAreaKey/)
-  assert.match(appCss, /\.pl-areas\[data-more-after\] \{ mask-image/)
+  assert.match(areaBar, /:data-overflow="isKept\(index\) \? undefined : ''"/)
+  assert.match(areaBar, /aria-controls="more-areas"/)
+  assert.match(areaBar, /:aria-expanded="moreOpen \? 'true' : 'false'"/)
+  assert.match(areaBar, /:aria-label="`Mais áreas \(\$\{overflowAreas\.length\}\)`"/)
+  assert.match(areaBar, /<ul v-show="moreOpen" id="more-areas" class="ds-floating-panel pl-more-panel">/)
+  assert.match(areaBar, /fitAreaStrip\(widths, roomWithMore \+ moreWidth, roomWithMore, activeIndex\)/)
+  assert.match(areaBar, /watch\(\(\) => \[props\.activeAreaKey, props\.areas\.length\]/)
+  // Navigation, not an application menu: plain links in the Tab order.
+  assert.doesNotMatch(areaBar, /role="menu"|role="menuitem"/)
+  assert.doesNotMatch(areaBar, /data-more-after|scrollLeft/)
+  assert.match(appCss, /\.pl-top:not\(\.is-measuring-areas\) \.pl-area\[data-overflow\]/)
+  assert.match(appCss, /\.pl-areas-strip \{[^}]*overflow-x: clip;/)
+})
+
+test('on phones the next-step bar keeps one row for a single action and drops back-to-list links', () => {
+  assert.match(appCss, /\.pl-nextbar \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto;/)
+  assert.match(appCss, /\.pl-nextbar-text \{ display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3;/)
+  assert.match(appCss, /\.pl-nextbar \.pl-nextbar-back \{ display: none; \}/)
+  assert.match(appCss, /\.pl-nextbar-actions:has\(> :nth-child\(2 of :not\(\.pl-nextbar-back\)\)\) \{ grid-column: 1 \/ -1; width: 100%; \}/)
+  assert.match(read('resources/js/Pages/VAPSamples/Show.vue'), /class="ds-button ds-button-quiet pl-nextbar-back">Voltar à fila</)
+  assert.match(read('resources/js/Pages/Inventory/Show.vue'), /class="ds-button ds-button-quiet pl-nextbar-back">Voltar ao registo</)
+})
+
+test('phone record cards leave out fields with nothing recorded', () => {
+  const register = read('resources/js/Components/records-table.vue')
+  assert.match(register, /:data-blank="index > 0 && isBlankCell\(field, row\) \? '' : undefined"/)
+  assert.match(register, /if \(slots\[`cell-\$\{field\.value\}`\]\) \{\n {4}return false;/)
+  assert.match(appCss, /\.pl-stack-table > tbody > tr > td\[data-blank\] \{ display: none; \}/)
+})
+
+test('the area strip keeps every area that fits, in order, and never hides the current one', () => {
+  const widths = [60, 100, 80, 120, 110, 100, 100, 70]
+
+  assert.deepEqual(fitAreaStrip(widths, 800, 750, 0), [0, 1, 2, 3, 4, 5, 6, 7])
+  assert.deepEqual(fitAreaStrip(widths, 500, 452, 1), [0, 1, 2, 3])
+  assert.deepEqual(fitAreaStrip(widths, 500, 452, -1), [0, 1, 2, 3])
+  // The current area is past the fold: the areas just before it give way first.
+  assert.deepEqual(fitAreaStrip(widths, 500, 452, 6), [0, 1, 2, 6, 7])
+  assert.deepEqual(fitAreaStrip(widths, 500, 452, 7), [0, 1, 2, 3, 7])
+  // Sub-pixel widths that only just fit still count as fitting.
+  assert.deepEqual(fitAreaStrip([100.3, 100.3], 200.9, 160, 0), [0, 1])
+  // A current area wider than the room still keeps its place.
+  assert.deepEqual(fitAreaStrip([300, 300], 400, 250, 1), [1])
 })
 
 const cell = (text = '', { colSpan = 1, rowSpan = 1, hidden = '' } = {}) => ({
@@ -148,15 +233,40 @@ test('matrices, self-stacking registers and headless tables keep their grid', as
   }
 })
 
+test('phone records reserve a selection column and keep the page checkbox visible to keyboard users', () => {
+  const records = read('resources/js/Components/records-table.vue')
+  assert.match(records, /<th scope="col" class="md:w-10">/)
+  assert.match(appCss, /\.pl-stack-table input\.ds-checkbox[^}]*width: 24px !important; height: 24px !important;/)
+  assert.match(records, /<label class="pl-stack-select">\s*<span class="md:sr-only">{{ \$t\("gestlab.general.buttons.select_all"\) }}/)
+  assert.match(records, /:indeterminate="selectedRecordIds.length > 0 && !allVisibleSelected"/)
+  assert.match(records, /<td class="pl-stack-check">\s*<label>\s*<CheckboxInput/)
+  assert.doesNotMatch(appCss, /\.pl-stack-table > thead \{[^}]*clip-path:|td\.pl-stack-check \{[^}]*position: absolute/)
+  assert.match(appCss, /\.pl-stack-table > tbody > tr \{[^}]*grid-template-columns: minmax\(0, 1fr\) 48px;/)
+  assert.match(appCss, /td\.pl-stack-check \{[^}]*grid-area: 1 \/ 2;/)
+  assert.match(appCss, /td\.pl-stack-check \+ td \{ grid-area: 1 \/ 1;/)
+  assert.match(appCss, /\.pl-stack-check label \{[^}]*min-height: 44px;/)
+})
+
 test('stacked rows release the layered table and utility rules that would keep them in a grid', () => {
   assert.match(appCss, /@layer base \{\n  @media \(max-width: 639px\) \{\n    \.ds-data-table\[data-stack\] > tbody > tr > td \{ max-width: none !important;[^}]*padding: 0 !important;[^}]*white-space: normal !important; \}/)
   assert.match(appCss, /@media \(hover: none\) \{\n  \.pl-row-go \{ opacity: 1; \}/)
   assert.match(read('resources/js/Components/tables/DataTable.vue'), /:data-stack="stackable \|\| undefined"/)
 })
 
-test('filter cells become one swipeable strip on phones and keep the chosen cell in view', () => {
-  assert.match(appCss, /\.pl-cells:is\(\[role="group"\], :has\(> button\.pl-cell, > a\.pl-cell\)\) \{\n    display: flex;\n    overflow-x: auto;/)
-  assert.match(read('resources/js/Components/plano/StateCells.vue'), /watch\(\(\) => props\.modelValue, \(\) => nextTick\(revealChosen\)\)/)
+test('breadcrumb links have a minimum target and field errors use legible sentence case', () => {
+  assert.match(appCss, /\.pl-crumbs a \{[^}]*min-width: 24px; min-height: 24px/)
+  assert.match(appCss, /\.ds-field-error \{[^}]*var\(--type-body\)[^}]*text-transform: none;[^}]*overflow-wrap: anywhere;/)
+  for (const page of ['Media/Index', 'Media/Create']) {
+    assert.match(read('resources/js/Pages/' + page + '.vue'), /<template>\s*<div class="pl-page">/)
+  }
+})
+
+test('phone status filters wrap, preserve selection and never hide choices beyond the viewport', () => {
+  assert.match(appCss, /\.pl-filters \{ display: flex; flex-wrap: wrap;/)
+  assert.match(appCss, /\.pl-filters > button\.pl-cell \{[^}]+min-height: 44px/)
+  const cells = read('resources/js/Components/plano/StateCells.vue')
+  assert.match(cells, /:aria-pressed="props.modelValue === item.key"/)
+  assert.doesNotMatch(cells, /scrollLeft|layout-id/)
 })
 
 test('the chart palette keeps neighbouring series apart; the builder flags confusable choices', async () => {
@@ -170,4 +280,37 @@ test('the chart palette keeps neighbouring series apart; the builder flags confu
   assert.deepEqual(confusablePairs([{ name: 'Entradas', color: '#008300' }, { name: 'Saídas', color: '#eb6834' }]), [{ first: 'Entradas', second: 'Saídas', reason: 'cvd' }])
   assert.deepEqual(confusablePairs([{ name: 'A', color: '#087cf0' }, { name: 'B', color: '#0a7ef2' }]), [{ first: 'A', second: 'B', reason: 'normal' }])
   assert.equal(Math.round(colourDistance('#000000', '#ffffff')), 100)
+})
+
+test('dossier steps stack within narrow panels and stay readable above the action bar', () => {
+  assert.match(appCss, /\.pl-journey \{[^}]*container-type: inline-size/)
+  assert.match(appCss, /@container \(width < 52rem\) \{\s*\.pl-step \{[^}]*grid-column: 1 \/ -1/)
+  assert.match(appCss, /html:has\(\.pl-nextbar\) \{ scroll-padding-bottom: calc\(var\(--bottombar-height\)/)
+})
+
+test('first render uses the active language, local preloaded type and the chosen action colour', () => {
+  const app = read('resources/js/app.js')
+  assert.match(app, /await new Promise[\s\S]*app.use\(i18nVue[\s\S]*onLoad:[\s\S]*ready\(\)[\s\S]*\.mount\(el\)/)
+  assert.match(app, /document.documentElement.lang = "pt-AO"/)
+  assert.match(app, /progress: false/)
+  assert.match(app, /document\.createElement\('progress'\)[\s\S]*progress\.className = 'pl-navigation-progress'/)
+  assert.match(appCss, /\.pl-navigation-progress \{[^}]*color: var\(--pl-accent-text\);/)
+  assert.match(appCss, /prefers-reduced-motion: no-preference\) \{\s*\.pl-navigation-progress:indeterminate/)
+  for (const family of ['tasa-orbiter', 'geist-mono']) {
+    assert.ok(appBlade.includes(`Vite::asset('resources/fonts/${family}/${family}-latin-wght-normal.woff2')`))
+  }
+})
+
+test('sample shortcuts and tags distinguish the current task and keep scientific case', () => {
+  assert.match(areaBar, /receiving \? route\('vap_samples.queue'\) : route\('vap_samples.index'\)/)
+  assert.match(areaBar, /:aria-label="receiving \? 'Fila de amostras' : 'Receber amostra'"/)
+  assert.match(sidebar, /lab-context.switch.*preserveState: false/)
+  assert.match(appCss, /\.ds-chip \{[^}]*text-transform: none;[^}]*overflow-wrap: anywhere;/)
+})
+
+test('reduced motion removes entry animations, delayed transitions and smooth scrolling', () => {
+  const overrides = appCss.slice(appCss.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
+  assert.match(overrides, /animation: none !important;/)
+  assert.match(overrides, /transition: none !important;/)
+  assert.match(overrides, /scroll-behavior: auto !important;/)
 })

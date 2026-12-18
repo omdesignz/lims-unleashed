@@ -1,3 +1,4 @@
+import { maintenancePeriod, maintenanceState } from '../../resources/js/Pages/VAPMaintenance/taskPresentation.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -105,8 +106,11 @@ test('reporting UI uses honest summaries, canonical exports, date-only status an
   assert.match(index, /Vencem este mês/)
   assert.match(index, /stats\?\.total_cost/)
   assert.doesNotMatch(index, /monthly_average|exportFields|window.open/)
-  assert.match(index, /task.days_until_due \?\? Infinity/)
-  assert.match(dashboard, /task.days_until_due \?\? Infinity/)
+  for (const source of [index, dashboard, read('Pages/VAPMaintenance/Tasks/Show.vue')]) {
+    assert.match(source, /maintenanceState\((props\.)?task\)/)
+    assert.match(source, /<StatusChip :tone="(task\.)?due.tone"/)
+    assert.doesNotMatch(source, /new Date\(task.due_date\)|T12:00:00/)
+  }
   assert.match(dashboard, /type: 'calendar'/)
   assert.match(dashboard, /Descarregar agenda em Excel/)
   assert.doesNotMatch(dashboard, /report_type: 'schedule'|filters: JSON.stringify|Concluído através do painel/)
@@ -141,4 +145,19 @@ test('PDF reports are controlled documents built from renderer-compatible blocks
     assert.doesNotMatch(source, /<style|hero|color: #/)
     assert.doesNotMatch(source, /<span class="(?:summary-label|summary-value|task-pill)">/)
   }
+})
+
+test('the same due dates, missing data, archiving and completion produce consistent descriptions', () => {
+  for (const [days, label, tone] of [[-1, 'Atrasada', 'bad'], [0, 'Vence hoje', 'wait'], [1, 'Vence amanhã', 'wait'],
+    [7, 'Vence em 7 dias', 'wait'], [8, 'Próxima', 'run'], [30, 'Próxima', 'run'], [31, 'Agendada', 'neutral']]) {
+    const state = maintenanceState({ days_until_due: days, due_date: '1999-01-01' })
+    assert.equal(state.label, label)
+    assert.equal(state.tone, tone)
+  }
+  assert.equal(maintenanceState({ days_until_due: null }).label, 'Sem prazo')
+  assert.equal(maintenanceState({ due_date: '1999-01-01' }).tone, 'bad')
+  assert.equal(maintenanceState({ is_executed: true, days_until_due: -2 }).tone, 'ok')
+  assert.equal(maintenanceState({ deleted_at: '2026-12-15', is_executed: true }).label, 'Arquivada')
+  assert.equal(maintenancePeriod({ periodicity: '1', periodicity_unit: 'months' }), '1 mês')
+  assert.equal(maintenancePeriod({ periodicity: 3, periodicity_unit: 'months' }), '3 meses')
 })

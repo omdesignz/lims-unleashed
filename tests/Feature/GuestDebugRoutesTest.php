@@ -10,7 +10,8 @@ use Tests\TestCase;
 
 /**
  * Development shortcuts once answered without sign-in: a report template, a
- * raw database record and two views fed from the first record found.
+ * raw database record, two views fed from the first record found, and a
+ * listing of every model's menu name and abilities.
  */
 class GuestDebugRoutesTest extends TestCase
 {
@@ -21,7 +22,7 @@ class GuestDebugRoutesTest extends TestCase
      */
     public static function retiredPaths(): array
     {
-        return ['report template' => ['/sgs'], 'raw record' => ['/cast'], 'label sheet' => ['/labels'], 'analysis sheet' => ['/multiple-sample-analysis']];
+        return ['report template' => ['/sgs'], 'raw record' => ['/cast'], 'label sheet' => ['/labels'], 'analysis sheet' => ['/multiple-sample-analysis'], 'model and ability listing' => ['/models']];
     }
 
     #[DataProvider('retiredPaths')]

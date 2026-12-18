@@ -202,7 +202,7 @@ function valueOrDash(value) {
               <BaseInput
                 v-model="filterState.search"
                 type="search"
-                class="ds-field w-full pl-9"
+                class="ds-field w-full pl-10"
                 placeholder="Amostra, código, cliente ou parâmetro"
               />
             </span>

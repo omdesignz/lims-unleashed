@@ -203,6 +203,7 @@
 </template>
 
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import { commercialDocumentThemeClasses } from '@/Composables/useCommercialDocumentTheme'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import { Link, useForm } from '@inertiajs/vue3'
@@ -247,7 +248,7 @@ const defaults = {
 const form = useForm(Object.fromEntries(Object.entries(defaults).map(([key, value]) => [
   key, props.task?.[key] ?? value,
 ])))
-form.due_date = String(form.due_date).slice(0, 10)
+form.due_date = laboratoryDate(form.due_date)
 
 const fieldClass = (field) => [
   'ds-field',

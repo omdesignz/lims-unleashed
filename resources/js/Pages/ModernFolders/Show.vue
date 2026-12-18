@@ -37,7 +37,7 @@
   import Layout from "@/Shared/Layouts/Layout.vue";
   import FilemanagerLayout from "@/Shared/Layouts/FilemanagerLayout.vue";
   import { router } from '@inertiajs/vue3';
-  import axios from 'axios';
+  import axios from '@/lib/http';
   import breadcrumbs from '@/Components/breadcrumbs.vue';
   import folderItem from '@/Pages/Folders/folder-item.vue';
   import { commercialDocumentThemeClasses } from "@/Composables/useCommercialDocumentTheme";

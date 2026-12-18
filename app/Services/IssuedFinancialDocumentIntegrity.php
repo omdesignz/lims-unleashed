@@ -14,15 +14,63 @@ use App\Models\InvoiceReceipt;
 use App\Models\Quote;
 use App\Models\QuoteItem;
 use App\Models\Receipt;
+use App\Support\DocumentSignature;
+use Brick\Math\BigDecimal;
 use DateTimeInterface;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class IssuedFinancialDocumentIntegrity
 {
     public function __construct(private readonly FinancialDocumentAssembly $assembly) {}
+
+    /** @param class-string<Invoice|CreditNote|Receipt|Quote> $class */
+    public function sign(string $class, int $id, DocumentSignature $signer): void
+    {
+        DB::transaction(function () use ($class, $id, $signer): void {
+            $document = $class::query()->lockForUpdate()->findOrFail($id);
+            if (filled($document->unique_hash)) {
+                return;
+            }
+
+            $expected = Arr::except($document->getAttributes(), ['updated_at']);
+            if ($document instanceof Invoice && $document->invoice_category?->code === 'FR') {
+                $expected['paid_date'] = now()->toDateString();
+                if (! $document->update(['paid_date' => $expected['paid_date']])
+                    || Arr::except($document->fresh()->getAttributes(), ['updated_at']) !== $expected) {
+                    throw new LogicException('Cash invoice content changed during payment-date initialization.');
+                }
+            }
+
+            $lines = $document->items()->orderBy('id')->lockForUpdate()->get();
+            $before = $lines->map(fn (Model $line): array => $line->getAttributes())->all();
+            [$number, $series, $total] = match ($class) {
+                Quote::class => [$document->quote_no, ['quote_month'], $document->total],
+                Invoice::class => [$document->inv_no, ['type_id', 'invoice_month'], $document->total],
+                CreditNote::class => [$document->note_no, ['note_month'], $document->total],
+                Receipt::class => [$document->rec_no, ['rec_month'],
+                    (string) BigDecimal::sum(0, ...$lines->pluck('paid_amount')->all())->strippedOfTrailingZeros()],
+            };
+            $previousHash = $class::withoutGlobalScope('financial_laboratory')->withTrashed()
+                ->where($document->only($series))->where('id', '<', $document->id)
+                ->whereNotNull('unique_hash')->where('unique_hash', '!=', '')->latest('id')->value('unique_hash');
+            $payload = implode(';', [$document->date, $document->created_at->toDateTimeLocalString(), $number, $total, $previousHash]);
+            $expected['unique_hash'] = $signer->sign($payload);
+            if (blank($expected['unique_hash'])) {
+                throw new LogicException('Document signing did not produce a signature.');
+            }
+            $document->unique_hash = $expected['unique_hash'];
+            if (! $document->save()
+                || Arr::except($document->fresh()->getAttributes(), ['updated_at']) !== $expected
+                || $document->items()->withTrashed()->orderBy('id')->get()->map(fn (Model $line): array => $line->getAttributes())->all() !== $before) {
+                throw new LogicException('Document content, lines or signature changed during signing.');
+            }
+        });
+    }
 
     /** @param list<string> $decimalFields */
     public function assertCreationIntent(Model $intended, Model $persisted, array $decimalFields = []): void

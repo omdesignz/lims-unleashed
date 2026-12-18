@@ -2,21 +2,30 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\RegularizeMissingAnalyticalScope;
 use App\Actions\SetAnalysisArchived;
+use App\Enums\ResultApprovalChain;
+use App\Http\Requests\RegularizeMissingAnalyticalScopeRequest;
 use App\Http\Resources\AnalysisResource;
 use App\Models\Analysis;
 use App\Models\CollectionProduct;
 use App\Models\Department;
+use App\Models\Parameter;
 use App\Models\ReportStudioTemplate;
+use App\Models\Result;
 use App\Models\User;
 use App\Services\IssuedAnalyticalScope;
+use App\Services\LaboratoryApprovalChain;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\LaboratoryWorksheetAccess;
 use App\Services\SampleLaboratoryAccess;
+use App\Support\PersonnelQualificationGate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\QueryBuilder\QueryBuilder;
@@ -28,6 +37,7 @@ class AnalysisController extends Controller
         private readonly LaboratoryWorkflowOwnership $ownership,
         private readonly LaboratoryWorksheetAccess $worksheets,
         private readonly IssuedAnalyticalScope $issuedScope,
+        private readonly LaboratoryApprovalChain $approvalChains,
     ) {}
 
     /** @return Builder<Analysis> */
@@ -47,31 +57,51 @@ class AnalysisController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $this->readOperator('view_analysis');
 
-        $category = request()->query('category', 'insert');
+        $filters = $request->validate([
+            'department' => ['nullable', is_array($request->input('department')) ? 'array' : 'integer'],
+            'department.value' => ['required_with:department.label', 'nullable', 'integer'],
+            'sort' => ['nullable', 'string'],
+            'filter' => ['nullable', 'array'],
+            'filter.status' => ['nullable', 'boolean'],
+            'filter.trashed' => ['nullable', 'in:with,only,without'],
+            'filter.col_date' => ['nullable', 'array:start,end'],
+            'filter.col_date.start' => ['nullable', 'date_format:Y-m-d'],
+            'filter.col_date.end' => ['nullable', 'date_format:Y-m-d', ...($request->filled('filter.col_date.start') ? ['after_or_equal:filter.col_date.start'] : [])],
+            'filter.globalFilter' => ['nullable', 'string', 'max:255'],
+            'globalFilter' => ['nullable', 'string', 'max:255'],
+            'includes' => ['nullable', 'array'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+        $department = $filters['department'] ?? null;
+        $department = is_array($department) ? ($department['value'] ?? null) : $department;
+        $sort = $filters['sort'] ?? '';
+        $category = $request->query('category', 'insert');
         $category = in_array($category, ['insert', 'verify', 'approve', 'archived'], true) ? $category : 'insert';
+        $chain = $this->approvalChains->active();
+        if ($category === 'verify' && ! $chain->requiresVerification()) {
+            $category = 'approve';
+        }
         $scope = ucfirst($category);
 
         $baseQuery = $this->records()
-            ->{$scope}()
+            ->{$scope}($chain)
             ->with('department', 'sample.collection.collection.collection', 'sample.collection.collection.sampleEntry', 'profile', 'type', 'code', 'product')
-            ->when(! is_null(request()->department), function ($query) {
-                $query->where('department_id', request()->input('department.value'));
-            });
+            ->when($department !== null, fn (Builder $query): Builder => $query->where('department_id', $department));
 
-        // Let QueryBuilder apply the category filter from request
         $records = QueryBuilder::for($baseQuery)
             ->allowedFilters(Analysis::getAllowedFilters())
             ->allowedSorts(Analysis::getAllowedSorts())
             ->orderBy('analysis.id')
-            ->paginate(request()->query('per_page', 10));
+            ->paginate($filters['per_page'] ?? 10)
+            ->withQueryString();
 
         return Inertia::render('Analysis/Index', [
             'record' => AnalysisResource::collection($records),
-            'departments' => Department::all()->map(fn ($item) => [
+            'departments' => Department::query()->orderBy('name')->get(['id', 'name'])->map(fn ($item) => [
                 'value' => $item->id,
                 'label' => $item->name,
             ]),
@@ -81,11 +111,10 @@ class AnalysisController extends Controller
                 'code.code' => '',
                 'created_at' => '',
                 'globalFilter' => '',
-                // 'category' => 'insert',  // Default category
                 'col_date' => ['start' => null, 'end' => null],
             ]),
-            'initialSortField' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? ltrim(request()->query('sort'), '-') : request()->query('sort')) : '',
-            'initialSortDirection' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? 'desc' : 'asc') : 'asc',
+            'initialSortField' => ltrim($sort, '-'),
+            'initialSortDirection' => str_starts_with($sort, '-') ? 'desc' : 'asc',
             'initialIncludes' => request()->query('includes', []),
             'initialGlobalFilter' => request()->query('globalFilter', ''),
             'per_page' => request()->query('per_page', 10),
@@ -95,6 +124,7 @@ class AnalysisController extends Controller
                 'description' => 'Registe a amostra na recepção para gerar os códigos e as análises a partir do âmbito autorizado.',
                 'create_sample_url' => route('vap_samples.index'),
             ],
+            'approval_stages' => $chain->stages(),
             'trashedFilter' => true,
             'trashedOptions' => Analysis::getTrashedOptions(),
             'fields' => Analysis::getColumns(),
@@ -103,8 +133,9 @@ class AnalysisController extends Controller
                 ? collect(Analysis::ABILITIES)->map(fn ($item) => $item.'_'.Analysis::MENU_NAME)
                 : collect(config('gestlab.default_abilities'))->map(fn ($item) => $item.'_'.Analysis::MENU_NAME),
             'query' => array_merge(
-                request()->only(['search', 'trashed', 'date', 'orderBy', 'department']),
-                ['category' => $category],
+                $request->only(['search', 'trashed', 'date', 'orderBy', 'globalFilter']),
+                $filters,
+                ['department' => $department, 'category' => $category],
             ),
         ]);
     }
@@ -127,6 +158,15 @@ class AnalysisController extends Controller
     /**
      * Show the form for editing the specified resource.
      */
+    public function regularizeScope(RegularizeMissingAnalyticalScopeRequest $request, int $analysis, RegularizeMissingAnalyticalScope $regularize): RedirectResponse
+    {
+        $regularize->execute($this->laboratory->activeLabId(), (int) $request->user()->id, $analysis, $request->validated());
+
+        return to_route('analysis.edit', $analysis)->with('toast', [
+            'title' => 'Âmbito regularizado', 'message' => 'A revisão e a fonte original foram registadas no histórico de auditoria.',
+        ]);
+    }
+
     public function edit(int $id): Response|RedirectResponse
     {
         $user = $this->readOperator('edit_analysis');
@@ -135,10 +175,8 @@ class AnalysisController extends Controller
 
         abort_unless($canWorkResults, 403);
 
-        // Eager load all necessary relationships
         $record = $this->records()->with([
-            'sample.results',
-            'sample.results.parameter', // If you need parameter details
+            'sample.results.parameter',
             'sample.collection.collection.collection',
             'sample.collection.collection.product',
             'sample.collection.collection.sampleEntry',
@@ -152,15 +190,26 @@ class AnalysisController extends Controller
         /** @var CollectionProduct|null $collectionProduct */
         $collectionProduct = $record->sample?->collection?->collection;
         abort_unless($record->profile && $collectionProduct, 404);
-        $record->profile->setRelation('parameters', $this->issuedScope->parametersFor($record, $collectionProduct));
-        $record->sample->setRelation('results', $record->sample->results
-            ->filter(fn ($result): bool => (int) $result->profile_id === $record->profile_id
-                && (int) $result->code_id === $record->cl_id
-                && $result->resultable_type === $record->getMorphClass()
-                && (int) $result->resultable_id === $record->id)
-            ->values());
+        try {
+            $record->profile->setRelation('parameters', $this->issuedScope->parametersFor($record, $collectionProduct));
+        } catch (ValidationException $exception) {
+            $proposal = null;
+            $recoveryMessage = null;
+            try {
+                $proposal = app(RegularizeMissingAnalyticalScope::class)->preview($this->laboratory->activeLabId(), $record);
+            } catch (ValidationException $recoveryException) {
+                $recoveryMessage = collect($recoveryException->errors())->flatten()->first();
+            }
 
-        // Check if analysis is archived/completed
+            return Inertia::render('Analysis/ScopeBlocked', [
+                'analysis' => ['id' => $record->id, 'sample_code' => $record->sample?->code, 'profile' => $record->profile->name],
+                'message' => collect($exception->errors())->flatten()->first(),
+                'recovery_message' => $recoveryMessage,
+                'proposal' => $proposal,
+                'can_regularize' => $proposal !== null && $user->can('approve_results')
+                    && app(PersonnelQualificationGate::class)->allows($user, 'approve_results', $record->department_id, $this->laboratory->activeLabId()),
+            ]);
+        }
         if ($record->end_date !== null) {
             return redirect()->route('analysis.index', ['category' => 'archived'])
                 ->with('toast', [
@@ -169,62 +218,25 @@ class AnalysisController extends Controller
                 ]);
         }
 
-        $sample = $record->sample;
-        $results = $sample->results;
-
-        // Handle case where no results exist yet
-        if ($results->isEmpty()) {
-            return Inertia::render('Analysis/ResultsWorkflow', [
-                'action' => 'analyze',
-                'record' => $this->formatRecord($record),
-                'expected_parameters_count' => $record->profile?->parameters?->count() ?? 0,
-                'actual_results_count' => 0,
-                'results_summary' => [
-                    'total' => 0,
-                    'pending_insertion' => $record->profile?->parameters?->count() ?? 0,
-                    'pending_verification' => 0,
-                    'pending_approval' => 0,
-                    'approved' => 0,
-                ],
-                'can_insert' => $user->can('insert_results'),
-                'can_verify' => $user->can('verify_results'),
-                'can_approve' => $user->can('approve_results'),
-                'scope_audit' => $this->buildScopeAudit($record),
-                'worksheet_brief' => $this->buildWorksheetBrief($record),
-                'allow_worksheet_draft' => $user->can('add_worksheets') && $user->can('view_worksheets'),
-                'report_studio' => $this->resolveAnalysisReportStudio(),
-            ]);
-        }
-
-        // Calculate status counts
-        $totalResults = $results->count();
-        $approvedCount = $results->whereNotNull('approved_date')->count();
-        $pendingInsertion = $results->whereNull('inserted_date')->count();
-        $pendingVerification = $results->whereNotNull('inserted_date')->whereNull('verified_date')->count();
-        $pendingApproval = $results->whereNotNull('verified_date')->whereNull('approved_date')->count();
-
-        // Determine workflow stage based on ALL results status
-        $action = match (true) {
-            $pendingInsertion > 0 => 'analyze',      // Something still needs insertion
-            $pendingVerification > 0 => 'verify',    // All inserted, something needs verification
-            $pendingApproval > 0 => 'approve',       // All verified, something needs approval
-            $approvedCount === $totalResults => 'completed', // Everything done
-            default => 'unknown'                     // Shouldn't happen, but safe fallback
-        };
+        $chain = $this->approvalChains->active();
+        [$rows, $summary] = $this->resultSummary($record, $record->profile->parameters, $chain);
+        $record->sample->setRelation('results', $rows);
 
         return Inertia::render('Analysis/ResultsWorkflow', [
-            'action' => $action,
+            'action' => match (true) {
+                $summary['pending_insertion'] > 0 => 'analyze',
+                $summary['pending_verification'] > 0 => 'verify',
+                $summary['pending_approval'] > 0 => 'approve',
+                default => 'completed',
+            },
             'record' => $this->formatRecord($record),
-            'results_summary' => [
-                'total' => $totalResults,
-                'pending_insertion' => $pendingInsertion,
-                'pending_verification' => $pendingVerification,
-                'pending_approval' => $pendingApproval,
-                'approved' => $approvedCount,
-            ],
+            'expected_parameters_count' => $summary['total'],
+            'actual_results_count' => $rows->count(),
+            'results_summary' => $summary,
             'can_insert' => $user->can('insert_results'),
             'can_verify' => $user->can('verify_results'),
             'can_approve' => $user->can('approve_results'),
+            'approval_stages' => $chain->stages(),
             'scope_audit' => $this->buildScopeAudit($record),
             'worksheet_brief' => $this->buildWorksheetBrief($record),
             'allow_worksheet_draft' => $user->can('add_worksheets') && $user->can('view_worksheets'),
@@ -232,7 +244,67 @@ class AnalysisController extends Controller
         ]);
     }
 
-    // Extract record formatting to reduce duplication
+    public function sampleStatus(Request $request): JsonResponse
+    {
+        $this->readOperator('view_analysis');
+        $filters = $request->validate(['id' => ['required', 'integer', 'min:1']]);
+        $source = $this->ownership->collectionProductsForLaboratory($this->laboratory->activeLabId())
+            ->with('sampleEntry')->findOrFail($filters['id']);
+        $records = $this->records()->whereRelation('code', 'collection_id', $source->id)
+            ->with('profile', 'department', 'sample.results')->orderBy('id')->get();
+
+        $chain = $this->approvalChains->active();
+
+        return response()->json($records->map(function (Analysis $record) use ($source, $chain): array {
+            [, $summary] = $this->resultSummary($record, $this->issuedScope->parametersFor($record, $source), $chain);
+
+            return [
+                'id' => $record->id,
+                'profile' => $record->profile?->name,
+                'parameter_count' => $summary['total'],
+                'total_params' => $summary['total'],
+                'completed_params' => $summary['approved'],
+                'progress' => round(100 * $summary['approved'] / max(1, $summary['total']), 2),
+                'status' => match (true) {
+                    $record->end_date !== null => 'completed',
+                    $record->init_date !== null => 'in_progress',
+                    default => 'pending',
+                },
+                'updated_at' => $record->updated_at,
+                'department' => $record->department?->name,
+            ];
+        }));
+    }
+
+    /**
+     * @param  Collection<int, Parameter>  $expected
+     * @return array{Collection<int, Result>, array{total: int, pending_insertion: int, pending_verification: int, pending_approval: int, approved: int}}
+     */
+    private function resultSummary(Analysis $record, Collection $expected, ResultApprovalChain $chain): array
+    {
+        $rows = $record->sample->results
+            ->filter(fn (Result $result): bool => (int) $result->profile_id === $record->profile_id
+                && (int) $result->code_id === $record->cl_id
+                && $result->resultable_type === $record->getMorphClass()
+                && (int) $result->resultable_id === $record->id)
+            ->values();
+        $byParameter = $rows->groupBy('parameter_id');
+        $summary = ['total' => $expected->count(), 'pending_insertion' => 0, 'pending_verification' => 0, 'pending_approval' => 0, 'approved' => 0];
+
+        foreach ($expected as $parameter) {
+            $results = $byParameter->get($parameter->id);
+            $stage = match (true) {
+                ! $results || $results->contains('inserted_date', null) => 'pending_insertion',
+                $chain->requiresVerification() && $results->contains('verified_date', null) => 'pending_verification',
+                $results->contains('approved_date', null) => 'pending_approval',
+                default => 'approved',
+            };
+            $summary[$stage]++;
+        }
+
+        return [$rows, $summary];
+    }
+
     private function formatRecord(Analysis $record): array
     {
         $sample = $record->sample;

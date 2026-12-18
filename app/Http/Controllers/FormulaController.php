@@ -4,20 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\FormulaRequest;
 use App\Http\Resources\FormulaResource;
-use Illuminate\Support\Facades\DB;
 use App\Models\Formula;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class FormulaController extends Controller
 {
-
     /**
      * Display a listing of the resource.
-     *
      */
     public function index()
     {
-        abort_if(!auth()->user()->can('view_formulas'), 403, '');
+        abort_if(! auth()->user()->can('view_formulas'), 403, '');
 
         return Inertia::render('Formulas/Index', [
             'record' => FormulaResource::collection(
@@ -44,35 +42,34 @@ class FormulaController extends Controller
             'fields' => [
                 [
                     'name' => trans('gestlab.general.labels.formulas.name'),
-                    'value' => 'name'
+                    'value' => 'name',
                 ],
                 [
                     'name' => trans('gestlab.general.labels.formulas.expression'),
-                    'value' => 'expression'
+                    'value' => 'expression',
                 ],
             ],
             'model' => Formula::MENU_NAME,
             'abilities' => method_exists(Formula::class, 'getAbilities') ? collect(Formula::ABILITIES)->map(function ($item) {
-                return $item . '_' . Formula::MENU_NAME;
+                return $item.'_'.Formula::MENU_NAME;
             }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
-                return $item . '_' . Formula::MENU_NAME;
+                return $item.'_'.Formula::MENU_NAME;
             }),
-            'query' => request()->only(['search', 'filter'])
+            'query' => request()->only(['search', 'filter']) + ['filter' => null],
         ]);
     }
 
     public function mb()
     {
         return Inertia::render('Formulas/IndexMB', []);
-    }    
+    }
 
     /**
      * Show the form for creating a new resource.
-     *
      */
     public function create()
     {
-        abort_if(!auth()->user()->can('add_formulas'), 403, '');
+        abort_if(! auth()->user()->can('add_formulas'), 403, '');
 
         // Get any required data
 
@@ -83,7 +80,6 @@ class FormulaController extends Controller
 
     /**
      * Store a newly created resource in storage.
-     *
      */
     // public function store(FormulaRequest $request)
     // {
@@ -116,7 +112,7 @@ class FormulaController extends Controller
 
     public function store(FormulaRequest $request)
     {
-        abort_if(!auth()->user()->can('add_formulas'), 403, '');
+        abort_if(! auth()->user()->can('add_formulas'), 403, '');
 
         DB::transaction(function () use ($request): void {
             Formula::query()->create(array_merge(
@@ -135,7 +131,6 @@ class FormulaController extends Controller
 
     /**
      * Display the specified resource.
-     *
      */
     public function show($id)
     {
@@ -144,11 +139,10 @@ class FormulaController extends Controller
 
     /**
      * Show the form for editing the specified resource.
-     *
      */
     public function edit(Formula $formula)
     {
-        abort_if(!auth()->user()->can('edit_formulas'), 403, '');
+        abort_if(! auth()->user()->can('edit_formulas'), 403, '');
 
         return Inertia::render('Formulas/Edit', [
             'record' => FormulaResource::make($formula->load('parameters')),
@@ -157,11 +151,10 @@ class FormulaController extends Controller
 
     /**
      * Update the specified resource in storage.
-     *
      */
     public function update(FormulaRequest $request, Formula $formula)
     {
-        abort_if(!auth()->user()->can('edit_formulas'), 403, '');
+        abort_if(! auth()->user()->can('edit_formulas'), 403, '');
 
         DB::transaction(function () use ($request, $formula): void {
             $formula->update($request->validated());
@@ -171,20 +164,19 @@ class FormulaController extends Controller
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
                 'message' => trans('gestlab.toasts.record_successfully_updated'),
-            ]
+            ],
         ]);
     }
 
     /**
      * Remove the specified resource from storage.
-     *
      */
     public function destroy()
     {
-        abort_if(!auth()->user()->can('delete_formulas'), 403, '');
+        abort_if(! auth()->user()->can('delete_formulas'), 403, '');
 
         request()->validate([
-            'recordIds' => ['required', 'array']
+            'recordIds' => ['required', 'array'],
         ]);
 
         // Find and delete the record
@@ -196,20 +188,19 @@ class FormulaController extends Controller
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
                 'message' => trans('gestlab.toasts.record_successfully_deleted'),
-            ]
+            ],
         ]);
     }
 
     /**
      * restore the specified resource from storage.
-     *
      */
     public function restore()
     {
-        abort_if(!auth()->user()->can('restore_formulas'), 403, '');
+        abort_if(! auth()->user()->can('restore_formulas'), 403, '');
 
         request()->validate([
-            'recordIds' => ['required', 'array']
+            'recordIds' => ['required', 'array'],
         ]);
         // Find and restore the record
         foreach (Formula::withTrashed()->findOrFail(request('recordIds')) as $record) {
@@ -220,10 +211,9 @@ class FormulaController extends Controller
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
                 'message' => trans('gestlab.toasts.record_successfully_restored'),
-            ]
+            ],
         ]);
     }
-
 
     public function getFormula()
     {
@@ -232,7 +222,7 @@ class FormulaController extends Controller
         if (request()->has('q')) {
             $search = request()->q;
 
-            $data = DB::table("formulas")
+            $data = DB::table('formulas')
                 ->select('formulas.*')
                 ->where('name', 'LIKE', "%$search%")
                 ->get();
@@ -244,7 +234,7 @@ class FormulaController extends Controller
     public function validateFormula(Request $request, AdvancedCalculationEngine $calculator)
     {
         $request->validate([
-            'formula' => 'required|string'
+            'formula' => 'required|string',
         ]);
 
         $validation = $calculator->validateFormula($request->formula);
@@ -256,7 +246,7 @@ class FormulaController extends Controller
     {
         $request->validate([
             'formula' => 'required|string',
-            'variables' => 'required|array'
+            'variables' => 'required|array',
         ]);
 
         try {
@@ -267,12 +257,12 @@ class FormulaController extends Controller
 
             return response()->json([
                 'success' => true,
-                'result' => $result
+                'result' => $result,
             ]);
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage()
+                'message' => $e->getMessage(),
             ], 422);
         }
     }

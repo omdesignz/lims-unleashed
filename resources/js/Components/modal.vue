@@ -1,35 +1,35 @@
 <template>
-  <TransitionRoot as="template" :show="show">
-    <Dialog as="div" class="relative z-50" @close="close">
+  <TransitionRoot as="template" :show="show" @after-leave="afterLeave">
+    <Dialog as="div" class="fixed inset-0 z-50" @close="close">
       <!-- Backdrop -->
       <TransitionChild
         as="template"
-        enter="ease-out duration-200"
+        enter="ease-out motion-safe:duration-150"
         enter-from="opacity-0"
         enter-to="opacity-100"
-        leave="ease-out duration-150"
+        leave="ease-out motion-safe:duration-100"
         leave-from="opacity-100"
         leave-to="opacity-0"
       >
-        <div class="ds-modal-backdrop fixed inset-0 transition-opacity" />
+        <div class="ds-modal-backdrop absolute inset-0 motion-safe:transition-opacity" />
       </TransitionChild>
 
-      <div class="fixed inset-0 z-10 overflow-y-auto" scroll-region>
+      <div class="absolute inset-0 z-10 overflow-y-auto" scroll-region>
         <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-6">
           <TransitionChild
             as="template"
-            enter="ease-out duration-200"
-            enter-from="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-[0.97]"
-            enter-to="opacity-100 translate-y-0 sm:scale-100"
-            leave="ease-out duration-150"
-            leave-from="opacity-100 translate-y-0 sm:scale-100"
-            leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-[0.97]"
+            enter="motion-safe:duration-150 ease-out"
+            enter-from="motion-safe:translate-y-1"
+            enter-to="translate-y-0"
+            leave="motion-safe:duration-150 ease-out"
+            leave-from="translate-y-0"
+            leave-to="motion-safe:translate-y-1"
           >
             <DialogPanel
-              class="ds-modal-panel relative w-full transform overflow-hidden text-left transition-[opacity,transform] sm:my-8"
+              class="ds-modal-panel relative w-full overflow-hidden text-left motion-safe:transition-transform sm:my-8"
               :class="maxWidthClass"
             >
-              <slot v-if="show" />
+              <slot />
             </DialogPanel>
           </TransitionChild>
         </div>
@@ -39,7 +39,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { computed, nextTick, onUnmounted, watch } from 'vue'
 import { Dialog, DialogPanel, TransitionChild, TransitionRoot } from '@headlessui/vue'
 
 const props = defineProps({
@@ -57,30 +57,33 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'after-leave'])
 
-watch(() => props.show, (value) => {
-  document.body.style.overflow = value ? 'hidden' : ''
-})
+let opener
+watch(() => props.show, visible => {
+  if (visible) opener = globalThis.document?.activeElement
+}, { immediate: true })
+
+function restoreFocus() {
+  const target = opener
+  opener = null
+  nextTick(() => {
+    if (target?.isConnected && document.activeElement === document.body) target.focus({ preventScroll: true })
+  })
+}
+
+onUnmounted(restoreFocus)
+
+function afterLeave() {
+  restoreFocus()
+  emit('after-leave')
+}
 
 const close = () => {
   if (props.closeable) {
     emit('close')
   }
 }
-
-const closeOnEscape = (e) => {
-  if (e.key === 'Escape' && props.show) {
-    close()
-  }
-}
-
-onMounted(() => document.addEventListener('keydown', closeOnEscape))
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', closeOnEscape)
-  document.body.style.overflow = ''
-})
 
 const maxWidthClass = computed(() => ({
   sm: 'sm:max-w-sm',

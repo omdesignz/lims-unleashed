@@ -80,6 +80,9 @@ class PublicProposalReadTest extends TestCase
             ->missing('proposal.id')->missing('proposal.lab_id')->missing('proposal.user_id')
             ->missing('proposal.details')->missing('proposal.file_path')
             ->missing('proposal.customer.id')->missing('proposal.warehouse.customer_id')
+            ->missing('proposal.customer.email')->missing('proposal.customer.phone')
+            ->missing('proposal.customer.nif')->missing('proposal.customer.address')
+            ->missing('proposal.template')
             ->missing('proposal.template.user_id')->missing('proposal.items.0.extra_data')
             ->missing('proposal.items.0.itemable_id')->missing('proposal.items.0.proposal_id')
             ->missing('proposal.compliance_agreement.client_ip'));

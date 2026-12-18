@@ -18,10 +18,6 @@ class PersonnelQualificationGate
 
     public function allows(User $user, string $capability, ?int $departmentId, int $labId): bool
     {
-        if (! method_exists($user, 'hasActiveQualificationFor')) {
-            return true;
-        }
-
         return $user->hasActiveQualificationFor($capability, $departmentId, $labId);
     }
 }

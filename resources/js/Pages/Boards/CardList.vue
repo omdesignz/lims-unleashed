@@ -59,15 +59,15 @@ function onChange(event) {
 
 <template>
   <article class="flex h-full flex-col overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] shadow-sm">
-    <header class="relative flex items-center justify-between gap-3 border-b border-[var(--ds-border)] bg-[var(--ds-panel)] px-3.5 py-3">
+    <header class="relative flex items-center justify-between gap-3 border-b border-[var(--ds-border)] bg-[var(--ds-panel)] px-3 py-3">
       <span class="absolute inset-x-0 top-0 h-0.5" :style="{ backgroundColor: accentColor }" />
-      <div class="flex min-w-0 items-center gap-2.5">
+      <div class="flex min-w-0 items-center gap-2">
         <span class="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-[var(--ds-panel-subtle)] text-[var(--ds-text-soft)]">
           <RectangleStackIcon class="h-4 w-4" />
         </span>
         <div class="min-w-0">
           <h3 class="truncate text-sm font-bold text-[var(--ds-text)]">{{ list.name }}</h3>
-          <p class="mt-0.5 text-[11px] font-semibold text-[var(--ds-text-muted)]">{{ cards.length }} {{ $t('gestlab.general.labels.kanban.cards_count') }}</p>
+          <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ cards.length }} {{ $t('gestlab.general.labels.kanban.cards_count') }}</p>
         </div>
       </div>
 
@@ -103,11 +103,11 @@ function onChange(event) {
       </Menu>
     </header>
 
-    <div ref="listRef" class="min-h-0 flex-1 overflow-y-auto p-2.5">
+    <div ref="listRef" class="min-h-0 flex-1 overflow-y-auto p-2">
       <VueDraggableNext
         v-model="cards"
         :disabled="Boolean(store.editingCardId)"
-        class="min-h-full space-y-2.5"
+        class="min-h-full space-y-2"
         chosen-class="ring-2"
         drag-class="shadow-xl"
         ghost-class="opacity-30"
@@ -128,7 +128,7 @@ function onChange(event) {
       </div>
     </div>
 
-    <footer class="border-t border-[var(--ds-border)] bg-[var(--ds-panel)] p-2.5">
+    <footer class="border-t border-[var(--ds-border)] bg-[var(--ds-panel)] p-2">
       <CardListItemCreateForm :list="list" @created="onCardCreated" />
     </footer>
   </article>

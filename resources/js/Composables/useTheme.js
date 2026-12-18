@@ -26,7 +26,7 @@ export function resolveInitialDark(userTheme = null, stored = null) {
 }
 
 /** The browser chrome (mobile status bar, PWA title bar) matches the shell's canvas. */
-export const THEME_CHROME = { light: '#ffffff', dark: '#070f1c' }
+export const THEME_CHROME = { light: '#ffffff', dark: '#061f46' }
 
 export function applyThemeToDocument(dark) {
     if (typeof document === 'undefined') return

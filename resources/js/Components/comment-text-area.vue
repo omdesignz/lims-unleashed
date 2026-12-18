@@ -56,7 +56,7 @@
                       <div class="min-w-0">
                         <div class="flex items-start gap-x-3">
                         <p class="text-sm font-semibold leading-6 text-gray-900 dark:text-slate-100">{{ file.name.split('.').shift() }}</p>
-                          <p class="mt-0.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset text-white bg-orange ring-orange/20">{{ file.name.split('.').pop() }}</p>
+                          <p class="mt-1 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset text-white bg-orange ring-orange/20">{{ file.name.split('.').pop() }}</p>
                         </div>
                         <div class="mt-1 flex items-center gap-x-2 text-xs leading-5 text-gray-500 dark:text-slate-400">
                           <p class="truncate">{{ readableFileSize(file.size) }}</p>
@@ -79,7 +79,7 @@
           <div class="absolute inset-x-0 bottom-0 flex justify-between py-2 pl-3 pr-2">
             <div class="flex items-center space-x-5">
               <div class="flex items-center">
-                <!-- <button type="button" class="inline-flex items-center gap-x-1.5 rounded-full bg-green-600 px-2.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-green-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
+                <!-- <button type="button" class="inline-flex items-center gap-x-2 rounded-full bg-green-600 px-2 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
                     <PaperClipIcon class="-ml-0.5 size-5" aria-hidden="true" />
                     <span class="sr-only">Attach a file</span>
 
@@ -88,7 +88,7 @@
               </div>
             </div>
             <div class="shrink-0">
-              <button type="button" class="inline-flex items-center gap-x-1.5 rounded-full bg-orange px-2.5 py-1.5 text-sm font-semibold text-black shadow-sm hover:bg-orange-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange" @click="emit('submit-form')">
+              <button type="button" class="inline-flex items-center gap-x-2 rounded-full bg-orange px-2 py-2 text-sm font-semibold text-black shadow-sm hover:bg-orange-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange" @click="emit('submit-form')">
                 <ChatBubbleBottomCenterTextIcon class="-ml-0.5 size-5" aria-hidden="true" />
                 Enviar
               </button>

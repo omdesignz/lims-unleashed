@@ -1,11 +1,12 @@
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import InventoryDeliveryForm from "@/Pages/InventoryDeliveries/InventoryDeliveryForm.vue";
 import Layout from "@/Shared/Layouts/Layout.vue";
 import { useForm } from "@inertiajs/vue3";
 
 defineOptions({ layout: Layout });
 
-const today = new Date().toISOString().slice(0, 10);
+const today = laboratoryDate(new Date());
 const form = useForm({
   sales_date: today,
   customer_id: null,

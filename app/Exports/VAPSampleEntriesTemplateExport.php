@@ -78,6 +78,12 @@ class VAPSampleEntriesTemplateExport implements FromCollection, ShouldAutoSize, 
                 'Serviços solicitados' => 'Ensaios conforme perfis seleccionados',
                 'Observações' => 'Linha de exemplo. Remova ou substitua antes de importar.',
                 'Estado' => 'POR_INICIAR',
+                'Regra de decisão' => 'results_only',
+                'Referência do acordo' => '',
+                'Acordado com' => '',
+                'Data do acordo' => '',
+                'Acordo conferido' => '',
+                'Prazo de entrega' => '',
             ],
         ]);
     }
@@ -126,6 +132,12 @@ class VAPSampleEntriesTemplateExport implements FromCollection, ShouldAutoSize, 
             'Serviços solicitados',
             'Observações',
             'Estado',
+            'Regra de decisão',
+            'Referência do acordo',
+            'Acordado com',
+            'Data do acordo',
+            'Acordo conferido',
+            'Prazo de entrega',
         ];
     }
 
@@ -135,7 +147,7 @@ class VAPSampleEntriesTemplateExport implements FromCollection, ShouldAutoSize, 
     public function styles(Worksheet $sheet): array
     {
         $sheet->freezePane('A2');
-        $sheet->getStyle('A1:AL1')->getAlignment()->setWrapText(true);
+        $sheet->getStyle('A1:'.$sheet->getHighestColumn().'1')->getAlignment()->setWrapText(true);
 
         return [
             1 => [

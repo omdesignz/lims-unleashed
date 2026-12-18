@@ -103,7 +103,7 @@ const markAsUnread = (notification) => {
             <label for="notification-search" class="ds-field-label">Pesquisar</label>
             <div class="relative">
               <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" />
-              <BaseInput id="notification-search" v-model="filterForm.search" type="search" class="ds-field pl-9" placeholder="Título, mensagem, utilizador ou correio electrónico" />
+              <BaseInput id="notification-search" v-model="filterForm.search" type="search" class="ds-field pl-10" placeholder="Título, mensagem, utilizador ou correio electrónico" />
             </div>
           </div>
           <div class="ds-field-group">
@@ -175,7 +175,7 @@ const markAsUnread = (notification) => {
                 <p class="text-xs font-semibold text-[var(--ds-text-muted)]">{{ notification.user_email }}</p>
               </td>
               <td class="px-4 py-4">
-                <div class="flex flex-col items-start gap-1.5">
+                <div class="flex flex-col items-start gap-2">
                   <span class="ds-badge ring-1 ring-inset" :class="notificationTypeClasses(notification.type)">{{ notificationTypeLabel(notification.type) }}</span>
                   <span class="ds-badge ring-1 ring-inset" :class="notificationPriorityClasses(notification.priority)">{{ notificationPriorityLabel(notification.priority) }}</span>
                 </div>
@@ -198,7 +198,7 @@ const markAsUnread = (notification) => {
         </DataTable>
       </div>
 
-      <div v-if="!notifications.data.length" class="px-5 py-14 text-center">
+      <div v-if="!notifications.data.length" class="px-5 py-12 text-center">
         <MagnifyingGlassIcon class="mx-auto h-8 w-8 text-[var(--ds-text-soft)]" />
         <p class="mt-3 text-sm font-bold text-[var(--ds-text)]">Nenhuma notificacao encontrada</p>
         <p class="ds-copy mt-1 text-sm">Ajuste os filtros ou emita uma nova mensagem.</p>

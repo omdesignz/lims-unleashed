@@ -1,5 +1,5 @@
 <script setup>
-import ComboboxEnhanced from "@/Components/combobox-enhanced.vue";
+import Combobox from "@/Components/combobox.vue";
 import ToggleField from "@/Components/base/ToggleField.vue";
 import {
   BellRing as BellAlertIcon,
@@ -46,7 +46,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
     <div class="space-y-6">
       <section class="ds-panel p-5 sm:p-6">
         <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-          <BellAlertIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <BellAlertIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div>
             <p class="ds-kicker">Registo e triagem</p>
             <h2 class="ds-heading mt-2 text-lg">Identificação da ocorrência</h2>
@@ -63,7 +63,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
 
           <div>
             <label for="occurrence-category" class="ds-field-label">Categoria</label>
-            <ComboboxEnhanced
+            <Combobox
               id="occurrence-category"
               v-model="form.category_id"
               class="mt-2"
@@ -76,7 +76,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
 
           <div>
             <label for="occurrence-origin" class="ds-field-label">Origem</label>
-            <ComboboxEnhanced
+            <Combobox
               id="occurrence-origin"
               v-model="form.origin_id"
               class="mt-2"
@@ -89,7 +89,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
 
           <div>
             <label for="occurrence-department" class="ds-field-label">Departamento</label>
-            <ComboboxEnhanced
+            <Combobox
               id="occurrence-department"
               v-model="form.department_id"
               class="mt-2"
@@ -102,7 +102,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
 
           <div>
             <label for="occurrence-user" class="ds-field-label">Responsável interno</label>
-            <ComboboxEnhanced
+            <Combobox
               id="occurrence-user"
               v-model="form.user_id"
               class="mt-2"
@@ -136,7 +136,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
 
       <section class="ds-panel p-5 sm:p-6">
         <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-          <MagnifyingGlassIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <MagnifyingGlassIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div>
             <p class="ds-kicker">Investigação</p>
             <h2 class="ds-heading mt-2 text-lg">Análise de causa e efeito</h2>
@@ -168,7 +168,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
 
       <section class="ds-panel p-5 sm:p-6">
         <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-          <WrenchScrewdriverIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <WrenchScrewdriverIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div>
             <p class="ds-kicker">CAPA</p>
             <h2 class="ds-heading mt-2 text-lg">Acção correctiva e eficácia</h2>
@@ -201,7 +201,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
 
       <section class="ds-panel p-5 sm:p-6">
         <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-          <ChatBubbleLeftRightIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <ChatBubbleLeftRightIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div>
             <p class="ds-kicker">Comunicação externa</p>
             <h2 class="ds-heading mt-2 text-lg">Processo com o cliente</h2>
@@ -241,7 +241,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
     <aside class="space-y-6 xl:sticky xl:top-24">
       <section class="ds-panel p-5">
         <div class="flex items-start gap-3">
-          <CalendarDaysIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <CalendarDaysIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div>
             <p class="ds-kicker">Ciclo de vida</p>
             <h2 class="ds-heading mt-2 text-base">Estado e datas</h2>
@@ -251,7 +251,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
         <div class="mt-5 space-y-5">
           <div>
             <label for="occurrence-status" class="ds-field-label">Estado</label>
-            <ComboboxEnhanced
+            <Combobox
               id="occurrence-status"
               v-model="form.status_id"
               class="mt-2"
@@ -281,7 +281,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
 
       <section class="ds-panel overflow-hidden">
         <div class="flex items-start gap-3 border-b border-[var(--ds-border)] p-5">
-          <ShieldCheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <ShieldCheckIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div>
             <p class="ds-kicker">Risco e conformidade</p>
             <h2 class="ds-heading mt-2 text-base">Controlos associados</h2>
@@ -316,7 +316,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
 
       <section class="ds-panel p-5">
         <div class="flex items-start gap-3">
-          <ClipboardDocumentCheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
+          <ClipboardDocumentCheckIcon class="mt-1 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
           <div class="min-w-0 flex-1">
             <label for="occurrence-notes" class="text-sm font-bold text-[var(--ds-text)]">Observações internas</label>
             <p class="mt-1 text-xs font-semibold leading-5 text-[var(--ds-text-muted)]">Contexto adicional para auditoria e acompanhamento.</p>
@@ -328,7 +328,7 @@ const loadCategories = (query, setOptions) => loadOptions("/occurrencecategories
 
       <section class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
         <div class="flex gap-3">
-          <BuildingOffice2Icon class="mt-0.5 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
+          <BuildingOffice2Icon class="mt-1 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
           <div>
             <h2 class="text-sm font-bold text-[var(--ds-text)]">Rastreabilidade</h2>
             <p class="mt-1 text-sm leading-6 text-[var(--ds-text-muted)]">Datas, responsáveis e decisões ficam associados ao dossier da ocorrência.</p>

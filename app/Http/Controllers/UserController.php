@@ -362,27 +362,6 @@ class UserController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function profile()
-    {
-        // Get any required data
-
-        // Load Inertia view
-
-        return Inertia::render('Profile/Show', [
-            'name' => auth()->user()->name,
-            'username' => auth()->user()->username,
-            'phone' => auth()->user()->phone,
-            'alternate_phone' => auth()->user()->alternate_phone,
-            'id_number' => auth()->user()->id_number,
-            'gender' => auth()->user()->gender,
-            'dob' => auth()->user()->dob->format('Y-m-d'),
-            'email' => auth()->user()->email,
-        ]);
-    }
-
-    /**
-     * Display a listing of the resource.
-     */
     public function help()
     {
         // Get any required data
@@ -482,18 +461,6 @@ class UserController extends Controller
         ]);
 
         return PdfResponse::download($pdf, 'manual-do-utilizador-gestlab.pdf');
-    }
-
-    /**
-     * Display a listing of the resource.
-     */
-    public function security()
-    {
-        // Get any required data
-
-        // Load Inertia view
-
-        return Inertia::render('User/Security', []);
     }
 
     /**

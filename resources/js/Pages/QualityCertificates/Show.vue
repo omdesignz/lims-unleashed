@@ -28,18 +28,21 @@ const certificate = computed(() => props.record?.data ?? {});
 const validated = computed(() => Boolean(certificate.value.validated_at));
 const ready = computed(() => Boolean(props.release?.ready));
 const pending = computed(() => Math.max(0, (props.release?.results ?? 0) - (props.release?.approved ?? 0)));
-const pdfUrl = computed(() => (certificate.value.id ? route("qualitycertificates.getPDF", { id: certificate.value.id }) : "#"));
+const pdfUrl = computed(() => (certificate.value.id && !props.release.withdrawn && hasPermission("validate_quality_certificates") ? route("qualitycertificates.getPDF", { id: certificate.value.id }) : null));
 const title = computed(() => `Boletim ${certificate.value.code || `#${certificate.value.id}`}`);
 
 const state = computed(() => {
   if (certificate.value.deleted) {
     return { tone: "neutral", label: "Arquivado" };
   }
+  if (props.release.withdrawn) {
+    return { tone: "bad", label: "Retirado" };
+  }
   if (validated.value) {
     return { tone: "done", label: "Validado" };
   }
 
-  return ready.value ? { tone: "ok", label: "Pronto a validar" } : { tone: "wait", label: "Aguarda aprovação" };
+  return ready.value ? { tone: "ok", label: "Pronto a validar" } : { tone: "wait", label: pending.value > 0 ? "Aguarda aprovação" : "Requer revisão técnica" };
 });
 
 const identity = computed(() => [
@@ -88,8 +91,8 @@ function formatDate(value) {
     >
       <template #badges><StatusChip :tone="state.tone">{{ state.label }}</StatusChip></template>
       <template #actions>
-        <a :href="pdfUrl" target="_blank" rel="noopener" class="ds-button ds-button-secondary">PDF<span class="sr-only"> (abre noutra janela)</span></a>
-        <button type="button" class="ds-button ds-button-secondary" @click="shareOpen = true">Enviar</button>
+        <a v-if="pdfUrl" :href="pdfUrl" target="_blank" rel="noopener" class="ds-button ds-button-secondary">PDF<span class="sr-only"> (abre noutra janela)</span></a>
+        <button v-if="!release.withdrawn" type="button" class="ds-button ds-button-secondary" @click="shareOpen = true">Enviar</button>
         <Link
           v-if="!validated && hasPermission('edit_quality_certificates')"
           :href="route('qualitycertificates.edit', { certificate: certificate.id })"
@@ -99,12 +102,13 @@ function formatDate(value) {
     </PageHeader>
 
     <div class="pl-dossier-grid">
-      <div class="grid min-w-0 gap-7">
+      <div class="grid min-w-0 gap-6">
         <section class="pl-panel" aria-labelledby="release-title">
           <div class="pl-panel-head">
             <h2 id="release-title" class="pl-k">Resultados por detrás do boletim</h2>
-            <StatusChip :tone="ready ? 'ok' : 'wait'">{{ ready ? "Todos aprovados" : `${pending} por aprovar` }}</StatusChip>
+            <StatusChip :tone="ready ? 'ok' : 'wait'">{{ ready ? "Todos aprovados" : pending > 0 ? `${pending} por aprovar` : "Requer revisão técnica" }}</StatusChip>
           </div>
+          <p v-if="!validated && release.blocking_reason" role="status" class="border-b border-[var(--pl-line)] p-4 text-sm">{{ release.blocking_reason }}</p>
           <dl class="pl-facts pl-facts-2">
             <div v-for="[label, value] in resultStages" :key="label" class="pl-fact"><dt>{{ label }}</dt><dd class="pl-num">{{ value }}</dd></div>
           </dl>
@@ -134,7 +138,7 @@ function formatDate(value) {
         </section>
       </div>
 
-      <aside class="grid min-w-0 gap-7">
+      <aside class="grid min-w-0 gap-6">
         <section class="pl-panel">
           <div class="pl-panel-head"><h2 class="pl-k">Dossier</h2><span class="pl-k pl-faint">{{ certificate.lab_code || "Sem código" }}</span></div>
           <Link v-if="release.sample" :href="release.sample.url" class="pl-row"><span>Amostra <span class="pl-num">{{ release.sample.code }}</span></span><ArrowRightIcon class="h-4 w-4" aria-hidden="true" /></Link>
@@ -142,18 +146,19 @@ function formatDate(value) {
           <Link :href="route('qualitycertificates.iso-revisions.index', { certificate: certificate.id })" class="pl-row">
             <span>Revisões ISO<span v-if="release.revision" class="pl-num pl-muted"> · v{{ release.revision }}</span></span><ArrowRightIcon class="h-4 w-4" aria-hidden="true" />
           </Link>
-          <a :href="pdfUrl" target="_blank" rel="noopener" class="pl-row"><span>PDF do boletim<span class="sr-only"> (abre noutra janela)</span></span><DocumentArrowDownIcon class="h-4 w-4" aria-hidden="true" /></a>
+          <a v-if="pdfUrl" :href="pdfUrl" target="_blank" rel="noopener" class="pl-row"><span>PDF do boletim<span class="sr-only"> (abre noutra janela)</span></span><DocumentArrowDownIcon class="h-4 w-4" aria-hidden="true" /></a>
         </section>
       </aside>
     </div>
 
     <NextStepBar>
-      <template v-if="validated">
+      <template v-if="release.withdrawn">Boletim retirado. A entrega ao cliente está suspensa até à reemissão.</template>
+      <template v-else-if="validated">
         Validado por {{ validation.by }}<template v-if="validation.onBehalfOf"> em nome de {{ validation.onBehalfOf }}</template> · {{ validation.at }}. Correcções seguem a revisão ISO.
       </template>
       <template v-else-if="ready && hasPermission('validate_quality_certificates')">Todos os {{ release.results }} resultados estão aprovados. Reveja-os e assine o boletim.</template>
       <template v-else-if="ready">Todos os resultados estão aprovados. Aguarda um validador com permissão para assinar.</template>
-      <template v-else>Faltam aprovar {{ pending }} de {{ release.results ?? 0 }} resultados antes da validação.</template>
+      <template v-else>{{ release.blocking_reason || `Faltam aprovar ${pending} de ${release.results ?? 0} resultados antes da validação.` }}</template>
       <template #actions>
         <Link
           v-if="validated"

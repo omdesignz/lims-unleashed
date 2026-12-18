@@ -2,8 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Models\ISOActivityLog;
 use App\Models\User;
-use App\Services\StaffAccountHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -20,7 +20,7 @@ class SystemActivityDetailResource extends JsonResource
         return [...$this->resource->attributesToArray(),
             'causer' => $this->identity($this->resource->causer),
             'subject' => $this->identity($this->resource->subject),
-            'is_retained' => in_array($this->log_name, StaffAccountHistory::RETAINED_LOGS, true),
+            'is_retained' => in_array($this->log_name, ISOActivityLog::RETAINED_LOGS, true),
         ];
     }
 

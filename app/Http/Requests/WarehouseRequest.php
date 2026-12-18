@@ -2,71 +2,49 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Validator;
+use Illuminate\Validation\Rule;
 
 class WarehouseRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
-        return true;
+        return $this->user()->can($this->isMethod('post') ? 'add_warehouses' : 'edit_warehouses');
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, ValidationRule|array|string>
-     */
+    protected function prepareForValidation(): void
+    {
+        if (is_array($customer = $this->input('customer_id'))) {
+            $this->merge(['customer_id' => $customer['value'] ?? null]);
+        }
+    }
+
+    /** @return array<string,mixed> */
     public function rules(): array
     {
-        if ($this->isMethod('post')) {
-            $rules = [
-                'email' => 'required|email|min:6|unique:warehouses,email',
-                'invoicing_email' => 'nullable|email|min:6',
-                'primary_phone' => 'nullable',
-                'alternative_phone' => 'nullable',
-                'nif' => 'nullable',
-                'address' => 'required',
-                'municipality' => 'nullable',
-                'province' => 'nullable',
-                'focal_point' => 'nullable',
-                'focal_point_email' => 'nullable|email',
-                'focal_point_contact' => 'nullable',
-                'description' => 'nullable',
-                'code' => 'nullable|min:6|unique:warehouses,code',
-                'name' => 'nullable|min:6|unique:warehouses,name',
-                'customer_id' => 'required|exists:customers,id',
-            ];
-        } else {
-            $rules = [
-                'email' => 'required|email|min:6|unique:warehouses,email,'.request()->warehouse,
-                'invoicing_email' => 'nullable|email|min:6',
-                'primary_phone' => 'nullable',
-                'alternative_phone' => 'nullable',
-                'nif' => 'nullable',
-                'address' => 'required',
-                'municipality' => 'nullable',
-                'province' => 'nullable',
-                'focal_point' => 'nullable',
-                'focal_point_email' => 'nullable|email',
-                'focal_point_contact' => 'nullable',
-                'description' => 'nullable',
-                'code' => 'nullable|min:6|unique:warehouses,code,'.request()->warehouse,
-                'name' => 'nullable|min:6|unique:warehouses,name,'.request()->warehouse,
-                'customer_id' => 'required|exists:customers,id',
-            ];
-        }
+        $id = (int) $this->route('warehouse');
+        $text = ['nullable', 'string', 'max:255'];
 
-        return $rules;
+        return [
+            'email' => ['required', 'string', 'email', 'min:6', 'max:255', Rule::unique('warehouses')->ignore($id)],
+            'invoicing_email' => [...$text, 'email', 'min:6'],
+            'primary_phone' => $text,
+            'alternative_phone' => $text,
+            'nif' => $text,
+            'address' => ['required', 'string'],
+            'municipality' => $text,
+            'province' => $text,
+            'focal_point' => $text,
+            'focal_point_email' => [...$text, 'email'],
+            'focal_point_contact' => $text,
+            'description' => ['nullable', 'string'],
+            'code' => [...$text, 'min:6', Rule::unique('warehouses')->ignore($id)],
+            'name' => [...$text, 'min:6', Rule::unique('warehouses')->ignore($id)],
+            'customer_id' => ['required', 'integer', Rule::exists('customers', 'id')->withoutTrashed()],
+        ];
     }
 
-    /**
-     * Get custom attributes for validator errors.
-     */
+    /** @return array<string,string> */
     public function attributes(): array
     {
         return [
@@ -83,29 +61,5 @@ class WarehouseRequest extends FormRequest
             'focal_point_email' => trans('gestlab.general.labels.warehouses.focal_point_email'),
             'focal_point_contact' => trans('gestlab.general.labels.warehouses.focal_point_contact'),
         ];
-    }
-
-    /**
-     * Get the error messages for the defined validation rules.
-     *
-     * @return array<string, string>
-     */
-    public function messages(): array
-    {
-        return [];
-    }
-
-    /**
-     * Configure the validator instance.
-     *
-     * @param  Validator  $validator
-     */
-    protected function prepareForValidation(): void
-    {
-        $customer = $this->input('customer_id');
-
-        $this->merge([
-            'customer_id' => is_array($customer) ? ($customer['value'] ?? null) : $customer,
-        ]);
     }
 }

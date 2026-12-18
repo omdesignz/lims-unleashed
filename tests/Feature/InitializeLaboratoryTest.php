@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Actions\SaveGeneralSettings;
 use App\Models\LabNetwork;
 use App\Models\User;
 use App\Models\VAPLab;
+use App\Settings\GeneralSettings;
+use App\Support\BrandTheme;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -21,6 +24,9 @@ class InitializeLaboratoryTest extends TestCase
         $this->assertTrue($user->hasRole('admin'));
         $this->assertFalse(Hash::check('password', $user->password));
         $this->assertSame($lab->id, LabNetwork::firstOrFail()->main_lab_id);
+        $this->assertSame(BrandTheme::DEFAULT_COLOURS['primary'], LabNetwork::firstOrFail()->primary_color);
+        $this->assertSame('Example Lab', (new GeneralSettings)->app_client_lab_name);
+        $this->assertDatabaseHas('activity_log', ['log_name' => SaveGeneralSettings::LOG, 'event' => 'updated', 'causer_id' => $user->id]);
         $this->assertDatabaseHas('lab_user', ['user_id' => $user->id, 'lab_id' => $lab->id, 'can_view_network' => true]);
     }
 

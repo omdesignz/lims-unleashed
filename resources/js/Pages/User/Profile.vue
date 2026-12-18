@@ -16,12 +16,12 @@
                     <dl class="mt-6 flex flex-col sm:ml-3 sm:mt-1 sm:flex-row sm:flex-wrap">
                       <dt class="sr-only">Empresa</dt>
                       <dd class="flex items-center text-sm text-gray-500 font-medium capitalize sm:mr-6">
-                        <BuildingOfficeIcon class="flex-shrink-0 mr-1.5 h-5 w-5 text-gray-400" aria-hidden="true" />
+                        <BuildingOfficeIcon class="flex-shrink-0 mr-2 h-5 w-5 text-gray-400" aria-hidden="true" />
                         Unidade laboratorial
                       </dd>
                       <dt class="sr-only">Estado da conta</dt>
                       <dd class="mt-3 flex items-center text-sm text-gray-500 font-medium sm:mr-6 sm:mt-0 capitalize">
-                        <CheckCircleIcon class="flex-shrink-0 mr-1.5 h-5 w-5 text-green-400" aria-hidden="true" />
+                        <CheckCircleIcon class="flex-shrink-0 mr-2 h-5 w-5 text-green-400" aria-hidden="true" />
                         Conta verificada
                       </dd>
                     </dl>
@@ -116,11 +116,7 @@
                     </dd>
                     <dd v-if="editPersonalInformation">
                       <div class="mt-1">
-                      <combobox :hasError="PersonalDetailsForm.errors.gender" v-model="PersonalDetailsForm.gender" :options="genderOptions"/>
-
-                      <!-- <combobox v-model="PersonalDetailsForm.gender" id="gender" name="gender" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-ft-orange focus:border-ft-orange sm:text-sm rounded-md" :class="[PersonalDetailsForm.errors.gender ? 'border-red-300 text-red-900 placeholder-red-300 focus:ring-red-500 focus:border-red-500' : '']">
-                        <option :value="gender.value" v-for="(gender, index) in genderOptions" :key="index">{{ gender.label }}</option>
-                      </combobox > -->
+                      <Combobox input-label="Género" :hasError="PersonalDetailsForm.errors.gender" v-model="PersonalDetailsForm.gender" :options="genderOptions"/>
                       <p v-if="PersonalDetailsForm.errors.gender" class="mt-2 text-sm text-red-600" id="gender-error">{{ PersonalDetailsForm.errors.gender }}</p>
                       </div>
                     </dd>
@@ -233,7 +229,7 @@ import {
   Building as BuildingOfficeIcon,
   Plus as PlusIcon,
 } from '@lucide/vue'
-import combobox from "@/Components/combobox.vue";
+import Combobox from "@/Components/combobox.vue";
 import { useForm, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { commercialDocumentThemeClasses } from "@/Composables/useCommercialDocumentTheme";

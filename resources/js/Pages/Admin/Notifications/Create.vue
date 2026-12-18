@@ -206,7 +206,7 @@ const submit = () => {
               <div class="flex flex-col gap-3 border-b border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div class="relative min-w-0 flex-1">
                   <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" />
-                  <BaseInput v-model="userSearch" type="search" class="ds-field pl-9" aria-label="Pesquisar utilizador" placeholder="Pesquisar utilizador" />
+                  <BaseInput v-model="userSearch" type="search" class="ds-field pl-10" aria-label="Pesquisar utilizador" placeholder="Pesquisar utilizador" />
                 </div>
                 <button type="button" class="ds-button ds-button-ghost" @click="toggleSelectAll">{{ isAllSelected ? 'Desmarcar todos' : 'Seleccionar todos' }}</button>
               </div>
@@ -242,7 +242,7 @@ const submit = () => {
           <dl class="mt-6 divide-y divide-[var(--ds-border)] border-y border-[var(--ds-border)]">
             <div class="flex items-center justify-between gap-4 py-3"><dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Emissor</dt><dd class="truncate text-sm font-bold text-[var(--ds-text)]">{{ senderAlias }}</dd></div>
             <div class="flex items-center justify-between gap-4 py-3"><dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Alcance estimado</dt><dd class="text-sm font-black tabular-nums text-[var(--ds-text)]">{{ estimatedRecipients }} utilizadores</dd></div>
-            <div class="flex items-center justify-between gap-4 py-3"><dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Processamento</dt><dd class="flex items-center gap-1.5 text-sm font-bold text-[var(--ds-text)]"><ClockIcon class="h-4 w-4" /> Em segundo plano</dd></div>
+            <div class="flex items-center justify-between gap-4 py-3"><dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Processamento</dt><dd class="flex items-center gap-2 text-sm font-bold text-[var(--ds-text)]"><ClockIcon class="h-4 w-4" /> Em segundo plano</dd></div>
           </dl>
 
           <div v-if="showValidation && !isFormValid" class="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"> Complete os campos obrigatorios e confirme os destinatários antes de enviar. </div>
@@ -254,7 +254,7 @@ const submit = () => {
             <span v-else class="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" />
             {{ form.processing ? 'A emitir...' : `Emitir para ${estimatedRecipients}` }}
           </button>
-          <p class="mt-3 flex items-center justify-center gap-1.5 text-center text-xs font-semibold text-[var(--ds-text-soft)]"><CheckIcon class="h-3.5 w-3.5" /> A mensagem será registada no histórico.</p>
+          <p class="mt-3 flex items-center justify-center gap-2 text-center text-xs font-semibold text-[var(--ds-text-soft)]"><CheckIcon class="h-3.5 w-3.5" /> A mensagem será registada no histórico.</p>
         </footer>
       </aside>
     </form>

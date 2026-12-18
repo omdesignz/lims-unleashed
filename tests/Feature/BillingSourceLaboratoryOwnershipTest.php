@@ -20,6 +20,7 @@ use App\Models\InvoiceCategory;
 use App\Models\InvoiceItem;
 use App\Models\ISOActivityLog;
 use App\Models\LabCode;
+use App\Models\PaidService;
 use App\Models\Parameter;
 use App\Models\PhytosanitaryProduct;
 use App\Models\Quote;
@@ -256,6 +257,9 @@ class BillingSourceLaboratoryOwnershipTest extends TestCase
         QuoteItem::create(['quote_id' => $source->id, 'item_description' => 'Test analysis', 'qty' => 1, 'unit_price' => '20.00', 'total' => '20.00']);
         $category = InvoiceCategory::firstOrCreate(['code' => 'FT'], ['description' => 'Factura']);
         $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
+        $this->get(route('quotes.getConvertToInvoiceModal', ['id' => $source->id]))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->where('_modal.component', 'Invoices/IssueFromSource')
+            ->where('_modal.props.source.quote', true)->where('_modal.props.source.issued', false)->has('_modal.props.services', 0));
         $this->postJson(route('quotes.convertToInvoice'), ['quote_id' => $source->id, 'type_id' => ['value' => $category->id]])->assertRedirect();
         $invoice = Invoice::findOrFail($source->fresh()->invoice_id);
         $this->assertSame($lab->id, $invoice->lab_id);
@@ -531,6 +535,46 @@ class BillingSourceLaboratoryOwnershipTest extends TestCase
                 Event::listen($event, $listener);
             }
         }
+    }
+
+    #[DataProvider('certificates')]
+    public function test_certificate_invoice_uses_the_service_catalogue_and_checked_totals(string $type, string $class, string $child, string $parent, string $routes, string $module): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab, ['view_'.$module, 'add_invoices']);
+        $site = $this->site();
+        $source = $this->source($class, $lab, $user, $site);
+        $category = InvoiceCategory::firstOrCreate(['code' => 'FT'], ['description' => 'Factura']);
+        $service = PaidService::forceCreate(['id' => 7543012, 'name' => 'Serviço documental', 'fixed_price' => '25.00', 'charge_tax' => false]);
+        $this->assertDatabaseMissing('parameters', ['id' => $service->id]);
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
+
+        $this->get(route($routes.'.getIssueInvoiceModal', ['id' => $source->id]))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('_modal.component', 'Invoices/IssueFromSource')
+            ->where('_modal.baseUrl', route($routes.'.show', $source->id))
+            ->where('_modal.props.source.customer_id', $site->customer_id)
+            ->where('_modal.props.source.warehouse_id', $site->id)
+            ->where('_modal.props.source.issued', false)
+            ->where('_modal.props.services', fn ($services) => collect($services)->contains('value', $service->id)));
+        $url = route($routes.'.issueInvoice');
+        $line = ['item_id' => $service->id, 'catalog_type' => 'paid_service', 'qty' => '1.50', 'agreed_unit_price' => '25.00',
+            'discount_mode' => 'percentage', 'discount_value' => '10.00', 'unit_id' => null, 'obs' => null, 'collection_product_id' => null];
+        $input = ['certificate_id' => $source->id, 'customer_id' => $site->customer_id, 'warehouse_id' => $site->id, 'type_id' => $category->id,
+            'is_service' => true, 'use_matrix_price' => false, 'items' => [$line]];
+        $this->postJson($url, [...$input, 'total' => '1.00'])->assertUnprocessable()->assertJsonValidationErrors('total');
+        $this->postJson($url, [...$input, 'items' => [[...$line, 'catalog_type' => 'parameter']]])->assertJsonValidationErrors('items.0.catalog_type');
+        $this->postJson($url, [...$input, 'items' => [[...$line, 'discount_value' => 125]]])->assertJsonValidationErrors('items.0.discount_value');
+        $this->postJson($url, [...$input, 'items' => [[...$line, 'agreed_unit_price' => '24.99']]])->assertJsonValidationErrors('items.0.item_id');
+        $this->assertNull($source->fresh()->invoice_id);
+
+        $this->postJson($url, $input)->assertRedirect(route($routes.'.show', $source->id));
+        $invoice = Invoice::findOrFail($source->fresh()->invoice_id);
+        $this->assertSame('33.75', $invoice->amount_due);
+        $this->assertSame('Serviço documental', $invoice->items()->sole()->item_description);
+        $this->assertSame($type, $invoice->invoiceable_type);
+        $this->assertNotEmpty($invoice->unique_hash);
+        $this->postJson($url, $input)->assertConflict();
     }
 
     #[DataProvider('certificates')]

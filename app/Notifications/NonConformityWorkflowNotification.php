@@ -11,7 +11,7 @@ use Illuminate\Notifications\Notification;
 
 class NonConformityWorkflowNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, QueuesInboxDelivery;
 
     public function __construct(
         public VAPNonConformity $nonConformity,
@@ -22,7 +22,7 @@ class NonConformityWorkflowNotification extends Notification implements ShouldQu
     /**
      * @return array<int, string>
      */
-    public function via(object $notifiable): array
+    public function deliveryChannels(object $notifiable): array
     {
         return ['database', 'mail'];
     }

@@ -6,9 +6,7 @@ use Spatie\LaravelSettings\Settings;
 
 class GeneralSettings extends Settings
 {
-    public const MENU_NAME = 'settings';
-
-    public const ABILITIES = ['view', 'edit'];
+    public const LOGO_DISK = 'public';
 
     public ?string $app_name;
 
@@ -125,12 +123,5 @@ class GeneralSettings extends Settings
         sort($locked);
 
         return hash_hmac('sha256', 'general-settings:v1:'.json_encode([$values, $locked], JSON_THROW_ON_ERROR), (string) config('app.key'));
-    }
-
-    public function getAbilities()
-    {
-
-        return self::ABILITIES;
-
     }
 }

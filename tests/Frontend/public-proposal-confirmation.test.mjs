@@ -71,3 +71,91 @@ test('duplicate template authoring is retired and archive routes require DELETE/
   assert.deepEqual(definitions['proposaltemplates.destroy'].methods, ['DELETE'])
   assert.deepEqual(definitions['proposaltemplates.restore'].methods, ['PATCH'])
 })
+
+const publicPage = readFileSync(new URL('../../resources/js/Pages/Public/ProposalShow.vue', import.meta.url), 'utf8')
+const decisionSource = publicPage.slice(publicPage.indexOf('const agreement = reactive('), publicPage.indexOf('</script>'))
+function proposalClient(fetch, status = 'SENT', isExpired = false) {
+  const navigation = []
+  const submit = new Function('props', 'fetch', 'document', 'window', 'route', 'computed', 'reactive', 'ref',
+    decisionSource + '\nreturn { agreement, busy, error, reason, submitDecision }')
+  return {
+    ...submit({ proposal: { unique_hash: 'token', status }, isExpired }, fetch,
+      { querySelector: () => ({ content: 'csrf' }) }, { location: { assign: url => navigation.push(url) } },
+      (name, token) => name + '/' + token, Vue.computed, Vue.reactive, Vue.ref),
+    navigation,
+  }
+}
+
+test('client gates decisions by expiry, status and all three acknowledgements, including on duplicate submit', async () => {
+  const requests = []
+  const post = async (url, options) => {
+    requests.push({ url, ...options })
+    return { ok: true, json: async () => ({ success: true }) }
+  }
+  for (const [status, expired] of [['PENDING', false], ['SENT', true], ['ACCEPTED', false], ['REJECTED', false], ['EXPIRED', false]]) {
+    const client = proposalClient(post, status, expired)
+    for (const key in client.agreement) client.agreement[key] = true
+    client.reason.value = 'A data não serve.'
+    await client.submitDecision(true)
+    await client.submitDecision(false)
+  }
+  const client = proposalClient(post, 'VIEWED')
+  for (const key of Object.keys(client.agreement)) {
+    await client.submitDecision(true)
+    client.agreement[key] = true
+  }
+  assert.equal(requests.length, 0)
+  await Promise.all([client.submitDecision(true), client.submitDecision(true)])
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].url, 'proposals.api.accept/token')
+  assert.equal(requests[0].method, 'POST')
+  assert.equal(requests[0].headers['X-CSRF-TOKEN'], 'csrf')
+  assert.deepEqual(JSON.parse(requests[0].body), { confidentiality: true, impartiality: true, nondisclosure: true })
+  assert.deepEqual(client.navigation, ['vap-proposals.public.thankyou/token'])
+})
+
+test('rejection validates trimmed reasons, preserves failed input and never confirms an unsuccessful response', async () => {
+  const requests = []
+  const responses = [
+    { ok: false, json: async () => ({ success: true, message: 'Expirada' }) },
+    { ok: true, json: async () => ({ success: false, errors: { reason: ['Motivo inválido'] } }) },
+    null,
+    { ok: true, json: async () => ({ success: true }) },
+  ]
+  const client = proposalClient(async (url, options) => {
+    requests.push({ url, body: JSON.parse(options.body) })
+    const response = responses.shift()
+    if (!response) throw new Error('offline')
+    return response
+  }, 'REVISED')
+  client.reason.value = '      Curto       '
+  await client.submitDecision(false)
+  assert.equal(requests.length, 0)
+  client.reason.value = '   A data não serve.   '
+  for (const expected of [/Expirada/, /Motivo inválido/, /Verifique a ligação/]) {
+    await client.submitDecision(false)
+    assert.match(client.error.value, expected)
+    assert.equal(client.reason.value, '   A data não serve.   ')
+    assert.equal(client.busy.value, false)
+    assert.deepEqual(client.navigation, [])
+  }
+  await client.submitDecision(false)
+  assert.equal(requests.length, 4)
+  assert.deepEqual(requests[3], { url: 'proposals.api.reject/token', body: { reason: 'A data não serve.' } })
+  assert.deepEqual(client.navigation, ['vap-proposals.public.thankyou/token'])
+})
+
+test('public page uses one isolated preview of the server-rendered document', () => {
+  const preview = readFileSync(new URL('../../resources/js/Components/documents/DocumentPreview.vue', import.meta.url), 'utf8')
+  assert.match(publicPage, /<DocumentPreview [^>]*:content="parsedTemplateContent"/)
+  assert.match(preview, /<iframe [^>]*sandbox=""/)
+  assert.match(preview, /default-src 'none'/)
+  assert.match(preview, /form-action 'none'/)
+  assert.match(preview, /referrerpolicy="no-referrer"/)
+  for (const path of ['VAPProposals/Show', 'VAPProposalTemplates/Show']) {
+    const staff = readFileSync(new URL(`../../resources/js/Pages/${path}.vue`, import.meta.url), 'utf8')
+    assert.match(staff, /<DocumentPreview /)
+    assert.doesNotMatch(staff, /v-html="(?:formattedTemplateContent|resolvedTemplateContent)"/)
+  }
+  assert.doesNotMatch(publicPage, /v-html|parseTemplateContent\(|proposal\.template\b/)
+})

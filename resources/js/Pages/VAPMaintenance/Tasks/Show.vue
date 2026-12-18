@@ -1,8 +1,9 @@
 <template>
   <div class="pl-page space-y-6" :class="commercialDocumentThemeClasses">
-    <PageHeader :trail="[{ title: 'Manutenção', url: route('vap-maintenance.tasks') }, { title: task.maintenance_task_no || 'Tarefa' }]" :title="task.name || 'Detalhes da tarefa'" :lede="`Criada em ${formatDateTime(task.created_at)}.`">
+    <ConfirmDialog v-if="decision" v-bind="decision" />
+    <PageHeader :trail="[{ title: 'Manutenção', url: route('vap-maintenance.tasks') }, { title: task.maintenance_task_no || 'Tarefa' }]" :title="task.name || 'Detalhes da tarefa'" :lede="`Criada em ${formatDate(task.created_at, true)}.`">
       <template #badges>
-        <span :class="getStatusClasses(task)">{{ getStatusText(task) }}</span>
+        <StatusChip :tone="due.tone">{{ due.label }}</StatusChip>
       </template>
       <template #actions>
         <Link v-if="can.edit" :href="route('vap-maintenance.tasks.edit', task.id)" class="ds-button ds-button-primary">
@@ -12,8 +13,8 @@
       <dl class="pl-cells mt-8">
         <div class="pl-cell">
           <dt class="pl-k pl-muted">Vencimento</dt>
-          <dd class="pl-cell-text" :class="getDueDateColor(task)">{{ formatDate(task.due_date) || 'Sem data' }}</dd>
-          <dd class="text-sm text-[var(--pl-muted)]">{{ task.periodicity ? `A cada ${task.periodicity} ${getPeriodicityUnitText(task.periodicity_unit)}` : 'Sem recorrência' }}</dd>
+          <dd class="pl-cell-text" :class="due.text">{{ formatDate(task.due_date) }}</dd>
+          <dd class="text-sm text-[var(--pl-muted)]">{{ task.periodicity ? `A cada ${maintenancePeriod(task)}` : 'Sem recorrência' }}</dd>
         </div>
         <div class="pl-cell">
           <dt class="pl-k pl-muted">Equipamento</dt>
@@ -34,7 +35,7 @@
     </PageHeader>
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-      <main class="space-y-6">
+      <div class="space-y-6">
         <section class="ds-card overflow-hidden">
           <div class="border-b border-[var(--ds-border)] px-5 py-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
             <div>
@@ -57,7 +58,7 @@
               <div>
                 <p class="ds-field-label">Equipamento</p>
                 <div class="mt-2 flex items-start gap-2">
-                  <CogIcon class="mt-0.5 h-4 w-4 text-[var(--ds-text-soft)]" />
+                  <CogIcon class="mt-1 h-4 w-4 text-[var(--ds-text-soft)]" />
                   <div>
                     <p class="text-sm font-bold text-[var(--ds-text)]">{{ task.equipment?.name || 'Equipamento não encontrado' }}</p>
                     <p v-if="task.equipment" class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">
@@ -83,7 +84,7 @@
                 <dl class="mt-2 grid gap-2 text-sm">
                   <div class="flex items-center justify-between gap-4">
                     <dt class="font-semibold text-[var(--ds-text-soft)]">Vencimento</dt>
-                    <dd :class="['font-bold', getDueDateColor(task)]">{{ formatDate(task.due_date) }}</dd>
+                    <dd :class="['font-bold', due.text]">{{ formatDate(task.due_date) }}</dd>
                   </div>
                   <div v-if="task.previous_date" class="flex items-center justify-between gap-4">
                     <dt class="font-semibold text-[var(--ds-text-soft)]">Anterior</dt>
@@ -97,7 +98,7 @@
                 <div v-if="task.periodicity" class="ds-command-toolbar mt-3 p-3">
                   <p class="flex items-center gap-2 text-sm font-semibold text-[var(--ds-text-muted)]">
                     <ArrowPathRoundedSquareIcon class="h-4 w-4" />
-                    Recorrência: {{ task.periodicity }} {{ getPeriodicityUnitText(task.periodicity_unit) }}
+                    Recorrência: {{ maintenancePeriod(task) }}
                   </p>
                 </div>
               </div>
@@ -181,7 +182,7 @@
             </div>
           </div>
         </section>
-      </main>
+      </div>
 
       <aside class="space-y-6">
         <section class="ds-card p-5">
@@ -195,7 +196,7 @@
           <div v-if="task.supplier" class="mt-5 border-t border-[var(--ds-border)] pt-5">
             <p class="ds-field-label">Fornecedor</p>
             <div class="mt-2 flex items-start gap-3 rounded-lg bg-[var(--ds-panel-subtle)] p-3">
-              <TruckIcon class="mt-0.5 h-5 w-5 text-[var(--ds-text-soft)]" />
+              <TruckIcon class="mt-1 h-5 w-5 text-[var(--ds-text-soft)]" />
               <div>
                 <p class="text-sm font-bold text-[var(--ds-text)]">{{ task.supplier.name }}</p>
                 <p v-if="task.supplier.email" class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ task.supplier.email }}</p>
@@ -214,8 +215,9 @@
 
         <section class="ds-command-surface p-5">
           <h3 class="text-base font-bold text-[var(--ds-text)]">Acções</h3>
-          <div v-if="completionForm.hasErrors || notificationError || archiveFailed" class="ds-field-error mt-3" role="alert">
+          <div v-if="completionForm.hasErrors || notificationError || archiveFailed || downloadError" class="ds-field-error mt-3" role="alert">
             <p v-for="(error, field) in completionForm.errors" :key="field">{{ error }}</p>
+            <p v-if="downloadError">{{ downloadError }}</p>
             <p v-if="notificationError">{{ notificationError }}</p>
             <p v-if="archiveFailed">{{ archiveMessage }}</p>
           </div>
@@ -236,14 +238,14 @@
               Nova tarefa
             </Link>
 
-            <button v-if="can.export" type="button" class="ds-button ds-button-secondary w-full" @click="printTask">
+            <button v-if="can.export" type="button" class="ds-button ds-button-secondary w-full" :disabled="downloading" :aria-busy="downloading" @click="printTask">
               <PrinterIcon class="h-4 w-4" />
-              Imprimir
+              {{ downloading ? 'A preparar…' : 'Descarregar PDF' }}
             </button>
 
             <button v-if="can.edit && task.is_executed" type="button" class="ds-button ds-button-secondary w-full" :disabled="notificationRequest.processing" @click="notifyCompletion">
               <BellAlertIcon class="h-4 w-4" />
-              Notificar conclusão
+              {{ notificationRequest.processing ? 'A enviar…' : 'Notificar conclusão' }}
             </button>
 
             <button v-if="can.delete" type="button" class="ds-button ds-button-danger w-full" :disabled="archiving" :aria-busy="archiving" @click="deleteTask">
@@ -261,15 +263,15 @@
           <dl class="mt-4 grid gap-3 text-sm">
             <div class="flex items-center justify-between gap-4">
               <dt class="font-semibold text-[var(--ds-text-soft)]">Criada em</dt>
-              <dd class="font-bold text-[var(--ds-text)]">{{ formatDateTime(task.created_at) }}</dd>
+              <dd class="font-bold text-[var(--ds-text)]">{{ formatDate(task.created_at, true) }}</dd>
             </div>
             <div class="flex items-center justify-between gap-4">
               <dt class="font-semibold text-[var(--ds-text-soft)]">Actualizada em</dt>
-              <dd class="font-bold text-[var(--ds-text)]">{{ formatDateTime(task.updated_at) }}</dd>
+              <dd class="font-bold text-[var(--ds-text)]">{{ formatDate(task.updated_at, true) }}</dd>
             </div>
             <div v-if="task.deleted_at" class="flex items-center justify-between gap-4">
               <dt class="font-semibold text-[var(--ds-text-soft)]">Eliminada em</dt>
-              <dd class="font-bold text-rose-700 dark:text-rose-200">{{ formatDateTime(task.deleted_at) }}</dd>
+              <dd class="font-bold text-rose-700 dark:text-rose-200">{{ formatDate(task.deleted_at, true) }}</dd>
             </div>
           </dl>
         </section>
@@ -402,10 +404,16 @@
 </template>
 
 <script setup>
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import { useConfirmation } from '@/Composables/useConfirmation'
+import { formatCurrency, formatDate } from '@/Utils/presentation.mjs'
+import { maintenancePeriod, maintenanceState } from '../taskPresentation.mjs'
+import StatusChip from '@/Components/plano/StatusChip.vue'
 import { ref, computed } from 'vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import { commercialDocumentThemeClasses } from '@/Composables/useCommercialDocumentTheme'
 import { Link, useForm, useHttp } from '@inertiajs/vue3'
+import { useFileDownload } from '@/Composables/useFileDownload'
 import { useRecordArchive } from '@/Composables/useRecordArchive'
 import {
   Wrench as WrenchScrewdriverIcon,
@@ -427,6 +435,7 @@ import {
 } from '@lucide/vue'
 import Modal from '@/Components/modal.vue'
 
+const { decision, confirm } = useConfirmation()
 const props = defineProps({
   can: { type: Object, default: () => ({}) },
   task: Object,
@@ -442,6 +451,7 @@ const completionForm = useForm({ is_executed: true })
 const { processing: archiving, message: archiveMessage, failed: archiveFailed, submit: submitArchive } = useRecordArchive({
   destroyUrl: () => route('vap-maintenance.tasks.destroy', props.task.id),
 })
+const { download, processing: downloading, error: downloadError } = useFileDownload()
 const notificationRequest = useHttp({})
 const notificationError = ref('')
 const notificationMessage = ref('')
@@ -472,89 +482,7 @@ const recentEquipmentTasks = computed(() => {
 })
 
 // Methods
-const formatDate = (dateString) => {
-  if (!dateString) return ''
-  return new Date(dateString).toLocaleDateString('pt-PT', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric'
-  })
-}
-
-const formatDateTime = (dateString) => {
-  if (!dateString) return ''
-  return new Date(dateString).toLocaleDateString('pt-PT', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-}
-
-const formatCurrency = (amount) => {
-  return new Intl.NumberFormat('pt-PT', {
-    style: 'currency',
-    currency: 'AOA'
-  }).format(amount || 0)
-}
-
-const getPeriodicityUnitText = (unit) => {
-  const units = {
-    hours: 'horas',
-    days: 'dias',
-    weeks: 'semanas',
-    months: 'meses',
-    years: 'anos'
-  }
-  return units[unit] || unit
-}
-
-const getStatusClasses = (task) => {
-  if (task.is_executed) {
-    return 'inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-400/20'
-  }
-  
-  const dueDate = new Date(task.due_date)
-  const today = new Date()
-  const daysDiff = Math.ceil((dueDate - today) / (1000 * 60 * 60 * 24))
-  
-  if (daysDiff < 0) {
-    return 'inline-flex items-center rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 ring-1 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-200 dark:ring-rose-400/20'
-  } else if (daysDiff <= 7) {
-    return 'inline-flex items-center rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-700 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-400/20'
-  } else if (daysDiff <= 30) {
-    return 'inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20'
-  } else {
-    return 'inline-flex items-center rounded-full bg-cyan-50 px-3 py-1 text-xs font-bold text-cyan-700 ring-1 ring-cyan-200 dark:bg-cyan-500/10 dark:text-cyan-200 dark:ring-cyan-400/20'
-  }
-}
-
-const getStatusText = (task) => {
-  if (task.is_executed) return 'Concluída'
-  
-  const dueDate = new Date(task.due_date)
-  const today = new Date()
-  const daysDiff = Math.ceil((dueDate - today) / (1000 * 60 * 60 * 24))
-  
-  if (daysDiff < 0) return 'Atrasada'
-  if (daysDiff <= 7) return 'Vencendo em Breve'
-  if (daysDiff <= 30) return 'Próxima'
-  return 'Agendada'
-}
-
-const getDueDateColor = (task) => {
-  if (task.is_executed) return 'text-emerald-700 dark:text-emerald-200'
-  
-  const dueDate = new Date(task.due_date)
-  const today = new Date()
-  const daysDiff = Math.ceil((dueDate - today) / (1000 * 60 * 60 * 24))
-  
-  if (daysDiff < 0) return 'text-rose-700 dark:text-rose-200'
-  if (daysDiff <= 7) return 'text-orange-700 dark:text-orange-200'
-  if (daysDiff <= 30) return 'text-amber-700 dark:text-amber-200'
-  return 'text-cyan-700 dark:text-cyan-200'
-}
+const due = computed(() => maintenanceState(props.task))
 
 const getCalibrationStatusText = (status) => {
   const statusMap = {
@@ -579,9 +507,11 @@ const getCalibrationStatusClasses = (status) => {
   return `${base} bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20`
 }
 
-const markAsExecuted = () => {
+const markAsExecuted = async () => {
   if (!props.can.edit || completionForm.processing) return
-  if (confirm('Concluir esta tarefa com o resultado registado?')) {
+  if (await confirm({
+    title: 'Concluir tarefa?', description: `${props.task.name || props.task.maintenance_task_no} será concluída com o resultado registado.`, confirm: 'Concluir tarefa',
+  })) {
     completionForm.put(route('vap-maintenance.tasks.update', props.task.id))
   }
 }
@@ -604,30 +534,26 @@ const submitResult = () => {
 }
 
 const printTask = () => {
-  window.open(route('vap-maintenance.export', {
+  if (!props.can.export || downloading.value) return
+  download(route('vap-maintenance.export', {
     format: 'pdf',
     type: 'tasks',
     task_id: props.task.id
-  }), '_blank')
+  }))
 }
 
 const notifyCompletion = async () => {
   if (!props.can.edit || notificationRequest.processing) return
   notificationError.value = ''
   notificationMessage.value = ''
-  try {
-    await notificationRequest.post(route('vap-maintenance.tasks.notify-completion', props.task.id), {
-      onSuccess: () => { notificationMessage.value = 'Notificação de conclusão enviada.' },
-      onError: () => { notificationError.value = 'Não foi possível enviar a notificação.' },
-    })
-  } catch {
-    notificationError.value = 'Não foi possível enviar a notificação. Tente novamente.'
-  }
+  const result = await notificationRequest.post(route('vap-maintenance.tasks.notify-completion', props.task.id)).catch(() => null)
+  if (result?.success) notificationMessage.value = result.message
+  else notificationError.value = result?.message || notificationRequest.errors.task || 'Não foi possível enviar a notificação. Tente novamente.'
 }
 
-const deleteTask = () => {
+const deleteTask = async () => {
   if (!props.can.delete || archiving.value) return
-  if (confirm('Arquivar esta tarefa? O registo será preservado.')) {
+  if (await confirm({ title: 'Arquivar tarefa?', description: `${props.task.name} continuará disponível no arquivo.`, confirm: 'Arquivar' })) {
     submitArchive('delete', [props.task.id])
   }
 }

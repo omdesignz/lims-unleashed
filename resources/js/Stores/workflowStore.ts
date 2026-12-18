@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { useToast } from 'vue-toastification'
+import toast from '@/Stores/toast'
 import axios from 'axios'
 import { trans } from 'laravel-vue-i18n';
 
@@ -19,7 +19,6 @@ export interface WorkflowTask {
 }
 
 export const useWorkflowStore = defineStore('workflow', () => {
-  const toast = useToast()
   const tasks = ref<WorkflowTask[]>([])
   const isLoading = ref(false)
 
@@ -50,7 +49,6 @@ export const useWorkflowStore = defineStore('workflow', () => {
         completedAt: task.completed_at ? new Date(task.completed_at) : undefined
       }))
     } catch (error) {
-    //   toast.error('Failed to fetch workflow tasks')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_fetching_workflow_tasks'))
       reportDevError('Error fetching tasks:', error)
     } finally {
@@ -75,10 +73,8 @@ export const useWorkflowStore = defineStore('workflow', () => {
       }
 
       tasks.value.push(newTask)
-    //   toast.success('Task created successfully')
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.task_created'))
     } catch (error) {
-    //   toast.error('Failed to create task')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_creating_task'))
       reportDevError('Error creating task:', error)
     }
@@ -92,10 +88,8 @@ export const useWorkflowStore = defineStore('workflow', () => {
         task.status = status
         task.completedAt = response.data.data.completed_at ? new Date(response.data.data.completed_at) : undefined
       }
-    //   toast.success('Task status updated successfully')
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.task_updated'))
     } catch (error) {
-    //   toast.error('Failed to update task status')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_updating_task'))
       reportDevError('Error updating task status:', error)
     }
@@ -108,10 +102,8 @@ export const useWorkflowStore = defineStore('workflow', () => {
       if (task) {
         task.comments = response.data.data.comments
       }
-    //   toast.success('Comment added successfully')
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.task_comment_added'))
     } catch (error) {
-    //   toast.error('Failed to add comment')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_adding_task_comment'))
       reportDevError('Error adding comment:', error)
     }

@@ -5,12 +5,14 @@ namespace App\Http\Middleware;
 use App\Http\Resources\LanguageResource;
 use App\Lang\Lang;
 use App\Services\LabNetworkAccess;
-use App\Services\LaboratoryWorkflowOwnership;
 use App\Settings\GeneralSettings;
 use App\Support\BrandTheme;
+use App\Support\LiveNotificationWindow;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 use Laravel\Fortify\Features;
+use Spatie\LaravelSettings\Exceptions\MissingSettings;
 use Throwable;
 use Tighten\Ziggy\Ziggy;
 
@@ -25,209 +27,103 @@ class HandleInertiaRequests extends Middleware
      */
     protected $rootView = 'app';
 
-    /**
-     * Determines the current asset version.
-     *
-     * @see https://inertiajs.com/asset-versioning
-     */
-    public function version(Request $request): ?string
-    {
-        return parent::version($request);
-    }
-
-    /**
-     * Defines the props that are shared by default.
-     *
-     * @see https://inertiajs.com/shared-data
-     */
     public function share(Request $request): array
     {
         if ($request->wantsModal()) {
             return [];
         }
 
-        if (! $this->requestIsPortal($request)) {
+        $portal = $request->is('portal', 'portal/*');
 
-            return array_merge(parent::share($request), [
-                'auth' => function () use ($request) {
-                    $user = $request->user();
-
-                    return [
-                        'user' => $user ? [
-                            'id' => $user->id,
-                            'name' => $user->name,
-                            'profile_photo_url' => $user->profile_photo_url ?? null,
-                            'dashboard_header_image' => $user->dashboard_header_image ?? null,
-                            'email' => $user->email,
-                            'two_factor_secret' => $user->two_factor_secret ? true : false,
-                            'signature_url' => $user?->signature_url ?? null,
-                            'roles' => method_exists($user, 'getRoleNames') ? $user->getRoleNames() : collect(),
-                            'permissions' => method_exists($user, 'getAllPermissions') ? $user->getAllPermissions()->pluck('name') : collect(),
-                            'unread_notifications' => app(LaboratoryWorkflowOwnership::class)
-                                ->scopeStoredNotifications($user->unreadNotifications()->getQuery(), $user)->get(),
-                            'last_login_at' => $user->last_login_at ?? null,
-                            'last_activity_at' => $user->last_activity_at ?? null,
-                            'email_verified_at' => $user->email_verified_at ? true : false,
-                        ] : null,
-                    ];
-                },
-                'language' => app()->getLocale(),
-                'languages' => LanguageResource::collection(Lang::cases()),
-                'errorBags' => function () {
-                    return collect(optional(session()->get('errors'))->getBags() ?: [])->mapWithKeys(function ($bag, $key) {
-                        return [$key => $bag->messages()];
-                    })->all();
-                },
-                'ziggy' => function () use ($request) {
-                    return array_merge((new Ziggy)->toArray(), [
-                        'location' => $request->url(),
-                    ]);
-                },
-                'popstate' => false,
-                'settings' => fn (GeneralSettings $settings) => $this->sharedBrandSettings($settings),
-                'laboratory' => fn () => $request->user()
-                    ? app(LabNetworkAccess::class)->context($request->user(), $request->session()->get('active_lab_id'))
-                    : ['labs' => [], 'active_lab' => null],
-                'breadcrumbs' => $this->generateBreadcrumbs($request),
-                'impersonation' => session()->has('impersonate'),
-                'toast' => session('toast'),
-                'fortify' => function () use ($request) {
-                    $user = $request->user();
-
-                    return [
-                        // 'canCreateTeams' => $user && Jetstream::userHasTeamFeatures($user) && Gate::forUser($user)->check('create', Jetstream::newTeamModel()),
-                        'canManageTwoFactorAuthentication' => Features::canManageTwoFactorAuthentication(),
-                        'canUpdatePassword' => Features::enabled(Features::updatePasswords()),
-                        'canUpdateProfileInformation' => Features::enabled(Features::updateProfileInformation()),
-                        'hasEmailVerification' => Features::enabled(Features::emailVerification()),
-                        // 'hasAccountDeletionFeatures' => Jetstream::hasAccountDeletionFeatures(),
-                        // 'hasApiFeatures' => Jetstream::hasApiFeatures(),
-                        // 'hasTeamFeatures' => Jetstream::hasTeamFeatures(),
-                        // 'hasTermsAndPrivacyPolicyFeature' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
-                        // 'managesProfilePhotos' => Jetstream::managesProfilePhotos(),
-                    ];
-                },
-                'socialAuth' => fn () => $this->socialAuthConfig(),
-            ]);
-        }
-
-        return array_merge(parent::share($request), [
-            'auth' => function () use ($request) {
-                $portalUser = $request->user('portal');
+        return [
+            ...parent::share($request),
+            'auth' => function () use ($request, $portal): array {
+                $user = $request->user($portal ? 'portal' : 'web');
 
                 return [
-                    'user' => $portalUser ? [
-                        'id' => $portalUser->id,
-                        'name' => $portalUser?->customer?->name,
-                        'address' => $portalUser->address,
-                        'profile_photo_url' => $portalUser->profile_photo_url,
-                        'signature_url' => $portalUser->signature_url,
-                        'email' => $portalUser->email,
-                        'two_factor_secret' => $portalUser->two_factor_secret ? true : false,
-                        'last_login_at' => $portalUser->last_login_at ?? null,
-                        'last_activity_at' => $portalUser->last_activity_at ?? null,
-                        'email_verified_at' => $portalUser->email_verified_at ? true : false,
+                    'session_lifetime' => (int) config('session.lifetime') * 60,
+                    'user' => $user ? [
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                        'profile_photo_url' => $user->profile_photo_url,
+                        'signature_url' => $user->signature_url,
+                        'two_factor_secret' => (bool) $user->two_factor_secret,
+                        'last_login_at' => $user->last_login_at,
+                        'last_activity_at' => $user->last_activity_at,
+                        'email_verified_at' => (bool) $user->email_verified_at,
+                        ...($portal ? [
+                            'customer' => $user->customer?->name,
+                            'address' => $user->address,
+                        ] : [
+                            'theme' => $user->theme,
+                            'dashboard_layouts' => (object) ($user->dashboard_layouts ?? []),
+                            'dashboard_header_image' => $user->dashboard_header_image,
+                            'roles' => $user->getRoleNames(),
+                            'permissions' => $user->getAllPermissions()->pluck('name'),
+                            ...app(LiveNotificationWindow::class)->state($request, $user),
+                        ]),
                     ] : null,
                 ];
             },
             'language' => app()->getLocale(),
             'languages' => LanguageResource::collection(Lang::cases()),
-            'errorBags' => function () {
-                return collect(optional(session()->get('errors'))->getBags() ?: [])->mapWithKeys(function ($bag, $key) {
-                    return [$key => $bag->messages()];
-                })->all();
-            },
-            'ziggy' => function () use ($request) {
-                return array_merge((new Ziggy)->toArray(), [
-                    'location' => $request->url(),
-                ]);
-            },
-            'popstate' => false,
-            'settings' => fn (GeneralSettings $settings) => $this->sharedBrandSettings($settings),
+            'ziggy' => Inertia::once(fn (): array => (new Ziggy)->toArray()),
+            'settings' => fn (GeneralSettings $settings): array => $this->sharedBrandSettings($settings, $request->routeIs('admin.notifications.create')),
             'breadcrumbs' => $this->generateBreadcrumbs($request),
-            'impersonation' => session()->has('impersonate'),
-            'toast' => session('toast'),
-            'fortify' => function () use ($request) {
-                $user = $request->user();
-
-                return [
-                    // 'canCreateTeams' => $user && Jetstream::userHasTeamFeatures($user) && Gate::forUser($user)->check('create', Jetstream::newTeamModel()),
-                    'canManageTwoFactorAuthentication' => Features::canManageTwoFactorAuthentication(),
-                    'canUpdatePassword' => Features::enabled(Features::updatePasswords()),
-                    'canUpdateProfileInformation' => Features::enabled(Features::updateProfileInformation()),
-                    'hasEmailVerification' => Features::enabled(Features::emailVerification()),
-                    // 'hasAccountDeletionFeatures' => Jetstream::hasAccountDeletionFeatures(),
-                    // 'hasApiFeatures' => Jetstream::hasApiFeatures(),
-                    // 'hasTeamFeatures' => Jetstream::hasTeamFeatures(),
-                    // 'hasTermsAndPrivacyPolicyFeature' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
-                    // 'managesProfilePhotos' => Jetstream::managesProfilePhotos(),
-                ];
-            },
-            'socialAuth' => fn () => $this->socialAuthConfig(),
-        ]);
+            'impersonation' => $request->session()->has('impersonate'),
+            'toast' => $request->session()->get('toast'),
+            'fortify' => fn (): array => [
+                'canManageTwoFactorAuthentication' => Features::canManageTwoFactorAuthentication(),
+                'canUpdatePassword' => Features::enabled(Features::updatePasswords()),
+                'canUpdateProfileInformation' => Features::enabled(Features::updateProfileInformation()),
+                'hasEmailVerification' => Features::enabled(Features::emailVerification()),
+            ],
+            'socialAuth' => fn (): array => $this->socialAuthConfig(),
+            'laboratory' => $portal ? null : fn (): array => $request->user('web')
+                ? app(LabNetworkAccess::class)->context($request->user('web'), $request->session()->get('active_lab_id'))
+                : ['labs' => [], 'active_lab' => null],
+            'fromGuide' => ! $portal && $request->boolean('guia') && ! $request->routeIs('users.guide'),
+        ];
     }
 
-    private function sharedBrandSettings(GeneralSettings $settings): array
+    private function sharedBrandSettings(GeneralSettings $settings, bool $includeMessages = false): array
     {
         try {
-            return [
-                'app_name' => $settings->app_name ?? 'LIMS Unleashed',
-                'app_slogan' => $settings->app_slogan ?? 'Rastreabilidade, qualidade e conformidade para laboratórios modernos.',
-                'primary_color' => $settings->app_primary_color ?? '#0757b5',
-                'secondary_color' => $settings->app_secondary_color ?? '#061f46',
-                'accent_color' => $settings->app_accent_color ?? '#087cf0',
-                'theme_preset' => $settings->app_theme_preset ?? 'corporate',
-                'app_primary_color' => $settings->app_primary_color ?? '#0757b5',
-                'app_secondary_color' => $settings->app_secondary_color ?? '#061f46',
-                'app_accent_color' => $settings->app_accent_color ?? '#087cf0',
-                'app_theme_preset' => $settings->app_theme_preset ?? 'corporate',
-                'brand_css' => BrandTheme::css($settings),
-                'operation_mode' => $settings->app_operation_mode ?? 'client_only',
-                'logo_url' => $settings->app_logo_url ?? null,
-                'app_logo_url' => $settings->app_logo_url ?? null,
-                'login_headline' => $settings->app_login_headline ?? 'Bem-vindo de volta',
-                'login_subheadline' => $settings->app_login_subheadline ?? 'Aceda à operação, acompanhe a rastreabilidade e mantenha o laboratório sob controlo.',
-                'validation_name' => $settings->app_agt_valid_name ?? null,
-                'validation_number' => $settings->app_agt_validation_number ?? null,
-                'lab_name' => $settings->app_client_lab_name ?? $settings->app_name ?? 'LIMS Unleashed',
-                'lab_director' => $settings->app_client_lab_director ?? null,
-                'portal_enabled' => ($settings->app_operation_mode ?? 'client_only') !== 'internal_only',
-                'notification_sender_alias' => $settings->app_notification_sender_alias ?? ($settings->app_name ?? 'LIMS Unleashed'),
-                'notification_default_title' => $settings->app_notification_default_title ?? 'Notificação do sistema',
-                'notification_default_message' => $settings->app_notification_default_message ?? 'Existe uma actualização importante disponível para si no sistema.',
-            ];
-        } catch (Throwable) {
-            return [
-                'app_name' => 'LIMS Unleashed',
-                'app_slogan' => 'Rastreabilidade, qualidade e conformidade para laboratórios modernos.',
-                'primary_color' => '#0757b5',
-                'secondary_color' => '#061f46',
-                'accent_color' => '#087cf0',
-                'theme_preset' => 'corporate',
-                'app_primary_color' => '#0757b5',
-                'app_secondary_color' => '#061f46',
-                'app_accent_color' => '#087cf0',
-                'app_theme_preset' => 'corporate',
-                'operation_mode' => 'client_only',
-                'logo_url' => null,
-                'app_logo_url' => null,
-                'login_headline' => 'Bem-vindo de volta',
-                'login_subheadline' => 'Aceda à operação, acompanhe a rastreabilidade e mantenha o laboratório sob controlo.',
-                'validation_name' => null,
-                'validation_number' => null,
-                'lab_name' => 'LIMS Unleashed',
-                'lab_director' => null,
-                'portal_enabled' => true,
-                'notification_sender_alias' => 'LIMS Unleashed',
-                'notification_default_title' => 'Notificação do sistema',
-                'notification_default_message' => 'Existe uma actualização importante disponível para si no sistema.',
-            ];
+            $colours = BrandTheme::colours($settings);
+        } catch (MissingSettings) {
+            $settings = null;
+            $colours = BrandTheme::DEFAULT_COLOURS;
         }
-    }
+        $name = $settings?->app_name ?? 'LIMS Unleashed';
+        $mode = $settings?->app_operation_mode ?? 'client_only';
+        $preset = $settings?->app_theme_preset ?? 'corporate';
 
-    private function requestIsPortal(Request $request): bool
-    {
-        return $request->is('portal') || $request->is('portal/*');
+        return [
+            'app_name' => $name,
+            'app_slogan' => $settings?->app_slogan ?? 'Rastreabilidade, qualidade e conformidade para laboratórios modernos.',
+            'primary_color' => $colours['primary'],
+            'secondary_color' => $colours['secondary'],
+            'accent_color' => $colours['accent'],
+            'theme_preset' => $preset,
+            'app_primary_color' => $colours['primary'],
+            'app_secondary_color' => $colours['secondary'],
+            'app_accent_color' => $colours['accent'],
+            'app_theme_preset' => $preset,
+            'brand_css' => BrandTheme::css($settings),
+            'operation_mode' => $mode,
+            'logo_url' => $settings?->app_logo_url ?? null,
+            'app_logo_url' => $settings?->app_logo_url ?? null,
+            'login_headline' => $settings?->app_login_headline ?? 'Bem-vindo de volta',
+            'login_subheadline' => $settings?->app_login_subheadline ?? 'Aceda à operação, acompanhe a rastreabilidade e mantenha o laboratório sob controlo.',
+            'lab_name' => $settings?->app_client_lab_name ?? $name,
+            'portal_enabled' => $mode !== 'internal_only',
+            ...($includeMessages ? [
+                'notification_sender_alias' => $settings?->app_notification_sender_alias ?? $name,
+                'notification_default_title' => $settings?->app_notification_default_title ?? 'Notificação do sistema',
+                'notification_default_message' => $settings?->app_notification_default_message ?? 'Existe uma actualização importante disponível para si no sistema.',
+            ] : []),
+        ];
     }
 
     private function socialAuthConfig(): array
@@ -414,6 +310,7 @@ class HandleInertiaRequests extends Middleware
             'tasks' => 'Tarefas',
             'backups' => 'Cópias',
             'help' => 'Manual',
+            'guide' => 'Primeiros passos',
             'profile' => 'Perfil',
             'security' => 'Segurança',
             'items' => 'Artigos',

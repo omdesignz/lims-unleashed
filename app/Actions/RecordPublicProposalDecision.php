@@ -19,7 +19,11 @@ class RecordPublicProposalDecision
     /** @param array<string, mixed> $data */
     public function execute(VAPProposal $boundProposal, bool $accepted, array $data, ?string $clientIp): VAPProposal
     {
-        $validated = Validator::make($data, self::rules($accepted))->validate();
+        $validated = Validator::make($data, $accepted ? [
+            'confidentiality' => ['required', 'boolean'],
+            'impartiality' => ['required', 'boolean'],
+            'nondisclosure' => ['required', 'boolean'],
+        ] : ['reason' => ['required', 'string', 'min:10']])->validate();
         $context = $this->ownership->context($boundProposal);
 
         return DB::transaction(function () use ($boundProposal, $accepted, $validated, $clientIp, $context): VAPProposal {
@@ -29,6 +33,8 @@ class RecordPublicProposalDecision
             abort_unless(filled($context['proposal_hash']) && $this->ownership->resolve($context), 404);
             abort_unless(in_array($proposal->status, ['SENT', 'VIEWED', 'REVISED'], true), 400,
                 $accepted ? 'A proposta não pode ser aceite no estado actual.' : 'A proposta não pode ser rejeitada no estado actual.');
+
+            abort_if($proposal->isExpired(), 409, 'Esta proposta expirou. Solicite uma nova proposta ao laboratório.');
 
             $agreements = $proposal->complianceAgreement()->withoutGlobalScope('proposal_laboratory')->lockForUpdate()->get();
             abort_unless($agreements->count() <= 1, 409, 'Existe mais de um acordo activo para esta proposta.');
@@ -78,15 +84,5 @@ class RecordPublicProposalDecision
 
             return $proposal;
         }, 3);
-    }
-
-    /** @return array<string, list<string>> */
-    public static function rules(bool $accepted): array
-    {
-        return $accepted ? [
-            'confidentiality' => ['required', 'boolean'],
-            'impartiality' => ['required', 'boolean'],
-            'nondisclosure' => ['required', 'boolean'],
-        ] : ['reason' => ['required', 'string', 'min:10']];
     }
 }

@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Models\ReportStudioTemplate;
-use HeadlessChromium\BrowserFactory;
 
 class ReportStudioDefaultTemplates
 {
@@ -141,16 +140,7 @@ class ReportStudioDefaultTemplates
 
     private static function preferredRenderer(): string
     {
-        $chromeBinary = config('laravel-pdf.chrome.chrome_binary');
-
-        if (
-            class_exists(BrowserFactory::class)
-            && (! is_string($chromeBinary) || $chromeBinary === '' || is_executable($chromeBinary))
-        ) {
-            return 'chrome';
-        }
-
-        return 'internal';
+        return app(ChromePdfSupport::class)->available ? 'chrome' : 'internal';
     }
 
     private static function nameFor(string $studioType): string
@@ -556,31 +546,38 @@ HTML;
 HTML;
     }
 
-    private static function proposalBodyHtml(): string
+    /** Keep stored default layouts recognisable when the proposal supplies one of their sections. */
+    public static function proposalBodyHtml(bool $adaptToContent = false): string
     {
-        return <<<'HTML'
+        $body = <<<'HTML'
 <table class="doc-parties doc-plain"><tr>
-    <td class="doc-party"><div class="doc-party-label">Cliente</div><div class="doc-party-lines">{customer_details}</div></td>
+    {ifnot:embedded_customer_details}<td class="doc-party"><div class="doc-party-label">Cliente</div><div class="doc-party-lines">{customer_details}</div></td>{endif:embedded_customer_details}
     <td class="doc-party"><div class="doc-party-label">Condições da proposta</div><div class="doc-party-lines">Válida até: {expiry_date}{if:service_location}<br>Local do serviço: {service_location}{endif:service_location}</div></td>
 </tr></table>
 <div class="doc-section">{proposal_content}</div>
-<div class="doc-section">
+{ifnot:embedded_items_table}<div class="doc-section">
     <div class="doc-section-title">Serviços propostos</div>
     {items_table}
-</div>
+</div>{endif:embedded_items_table}
 <table class="doc-split doc-plain"><tr>
     <td class="doc-split-notes">
-        <div class="doc-party-label">Dados bancários</div><div class="doc-party-lines">{banking_details}</div>
-        {if:observations}<br><div class="doc-party-label">Observações</div><div class="doc-party-lines">{observations}</div>{endif:observations}
+        {ifnot:embedded_banking_details}<div class="doc-party-label">Dados bancários</div><div class="doc-party-lines">{banking_details}</div>{endif:embedded_banking_details}
+        {ifnot:embedded_observations}{if:observations}<br><div class="doc-party-label">Observações</div><div class="doc-party-lines">{observations}</div>{endif:observations}{endif:embedded_observations}
     </td>
-    <td class="doc-split-totals">{summary_table}</td>
+    {ifnot:embedded_summary_table}<td class="doc-split-totals">{summary_table}</td>{endif:embedded_summary_table}
 </tr></table>
-<table class="doc-parties doc-plain doc-keep"><tr>
-    <td class="doc-party">{proposal_acceptance_evidence}</td>
-    <td class="doc-party">{proposal_authenticity}</td>
+{approval_start}<table class="doc-parties doc-plain doc-keep"><tr>
+    {ifnot:embedded_proposal_acceptance_evidence}<td class="doc-party">{proposal_acceptance_evidence}</td>{endif:embedded_proposal_acceptance_evidence}
+    {ifnot:embedded_proposal_authenticity}<td class="doc-party">{proposal_authenticity}</td>{endif:embedded_proposal_authenticity}
 </tr></table>
-<div class="doc-section doc-keep">{signature_block}</div>
+{ifnot:embedded_signature_block}<div class="doc-section doc-keep">{signature_block}</div>{endif:embedded_signature_block}
 HTML;
+
+        if ($adaptToContent) {
+            return str_replace('{approval_start}', '<div class="doc-keep">', $body).'</div>';
+        }
+
+        return (string) preg_replace('/\{(?:(?:ifnot|endif):embedded_\w+|approval_start)\}/', '', $body);
     }
 
     private static function exportCertificateBodyHtml(): string

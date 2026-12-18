@@ -4,7 +4,7 @@ import { Link, router, usePage } from '@inertiajs/vue3'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
 import { Check, ChevronsUpDown, Plus, X } from '@lucide/vue'
 import sideNav from './side-nav.vue'
-import { contrastingText } from '@/Utils/brandingPalette'
+import { contrastingText, initials } from '@/Utils/brandingPalette'
 import { usePermission } from '@/Composables/usePermissions'
 
 /**
@@ -21,21 +21,12 @@ const props = defineProps({
 const emit = defineEmits(['navigate', 'close'])
 
 const page = usePage()
-const { hasPermission } = usePermission()
+const { canReceiveSamples: receive } = usePermission()
 // Phones have no room for the primary action in the area bar; the menu carries it.
-const canReceiveSamples = computed(() => props.mobile && hasPermission('add_samples'))
+const canReceiveSamples = computed(() => props.mobile && receive.value && page.component !== 'VAPSamples/Index')
 const laboratory = computed(() => page.props.laboratory ?? { labs: [], active_lab: null })
 const activeLab = computed(() => laboratory.value.active_lab)
 const activeArea = computed(() => props.areas.find((area) => area.key === props.activeAreaKey) ?? props.areas[0] ?? null)
-
-const initials = (name) => String(name || '')
-  .replace(/\[[^\]]*\]/g, ' ')
-  .split(/\s+/)
-  .filter(Boolean)
-  .slice(0, 2)
-  .map((word) => word.charAt(0))
-  .join('')
-  .toUpperCase() || '·'
 
 const labMarkStyle = (lab) => (lab?.primary_color ? { background: lab.primary_color, color: contrastingText(lab.primary_color) } : {})
 
@@ -45,7 +36,7 @@ function switchLab(lab) {
   }
 
   emit('navigate')
-  router.post(route('lab-context.switch', lab.id))
+  router.post(route('lab-context.switch', lab.id), {}, { preserveState: false })
 }
 </script>
 
@@ -91,7 +82,7 @@ function switchLab(lab) {
           <MenuItem v-for="lab in laboratory.labs" :key="lab.id" v-slot="{ active }">
             <button type="button" class="pl-menu-item" :data-active="active" @click="switchLab(lab)">
               <span class="pl-lab-mark pl-lab-mark-sm" :style="labMarkStyle(lab)" aria-hidden="true">{{ initials(lab.name) }}</span>
-              <span class="min-w-0 flex-1 truncate text-left">{{ lab.name }}</span>
+              <span class="min-w-0 flex-1 text-left wrap-anywhere">{{ lab.name }}</span>
               <Check v-if="lab.id === activeLab.id" class="text-[var(--pl-accent-text)]" aria-hidden="true" />
             </button>
           </MenuItem>

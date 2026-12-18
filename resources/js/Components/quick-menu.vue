@@ -54,7 +54,7 @@
           <div class="min-w-0 flex-1">
             <div class="flex items-start justify-between gap-3">
               <h4 class="text-sm font-bold text-[var(--ds-text)] group-hover:text-[rgb(var(--primary-700-rgb))] dark:group-hover:text-cyan-200">{{ $t(action.title) }}</h4>
-              <ChevronRightIcon class="mt-0.5 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
+              <ChevronRightIcon class="mt-1 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
             </div>
             <p class="mt-1 line-clamp-2 text-xs font-semibold leading-5 text-[var(--ds-text-muted)]">{{ $t(action.text) }}</p>
           </div>

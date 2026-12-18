@@ -36,8 +36,8 @@
             </div>
           </header>
 
-          <div ref="stage" class="label-stage min-h-[22rem] p-8">
-            <LabelPreview :label="form" :values="previewValues" :scale="stageScale" :title="form.name" empty-text="Escreva o conteúdo da etiqueta" />
+          <div ref="stage" class="label-stage min-h-88 p-4">
+            <LabelPreview v-if="stageWidth" :label="form" :values="previewValues" :scale="stageScale" :title="form.name" empty-text="Escreva o conteúdo da etiqueta" />
           </div>
 
           <footer class="border-t border-[var(--pl-line)] px-4 py-3 text-xs text-[var(--pl-muted)]">
@@ -60,13 +60,13 @@
                   v-for="option in sourceTypeOptions"
                   :key="option.value"
                   type="button"
-                  class="border px-3 py-2.5 text-left"
+                  class="border px-3 py-2 text-left"
                   :class="form.source_type === option.value ? 'border-[var(--pl-accent)] bg-[var(--pl-layer)]' : 'border-[var(--pl-line)] hover:bg-[var(--pl-layer)]'"
                   :aria-pressed="form.source_type === option.value"
                   @click="selectSourceType(option.value)"
                 >
                   <span class="block text-sm font-bold text-[var(--pl-fg)]">{{ option.label }}</span>
-                  <span class="mt-0.5 block text-xs text-[var(--pl-muted)]">{{ option.description }}</span>
+                  <span class="mt-1 block text-xs text-[var(--pl-muted)]">{{ option.description }}</span>
                 </button>
               </div>
               <BaseSelect
@@ -146,7 +146,7 @@
           <div class="grid gap-3 border-t border-[var(--pl-line)] pt-4">
             <div>
               <p class="ds-field-label">{{ $t('gestlab.general.labels.vap_labels.lab') }}</p>
-              <p class="mt-1.5 text-sm font-bold text-[var(--pl-fg)]">{{ labsList[0]?.name || 'Laboratório indisponível' }}</p>
+              <p class="mt-2 text-sm font-bold text-[var(--pl-fg)]">{{ labsList[0]?.name || 'Laboratório indisponível' }}</p>
             </div>
             <BaseSelect v-model="form.department_id" :label="$t('gestlab.general.labels.vap_labels.department')">
               <option value="">{{ $t('gestlab.general.labels.vap_labels.select_department') }}</option>
@@ -165,7 +165,7 @@
             :error="form.errors.content"
             required
           />
-          <div class="flex flex-wrap gap-1.5" :aria-label="$t('gestlab.general.labels.vap_labels.template_variables')">
+          <div class="flex flex-wrap gap-2" :aria-label="$t('gestlab.general.labels.vap_labels.template_variables')">
             <button
               v-for="placeholder in supportedPlaceholders"
               :key="placeholder"
@@ -183,7 +183,7 @@
           <h2 class="pl-k">{{ $t('gestlab.general.labels.vap_labels.editor.appearance_title') }}</h2>
           <div class="grid gap-3">
             <div v-for="colorControl in colorControls" :key="colorControl.field" class="flex items-center gap-3">
-              <ColorInput v-model="form[colorControl.field]" type="color" class="h-9 w-12 shrink-0 cursor-pointer border border-[var(--pl-line)] p-0.5" :aria-label="colorControl.label" />
+              <ColorInput v-model="form[colorControl.field]" type="color" class="h-9 w-12 shrink-0 cursor-pointer border border-[var(--pl-line)] p-1" :aria-label="colorControl.label" />
               <BaseInput v-model="form[colorControl.field]" class="flex-1" :label="colorControl.label" :placeholder="colorControl.placeholder" :error="form.errors[colorControl.field]" />
             </div>
           </div>
@@ -199,7 +199,7 @@
           </div>
           <div>
             <p class="ds-field-label">{{ $t('gestlab.general.labels.vap_labels.text_alignment') }}</p>
-            <div class="pl-segmented mt-1.5" role="radiogroup" :aria-label="$t('gestlab.general.labels.vap_labels.text_alignment')">
+            <div class="pl-segmented mt-2" role="radiogroup" :aria-label="$t('gestlab.general.labels.vap_labels.text_alignment')">
               <button v-for="align in alignmentOptions" :key="align.value" type="button" role="radio" :aria-checked="form.text_alignment === align.value" @click="form.text_alignment = align.value">
                 {{ align.label }}
               </button>
@@ -395,10 +395,12 @@ const zoomOptions = [
 ]
 // "Ajustar" fits the label to the stage as it is laid out on this screen.
 const stage = ref(null)
-const stageWidth = ref(560)
+const stageWidth = ref(0)
 let stageObserver = null
 onMounted(() => {
-  if (typeof ResizeObserver !== 'undefined' && stage.value) {
+  if (!stage.value) return
+  stageWidth.value = stage.value.clientWidth - 32
+  if (typeof ResizeObserver !== 'undefined') {
     stageObserver = new ResizeObserver(([entry]) => { stageWidth.value = entry.contentRect.width })
     stageObserver.observe(stage.value)
   }
@@ -408,7 +410,7 @@ const stageScale = computed(() => ({
   real: REAL_PX_PER_MM,
   double: REAL_PX_PER_MM * 2,
 }[zoom.value] ?? Math.max(1, Math.min(stageWidth.value / labelWidth.value, 320 / labelHeight.value, REAL_PX_PER_MM * 6))))
-const zoomCaption = computed(() => `${Math.round((stageScale.value / REAL_PX_PER_MM) * 100)} % do tamanho real`)
+const zoomCaption = computed(() => !stageWidth.value ? 'A ajustar…' : `${Math.round((stageScale.value / REAL_PX_PER_MM) * 100)} % do tamanho real`)
 
 // What fills the placeholders: the chosen record, or recognisable example values.
 const previewValues = computed(() => ({

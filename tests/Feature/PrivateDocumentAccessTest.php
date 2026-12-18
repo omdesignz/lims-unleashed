@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -133,6 +134,8 @@ class PrivateDocumentAccessTest extends TestCase
         $legacy = GestlabMedia::query()->create(['name' => 'Private legacy PDF', 'file_name' => 'private.pdf', 'mime_type' => 'application/pdf', 'size' => 7, 'disk' => 'local']);
         Storage::disk('local')->put($legacy->path, 'retained');
         $this->get($legacy->url)->assertForbidden();
+        $this->getJson(route('media.studio', $legacy))->assertForbidden();
+        $this->assertNull(app(ReportStudioAssetLibrary::class)->editorProps()['studioUpload']);
         $this->get(route('media.index'))->assertForbidden();
         $this->postJson(route('media.store'), ['file' => UploadedFile::fake()->image('image.png')])->assertForbidden();
         $signature = $user->addMedia(UploadedFile::fake()->image('signature.png'))->toMediaCollection('signature');
@@ -144,18 +147,51 @@ class PrivateDocumentAccessTest extends TestCase
         $this->get(route('users.private-media', $export->id))->assertForbidden();
         $other = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'last_activity_at' => now()]);
         $this->actingAs($other)->get($user->signature_url)->assertForbidden();
-        $this->assertSame([], app(ReportStudioAssetLibrary::class)->assets());
+        $this->assertSame([], app(ReportStudioAssetLibrary::class)->editorProps()['studioAssets']);
         $admin = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'last_activity_at' => now()]);
         $admin->assignRole(Role::findOrCreate('admin', 'web'));
         $this->actingAs($admin)->get($legacy->url)->assertOk()->assertDownload('private.pdf');
+        $this->getJson(route('media.studio', $legacy))->assertNotFound();
         $this->get($user->signature_url)->assertOk();
         $this->get(route('users.private-media', $export->id))->assertOk()->assertDownload('export.pdf');
-        $this->assertNotContains('signature-'.$user->id, array_column(app(ReportStudioAssetLibrary::class)->assets(), 'id'));
+        $this->assertNotContains('signature-'.$user->id, array_column(app(ReportStudioAssetLibrary::class)->editorProps()['studioAssets'], 'id'));
         $this->postJson(route('media.store'), ['file' => UploadedFile::fake()->create('operational.pdf', 1, 'application/pdf')])->assertUnprocessable();
         $this->get('/media/destroy?recordIds[]='.$legacy->id)->assertNotFound();
         $this->deleteJson('/media/destroy', ['recordIds' => [$legacy->id]])->assertNotFound();
         Storage::disk('local')->assertExists($legacy->path);
         Storage::disk('public')->assertMissing($legacy->path);
+    }
+
+    public function test_library_uses_the_upload_limits_and_filters_legacy_files_without_losing_month_boundaries(): void
+    {
+        $admin = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'last_activity_at' => now()]);
+        $admin->assignRole(Role::findOrCreate('admin', 'web'));
+        $this->actingAs($admin)->get(route('media.create'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Media/Create')
+                ->where('maxKilobytes', 5120)->where('formats.image/png', 'PNG'));
+        $this->postJson(route('media.store'), ['file' => UploadedFile::fake()->image('large.png')->size(5121)])
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->postJson(route('media.store'), ['file' => UploadedFile::fake()->image('logo.png')->size(5120)])
+            ->assertOk()->assertJsonPath('media.name', 'logo.png');
+
+        foreach (['2024-02-29 23:59:59', '2024-03-01 00:00:00'] as $index => $date) {
+            GestlabMedia::query()->create([
+                'name' => 'Série 100% '.$index, 'file_name' => 'lab-'.$index.'.txt', 'mime_type' => 'text/plain',
+                'created_at' => $date, 'size' => 7, 'disk' => 'local',
+            ]);
+        }
+        GestlabMedia::query()->create([
+            'name' => 'Série 1000', 'file_name' => 'other.txt', 'mime_type' => 'text/plain',
+            'created_at' => '2024-02-19', 'size' => 7, 'disk' => 'local',
+        ]);
+        $this->get(route('media.index', ['term' => 'série 100%', 'fileType' => 'other', 'month' => '01-02-2024']))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->component('Media/Index')
+            ->where('record.meta.total', 1)->where('record.data.0.name', 'Série 100% 0')
+            ->where('record.data.0.author.name', null)
+            ->where('months', fn ($months): bool => collect($months)->contains('label', 'fevereiro 2024'))
+            ->where('fileTypes', fn ($types): bool => collect($types)->contains('value', 'other')));
+        $this->getJson(route('media.index', ['month' => 'bad', 'fileType' => ['image'], 'term' => ['invalid']]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['month', 'fileType', 'term']);
     }
 
     public function test_legacy_kind_attachment_aliases_use_canonical_retention(): void

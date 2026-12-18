@@ -17,10 +17,6 @@ const props = defineProps({
   footerHtml: { type: String, default: '' },
 })
 
-// The least height the canvas gives the header and footer surfaces of a page.
-const headerSurfaceStyle = { minHeight: '104px' }
-const footerSurfaceStyle = { minHeight: '96px' }
-
 // Page starts for each segment, or null while the frame is not on screen.
 const emit = defineEmits(['measured'])
 
@@ -55,11 +51,12 @@ function measure() {
     return
   }
 
+  const scale = Number(window.getComputedStyle(element).getPropertyValue('--studio-zoom')) || 1
   const firstRoom = roomOf(firstSurface)
   const nextRoom = roomOf(nextSurface)
 
   emit('measured', Array.from(element.querySelectorAll('[data-flow-segment]')).map((segment, index) => {
-    return paginateFlow(collectFlowBlocks(segment), segment.scrollHeight, index === 0 ? firstRoom : nextRoom, nextRoom)
+    return paginateFlow(collectFlowBlocks(segment, scale), segment.scrollHeight, index === 0 ? firstRoom : nextRoom, nextRoom)
       .map((start) => Math.round(start * 100) / 100)
   }))
 }
@@ -103,9 +100,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="pointer-events-none invisible absolute inset-0 overflow-hidden" aria-hidden="true" data-flow-measure>
-    <div class="absolute flex flex-col gap-5" :style="firstPageStyle">
-      <div class="border border-dashed p-5" :style="headerSurfaceStyle" v-html="firstHeaderHtml" />
-      <div data-flow-room class="min-h-0 flex-1 overflow-hidden border p-6 text-sm xl:p-7">
+    <div class="print-frame" :style="firstPageStyle">
+      <div class="print-header" v-html="firstHeaderHtml" />
+      <div data-flow-room class="min-h-0 flex-1 overflow-hidden">
         <div
           v-for="(segment, index) in segments"
           :key="index"
@@ -114,12 +111,12 @@ onBeforeUnmount(() => {
           v-html="segment"
         />
       </div>
-      <div class="border border-dashed p-5 text-xs" :style="footerSurfaceStyle" v-html="footerHtml" />
+      <div class="print-footer" v-html="footerHtml" />
     </div>
-    <div class="absolute flex flex-col gap-5" :style="nextPageStyle">
-      <div class="border border-dashed p-5" :style="headerSurfaceStyle" v-html="nextHeaderHtml" />
-      <div data-flow-room class="min-h-0 flex-1 overflow-hidden border p-6 text-sm xl:p-7" />
-      <div class="border border-dashed p-5 text-xs" :style="footerSurfaceStyle" v-html="footerHtml" />
+    <div class="print-frame" :style="nextPageStyle">
+      <div class="print-header" v-html="nextHeaderHtml" />
+      <div data-flow-room class="min-h-0 flex-1 overflow-hidden" />
+      <div class="print-footer" v-html="footerHtml" />
     </div>
   </div>
 </template>

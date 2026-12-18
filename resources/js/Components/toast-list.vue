@@ -1,42 +1,57 @@
 <script setup>
 import ToastListItem from '@/Components/toast-list-item.vue'
 import toast from '@/Stores/toast'
-import { router, usePage } from '@inertiajs/vue3'
-import { onMounted, onUnmounted } from 'vue'
+import { usePage } from '@inertiajs/vue3'
+import { nextTick, ref, watch, watchPostEffect } from 'vue'
 
 const page = usePage()
+const stack = ref(null)
+let priorFocus
 
-const enqueueFlash = () => {
-  if (!page.props.toast) return
+watch(() => page.props.toast, item => {
+  if (item) toast.add(item)
+}, { immediate: true })
 
-  toast.add({
-    ...page.props.toast,
-    dedupeKey: page.props.toast.dedupeKey || `flash:${page.url}:${page.props.toast.title || ''}:${page.props.toast.message || ''}`,
-  })
+watchPostEffect(() => {
+  if (stack.value?.isConnected) stack.value.showPopover?.()
+})
+
+function rememberFocus({ relatedTarget }) {
+  if (relatedTarget instanceof HTMLElement && !stack.value.contains(relatedTarget)) priorFocus = relatedTarget
 }
 
-const removeFinishEventListener = router.on('finish', enqueueFlash)
-
-onMounted(enqueueFlash)
-onUnmounted(removeFinishEventListener)
+async function dismiss(id, button) {
+  const restoreFocus = button === document.activeElement
+  toast.remove(id)
+  if (!restoreFocus) return
+  await nextTick()
+  const next = stack.value?.querySelector('[data-toast-close]') ?? priorFocus
+  if (next?.isConnected) next.focus({ preventScroll: true })
+}
 </script>
 
 <template>
-  <!-- Plano: toasts rise from the bottom-right corner and leave the same way. -->
-  <div class="pointer-events-none fixed inset-x-0 bottom-0 z-[90] flex justify-end p-3 pb-[calc(var(--bottombar-height)+0.75rem)] md:p-6" aria-live="polite" aria-atomic="false">
-    <div class="flex w-full max-w-[26rem] flex-col-reverse items-stretch gap-2">
+  <div
+    v-if="toast.items.length"
+    ref="stack"
+    popover="manual"
+    role="region"
+    aria-label="Avisos"
+    class="pointer-events-none fixed inset-x-0 top-auto bottom-[var(--bottombar-height)] z-[90] m-0 flex w-full justify-center overflow-visible border-0 bg-transparent p-2 md:bottom-4 md:justify-end md:px-6"
+    @focusin="rememberFocus"
+  >
+    <div class="flex w-full max-w-[26rem] flex-col items-stretch gap-2">
       <TransitionGroup
-        enter-from-class="translate-y-2 opacity-0"
-        enter-active-class="transition-[opacity,translate] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]"
-        leave-active-class="transition-[opacity,translate] duration-150 ease-out"
-        leave-to-class="translate-y-2 opacity-0"
-        move-class="transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]"
+        enter-from-class="motion-safe:translate-y-1"
+        enter-active-class="motion-safe:transition-transform duration-150 ease-out"
+        move-class="motion-safe:transition-transform duration-150 ease-out"
+        @leave="(_card, done) => done()"
       >
         <ToastListItem
-          v-for="item in toast.items"
+          v-for="item in toast.items.slice(0, 2)"
           :key="`${item.id}:${item.generation}`"
           :item="item"
-          @remove="toast.remove(item.id)"
+          @remove="dismiss(item.id, $event)"
         />
       </TransitionGroup>
     </div>

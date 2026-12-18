@@ -1,5 +1,7 @@
 <script setup>
 import PlanoChart from '@/Components/plano/PlanoChart.vue'
+import DashboardGrid from '@/Components/plano/DashboardGrid.vue'
+import { useDashboardLayout } from '@/Composables/useDashboardLayout'
 import NotificationAdminHeader from '@/Components/notifications/NotificationAdminHeader.vue'
 import { notificationTypeLabel } from '@/Composables/useNotificationPresentation'
 import Layout from '@/Shared/Layouts/Layout.vue'
@@ -23,6 +25,22 @@ const props = defineProps({
 })
 
 const selectedPeriod = ref(props.period)
+
+// Each person orders the page's blocks; the order follows their account.
+const analyticsBlocks = [
+  { key: 'reading', label: 'Indicadores de leitura', wide: true },
+  { key: 'trend', label: 'Emissão e leitura por dia' },
+  { key: 'types', label: 'Distribuição por tipo' },
+  { key: 'recipients', label: 'Utilizadores com maior volume', wide: true },
+]
+const arranging = ref(false)
+const {
+  order: analyticsOrder,
+  isCustomised: analyticsCustomised,
+  saveError: analyticsLayoutError,
+  save: saveAnalyticsLayout,
+  reset: resetAnalyticsLayout,
+} = useDashboardLayout('notification-analytics', analyticsBlocks.map((block) => block.key))
 
 const periodOptions = [
   { value: 'week', label: 'Últimos 7 dias' },
@@ -71,81 +89,96 @@ const updatePeriod = () => {
       </template>
     </NotificationAdminHeader>
 
-    <section class="ds-panel overflow-hidden">
-      <div class="flex flex-col gap-3 border-b border-[var(--ds-border)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p class="ds-kicker">Janela de análise</p>
-          <h2 class="ds-heading mt-1 text-base">Indicadores de leitura</h2>
-        </div>
-        <div class="flex items-center gap-2">
-          <label for="analytics-period" class="sr-only">Período</label>
-          <BaseSelect id="analytics-period" v-model="selectedPeriod" class="ds-field min-w-48" @change="updatePeriod">
-            <option v-for="option in periodOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-          </BaseSelect>
-        </div>
-      </div>
-
-      <div class="grid divide-y divide-[var(--ds-border)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
-        <article v-for="metric in metrics" :key="metric.label" class="p-5">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <p class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">{{ metric.label }}</p>
-              <p class="mt-2 truncate text-2xl font-black tabular-nums text-[var(--ds-text)]">{{ metric.value }}</p>
+    <DashboardGrid
+      v-model:editing="arranging"
+      :blocks="analyticsBlocks"
+      :order="analyticsOrder"
+      :columns="2"
+      :customised="analyticsCustomised"
+      :error="analyticsLayoutError"
+      label="a análise de notificações"
+      @reorder="saveAnalyticsLayout"
+      @reset="resetAnalyticsLayout"
+    >
+      <template #reading>
+        <section class="ds-panel overflow-hidden">
+          <div class="flex flex-col gap-3 border-b border-[var(--ds-border)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p class="ds-kicker">Janela de análise</p>
+              <h2 class="ds-heading mt-1 text-base">Indicadores de leitura</h2>
             </div>
-            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200"><component :is="metric.icon" class="h-4 w-4" /></span>
+            <div class="flex items-center gap-2">
+              <label for="analytics-period" class="sr-only">Período</label>
+              <BaseSelect id="analytics-period" v-model="selectedPeriod" class="ds-field min-w-48" @change="updatePeriod">
+                <option v-for="option in periodOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+              </BaseSelect>
+            </div>
           </div>
-          <p class="mt-4 border-t border-[var(--ds-border)] pt-3 text-xs font-semibold text-[var(--ds-text-muted)]">{{ metric.context }}</p>
-        </article>
-      </div>
-    </section>
 
-    <div class="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(19rem,0.8fr)]">
-      <section class="pl-panel min-w-0" aria-labelledby="notification-trend">
-        <header class="pl-panel-head"><h2 id="notification-trend" class="pl-k">Emissão e leitura por dia</h2></header>
-        <div class="p-4">
-          <PlanoChart
-            kind="column"
-            label="Notificações emitidas e lidas por dia"
-            :categories="deliveryTrend.map((entry) => formatDate(entry.date))"
-            :series="[{ name: 'Emitidas', data: deliveryTrend.map((entry) => Number(entry.sent) || 0) }, { name: 'Lidas', data: deliveryTrend.map((entry) => Number(entry.read) || 0) }]"
-            empty-text="Sem actividade no período seleccionado."
-          />
-        </div>
-      </section>
-
-      <section class="pl-panel min-w-0" aria-labelledby="notification-types">
-        <header class="pl-panel-head"><h2 id="notification-types" class="pl-k">Distribuição por tipo</h2><span class="pl-k pl-faint">{{ totalTypes }} notificações</span></header>
-        <div class="p-4">
-          <PlanoChart
-            kind="bar"
-            label="Notificações por tipo"
-            :categories="typeDistribution.map(([type]) => notificationTypeLabel(type))"
-            :series="[{ name: 'Notificações', data: typeDistribution.map(([, count]) => Number(count) || 0) }]"
-            empty-text="Sem classificações no período."
-          />
-        </div>
-      </section>
-    </div>
-
-    <section class="ds-panel overflow-hidden">
-      <header class="border-b border-[var(--ds-border)] px-5 py-4">
-        <p class="ds-kicker">Destinatários</p>
-        <h2 class="ds-heading mt-1 text-base">Utilizadores com maior volume</h2>
-      </header>
-      <div class="overflow-x-auto">
-        <DataTable class="min-w-full divide-y divide-[var(--ds-border)] text-left">
-          <thead class="bg-[var(--ds-panel-subtle)]"><tr><th class="px-5 py-3 text-xs font-bold uppercase text-[var(--ds-text-soft)]">Utilizador</th><th class="px-4 py-3 text-xs font-bold uppercase text-[var(--ds-text-soft)]">Recebidas</th><th class="px-4 py-3 text-xs font-bold uppercase text-[var(--ds-text-soft)]">Lidas</th><th class="px-5 py-3 text-xs font-bold uppercase text-[var(--ds-text-soft)]">Taxa</th></tr></thead>
-          <tbody v-if="stats.top_users?.length" class="divide-y divide-[var(--ds-border)]">
-            <tr v-for="user in stats.top_users" :key="user.user_id" class="hover:bg-[var(--ds-panel-subtle)]">
-              <td class="px-5 py-4"><p class="text-sm font-bold text-[var(--ds-text)]">{{ user.user_name }}</p><p class="text-xs font-semibold text-[var(--ds-text-muted)]">{{ user.user_email }}</p></td>
-              <td class="px-4 py-4 text-sm font-black tabular-nums text-[var(--ds-text)]">{{ user.notification_count }}</td>
-              <td class="px-4 py-4 text-sm font-black tabular-nums text-[var(--ds-text)]">{{ user.read_count }}</td>
-              <td class="px-5 py-4"><div class="flex min-w-32 items-center gap-3"><div class="h-2 flex-1 rounded-full bg-[var(--ds-panel-muted)]"><div class="h-full rounded-full bg-emerald-500" :style="{ width: `${user.read_rate}%` }" /></div><span class="w-12 text-right text-xs font-black tabular-nums text-[var(--ds-text)]">{{ user.read_rate }}%</span></div></td>
-            </tr>
-          </tbody>
-        </DataTable>
-      </div>
-      <p v-if="!stats.top_users?.length" class="px-5 py-12 text-center text-sm font-semibold text-[var(--ds-text-muted)]">Sem utilizadores no período seleccionado.</p>
-    </section>
+          <div class="grid divide-y divide-[var(--ds-border)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
+            <article v-for="metric in metrics" :key="metric.label" class="p-5">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">{{ metric.label }}</p>
+                  <p class="mt-2 truncate text-2xl font-black tabular-nums text-[var(--ds-text)]">{{ metric.value }}</p>
+                </div>
+                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200"><component :is="metric.icon" class="h-4 w-4" /></span>
+              </div>
+              <p class="mt-4 border-t border-[var(--ds-border)] pt-3 text-xs font-semibold text-[var(--ds-text-muted)]">{{ metric.context }}</p>
+            </article>
+          </div>
+        </section>
+      </template>
+      <template #trend>
+        <section class="pl-panel min-w-0" aria-labelledby="notification-trend">
+          <header class="pl-panel-head"><h2 id="notification-trend" class="pl-k">Emissão e leitura por dia</h2></header>
+          <div class="p-4">
+            <PlanoChart
+              kind="column"
+              label="Notificações emitidas e lidas por dia"
+              :categories="deliveryTrend.map((entry) => formatDate(entry.date))"
+              :series="[{ name: 'Emitidas', data: deliveryTrend.map((entry) => Number(entry.sent) || 0) }, { name: 'Lidas', data: deliveryTrend.map((entry) => Number(entry.read) || 0) }]"
+              empty-text="Sem actividade no período seleccionado."
+            />
+          </div>
+        </section>
+      </template>
+      <template #types>
+        <section class="pl-panel min-w-0" aria-labelledby="notification-types">
+          <header class="pl-panel-head"><h2 id="notification-types" class="pl-k">Distribuição por tipo</h2><span class="pl-k pl-faint">{{ totalTypes }} notificações</span></header>
+          <div class="p-4">
+            <PlanoChart
+              kind="bar"
+              label="Notificações por tipo"
+              :categories="typeDistribution.map(([type]) => notificationTypeLabel(type))"
+              :series="[{ name: 'Notificações', data: typeDistribution.map(([, count]) => Number(count) || 0) }]"
+              empty-text="Sem classificações no período."
+            />
+          </div>
+        </section>
+      </template>
+      <template #recipients>
+        <section class="ds-panel overflow-hidden">
+          <header class="border-b border-[var(--ds-border)] px-5 py-4">
+            <p class="ds-kicker">Destinatários</p>
+            <h2 class="ds-heading mt-1 text-base">Utilizadores com maior volume</h2>
+          </header>
+          <div class="overflow-x-auto">
+            <DataTable class="min-w-full divide-y divide-[var(--ds-border)] text-left">
+              <thead class="bg-[var(--ds-panel-subtle)]"><tr><th class="px-5 py-3 text-xs font-bold uppercase text-[var(--ds-text-soft)]">Utilizador</th><th class="px-4 py-3 text-xs font-bold uppercase text-[var(--ds-text-soft)]">Recebidas</th><th class="px-4 py-3 text-xs font-bold uppercase text-[var(--ds-text-soft)]">Lidas</th><th class="px-5 py-3 text-xs font-bold uppercase text-[var(--ds-text-soft)]">Taxa</th></tr></thead>
+              <tbody v-if="stats.top_users?.length" class="divide-y divide-[var(--ds-border)]">
+                <tr v-for="user in stats.top_users" :key="user.user_id" class="hover:bg-[var(--ds-panel-subtle)]">
+                  <td class="px-5 py-4"><p class="text-sm font-bold text-[var(--ds-text)]">{{ user.user_name }}</p><p class="text-xs font-semibold text-[var(--ds-text-muted)]">{{ user.user_email }}</p></td>
+                  <td class="px-4 py-4 text-sm font-black tabular-nums text-[var(--ds-text)]">{{ user.notification_count }}</td>
+                  <td class="px-4 py-4 text-sm font-black tabular-nums text-[var(--ds-text)]">{{ user.read_count }}</td>
+                  <td class="px-5 py-4"><div class="flex min-w-32 items-center gap-3"><div class="h-2 flex-1 rounded-full bg-[var(--ds-panel-muted)]"><div class="h-full rounded-full bg-emerald-500" :style="{ width: `${user.read_rate}%` }" /></div><span class="w-12 text-right text-xs font-black tabular-nums text-[var(--ds-text)]">{{ user.read_rate }}%</span></div></td>
+                </tr>
+              </tbody>
+            </DataTable>
+          </div>
+          <p v-if="!stats.top_users?.length" class="px-5 py-12 text-center text-sm font-semibold text-[var(--ds-text-muted)]">Sem utilizadores no período seleccionado.</p>
+        </section>
+      </template>
+    </DashboardGrid>
   </div>
 </template>

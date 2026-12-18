@@ -7,7 +7,7 @@
       :lede="`${invoice.customer || 'Cliente por identificar'} · emitida a ${formatDate(invoice.created_at)}`"
     >
       <template #badges>
-        <StatusChip :tone="statusTone">{{ formatStatus(invoice.status) }}</StatusChip>
+        <StatusChip :tone="statusTone">{{ invoice.payment_status_label }}</StatusChip>
       </template>
       <template #actions>
         <button type="button" class="ds-button ds-button-secondary" @click="downloadPDF">
@@ -18,7 +18,7 @@
           <EnvelopeIcon class="h-4 w-4" aria-hidden="true" />
           {{ $t('gestlab.general.labels.invoices.send_email') }}
         </button>
-        <button type="button" class="ds-button ds-button-quiet" @click="duplicateInvoice">
+        <button v-if="hasPermission('add_invoices')" type="button" class="ds-button ds-button-quiet" @click="duplicateInvoice">
           <DocumentDuplicateIcon class="h-4 w-4" aria-hidden="true" />
           {{ $t('gestlab.general.labels.invoices.duplicate') }}
         </button>
@@ -34,7 +34,7 @@
         <dt class="pl-k pl-muted">{{ $t('gestlab.general.labels.invoices.amount_paid') }} · AOA</dt>
         <dd class="pl-cell-value">{{ formatCurrency(paid) }}</dd>
       </div>
-      <div class="pl-cell" :class="{ 'pl-cell-bad': invoice.status === 'overdue' }">
+      <div class="pl-cell" :class="{ 'pl-cell-bad': invoice.payment_status === 'unpaid' }">
         <dt class="pl-k pl-muted">{{ $t('gestlab.general.labels.invoices.amount_due') }} · AOA</dt>
         <dd class="pl-cell-value">{{ formatCurrency(invoice.amount_due) }}</dd>
       </div>
@@ -48,7 +48,7 @@
     </dl>
 
     <div class="pl-dossier-grid">
-      <div class="grid min-w-0 gap-9">
+      <div class="grid min-w-0 gap-10">
         <section class="pl-panel" aria-labelledby="invoice-items">
           <header class="pl-panel-head">
             <h2 id="invoice-items" class="pl-k">{{ $t('gestlab.general.labels.invoices.items') }}</h2>
@@ -76,8 +76,8 @@
                 <tr v-for="(item, index) in items" :key="index">
                   <td class="py-3">
                     <p class="font-medium">{{ item.item_description }}</p>
-                    <p v-if="item.obs" class="mt-0.5 text-[13px] text-[var(--pl-muted)]">{{ item.obs }}</p>
-                    <p v-if="item.exemption_code || item.unit" class="pl-k pl-faint mt-1.5">
+                    <p v-if="item.obs" class="mt-1 text-sm text-[var(--pl-muted)]">{{ item.obs }}</p>
+                    <p v-if="item.exemption_code || item.unit" class="pl-k pl-faint mt-2">
                       <template v-if="item.unit">{{ item.unit.code }}</template>
                       <template v-if="item.exemption_code"><template v-if="item.unit"> · </template>{{ $t('gestlab.general.labels.invoices.exemption') }} {{ item.exemption_code }}</template>
                     </p>
@@ -112,7 +112,7 @@
         </section>
       </div>
 
-      <aside class="grid gap-9" aria-label="Dados do documento">
+      <aside class="grid gap-10" aria-label="Dados do documento">
         <section class="pl-panel" aria-labelledby="invoice-details">
           <header class="pl-panel-head"><h2 id="invoice-details" class="pl-k">{{ $t('gestlab.general.labels.invoices.invoice_details') }}</h2></header>
           <dl class="pl-facts">
@@ -122,7 +122,7 @@
             <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.invoices.internal_ref') }}</dt><dd>{{ invoice.internal_ref || $t('gestlab.general.labels.invoices.no_reference') }}</dd></div>
             <div v-if="invoice.lab_code" class="pl-fact">
               <dt>{{ $t('gestlab.general.labels.invoices.labcode_id') }}</dt>
-              <dd><span class="pl-num">{{ invoice.lab_code.code }}</span><span v-if="invoice.assign_lab_code" class="mt-1 block text-[13px] text-[var(--pl-muted)]">{{ $t('gestlab.general.labels.invoices.assigned_to_collection') }}</span></dd>
+              <dd><span class="pl-num">{{ invoice.lab_code.code }}</span><span v-if="invoice.assign_lab_code" class="mt-1 block text-sm text-[var(--pl-muted)]">{{ $t('gestlab.general.labels.invoices.assigned_to_collection') }}</span></dd>
             </div>
             <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.invoices.pricing_mode') }}</dt><dd>{{ invoice.use_matrix_price ? $t('gestlab.general.labels.invoices.matrix_pricing') : $t('gestlab.general.labels.invoices.parameter_pricing') }}</dd></div>
           </dl>
@@ -139,7 +139,7 @@
               <dt>{{ $t('gestlab.general.labels.invoices.delivery_address') }}</dt>
               <dd>
                 {{ invoice.warehouse || '—' }}
-                <span v-if="invoice.warehouse?.city || invoice.warehouse?.postal_code || invoice.warehouse?.country" class="mt-1 block text-[13px] text-[var(--pl-muted)]">
+                <span v-if="invoice.warehouse?.city || invoice.warehouse?.postal_code || invoice.warehouse?.country" class="mt-1 block text-sm text-[var(--pl-muted)]">
                   {{ [invoice.warehouse.city, invoice.warehouse.postal_code, invoice.warehouse.country].filter(Boolean).join(', ') }}
                 </span>
               </dd>
@@ -151,7 +151,7 @@
           <header class="pl-panel-head"><h2 id="invoice-history" class="pl-k">{{ $t('gestlab.general.labels.invoices.audit_trail') }}</h2></header>
           <ol>
             <li class="pl-row">
-              <span><span class="block font-medium">{{ $t('gestlab.general.labels.invoices.created_by') }}</span><span class="text-[13px] text-[var(--pl-muted)]">{{ invoice.user || '—' }}</span></span>
+              <span><span class="block font-medium">{{ $t('gestlab.general.labels.invoices.created_by') }}</span><span class="text-sm text-[var(--pl-muted)]">{{ invoice.user || '—' }}</span></span>
               <time class="pl-k pl-faint">{{ formatDateTime(invoice.created_at) }}</time>
             </li>
             <li v-if="invoice.updated_at !== invoice.created_at" class="pl-row">
@@ -159,7 +159,7 @@
               <time class="pl-k pl-faint">{{ formatDateTime(invoice.updated_at) }}</time>
             </li>
             <li v-for="payment in invoice.payments ?? []" :key="payment.id" class="pl-row">
-              <span><span class="block font-medium">{{ $t('gestlab.general.labels.invoices.payment_received') }}</span><span class="pl-num text-[13px] text-[var(--pl-muted)]">AOA {{ formatCurrency(payment.amount) }} · {{ payment.method || '—' }}</span></span>
+              <span><span class="block font-medium">{{ $t('gestlab.general.labels.invoices.payment_received') }}</span><span class="pl-num text-sm text-[var(--pl-muted)]">AOA {{ formatCurrency(payment.amount) }} · {{ payment.method || '—' }}</span></span>
               <time class="pl-k pl-faint">{{ formatDateTime(payment.created_at) }}</time>
             </li>
           </ol>
@@ -174,12 +174,13 @@
           <PencilIcon class="h-4 w-4" aria-hidden="true" />
           {{ $t('gestlab.general.buttons.edit') }}
         </button>
-        <button v-if="invoice.amount_due > 0" type="button" class="ds-button ds-button-primary" @click="recordPayment">
+        <button v-if="canEdit && invoice.payment_status === 'unpaid'" type="button" class="ds-button ds-button-primary" @click="recordPayment">
           {{ $t('gestlab.general.labels.invoices.record_payment') }}
         </button>
       </template>
     </NextStepBar>
 
+    <InvoicePaymentDialog v-if="paymentOpen" v-model:open="paymentOpen" :invoice="invoice" />
     <DocumentShareModal
       :open="shareOpen"
       document-type="invoice"
@@ -193,6 +194,8 @@
 </template>
 
 <script setup>
+import { usePermission } from '@/Composables/usePermissions';
+import InvoicePaymentDialog from '@/Components/documents/InvoicePaymentDialog.vue';
 import Layout from "@/Shared/Layouts/Layout.vue";
 import DocumentShareModal from '@/Components/documents/DocumentShareModal.vue';
 import NextStepBar from "@/Components/plano/NextStepBar.vue";
@@ -227,18 +230,11 @@ const paidShare = computed(() => {
 
   return total > 0 ? Math.min(100, Math.max(0, Math.round((paid.value / total) * 100))) : 0;
 });
-const statusTone = computed(() => ({
-  paid: 'ok',
-  pending: 'wait',
-  overdue: 'bad',
-  cancelled: 'done',
-}[invoice.value.status] ?? 'neutral'));
+const statusTone = computed(() => ({ paid: 'ok', unpaid: 'wait', canceled: 'neutral' }[invoice.value.payment_status] ?? 'neutral'));
 const nextStep = computed(() => {
-  if (Number(invoice.value.amount_due) > 0) {
-    return `Faltam AOA ${formatCurrency(invoice.value.amount_due)} por liquidar${paid.value > 0 ? `; AOA ${formatCurrency(paid.value)} já recebidos` : ''}.`;
-  }
-
-  return invoice.value.status === 'cancelled' ? 'Documento cancelado. Não há acções pendentes.' : 'Factura liquidada. Não há acções pendentes.';
+  if (invoice.value.payment_status === 'canceled') return 'Factura anulada.';
+  if (invoice.value.payment_status === 'paid') return 'Factura liquidada.';
+  return `Faltam ${formatCurrency(invoice.value.amount_due)} Kz por liquidar.`;
 });
 
 const shareOpen = ref(false);
@@ -279,20 +275,7 @@ const formatCurrency = (amount) => {
   });
 };
 
-const formatStatus = (status) => {
-  const statusMap = {
-    'draft': 'Rascunho',
-    'pending': 'Pendente',
-    'paid': 'Pago',
-    'overdue': 'Vencido',
-    'cancelled': 'Cancelado'
-  };
-  return statusMap[status] || status;
-};
-
-// Actions
 const downloadPDF = () => {
-  // window.open(`/invoices/${props.record.data?.id}/pdf`, '_blank');
   window.open(route('invoices.getPDF', { id: props.record.data?.id}), '_blank');
 };
 
@@ -300,20 +283,12 @@ const sendEmail = () => {
   shareOpen.value = true;
 };
 
+const { hasPermission } = usePermission();
+const canEdit = computed(() => hasPermission('edit_invoices'));
+const paymentOpen = ref(false);
 const recordPayment = () => {
-  router.visit(`/invoices/${props.record.data?.id}/payments/create`);
+  if (canEdit.value && invoice.value.payment_status === 'unpaid') paymentOpen.value = true;
 };
-
-const duplicateInvoice = () => {
-  router.visit(`/invoices/${props.record.data?.id}/duplicate`);
-};
-
-const editInvoice = () => {
-  router.visit(`/invoices/${props.record.data?.id}/edit`);
-};
-
-// Check if user can edit (based on status)
-const canEdit = computed(() => {
-  return ['draft', 'pending'].includes(props.record.data?.status);
-});
+const duplicateInvoice = () => router.get(route('invoices.create', { copy: invoice.value.id }));
+const editInvoice = () => router.get(route('invoices.edit', { invoice: invoice.value.id }));
 </script>

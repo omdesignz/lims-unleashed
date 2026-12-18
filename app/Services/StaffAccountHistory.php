@@ -23,6 +23,7 @@ class StaffAccountHistory
             'staff_account' => match ($event) {
                 'updated' => 'actualizou os dados ou acessos de uma conta partilhada',
                 'created' => 'criou uma conta partilhada',
+                'registered' => 'criou a sua conta e aceitou as regras do laboratório',
                 'password_reset' => 'redefiniu a palavra-passe de uma conta partilhada',
                 'archived' => 'arquivou uma conta partilhada',
                 'restored' => 'restaurou uma conta partilhada',
@@ -57,16 +58,7 @@ class StaffAccountHistory
     public function assertPersisted(array $audits, int $targetId, array $before): void
     {
         foreach ($audits as $audit) {
-            $model = $audit['activity'];
-            $stored = $model?->exists ? $model->newQueryWithoutScopes()->find($model->id) : null;
-            if (! $stored) {
-                throw new LogicException('Staff history was not persisted.');
-            }
-            $actual = $stored->only(array_keys($audit['expected']));
-            $actual['subject_id'] = (int) $stored->subject_id;
-            $actual['causer_id'] = (int) $stored->causer_id;
-            $actual['properties'] = $stored->properties->all();
-            if ($this->canonical($actual) !== $this->canonical($audit['expected'])) {
+            if (! ISOActivityLog::matchesRecord($audit['activity'], $audit['expected'])) {
                 throw new LogicException('Persisted staff history differs from the intended history.');
             }
         }
@@ -79,32 +71,9 @@ class StaffAccountHistory
         }
     }
 
-    public function isRetained(Activity $activity): bool
-    {
-        return in_array($activity->log_name, self::RETAINED_LOGS, true);
-    }
-
     private function query(int $targetId): Builder
     {
         return ISOActivityLog::withoutGlobalScopes()->whereIn('log_name', self::RETAINED_LOGS)
             ->where('properties->target_user_id', $targetId)->orderBy('id');
-    }
-
-    /** @param array<mixed> $values
-     * @return array<mixed>
-     */
-    private function canonical(array $values): array
-    {
-        foreach ($values as &$value) {
-            if (is_array($value)) {
-                $value = $this->canonical($value);
-            }
-        }
-        unset($value);
-        if (! array_is_list($values)) {
-            ksort($values);
-        }
-
-        return $values;
     }
 }

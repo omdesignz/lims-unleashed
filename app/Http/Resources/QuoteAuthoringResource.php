@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Models\InvoiceItem;
+use App\Models\Quote;
 use App\Models\QuoteItem;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -14,10 +16,11 @@ class QuoteAuthoringResource extends JsonResource
     {
         return [
             ...Arr::only($this->resource->attributesToArray(), ['id', 'date', 'due_date', 'internal_ref', 'description', 'quote_no', 'obs', 'status', 'use_matrix_price', 'is_service', 'is_original', 'converted_to_invoice', 'exported_saft', 'invoice_id', 'total']),
+            ...($this->resource instanceof Quote ? ['revision' => $this->resource->draftRevision()] : []),
             'customer_id' => ['value' => $this->customer_id, 'label' => $this->customer?->name],
             'warehouse_id' => ['value' => $this->warehouse_id,
                 'label' => $this->warehouse?->address ?: ($this->warehouse?->name ?: ($this->warehouse?->code ?: 'Local '.$this->warehouse_id))],
-            'items' => $this->items->map(function (QuoteItem $item): array {
+            'items' => $this->items->map(function (QuoteItem|InvoiceItem $item): array {
                 $metadata = $item->extra_data;
 
                 return [
@@ -36,6 +39,18 @@ class QuoteAuthoringResource extends JsonResource
                     'qty' => $item->qty, 'obs' => $item->obs,
                 ];
             })->all(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function draft(Request $request): array
+    {
+        $fields = $this->resolve($request);
+
+        return [
+            ...Arr::only($fields, ['customer_id', 'warehouse_id', 'use_matrix_price', 'is_service']),
+            'number' => $this->quote_no ?? $this->inv_no,
+            'items' => array_map(fn (array $item): array => Arr::except($item, ['id', 'itemable_id', 'itemable_type', 'obs']), $fields['items']),
         ];
     }
 }

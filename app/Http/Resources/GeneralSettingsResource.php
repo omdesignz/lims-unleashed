@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\BrandTheme;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -14,9 +15,10 @@ class GeneralSettingsResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $colours = BrandTheme::colours($this->resource);
+
         return collect($this->resource->toArray())->only([
             'app_name', 'app_version', 'app_slogan', 'app_contact', 'app_email',
-            'app_primary_color', 'app_secondary_color', 'app_accent_color',
             'app_theme_preset', 'app_operation_mode', 'app_logo_url',
             'app_login_headline', 'app_login_subheadline', 'app_mail_greeting',
             'app_mail_salutation', 'app_mail_signature_name', 'app_mail_footer', 'app_mail_subcopy',
@@ -28,6 +30,11 @@ class GeneralSettingsResource extends JsonResource
             'app_client_lab_address', 'app_client_lab_accreditation_body', 'app_client_lab_accreditation_number',
             'app_bank_name', 'app_bank_account_name', 'app_bank_account_number', 'app_bank_iban',
             'app_bank_swift', 'app_bank_details', 'app_document_keywords',
-        ])->all();
+        ])->all() + [
+            'app_primary_color' => $colours['primary'],
+            'app_secondary_color' => $colours['secondary'],
+            'app_accent_color' => $colours['accent'],
+            'brand_css' => BrandTheme::css($this->resource),
+        ];
     }
 }

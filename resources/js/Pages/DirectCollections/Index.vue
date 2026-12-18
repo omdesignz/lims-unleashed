@@ -223,7 +223,7 @@ function executeAction() {
           <Link v-for="row in scopeDashboard.attentionRows" :key="row.id" :href="route('directcollections.show', { collection: row.id })" class="block px-5 py-3 transition hover:bg-[var(--ds-panel-subtle)]">
             <div class="flex items-start justify-between gap-3">
               <div><p class="text-sm font-semibold text-[var(--ds-text)]">{{ row.cl }} · {{ row.product }}</p><p class="mt-1 text-xs text-[var(--ds-text-muted)]">{{ row.pending_analysis || 0 }} análises pendentes</p></div>
-              <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="row.scope_control?.conditioning_status === 'restricted' ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-[var(--ds-panel-muted)] text-[var(--ds-text-muted)]'">{{ conditioningLabels[row.scope_control?.conditioning_status] || "Sem avaliação" }}</span>
+              <span class="rounded-full px-2 py-1 text-xs font-semibold" :class="row.scope_control?.conditioning_status === 'restricted' ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-[var(--ds-panel-muted)] text-[var(--ds-text-muted)]'">{{ conditioningLabels[row.scope_control?.conditioning_status] || "Sem avaliação" }}</span>
             </div>
           </Link>
         </div>
@@ -239,7 +239,6 @@ function executeAction() {
         :abilities="abilities"
         :data="record.data"
         :columns="columns"
-        :query="query"
         :filters="filters"
         :initial-filters="initialFilters"
         :initial-sort-field="initialSortField"

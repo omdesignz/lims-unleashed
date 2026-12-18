@@ -1,4 +1,5 @@
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import ContractGuideForm from "@/Pages/ContractGuides/ContractGuideForm.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import Layout from "@/Shared/Layouts/Layout.vue";
@@ -6,8 +7,7 @@ import { useForm } from "@inertiajs/vue3";
 
 defineOptions({ layout: Layout });
 
-const today = new Date();
-const localDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const localDate = laboratoryDate(new Date());
 const form = useForm("ContractGuideCreate", {
   obs: "",
   ref_no: "",

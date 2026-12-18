@@ -56,7 +56,7 @@
           <div class="ml-2 flex items-center space-x-4 sm:ml-6 sm:space-x-6">
             <Menu as="div" class="relative flex-shrink-0">
               <div>
-                <MenuButton class="relative flex rounded-full bg-blue-900 p-1.5 text-white text-sm ffocus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-900">
+                <MenuButton class="relative flex rounded-full bg-blue-900 p-2 text-white text-sm ffocus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-900">
                   <span class="absolute -inset-1.5" />
                   <span class="sr-only">Abrir menu do ficheiro</span>
                   <PlusIcon class="h-5 w-5" aria-hidden="true" />
@@ -90,12 +90,12 @@
         <div class="mx-auto max-w-7xl pt-8">
           <div class="flex">
             <h1 class="flex-1 text-2xl font-bold text-gray-900">{{ props.folder?.name }}</h1>
-            <div class="ml-6 flex items-center rounded-lg bg-gray-100 p-0.5 sm:hidden">
-              <button type="button" class="rounded-md p-1.5 text-gray-400 hover:bg-white hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-900">
+            <div class="ml-6 flex items-center rounded-lg bg-gray-100 p-1 sm:hidden">
+              <button type="button" class="rounded-md p-2 text-gray-400 hover:bg-white hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-900">
                 <Bars4Icon class="h-5 w-5" aria-hidden="true" />
                 <span class="sr-only">Usar vista em lista</span>
               </button>
-              <button type="button" class="ml-0.5 rounded-md bg-white p-1.5 text-gray-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-900">
+              <button type="button" class="ml-1 rounded-md bg-white p-2 text-gray-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-900">
                 <Squares2X2IconMini class="h-5 w-5" aria-hidden="true" />
                 <span class="sr-only">Usar vista em grelha</span>
               </button>
@@ -107,7 +107,7 @@
             <div class="sm:hidden">
               <label for="tabs" class="sr-only">Seleccionar um separador</label>
               <!-- Use an "onChange" listener to redirect the user to the selected tab URL. -->
-              <BaseSelect id="tabs" name="tabs" class="block w-full rounded-md border-0 py-1.5 pl-3 pr-10 text-gray-900 ring-1 ring-inset ring-gray-300 focus:border-indigo-500 focus:ring-2 focus:ring-inset focus:ring-indigo-600">
+              <BaseSelect id="tabs" name="tabs" class="block w-full rounded-md border-0 py-2 pl-3 pr-10 text-gray-900 ring-1 ring-inset ring-gray-300 focus:border-indigo-500 focus:ring-2 focus:ring-inset focus:ring-indigo-600">
                 <option selected="">Vistos recentemente</option>
                 <option>Adicionados recentemente</option>
                 <option>Favorited</option>
@@ -120,12 +120,12 @@
                 </nav> -->
                 <breadcrumbs :pages="props.breadcrumbs" :folder="props.folder" />
 
-                <div class="ml-6 hidden items-center rounded-lg bg-gray-100 p-0.5 sm:flex">
-                  <button type="button" class="rounded-md p-1.5 text-white hover:bg-blue-900 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
+                <div class="ml-6 hidden items-center rounded-lg bg-gray-100 p-1 sm:flex">
+                  <button type="button" class="rounded-md p-2 text-white hover:bg-blue-900 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
                     <Bars4Icon class="h-5 w-5" aria-hidden="true" />
                     <span class="sr-only">Usar vista em lista</span>
                   </button>
-                  <button type="button" class="ml-0.5 rounded-md bg-blue-900 p-1.5 text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
+                  <button type="button" class="ml-1 rounded-md bg-blue-900 p-2 text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
                     <Squares2X2IconMini class="h-5 w-5" aria-hidden="true" />
                     <span class="sr-only">Usar vista em grelha</span>
                   </button>
@@ -197,15 +197,15 @@
                      <!-- <DocumentPlusIcon class="h-8 w-8 flex-none rounded-lg bg-white object-cover ring-1 ring-gray-900/10" /> -->
                     <div class="text-sm font-medium leading-6 text-white truncate">{{ file.name }}</div>
                     <Menu as="div" class="relative ml-auto">
-                      <button class="-m-2.5 block p-2.5 text-gray-400 hover:text-gray-500" v-if="selectedFiles.includes(file.id)" disabled>
+                      <button class="-m-2.5 block p-2 text-gray-400 hover:text-gray-500" v-if="selectedFiles.includes(file.id)" disabled>
                         <CheckCircleIcon :class="[selectedFiles.includes(file.id) ? 'text-white' : 'invisible', 'h-5 w-5']" aria-hidden="true" />
                       </button>
-                      <MenuButton class="-m-2.5 block p-2.5 text-gray-400 hover:text-gray-500" v-else>
+                      <MenuButton class="-m-2.5 block p-2 text-gray-400 hover:text-gray-500" v-else>
                         <span class="sr-only">Abrir opções</span>
                         <EllipsisVerticalIcon class="h-5 w-5" aria-hidden="true" />
                       </MenuButton>
                       <transition enter-active-class="transition ease-out duration-100" enter-from-class="transform opacity-0 scale-[0.97]" enter-to-class="transform opacity-100 scale-100" leave-active-class="transition ease-out duration-100" leave-from-class="transform opacity-100 scale-100" leave-to-class="transform opacity-0 scale-[0.97]" v-if="!selectedFiles.includes(file.id)">
-                        <MenuItems class="absolute right-0 z-10 mt-0.5 w-48 origin-top-right rounded-full bg-white py-1 shadow-lg ring-1 ring-gray-900/5 focus:outline-none flex space-x-3 justify-center default-cursor-pointer">
+                        <MenuItems class="absolute right-0 z-10 mt-1 w-48 origin-top-right rounded-full bg-white py-1 shadow-lg ring-1 ring-gray-900/5 focus:outline-none flex space-x-3 justify-center default-cursor-pointer">
                           
                           <MenuItem as="button" v-slot="{ active }">
                             <button @click="name = file.name, file_id = file.id, showRenameFileForm = true" class="h-5 w-5" aria-hidden="true" preserve-scroll>
@@ -330,7 +330,7 @@
                   <div class="min-w-0">
                     <div class="flex items-start gap-x-3">
                       <p class="text-sm font-semibold leading-6 text-gray-900">{{ file.file.name.split('.').shift() }}</p>
-                      <p class="mt-0.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset text-white bg-blue-900 ring-blue-900/20">{{ file.file.name.split('.').pop() }}</p>
+                      <p class="mt-1 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset text-white bg-blue-900 ring-blue-900/20">{{ file.file.name.split('.').pop() }}</p>
                     </div>
                     <div class="mt-1 flex items-center gap-x-2 text-xs leading-5 text-gray-500">
                       <p class="whitespace-nowrap">
@@ -356,26 +356,26 @@
 </upload>
 
 <upload v-if="showCreateFolderForm" :title="trans('gestlab.general.labels.files.create_folder')" :description="trans('gestlab.general.labels.files.create_folder_description')" @canceled="showCreateFolderForm = false" @confirmed="createFolder" confirm="Criar" cancel="Cancelar">
-  <BaseInput type="text" v-model="name" placeholder="nome" class="block mt-2 w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
+  <BaseInput type="text" v-model="name" placeholder="nome" class="block mt-2 w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
 </upload>
 
 <upload v-if="showRenameFolderForm" :title="trans('gestlab.general.labels.files.update_folder')" :description="trans('gestlab.general.labels.files.update_folder_description')" @canceled="showRenameFolderForm = false, name=''" @confirmed="renameFolderForm" confirm="Mudar o nome" cancel="Cancelar">
-  <BaseInput type="text" v-model="name" placeholder="nome" class="block mt-2 w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
+  <BaseInput type="text" v-model="name" placeholder="nome" class="block mt-2 w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
 </upload>
 
 <upload v-if="showRenameFileForm" :title="trans('gestlab.general.labels.files.update_file')" :description="trans('gestlab.general.labels.files.update_file_description')" @canceled="showRenameFileForm = false, name='', file_id=null" @confirmed="renameFileForm" confirm="Mudar o nome" cancel="Cancelar">
-  <BaseInput type="text" v-model="name" placeholder="nome" class="block mt-2 w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
+  <BaseInput type="text" v-model="name" placeholder="nome" class="block mt-2 w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
 </upload>
 
 <upload v-if="showMoveFileForm" :title="trans('gestlab.general.labels.files.move_file')" :description="trans('gestlab.general.labels.files.move_file_description')" @canceled="showMoveFileForm = false" @confirmed="moveSelectedFiles" confirm="Mover" cancel="Cancelar">
 <div class="mt-2">
-  <combobox :hasError="moveSelectedFilesForm.errors.folder_id" v-model="moveSelectedFilesForm.folder_id" :load-options="loadFolders"/>
+  <Combobox input-label="Pasta de destino" :hasError="moveSelectedFilesForm.errors.folder_id" v-model="moveSelectedFilesForm.folder_id" :load-options="loadFolders"/>
 </div>
 </upload>
 
 <upload v-if="showMoveFolderForm" :title="trans('gestlab.general.labels.files.move_folder')" :description="trans('gestlab.general.labels.files.move_folder_description')" @canceled="showMoveFolderForm = false" @confirmed="moveSelectedFolders" confirm="Mover" cancel="Cancelar">
 <div class="mt-2">
-  <combobox :hasError="moveSelectedFoldersForm.errors.destination_folder_id" v-model="moveSelectedFoldersForm.destination_folder_id" :load-options="loadFolders"/>
+  <Combobox input-label="Pasta de destino" :hasError="moveSelectedFoldersForm.errors.destination_folder_id" v-model="moveSelectedFoldersForm.destination_folder_id" :load-options="loadFolders"/>
 </div>
 </upload>
 
@@ -394,11 +394,11 @@
           placeholder="Enter email"
           class="w-full border border-gray-300 rounded px-3 py-2 focus:ring-blue-500 focus:border-blue-500"
         /> -->
-        <combobox v-model="user" :load-options="loadUsers"/>
+        <Combobox input-label="Utilizador" v-model="user" :load-options="loadUsers"/>
         <Listbox as="div" v-model="selectedPermission">
           <!-- <ListboxLabel class="block text-sm/6 font-medium text-gray-900">Assigned to</ListboxLabel> -->
           <div class="relative w-64">
-            <ListboxButton class="grid w-full cursor-default grid-cols-1 rounded-md bg-white py-1.5 pl-3 pr-2 text-left text-gray-900 outline outline-1 -outline-offset-1 outline-gray-300 focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-blue-900 sm:text-sm/6">
+            <ListboxButton class="grid w-full cursor-default grid-cols-1 rounded-md bg-white py-2 pl-3 pr-2 text-left text-gray-900 outline outline-1 -outline-offset-1 outline-gray-300 focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-blue-900 sm:text-sm/6">
               <span class="col-start-1 row-start-1 truncate pr-6">{{ selectedPermission.name }}</span>
               <ChevronUpDownIcon class="col-start-1 row-start-1 size-5 self-center justify-self-end text-gray-500 sm:size-4" aria-hidden="true" />
             </ListboxButton>
@@ -406,7 +406,7 @@
             <transition leave-active-class="transition ease-out duration-100" leave-from-class="opacity-100" leave-to-class="opacity-0">
               <ListboxOptions class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-2 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm">
                 <ListboxOption as="template" v-for="permission in permissions" :key="permission.id" :value="permission" v-slot="{ active, selectedPermission }">
-                  <li :class="[active ? 'bg-blue-900 text-white outline-none' : 'text-gray-900', 'relative cursor-default select-none py-1 pl-3 pr-9']">
+                  <li :class="[active ? 'bg-blue-900 text-white outline-none' : 'text-gray-900', 'relative cursor-default select-none py-1 pl-3 pr-10']">
                     <span :class="[selectedPermission ? 'font-semibold' : 'font-normal', 'block truncate']">{{ permission.name }}</span>
 
                     <span v-if="selectedPermission" :class="[active ? 'text-white' : 'text-blue-900', 'absolute inset-y-0 right-0 flex items-center pr-4']">
@@ -460,7 +460,7 @@
             <Listbox as="div" v-model="user.permission">
               <!-- <ListboxLabel class="block text-sm/6 font-medium text-gray-900">Assigned to</ListboxLabel> -->
               <div class="relative w-32">
-                <ListboxButton class="grid w-full cursor-default grid-cols-1 rounded-md bg-white py-1.5 pl-3 pr-2 text-left text-gray-900 outline outline-1 -outline-offset-1 outline-gray-300 focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-blue-900 sm:text-sm/6">
+                <ListboxButton class="grid w-full cursor-default grid-cols-1 rounded-md bg-white py-2 pl-3 pr-2 text-left text-gray-900 outline outline-1 -outline-offset-1 outline-gray-300 focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-blue-900 sm:text-sm/6">
                   <span class="col-start-1 row-start-1 truncate pr-6">{{ user.permission.name }}</span>
                   <ChevronUpDownIcon class="col-start-1 row-start-1 size-5 self-center justify-self-end text-gray-500 sm:size-4" aria-hidden="true" />
                 </ListboxButton>
@@ -468,7 +468,7 @@
                 <transition leave-active-class="transition ease-out duration-100" leave-from-class="opacity-100" leave-to-class="opacity-0">
                   <ListboxOptions class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-2 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm">
                     <ListboxOption as="template" v-for="permission in permissions" :key="permission.id" :value="permission" v-slot="{ active, user }">
-                      <li :class="[active ? 'bg-blue-900 text-white outline-none' : 'text-gray-900', 'relative cursor-default select-none py-1 pl-3 pr-9']">
+                      <li :class="[active ? 'bg-blue-900 text-white outline-none' : 'text-gray-900', 'relative cursor-default select-none py-1 pl-3 pr-10']">
                         <span :class="[user ? 'font-semibold' : 'font-normal', 'block truncate']">{{ permission.name }}</span>
 
                         <span v-if="user" :class="[active ? 'text-white' : 'text-blue-900', 'absolute inset-y-0 right-0 flex items-center pr-4']">
@@ -498,7 +498,7 @@
 <script setup>
   import { ref, computed, onMounted } from 'vue'
   import { router, useForm } from '@inertiajs/vue3'
-  import combobox from '@/Components/combobox.vue';
+  import Combobox from '@/Components/combobox.vue';
   import {
     Menu,
     MenuButton,

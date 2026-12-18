@@ -1,22 +1,15 @@
 <template>
-  <div class="pl-page space-y-6">
+  <div class="pl-page settings-page space-y-5">
     <Head title="Configurações gerais" />
-    <fieldset :disabled="form.processing" :aria-busy="form.processing" class="min-w-0 space-y-6 border-0 p-0">
-    <PageHeader :title="form.app_name || settings.app_name || 'Configurações gerais'" lede="Centralize identidade institucional, comunicação e assinatura documental para manter certificados, propostas, portal e relatórios coerentes.">
+    <fieldset :disabled="form.processing" :aria-busy="form.processing" class="min-w-0 space-y-5 border-0 p-0">
+    <PageHeader title="Definições gerais" lede="Identidade, assinatura de documentos e mensagens do laboratório.">
       <template #badges>
-        <span class="ds-chip">
-          <span class="lims-status-dot" :class="editSettings ? 'lims-status-dot-hold' : 'lims-status-dot-release'" />
-          {{ editSettings ? 'Edição em curso' : 'Configuração publicada' }}
-        </span>
+        <span v-if="editSettings" class="ds-chip">Edição em curso</span>
       </template>
       <template #actions>
-        <button v-if="canEdit" type="button" class="ds-button ds-button-secondary" @click="toggleEdit">
-          <PencilSquareIcon class="h-4 w-4" />
-          {{ editSettings ? 'Cancelar edição' : 'Editar definições' }}
-        </button>
-        <button v-if="editSettings" type="button" class="ds-button ds-button-primary" :disabled="form.processing || Boolean(form.errors.settings_revision)" @click="submit">
-          <ArrowUpOnSquareIcon class="h-4 w-4" />
-          {{ form.processing ? 'A guardar...' : 'Guardar alterações' }}
+        <button v-if="canEdit && !editSettings" ref="editAction" type="button" :disabled="logoBusy" class="ds-button ds-button-primary" @click="toggleEdit">
+          <PencilSquareIcon class="size-4" aria-hidden="true" />
+          Editar definições
         </button>
       </template>
     </PageHeader>
@@ -28,64 +21,41 @@
       </div>
       <div class="pl-cell">
         <dt class="pl-k pl-muted">Assinatura</dt>
-        <dd class="pl-cell-text">{{ securitySummary.private_key_configured && securitySummary.public_key_configured ? 'Pronta' : 'Pendente' }}</dd>
+        <dd class="pl-cell-text">{{ securitySummary.signature_ready ? 'Verificada' : 'Pendente' }}</dd>
       </div>
       <div class="pl-cell">
         <dt class="pl-k pl-muted">Validação</dt>
         <dd class="pl-cell-text">{{ settings.app_agt_validation_number || 'Sem número' }}</dd>
       </div>
       <div class="pl-cell">
-        <dt class="pl-k pl-muted">Acesso forte</dt>
-        <dd class="pl-cell-text">{{ securitySummary.two_factor_supported ? 'MFA disponível' : 'MFA indisponível' }}</dd>
+        <dt class="pl-k pl-muted">Dois factores</dt>
+        <dd class="pl-cell-text">{{ securitySummary.two_factor_supported ? 'Disponível' : 'Indisponível' }}</dd>
       </div>
     </dl>
 
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-[17rem_minmax(0,1fr)]">
       <aside class="min-w-0 xl:sticky xl:top-24 xl:self-start">
-        <section class="ds-panel overflow-hidden">
-          <div class="border-b border-[color:var(--ds-border)] px-4 py-4">
-            <p class="ds-kicker">Áreas de configuração</p>
-            <p class="ds-copy mt-2 text-xs">Escolha uma área para rever ou editar.</p>
-          </div>
-
-          <nav class="flex gap-2 overflow-x-auto p-2 xl:flex-col" aria-label="Secções das configurações">
-            <button
-              v-for="tab in tabs"
-              :key="tab.href"
-              type="button"
-              class="ds-settings-tab group text-left"
-              :class="selectedTab === tab.href ? 'ds-settings-tab-active' : ''"
-              :aria-current="selectedTab === tab.href ? 'page' : undefined"
-              @click="selectedTab = tab.href"
-            >
-              <component :is="tab.icon" class="mt-0.5 h-4 w-4 shrink-0" />
-              <span class="min-w-0 flex-1">
-                <span class="block text-sm font-bold">{{ tab.name }}</span>
-                <span class="mt-1 hidden text-xs leading-5 text-[color:var(--ds-text-soft)] xl:block">{{ tab.description }}</span>
-              </span>
-              <ChevronRightIcon class="mt-0.5 hidden h-4 w-4 shrink-0 xl:block" />
-            </button>
-          </nav>
-
-          <div class="border-t border-[color:var(--ds-border)] px-4 py-4">
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-xs font-semibold text-[color:var(--ds-text-muted)]">Estado do formulário</span>
-              <span class="text-xs font-bold" :class="editSettings ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'">
-                {{ editSettings ? 'Não publicado' : 'Sincronizado' }}
-              </span>
-            </div>
-          </div>
-        </section>
+        <nav class="settings-nav ds-panel" aria-label="Secções das definições">
+          <button v-for="tab in tabs" :key="tab.href" type="button" class="ds-settings-tab group"
+            :class="{ 'ds-settings-tab-active': selectedTab === tab.href }" :aria-current="selectedTab === tab.href ? 'location' : undefined"
+            @click="selectedTab = tab.href">
+            <component :is="tab.icon" class="size-4 shrink-0 xl:mt-1" aria-hidden="true" />
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-semibold">{{ tab.name }}</span>
+              <span class="mt-1 hidden text-sm text-[var(--pl-muted)] xl:block">{{ tab.description }}</span>
+            </span>
+          </button>
+        </nav>
       </aside>
 
       <div class="min-w-0 space-y-4">
         <template v-if="selectedTab === '#general'">
           <section class="ds-panel overflow-hidden">
             <div class="flex items-start gap-3 border-b border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-5 py-4">
-              <Cog6ToothIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+              <Cog6ToothIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
               <div>
-                <h2 class="ds-heading text-base">Identidade da plataforma</h2>
-                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Dados usados no backoffice, documentos e comunicação institucional.</p>
+                <h2 class="ds-heading text-base">Identificação da aplicação</h2>
+                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Nome e contactos usados nos documentos e nas mensagens.</p>
               </div>
             </div>
 
@@ -106,7 +76,7 @@
 
           <section class="ds-panel overflow-hidden">
             <div class="flex items-start gap-3 border-b border-[color:var(--ds-border)] px-5 py-4">
-              <BuildingOfficeIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+              <BuildingOfficeIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
               <div>
                 <h2 class="ds-heading text-base">Informação institucional do laboratório</h2>
                 <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Identificação externa usada em portal, certificados e propostas.</p>
@@ -129,16 +99,17 @@
             <div class="border-t border-[color:var(--ds-border)] p-5">
               <h3 class="ds-field-label">Logótipo dos documentos</h3>
               <div class="mt-3">
-                <DocumentLogoField :logo-url="documentLogoUrl" :can-edit="canEdit" @saved="adoptRevision" />
+                <DocumentLogoField :logo-url="documentLogoUrl" :can-edit="canEdit && !editSettings" :revision="settingsRevision" @busy="logoBusy = $event" />
+                <p v-if="editSettings" class="ds-field-hint mt-2">Termine a edição para alterar o logótipo em separado.</p>
               </div>
             </div>
           </section>
 
           <section class="ds-panel overflow-hidden">
             <div class="flex items-start gap-3 border-b border-[color:var(--ds-border)] px-5 py-4">
-              <CreditCardIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+              <CreditCardIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
               <div>
-                <h2 class="ds-heading text-base">Dados bancários e controlo documental</h2>
+                <h2 class="ds-heading text-base">Dados bancários e palavras-chave</h2>
                 <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Informação financeira e palavras-chave usadas nos documentos emitidos.</p>
               </div>
             </div>
@@ -161,18 +132,18 @@
 
           <section class="ds-panel overflow-hidden">
             <div class="flex items-start gap-3 border-b border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-5 py-4">
-              <PhotoIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+              <PhotoIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
               <div>
                 <h2 class="ds-heading text-base">Marca e experiência de entrada</h2>
-                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Logótipo, headline e mensagem apresentados na landing e no início de sessão.</p>
+                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Logótipo e mensagem da página inicial e do início de sessão.</p>
               </div>
             </div>
 
             <div class="grid gap-5 p-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
               <div class="grid content-start gap-4">
                 <SettingsField v-model="form.app_logo_url" label="URL do logótipo" :editing="editSettings" :display-value="settings.app_logo_url" :error="form.errors.app_logo_url" placeholder="https://.../logo.svg" />
-                <SettingsField v-model="form.app_login_headline" label="Headline do início de sessão" :editing="editSettings" :display-value="settings.app_login_headline" :error="form.errors.app_login_headline" />
-                <SettingsField v-model="form.app_login_subheadline" label="Subheadline do início de sessão" :editing="editSettings" :display-value="settings.app_login_subheadline" :error="form.errors.app_login_subheadline" multiline :rows="3" />
+                <SettingsField v-model="form.app_login_headline" label="Título do início de sessão" :editing="editSettings" :display-value="settings.app_login_headline" :error="form.errors.app_login_headline" />
+                <SettingsField v-model="form.app_login_subheadline" label="Subtítulo do início de sessão" :editing="editSettings" :display-value="settings.app_login_subheadline" :error="form.errors.app_login_subheadline" multiline :rows="3" />
               </div>
 
               <div class="border border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] p-4">
@@ -198,10 +169,10 @@
 
           <section class="ds-panel overflow-hidden">
             <div class="flex items-start gap-3 border-b border-[color:var(--ds-border)] px-5 py-4">
-              <LanguageIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+              <LanguageIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
               <div>
                 <h2 class="ds-heading text-base">Apresentação e modo operacional</h2>
-                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Paleta institucional, predefinição visual, idioma e alcance do portal.</p>
+                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Idioma, cores da instituição e utilização do portal.</p>
               </div>
             </div>
 
@@ -225,7 +196,7 @@
                     type="button"
                     role="radio"
                     :aria-checked="activeBrandPalette === palette.value"
-                    class="flex items-center gap-3 border px-3 py-2.5 text-left transition"
+                    class="flex items-center gap-3 border px-3 py-2 text-left transition"
                     :class="activeBrandPalette === palette.value ? 'border-[color:var(--pl-accent)] bg-[color:var(--ds-panel-subtle)]' : 'border-[color:var(--ds-border)] hover:border-[color:var(--ds-border-strong)]'"
                     @click="applyBrandPalette(palette)"
                   >
@@ -235,7 +206,7 @@
                     <span class="text-sm font-semibold text-[color:var(--ds-text)]">{{ palette.label }}</span>
                   </button>
                   <div
-                    class="flex items-center gap-3 border px-3 py-2.5"
+                    class="flex items-center gap-3 border px-3 py-2"
                     :class="activeBrandPalette === 'custom' ? 'border-[color:var(--pl-accent)] bg-[color:var(--ds-panel-subtle)]' : 'border-dashed border-[color:var(--ds-border)]'"
                   >
                     <span class="flex shrink-0" aria-hidden="true">
@@ -244,7 +215,7 @@
                     <span class="text-sm font-semibold text-[color:var(--ds-text)]">Cores próprias</span>
                   </div>
                 </div>
-                <div v-else class="mt-3 flex min-h-11 items-center gap-3 border border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-3 py-2.5">
+                <div v-else class="mt-3 flex min-h-11 items-center gap-3 border border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-3 py-2">
                   <span class="flex shrink-0" aria-hidden="true">
                     <span v-for="(colour, index) in brandColours" :key="index" class="h-7 w-5 border-y border-r border-[color:var(--ds-border-strong)] first:border-l" :style="{ backgroundColor: colour }"></span>
                   </span>
@@ -253,53 +224,31 @@
                 <p v-if="form.errors.app_theme_preset" class="ds-field-error">{{ form.errors.app_theme_preset }}</p>
               </div>
 
-              <div class="ds-field-group md:col-span-2">
-                <label class="ds-field-label">Cor principal</label>
-                <div v-if="editSettings" class="ds-command-toolbar flex flex-wrap items-center gap-4 p-3">
-                  <ColorPicker v-model:pure-color="form.app_primary_color" format="hex" shape="circle" lang="Pt" picker-type="chrome" disable-history="true" disable-alpha="true" />
-                  <span class="h-9 w-9 border border-[color:var(--ds-border-strong)]" :style="{ backgroundColor: form.app_primary_color || '#1f87e8' }"></span>
-                  <span class="font-mono text-sm font-bold text-[color:var(--ds-text)]">{{ form.app_primary_color || '#1f87e8' }}</span>
-                </div>
-                <div v-else class="flex min-h-11 items-center gap-3 border border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-3 py-2.5">
-                  <span class="h-7 w-7 border border-[color:var(--ds-border-strong)]" :style="{ backgroundColor: settings.app_primary_color || '#1f87e8' }"></span>
-                  <span class="font-mono text-sm font-bold text-[color:var(--ds-text)]">{{ settings.app_primary_color || '#1f87e8' }}</span>
-                </div>
-                <p v-if="form.errors.app_primary_color" class="ds-field-error">{{ form.errors.app_primary_color }}</p>
+              <div v-for="(field, index) in colourFields" :key="field.key" class="min-w-0 space-y-2">
+                <template v-if="editSettings">
+                  <label class="ds-field-label" :for="field.key">{{ field.label }}</label>
+                  <div class="flex min-w-0 items-center gap-2">
+                    <ColorInput v-model="form[field.key]" :aria-label="'Escolher ' + field.label.toLowerCase()" />
+                    <BaseInput :id="field.key" v-model="form[field.key]" class="ds-field min-w-0 flex-1 font-mono"
+                      :placeholder="field.fallback" spellcheck="false" maxlength="7" :aria-invalid="!!form.errors[field.key]"
+                      :aria-describedby="form.errors[field.key] ? field.key + '-error' : undefined" />
+                  </div>
+                  <p v-if="form.errors[field.key]" :id="field.key + '-error'" class="ds-field-error">{{ form.errors[field.key] }}</p>
+                </template>
+                <dl v-else class="space-y-2">
+                  <dt class="text-sm text-[var(--pl-muted)]">{{ field.label }}</dt>
+                  <dd class="flex items-center gap-2 font-mono text-sm">
+                    <span class="size-6 border border-[var(--pl-line-strong)]" :style="{ backgroundColor: brandColours[index] }" />
+                    {{ brandColours[index] }}
+                  </dd>
+                </dl>
               </div>
 
               <div class="ds-field-group">
-                <label class="ds-field-label">Cor secundária</label>
-                <div v-if="editSettings" class="ds-command-toolbar flex items-center gap-3 p-3">
-                  <ColorPicker v-model:pure-color="form.app_secondary_color" format="hex" shape="circle" lang="Pt" picker-type="chrome" disable-history="true" disable-alpha="true" />
-                  <span class="h-8 w-8 border border-[color:var(--ds-border-strong)]" :style="{ backgroundColor: form.app_secondary_color || '#0f172a' }"></span>
-                  <span class="font-mono text-xs font-bold text-[color:var(--ds-text)]">{{ form.app_secondary_color || '#0f172a' }}</span>
-                </div>
-                <div v-else class="flex min-h-11 items-center gap-3 border border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-3 py-2.5">
-                  <span class="h-7 w-7 border border-[color:var(--ds-border-strong)]" :style="{ backgroundColor: settings.app_secondary_color || '#0f172a' }"></span>
-                  <span class="font-mono text-xs font-bold text-[color:var(--ds-text)]">{{ settings.app_secondary_color || '#0f172a' }}</span>
-                </div>
-              </div>
-
-              <div class="ds-field-group">
-                <label class="ds-field-label">Cor de destaque</label>
-                <div v-if="editSettings" class="ds-command-toolbar flex items-center gap-3 p-3">
-                  <ColorPicker v-model:pure-color="form.app_accent_color" format="hex" shape="circle" lang="Pt" picker-type="chrome" disable-history="true" disable-alpha="true" />
-                  <span class="h-8 w-8 border border-[color:var(--ds-border-strong)]" :style="{ backgroundColor: form.app_accent_color || '#14b8a6' }"></span>
-                  <span class="font-mono text-xs font-bold text-[color:var(--ds-text)]">{{ form.app_accent_color || '#14b8a6' }}</span>
-                </div>
-                <div v-else class="flex min-h-11 items-center gap-3 border border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-3 py-2.5">
-                  <span class="h-7 w-7 border border-[color:var(--ds-border-strong)]" :style="{ backgroundColor: settings.app_accent_color || '#14b8a6' }"></span>
-                  <span class="font-mono text-xs font-bold text-[color:var(--ds-text)]">{{ settings.app_accent_color || '#14b8a6' }}</span>
-                </div>
-              </div>
-
-              <div class="ds-field-group">
-                <label class="ds-field-label">Modo operacional</label>
-                <BaseSelect v-if="editSettings" v-model="form.app_operation_mode" class="ds-field">
-                  <option v-for="mode in operationModes" :key="mode.value" :value="mode.value">{{ mode.label }}</option>
-                </BaseSelect>
-                <div v-else class="min-h-11 border border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-3 py-2.5 text-sm font-semibold text-[color:var(--ds-text)]">{{ selectedOperationMode }}</div>
-                <p v-if="form.errors.app_operation_mode" class="ds-field-error">{{ form.errors.app_operation_mode }}</p>
+                <BaseSelect v-if="editSettings" v-model="form.app_operation_mode" label="Modo operacional" :options="operationModes"
+                  :error="form.errors.app_operation_mode" />
+                <span v-if="!editSettings" class="ds-field-label">Modo operacional</span>
+                <div v-if="!editSettings" class="min-h-11 border border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-3 py-2 text-sm font-semibold text-[color:var(--ds-text)]">{{ selectedOperationMode }}</div>
               </div>
             </div>
 
@@ -307,7 +256,7 @@
               <p class="text-xs font-bold uppercase text-[color:var(--ds-text-soft)]">Pré-visualização · {{ selectedThemePreset }}</p>
               <div class="mt-3 flex flex-wrap items-center gap-4 border border-[color:var(--ds-border)] bg-[color:var(--ds-panel)] p-4">
                 <span class="inline-flex min-h-10 items-center px-4 text-sm font-semibold" :style="brandPreview.button">Guardar</span>
-                <span class="text-sm font-semibold underline" :style="brandPreview.link">Ligação de exemplo</span>
+                <span class="text-sm font-semibold text-[var(--pl-accent-text)] underline" :style="brandPreview.link">Ligação de exemplo</span>
                 <span class="inline-flex min-h-10 flex-1 items-center px-4 text-xs font-bold uppercase" :style="brandPreview.band">{{ form.app_name || 'LIMS Unleashed' }} · {{ selectedOperationMode }}</span>
               </div>
               <p class="mt-2 text-xs leading-5 text-[color:var(--ds-text-soft)]">As cores aplicam-se a toda a aplicação depois de guardar.</p>
@@ -318,10 +267,10 @@
         <template v-else-if="selectedTab === '#messaging'">
           <section class="ds-panel overflow-hidden">
             <div class="flex items-start gap-3 border-b border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-5 py-4">
-              <EnvelopeIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+              <EnvelopeIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
               <div>
-                <h2 class="ds-heading text-base">Emails e notificações geridos</h2>
-                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Defina a voz base da plataforma e os conteúdos iniciais das notificações.</p>
+                <h2 class="ds-heading text-base">Correio electrónico e notificações</h2>
+                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Reveja o remetente e os textos que acompanham cada aviso.</p>
               </div>
             </div>
 
@@ -330,7 +279,7 @@
                 <section>
                   <div class="flex items-center gap-2 border-b border-[color:var(--ds-border)] pb-3">
                     <EnvelopeIcon class="h-4 w-4 text-primary-700 dark:text-primary-300" />
-                    <h3 class="ds-heading text-sm">Shell do correio electrónico</h3>
+                    <h3 class="ds-heading text-sm">Modelo de correio electrónico</h3>
                   </div>
                   <div class="mt-4 grid gap-4 md:grid-cols-2">
                     <SettingsField v-model="form.app_mail_greeting" label="Saudação principal" :editing="editSettings" :display-value="settings.app_mail_greeting" :error="form.errors.app_mail_greeting" wide />
@@ -344,7 +293,7 @@
                 <section>
                   <div class="flex items-center gap-2 border-b border-[color:var(--ds-border)] pb-3">
                     <BellIcon class="h-4 w-4 text-primary-700 dark:text-primary-300" />
-                    <h3 class="ds-heading text-sm">Defaults de notificação</h3>
+                    <h3 class="ds-heading text-sm">Texto das notificações</h3>
                   </div>
                   <div class="mt-4 grid gap-4 md:grid-cols-2">
                     <SettingsField v-model="form.app_notification_sender_alias" label="Nome do remetente" :editing="editSettings" :display-value="settings.app_notification_sender_alias" :error="form.errors.app_notification_sender_alias" wide />
@@ -378,9 +327,9 @@
                 <section class="ds-command-surface p-4">
                   <p class="ds-kicker">Aplicação</p>
                   <ul class="mt-3 space-y-3 text-xs leading-5 text-[color:var(--ds-text-soft)]">
-                    <li class="border-l-4 border-primary-500 pl-3">O shell orienta a renderização padrão dos emails.</li>
-                    <li class="border-l-4 border-blue-500 pl-3">Os defaults alimentam notificações globais.</li>
-                    <li class="border-l-4 border-emerald-500 pl-3">A gestão permanece centralizada no white label.</li>
+                    <li class="border-l-4 border-primary-500 pl-3">O modelo define a saudação, o rodapé e a assinatura.</li>
+                    <li class="border-l-4 border-blue-500 pl-3">Os avisos usam estes textos quando não há uma mensagem própria.</li>
+                    <li class="border-l-4 border-emerald-500 pl-3">A pré-visualização é local. Nenhum aviso será enviado.</li>
                   </ul>
                 </section>
               </aside>
@@ -391,14 +340,14 @@
         <template v-else>
           <section class="ds-panel overflow-hidden">
             <div class="flex items-start gap-3 border-b border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-5 py-4">
-              <ShieldCheckIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+              <ShieldCheckIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
               <div>
                 <h2 class="ds-heading text-base">Assinatura e validação documental</h2>
-                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Elementos criptográficos usados em facturas, recibos, propostas e documentos oficiais.</p>
+                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Chaves de assinatura de facturas, proformas, recibos e notas de crédito.</p>
               </div>
             </div>
 
-            <div class="grid gap-3 border-b border-[color:var(--ds-border)] p-5 lg:grid-cols-3">
+            <div class="grid gap-3 border-b border-[color:var(--ds-border)] p-5 sm:grid-cols-2">
               <article
                 v-for="status in securityCards"
                 :key="status.label"
@@ -417,7 +366,7 @@
             <div class="grid gap-4 p-5 md:grid-cols-2">
               <SettingsField v-model="form.app_agt_valid_name" label="Entidade validante" :editing="editSettings" :display-value="settings.app_agt_valid_name" :error="form.errors.app_agt_valid_name" />
               <SettingsField v-model="form.app_agt_validation_number" label="Número de validação" :editing="editSettings" :display-value="settings.app_agt_validation_number" :error="form.errors.app_agt_validation_number" />
-              <SettingsField v-model="form.app_public_key" label="Chave pública" :editing="editSettings" :display-value="maskedKey(settings.app_public_key)" :error="form.errors.app_public_key" multiline monospace wide :rows="5" placeholder="Cole aqui a chave pública usada para validação." />
+              <SettingsField v-model="form.app_public_key" :label="editSettings ? 'Chave pública' : 'Impressão digital da chave pública · SHA-256'" :editing="editSettings" :display-value="securitySummary.public_key_sha256 || (securitySummary.public_key_configured ? 'Par de chaves por verificar' : 'Não configurada')" :error="form.errors.app_public_key" multiline monospace wide :rows="5" placeholder="Cole aqui a chave pública usada para validação." />
               <div class="md:col-span-2">
                 <SettingsField v-model="form.app_private_key" label="Substituir chave privada" :editing="editSettings" :display-value="securitySummary.private_key_configured ? 'Configurada — conteúdo protegido' : 'Não configurada'" :error="form.errors.app_private_key" multiline monospace :rows="7" placeholder="Cole uma nova chave apenas para substituir a chave existente." />
                 <p class="ds-copy mt-2 text-xs">A chave guardada nunca é apresentada. Deixe vazio para a manter. Após uma falha, volte a introduzir a nova chave antes de tentar novamente.</p>
@@ -426,39 +375,43 @@
           </section>
         </template>
 
-        <div v-if="editSettings" class="ds-command-surface sticky bottom-4 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div class="min-w-0">
-            <ul v-if="Object.keys(form.errors).length" role="alert" class="space-y-1">
-              <li v-for="(error, field) in form.errors" :key="field" class="ds-field-error">{{ error }}</li>
-            </ul>
-            <p class="text-sm font-bold text-[color:var(--ds-text)]">Alterações por publicar</p>
-            <p class="mt-1 text-xs text-[color:var(--ds-text-soft)]">Reveja a área activa e guarde quando terminar.</p>
-          </div>
-          <div class="flex min-w-0 flex-wrap gap-2">
-            <button type="button" class="ds-button ds-button-secondary" @click="toggleEdit">{{ form.errors.settings_revision ? 'Descartar rascunho' : 'Cancelar' }}</button>
-            <button type="button" class="ds-button ds-button-primary" :disabled="form.processing || Boolean(form.errors.settings_revision)" @click="submit">
-              <ArrowUpOnSquareIcon class="h-4 w-4" />
-              {{ form.processing ? 'A guardar...' : 'Guardar alterações' }}
-            </button>
-          </div>
-        </div>
+      </div>
+    </div>
+    <div v-if="Object.keys(form.errors).length" role="alert" ref="issues" tabindex="-1" class="border-l-4 border-[var(--pl-bad)] pl-4">
+      <ul class="space-y-1">
+        <li v-for="(error, field) in form.errors" :key="field" class="ds-field-error">{{ error }}</li>
+      </ul>
+    </div>
+    <div v-if="editSettings" class="pl-nextbar pl-nextbar-inline">
+      <p class="pl-nextbar-text hidden md:block">{{ form.isDirty ? 'Alterações por guardar' : 'Sem alterações' }}</p>
+      <div class="pl-nextbar-actions ml-auto">
+        <button type="button" class="ds-button ds-button-secondary" @click="discard">
+          {{ form.errors.settings_revision ? 'Descartar rascunho' : 'Cancelar' }}
+        </button>
+        <button type="button" class="ds-button ds-button-primary" :disabled="!form.isDirty || form.processing || Boolean(form.errors.settings_revision)" @click="submit">
+          <Save class="size-4" aria-hidden="true" />
+          {{ form.processing ? 'A guardar…' : 'Guardar' }}<span class="sr-only"> alterações</span>
+        </button>
       </div>
     </div>
     </fieldset>
+    <DraftGuard :dirty="form.isDirty" />
+    <ConfirmDialog v-if="decision" v-bind="decision" />
   </div>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { contrastingText } from '@/Utils/brandingPalette'
+import { computed, nextTick, ref, watch } from 'vue'
+import { contrastingText, hexColour } from '@/Utils/brandingPalette'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import { Head, useForm, usePage } from '@inertiajs/vue3'
-import { ColorPicker } from 'vue3-colorpicker'
+import { useConfirmation } from '@/Composables/useConfirmation'
+import DraftGuard from '@/Components/DraftGuard.vue'
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import {
-  Share as ArrowUpOnSquareIcon,
+  Save,
   Bell as BellIcon,
   Building as BuildingOfficeIcon,
-  ChevronRight as ChevronRightIcon,
   Settings as Cog6ToothIcon,
   CreditCard as CreditCardIcon,
   Mail as EnvelopeIcon,
@@ -481,14 +434,6 @@ const props = defineProps({
     type: Object,
     required: true,
   },
-  model: {
-    type: String,
-    required: true,
-  },
-  abilities: {
-    type: Array,
-    default: () => [],
-  },
   securitySummary: {
     type: Object,
     default: () => ({}),
@@ -497,25 +442,29 @@ const props = defineProps({
 
 const page = usePage()
 const editSettings = ref(false)
-const selectedTab = ref('#general')
+const logoBusy = ref(false)
+const issues = ref(null)
+const editAction = ref(null)
+const { decision, confirm } = useConfirmation()
+const selectedTab = ref(new URLSearchParams(page.url.split('?')[1]).get('area') === 'seguranca' ? '#security' : '#general')
 
 const tabs = [
   {
     name: 'Geral',
     href: '#general',
-    description: 'Marca, identidade, white label e modo operacional.',
+    description: 'Identidade, marca e dados bancários.',
     icon: Cog6ToothIcon,
   },
   {
     name: 'Segurança',
     href: '#security',
-    description: 'Chaves, validação e prontidão documental.',
+    description: 'Chaves e assinatura de documentos.',
     icon: ShieldCheckIcon,
   },
   {
     name: 'Mensagens',
     href: '#messaging',
-    description: 'Correio electrónico, notificações e experiência de entrada.',
+    description: 'Correio electrónico e notificações.',
     icon: EnvelopeIcon,
   },
 ]
@@ -559,7 +508,7 @@ const bankingFields = [
   {
     key: 'app_document_keywords',
     label: 'Palavras-chave documentais',
-    placeholder: 'ISO 17025; rastreabilidade; controlo documental; ensaios laboratoriais',
+    placeholder: 'ISO 17025, rastreabilidade, controlo documental, ensaios laboratoriais',
     multiline: true,
   },
 ]
@@ -583,15 +532,15 @@ const settingsFallback = computed(() => ({
   app_operation_mode: props.settings.app_operation_mode || 'client_only',
 }))
 
-const brandColours = computed(() => [
-  form.app_primary_color || props.settings.app_primary_color || '#0757b5',
-  form.app_secondary_color || props.settings.app_secondary_color || '#061f46',
-  form.app_accent_color || props.settings.app_accent_color || '#087cf0',
-])
+const colourFields = [
+  { key: 'app_primary_color', label: 'Cor principal', fallback: '#0757b5' },
+  { key: 'app_secondary_color', label: 'Cor secundária', fallback: '#061f46' },
+  { key: 'app_accent_color', label: 'Cor de destaque', fallback: '#0757b5' },
+]
+const brandColours = computed(() => colourFields.map(field => hexColour(form[field.key], field.fallback)))
 
-// The palette whose three colours are the ones in the form; any other combination is the laboratory's own.
 const activeBrandPalette = computed(() => {
-  const [primary, secondary, accent] = brandColours.value.map((colour) => String(colour).toLowerCase())
+  const [primary, secondary, accent] = brandColours.value
 
   return props.brandPalettes.find((palette) => palette.primary === primary && palette.secondary === secondary && palette.accent === accent)?.value ?? 'custom'
 })
@@ -600,7 +549,6 @@ const selectedThemePreset = computed(() => {
   return props.brandPalettes.find((palette) => palette.value === activeBrandPalette.value)?.label ?? 'Cores próprias'
 })
 
-// The saved palette name follows the colours: choosing a colour by hand makes it the laboratory's own.
 watch(activeBrandPalette, (palette) => {
   if (editSettings.value) {
     form.app_theme_preset = palette
@@ -620,15 +568,23 @@ const selectedOperationMode = computed(() => {
 
 const brandPreview = computed(() => {
   const [primary, secondary, accent] = brandColours.value
+  const link = contrastingText(primary) === '#ffffff' ? primary : `color-mix(in srgb, ${primary} 32%, var(--ink))`
 
   return {
     button: { backgroundColor: primary, color: contrastingText(primary) },
-    link: { color: primary },
+    link: { color: `light-dark(${link}, color-mix(in srgb, ${accent} 32%, var(--paper)))` },
     band: { backgroundColor: secondary, borderColor: accent, color: contrastingText(secondary) },
   }
 })
 
 const securityCards = computed(() => [
+  {
+    label: 'Assinatura de teste',
+    ready: Boolean(props.securitySummary.signature_ready),
+    description: props.securitySummary.signature_ready
+      ? 'A chave pública verificou a assinatura de teste.'
+      : 'Confirme o par de chaves RSA em formato PEM. A emissão em produção exige uma assinatura válida.',
+  },
   {
     label: 'Chave privada',
     ready: Boolean(props.securitySummary.private_key_configured),
@@ -646,27 +602,36 @@ const securityCards = computed(() => [
   },
 ])
 
-const maskedKey = (value) => {
-  if (!value) {
-    return 'Não configurada'
-  }
+watch(() => editSettings.value || form.processing, busy => {
+  if (!busy) editAction.value?.focus()
+}, { flush: 'post' })
 
-  if (value.length <= 18) {
-    return value
-  }
+watch(() => form.processing ? null : Object.keys(form.errors)[0], async field => {
+  if (!field) return
+  if (/^app_(private_key|public_key|agt_)/.test(field)) selectedTab.value = '#security'
+  else if (/^app_(mail|notification)_/.test(field)) selectedTab.value = '#messaging'
+  else if (field.startsWith('app_')) selectedTab.value = '#general'
+  await nextTick()
+  const invalid = document.querySelector('.settings-page [aria-invalid="true"]')
+  const target = invalid || issues.value
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: 'center', behavior: 'instant' })
+})
 
-  return `${value.slice(0, 14)}...${value.slice(-14)}`
+async function discard() {
+  if (!form.isDirty || await confirm({
+    title: 'Descartar alterações?', description: 'Os valores guardados serão repostos nas três secções.',
+    confirm: 'Descartar', cancel: 'Continuar a editar',
+  })) toggleEdit()
 }
 
 const toggleEdit = () => {
   if (!props.canEdit || form.processing) return
   editSettings.value = !editSettings.value
 
-  if (!editSettings.value) {
-    form.defaults(generalSettingsFormData(props.settings, props.settingsRevision))
-    form.reset()
-    form.clearErrors()
-  }
+  form.defaults(generalSettingsFormData(props.settings, props.settingsRevision))
+  form.reset()
+  form.clearErrors()
 }
 
 const submit = () => {
@@ -687,16 +652,28 @@ const submit = () => {
   })
 }
 
-// The logo is saved on its own; the open form keeps its edits and moves to the new revision.
-function adoptRevision(revision) {
-  if (!revision) return
-  form.settings_revision = revision
-  form.defaults('settings_revision', revision)
-}
-
 function recoverSave(message) {
   form.app_private_key = ''
   form.setError('request', message)
   return false
 }
 </script>
+
+<style scoped>
+.settings-nav { display: grid; gap: 4px; padding: 8px; }
+.settings-nav .ds-settings-tab { min-width: 0; text-align: left; }
+.settings-nav .ds-settings-tab-active { background: var(--pl-layer); border-color: var(--pl-accent); }
+@media (width < 80rem) {
+  .settings-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; gap: 0; }
+  .settings-nav .ds-settings-tab {
+    flex-direction: column;
+    align-items: center;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+    padding: 12px 4px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .settings-nav .ds-settings-tab-active { border-bottom-color: var(--pl-accent); }
+}
+</style>

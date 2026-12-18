@@ -17,6 +17,8 @@ import { computed, ref } from "vue";
 defineOptions({ layout: Layout });
 
 const props = defineProps({
+  openCreate: Boolean,
+  initialRecord: Object,
   record: { type: Object, default: () => ({ data: [], meta: {} }) },
   fields: { type: Array, default: () => [] },
   model: String,
@@ -134,6 +136,9 @@ function confirmAction() {
     },
   });
 }
+
+if (props.openCreate) openCreateDrawer()
+if (props.initialRecord) openEditDrawer(props.initialRecord.data ?? props.initialRecord)
 </script>
 
 <template>
@@ -160,7 +165,7 @@ function confirmAction() {
 
     <SlideOver v-if="isDrawerOpen" :title="drawerTitle" :description="drawerDescription" @close="closeDrawer">
       <template #content>
-        <div class="space-y-7 px-6 py-6">
+        <div class="space-y-6 px-6 py-6">
           <div>
             <p class="ds-kicker">Identificação da frota</p>
             <h2 class="ds-heading mt-1 text-base">Matrícula e afectação</h2>
@@ -206,7 +211,7 @@ function confirmAction() {
           </div>
 
           <div class="flex items-start gap-3 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-4 py-3 text-sm text-[var(--ds-text-muted)]">
-            <BuildingOffice2Icon class="mt-0.5 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" aria-hidden="true" />
+            <BuildingOffice2Icon class="mt-1 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" aria-hidden="true" />
             A afectação departamental identifica a unidade responsável pela disponibilidade e utilização da viatura.
           </div>
         </div>

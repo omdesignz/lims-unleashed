@@ -31,8 +31,8 @@ function submit() {
   <SlideOver title="Adicionar membro" description="Adicione uma conta existente à equipa deste laboratório. Os dados pessoais, a palavra-passe e os acessos globais não serão alterados." :disabled="form.processing" @close="close">
     <template #content>
       <form id="laboratory-membership-form" class="space-y-4 px-6 py-5" :aria-busy="form.processing" @submit.prevent="submit">
-        <p class="ds-copy text-sm">Use o email registado de uma conta activa e verificada. Novas contas são criadas pelo administrador do sistema. A adesão não concede acesso à rede nem gestão de marca.</p>
-        <label for="membership-email" class="ds-field-label">Email registado</label>
+        <p class="ds-copy text-sm">Peça ao membro que confirme o endereço electrónico e o copie da página Hoje. A adesão dá acesso ao guia do laboratório. As permissões são atribuídas em separado.</p>
+        <label for="membership-email" class="ds-field-label">Correio electrónico verificado</label>
         <BaseInput id="membership-email" v-model="form.email" class="ds-field" type="email" autocomplete="off" required maxlength="255" :disabled="form.processing" :aria-invalid="Boolean(form.errors.email)" :aria-describedby="form.hasErrors ? 'membership-error' : undefined" />
         <p v-if="form.hasErrors" id="membership-error" role="alert" class="ds-field-error">{{ form.errors.email || form.errors.request }}</p>
       </form>

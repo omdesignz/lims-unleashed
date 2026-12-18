@@ -1,932 +1,170 @@
 <script setup>
-import '../CommercialDocumentSurface.css';
-import PageHeader from '@/Components/plano/PageHeader.vue';
-import Layout from "@/Shared/Layouts/Layout.vue";
-import { commercialDocumentThemeClasses } from "@/Composables/useCommercialDocumentTheme";
-import { optionRows } from "@/Composables/useCommercialDocumentOptions";
-import { ref, computed, reactive, watch } from "vue";
-import { router, useForm } from "@inertiajs/vue3";
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue';
-import {throttle} from "lodash";
-import {
-  Trash2 as TrashIcon,
-  CirclePlus as PlusCircleIcon,
-  ChevronUp as ChevronUpIcon,
-  Euro as CurrencyEuroIcon,
-  User as UserIcon,
-  Building as BuildingOfficeIcon,
-  Tag as TagIcon,
-  Calculator as CalculatorIcon,
-  Info as InformationCircleIcon,
-  Receipt as ReceiptRefundIcon,
-  Copy as DocumentDuplicateIcon,
-} from "@lucide/vue";
-import { trans } from 'laravel-vue-i18n';
-import { Disclosure, DisclosureButton, DisclosurePanel } from "@headlessui/vue";
-import confirmDialog from "@/Components/confirm-dialog.vue";
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
+import { Head, useForm, useHttp } from '@inertiajs/vue3'
+import DraftGuard from '@/Components/DraftGuard.vue'
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import BaseTextarea from '@/Components/base/BaseTextarea.vue'
+import OpenInvoicePicker from '@/Components/documents/OpenInvoicePicker.vue'
+import PageHeader from '@/Components/plano/PageHeader.vue'
+import Layout from '@/Shared/Layouts/Layout.vue'
+import { creditPayload, creditPreview, saveCommercialForm } from '@/Composables/useCommercialAuthoring'
+import { formatCurrency, formatDate, formatQuantity } from '@/Utils/presentation.mjs'
+import '@/Pages/CommercialDocumentSurface.css'
 
-defineOptions({
-  layout: Layout
-});
-
-const props = defineProps({
-    reasons: {
-      type: Array,
-      default: () => []
-    },
-    discount_categories: {
-      type: Array,
-      default: () => []
-    },
-    invoice_record: Object
-});
-
-let customerWarehouses = reactive([]);
-const showDeleteConfirmation = ref(false);
-const invoice_id = ref('');
-const loadingWarehouses = ref(false);
-
+defineOptions({ layout: Layout })
+const props = defineProps({ reasons: Array, contextLabId: Number })
 const form = useForm({
-    use_matrix_price: true,
-    is_service: false,
-    invoice_id: '',
-    customer_id: '',
-    warehouse_id: '',
-    internal_ref: '',
-    obs: '',
-    reason: '',
-    items: []
-});
-
-watch(() => [form.customer_id.value], (currentValue, oldValue) => {
-    if (!form.customer_id?.value) return;
-
-    loadingWarehouses.value = true;
-    fetch('/warehouses/getWarehouse?q=' + '&customer_id=' + form.customer_id?.value)
-    .then(response => response.json())
-    .then(results => {
-        customerWarehouses = optionRows(results).map(result => ({
-            value: result.id,
-            label: result.address,
-        }));
-        form.warehouse_id = customerWarehouses[0] || '';
-        loadingWarehouses.value = false;
-    })
-    .catch(() => {
-        loadingWarehouses.value = false;
-    });
-});
-
-function loadInvoiceBasedOnId(e) {
-    fetch('/creditnotes/getInvoiceData?id=' + e.value)
-    .then(response => response.json())
-    .then(results => {
-        form.items = results.items;
-        form.customer_id = results.customer_id;
-        form.warehouse_id = results.warehouse_id;
-        form.internal_ref = results.internal_ref;
-        form.obs = results.obs;
-        form.status = results.status;
-        form.use_matrix_price = results.use_matrix_price;
-        form.is_original = results.is_original;
-        form.exported_saft = results.exported_saft;
-    });
-}
-
-const addItem = () => {
-    form.items.push({
-        use_matrix_price: false,
-        note_id: '',
-        itemable_type: '',
-        itemable_id: '',
-        item_id: '',
-        item_description: '',
-        unit_id: '',
-        exemption_id: '',
-        exemption_code: '',
-        qty: 1,
-        unit_price: 0,
-        total: 0,
-        discount_id: 1,
-        discount_amount: 0,
-        discount_percentage: 0,
-        tax_percentage: 0,
-        tax_amount: 0,
-        tax_id: null,
-        obs: '',
-        charge_tax: true,
-    });
-}
-
-const removeItem = (index) => {
-    if (confirm(trans('gestlab.actions.confirm_delete_item'))) {
-        form.items.splice(index, 1);
-    }
-}
-
-function loadUnits(query, setOptions) {
-    fetch('/units/getUnit?q=' + query)
-    .then(response => response.json())
-    .then(results => {
-        setOptions(
-            optionRows(results).map(result => ({
-                value: result.id,
-                label: result.code,
-            }))
-        );
-    });
-}
-
-function loadInvoices(query, setOptions) {
-    fetch('/invoices/getInvoice?q=' + query)
-    .then(response => response.json())
-    .then(results => {
-        setOptions(
-            optionRows(results).map(result => ({
-                value: result.id,
-                label: result.inv_no,
-            }))
-        );
-    });
-}
-
-function loadInvoiceCategories(query, setOptions) {
-    fetch('/invoicecategories/getInvoiceCategory?q=' + query)
-    .then(response => response.json())
-    .then(results => {
-        setOptions(
-            optionRows(results).map(result => ({
-                value: result.id,
-                label: result.code,
-            }))
-        );
-    });
-}
-
-function loadCustomers(query, setOptions) {
-    fetch('/customers/getCustomer?q=' + query)
-    .then(response => response.json())
-    .then(results => {
-        setOptions(
-            optionRows(results).map(result => ({
-                value: result.id,
-                label: result.name,
-            }))
-        );
-    });
-}
-
-let loadWarehouses = (query, setOptions) => {
-    fetch('/warehouses/getWarehouse?q=' + query + '&customer_id=' + form.customer_id?.value)
-    .then(response => response.json())
-    .then(results => {
-        setOptions(
-            optionRows(results).map(result => ({
-                value: result.id,
-                label: result.address,
-            }))
-        );
-    });
-}
-
-function loadParameters(query, setOptions) {
-    fetch('/parameters/getParameter?q=' + query)
-    .then(response => response.json())
-    .then(results => {
-        setOptions(
-            optionRows(results).map(result => ({
-                value: result.id,
-                label: result.name,
-                price: result.price,
-                tax_id: result.tax_id,
-                charge_tax: result.charge_tax,
-                tax_percentage: result.tax_percentage,
-                exemption_id: result.exemption_id,
-                exemption_code: result.exemption_code,
-            }))
-        );
-    });
-}
-
-function loadMatrixes(query, setOptions) {
-    fetch('/matrixes/getMatrix?q=' + query)
-    .then(response => response.json())
-    .then(results => {
-        setOptions(
-            optionRows(results).map(result => ({
-                value: result.id,
-                label: result.code,
-                price: result.fixed_price,
-                tax_id: result.tax_id,
-                charge_tax: result.charge_tax,
-                tax_percentage: result.tax_percentage,
-                exemption_id: result.exemption_id,
-                exemption_code: result.exemption_code,
-            }))
-        );
-    });
-}
-
-function loadLabCodes(query, setOptions) {
-    fetch('/labcodes/getCode?q=' + query)
-    .then(response => response.json())
-    .then(results => {
-        setOptions(
-            optionRows(results).map(result => ({
-                value: result.id,
-                label: result.code,
-            }))
-        );
-    });
-}
-
-let submit = () => {
-    if(!form.id) {
-        form.transform((data) => ({
-            ...data,
-            tax: taxTotal?.value,
-            total: noteTotal?.value,
-            sub_total: subTotal?.value,
-            discount: discountTotal?.value,
-            amount_due: data.type_id != 2 ? noteTotal?.value : 0,
-            formatted_items: itemsWithSubTotal.value.map(item => ({
-                note_id: item.note_id,
-                item_id: item.item_id,
-                itemable_id: item.itemable_id,
-                itemable_type: item.itemable_type,
-                item_description: item.description,
-                discount_id: item.item.discount_id,
-                discount_percentage: item.item.discount_id == 1 ? item.discount_amount / item.product_price * 100 : 0,
-                qty: item.qty,
-                obs: item.obs,
-                exemption_id: item.exemption_id,
-                exemption_code: item.exemption_code,
-                tax_id: item.tax_id,
-                tax_percentage: item.tax,
-                charge_tax: item.item.charge_tax,
-                unit_price: item.unit_price,
-                unit_id: item.unit_id,
-                product_price: item.product_price,
-                total: item.total,
-                discount_amount: item.discount_amount,
-                tax_amount: item.tax_amount,
-            }))
-        }))
-        .post(route('creditnotes.store'), {
-            preserveScroll: true,
-            onError: () => {
-
-            },
-            onSuccess: () => {
-                form.reset();
-            },
-        });
-    } else {
-        form.put(route('creditnotes.update',{note: form.id}), {
-            preserveScroll: true,
-            onSuccess: () => {
-                form.reset();
-            },
-        });
-    }
-}
-
-const itemsWithSubTotal = computed(() => {
-    return form.items.map(item => ({
-        item,
-        tax: lineTaxPercentage(item),
-        qty: item.qty,
-        invoice_id: item.invoice_id,
-        itemable_type: item.itemable_type,
-        itemable_id: item.itemable_id,
-        obs: item.obs,
-        item_id: item.item_id,
-        tax_id: item?.item_id?.tax_id,
-        item_description: item?.item_id?.label ?? item.item_description,
-        tax_percentage: item.tax_percentage,
-        unit_id: item.unit_id,
-        exemption_id: item?.item_id?.exemption_id,
-        exemption_code: item?.item_id?.exemption_code,
-        charge_tax: lineChargeTax(item),
-        unit_price: lineUnitPrice(item),
-        product_price: onSelectedItem(item),
-        total: lineSubTotalAmount(item) ? lineSubTotalAmount(item) : parseFloat(0),
-        discount_amount: lineDiscountAmount(item),
-        tax_amount: lineTaxAmount(item),
-    }));
-});
-
-const lineUnitPrice = (item) => {
-    return parseFloat(onSelectedItem(item) - parseFloat(lineDiscountAmount(item)));
-}
-
-const lineChargeTax = (item) => {
-    return item.item_id?.charge_tax ?? false;
-}
-
-const lineTaxPercentage = (item) => {
-    return item.item_id?.tax_percentage ?? 0;
-}
-
-const lineSubTotalAmount = (item) => {
-    return ( (parseFloat(lineUnitPrice(item)) * parseFloat(item.qty)) );
-}
-
-const lineDiscountAmount = (item) => {
-    if(item.discount_id == 2) {
-        return parseFloat((item.discount_amount <= onSelectedItem(item) ? item.discount_amount : 0));
-    } else if(item.discount_id == 1) {
-        return parseFloat((item.discount_amount <= 100 ? item.discount_amount * onSelectedItem(item) / 100 : 0));
-    } else {
-        return parseFloat(0);
-    }
-}
-
-const lineTaxAmount = (item) => {
-    return ((parseFloat(lineSubTotalAmount(item)) * lineTaxPercentage(item) / 100));
-}
-
-const subTotal = computed(() => {
-    return parseFloat(itemsWithSubTotal.value.map(item => item.total).reduce((prev, curr) => prev + curr, 0)).toFixed(2);
+  customer_id: null, warehouse_id: null, context_lab_id: props.contextLabId,
+  invoice_id: null, revision: '', reason: 'R', internal_ref: '', obs: '', items: [],
 })
-
-const taxTotal = computed(() => {
-    return parseFloat(itemsWithSubTotal.value.map(item => (item.tax_amount ? item.tax_amount : 0)).reduce((prev, curr) => prev + curr, 0)).toFixed(2);
+const picker = ref(null)
+const invoice = ref(null)
+const confirmation = ref(false)
+const errors = ref(null)
+const details = useHttp({})
+const loadError = ref('')
+const cancel = computed(() => form.reason === 'A')
+const preview = computed(() => creditPreview(invoice.value, form))
+const missing = computed(() => {
+  if (!form.customer_id) return 'Seleccione um cliente.'
+  if (!form.warehouse_id) return 'Seleccione o local de facturação.'
+  if (details.processing) return 'A verificar o saldo…'
+  return loadError.value || form.errors.invoice_id || preview.value.problem
 })
+const modes = [{ value: 'quantity', label: 'Quantidade' }, { value: 'amount', label: 'Valor sem IVA' }]
+let selection = 0
 
-const discountTotal = computed(() => {
-    return parseFloat(itemsWithSubTotal.value.map(item => (item.discount_amount ? item.discount_amount : 0)).reduce((prev, curr) => prev + curr, 0)).toFixed(2);
-})
-
-const noteTotal = computed(() => {
-    return (parseFloat(subTotal.value) + parseFloat(taxTotal.value)).toFixed(2);
-})
-
-const onSelectedItem = (item) => {
-    return item?.item_id?.price;
+async function selectInvoice(option) {
+  const request = ++selection
+  details.cancel()
+  picker.value = option
+  confirmation.value = false
+  loadError.value = ''
+  invoice.value = null
+  form.clearErrors()
+  form.reset('items', 'invoice_id', 'revision', 'reason')
+  if (!option) return
+  const result = await details.get(route('creditnotes.create', { invoice_id: option.value })).catch(() => null)
+  if (request !== selection) return
+  if (!result || result.id !== option.value || result.warehouse_id.value !== form.warehouse_id?.value || result.customer_id.value !== form.customer_id?.value) {
+    loadError.value = 'Não foi possível obter a factura. Verifique o local e a ligação.'
+    return
+  }
+  invoice.value = result
+  picker.value = { ...option, label: `${result.inv_no} · ${formatCurrency(result.amount_due)} · ${formatDate(result.date)}` }
+  form.invoice_id = result.id
+  form.revision = result.revision
+  form.items = result.items.map(item => ({
+    invoice_item_id: item.id, selected: false, mode: item.remaining_qty == null ? 'amount' : 'quantity', value: '', obs: '',
+  }))
 }
+
+function reset() {
+  form.reset()
+  selectInvoice(null)
+}
+
+function submit() {
+  confirmation.value = false
+  if (!missing.value) saveCommercialForm(form, route('creditnotes.store'), 'post', reset, creditPayload)
+}
+
+watch(() => props.contextLabId, id => {
+  form.defaults({ context_lab_id: id })
+  reset()
+})
+watch(() => form.hasErrors, value => {
+  if (value) nextTick(() => errors.value?.focus())
+})
+onScopeDispose(() => details.cancel())
 </script>
 
 <template>
-    <div class="pl-page commercial-document-page commercial-document-create space-y-5" :class="commercialDocumentThemeClasses">
-        <!-- Header -->
-      <PageHeader :trail="[{ title: 'Notas de crédito', url: route('creditnotes.index') }, { title: 'Novo documento' }]" :title="$t('gestlab.general.labels.credit_notes.page_title')" :lede="$t('gestlab.general.labels.credit_notes.page_create_description')">
-        <template #badges>
-          <span v-if="form.customer_id?.label" class="ds-chip ds-chip-neutral">{{ form.customer_id.label }}</span>
-          <span class="ds-chip">{{ form.items.length }} {{ $t('gestlab.general.labels.credit_notes.items') }}</span>
-        </template>
-      </PageHeader>
-
-        <!-- Credit Note Settings Card -->
-        <section class="ds-panel commercial-document-section overflow-hidden">
-            <div class="border-b border-[var(--ds-border)] bg-[var(--ds-panel-raised)] px-6 py-4">
-                <h2 class="ds-heading flex items-center gap-2 text-lg">
-                    <DocumentDuplicateIcon class="h-5 w-5" />
-                    {{ $t('gestlab.general.labels.credit_notes.credit_note_settings') }}
-                </h2>
-            </div>
-            <div class="p-6">
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <!-- Source Invoice -->
-                    <div class="space-y-2">
-                        <label class="ds-field-label">
-                            {{ $t('gestlab.general.labels.credit_notes.invoice_id') }}
-                        </label>
-                        <comboboxEnhanced
-                            :hasError="form.errors.invoice_id"
-                            v-model="form.invoice_id"
-                            :load-options="loadInvoices"
-                            @update:model-value="(e) => loadInvoiceBasedOnId(e)"
-                            :placeholder="$t('gestlab.general.labels.credit_notes.placeholders.select_invoice')"
-                        />
-                        <p v-if="form.errors.invoice_id" class="text-xs text-red-600">
-                            {{ form.errors.invoice_id }}
-                        </p>
-                    </div>
-
-                    <!-- Customer -->
-                    <div class="space-y-2">
-                        <label class="ds-field-label flex items-center gap-1">
-                            <UserIcon class="h-4 w-4" />
-                            {{ $t('gestlab.general.labels.credit_notes.customer_id') }}
-                        </label>
-                        <comboboxEnhanced
-                            :hasError="form.errors.customer_id"
-                            v-model="form.customer_id"
-                            :load-options="loadCustomers"
-                            :placeholder="$t('gestlab.general.labels.credit_notes.placeholders.select_customer')"
-                        />
-                        <p v-if="form.errors.customer_id" class="text-xs text-red-600">
-                            {{ form.errors.customer_id }}
-                        </p>
-                    </div>
-
-                    <!-- Warehouse -->
-                    <div class="space-y-2">
-                        <label class="ds-field-label flex items-center gap-1">
-                            <BuildingOfficeIcon class="h-4 w-4" />
-                            {{ $t('gestlab.general.labels.credit_notes.warehouse_id') }}
-                        </label>
-                        <comboboxEnhanced
-                            :disableInput="!form.customer_id || loadingWarehouses"
-                            :loading="loadingWarehouses"
-                            :hasError="form.errors.warehouse_id"
-                            v-model="form.warehouse_id"
-                            :load-options="loadWarehouses"
-                            :placeholder="$t('gestlab.general.labels.credit_notes.placeholders.select_warehouse')"
-                        />
-                        <p v-if="form.errors.warehouse_id" class="text-xs text-red-600">
-                            {{ form.errors.warehouse_id }}
-                        </p>
-                    </div>
-
-                    <!-- Internal Reference -->
-                    <div class="space-y-2">
-                        <label class="ds-field-label">
-                            {{ $t('gestlab.general.labels.credit_notes.internal_ref') }}
-                        </label>
-                        <BaseInput
-                            v-model="form.internal_ref"
-                            type="text"
-                            class="ds-field"
-                            :placeholder="$t('gestlab.general.labels.credit_notes.placeholders.enter_reference')"
-                        />
-                        <p v-if="form.errors.internal_ref" class="text-xs text-red-600">
-                            {{ form.errors.internal_ref }}
-                        </p>
-                    </div>
-                </div>
-
-                <!-- Reason Section -->
-                <div class="mt-6 pt-6 border-t border-gray-200">
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div class="space-y-2">
-                            <label class="ds-field-label">
-                                {{ $t('gestlab.general.labels.credit_notes.reason') }}
-                            </label>
-                            <comboboxEnhanced
-                                :options="props.reasons"
-                                v-model="form.reason"
-                                :placeholder="$t('gestlab.general.labels.credit_notes.placeholders.select_reason')"
-                            />
-                            <p v-if="form.errors.reason" class="text-xs text-red-600">
-                                {{ form.errors.reason }}
-                            </p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Pricing Mode Toggle -->
-                <div class="mt-6 pt-6 border-t border-gray-200">
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center gap-3">
-                            <TagIcon class="h-5 w-5 text-gray-500" />
-                            <div>
-                                <h3 class="text-sm font-medium text-gray-900">
-                                    {{ $t('gestlab.general.labels.credit_notes.invoice_by_matrix') }}
-                                </h3>
-                                <p class="text-xs text-gray-500">
-                                    {{ form.use_matrix_price ? 'Using matrix pricing' : 'Using parameter pricing' }}
-                                </p>
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            @click="form.use_matrix_price = !form.use_matrix_price"
-                            :class="[
-                                'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[var(--ds-focus)]',
-                                form.use_matrix_price ? 'bg-[rgb(var(--primary-700-rgb))]' : 'bg-[var(--ds-border)]'
-                            ]"
-                            :aria-checked="form.use_matrix_price"
-                            role="switch"
-                        >
-                            <span class="sr-only">{{ $t('gestlab.general.labels.credit_notes.invoice_by_matrix') }}</span>
-                            <span
-                                :class="[
-                                    'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
-                                    form.use_matrix_price ? 'translate-x-5' : 'translate-x-0'
-                                ]"
-                            />
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Items Section -->
-        <section class="ds-panel commercial-document-section overflow-hidden">
-            <div class="border-b border-gray-200 px-6 py-4">
-                <div class="flex items-center justify-between">
-                    <h2 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                        <CalculatorIcon class="h-5 w-5 text-blue-900" />
-                        {{ $t('gestlab.general.labels.credit_notes.items') }}
-                        <span class="text-sm font-normal text-gray-500 ml-2">
-                            ({{ form.items.length }} {{ $t('gestlab.general.labels.credit_notes.items') }})
-                        </span>
-                    </h2>
-                    <button
-                        @click="addItem"
-                        type="button"
-                        class="ds-button ds-button-primary px-4 py-2.5 text-sm"
-                    >
-                        <PlusCircleIcon class="h-5 w-5" />
-                        {{ $t('gestlab.general.buttons.add_item') }}
-                    </button>
-                </div>
-                <p class="mt-1 text-sm text-gray-600">
-                    {{ $t('gestlab.general.labels.credit_notes.items_tagline') }}
-                </p>
-            </div>
-
-            <div v-if="form.items.length === 0" class="p-12 text-center">
-                <ReceiptRefundIcon class="mx-auto h-12 w-12 text-gray-300" />
-                <h3 class="mt-4 text-sm font-semibold text-gray-900">
-                    {{ $t('gestlab.general.buttons.no_items') }}
-                </h3>
-                <p class="mt-2 text-sm text-gray-500">
-                    {{ $t('gestlab.general.buttons.add_first_item') }}
-                </p>
-                <button
-                    @click="addItem"
-                    type="button"
-                    class="ds-button ds-button-primary mt-6 px-4 py-2.5 text-sm"
-                >
-                    <PlusCircleIcon class="h-5 w-5" />
-                    {{ $t('gestlab.general.buttons.add_first_item') }}
-                </button>
-            </div>
-
-            <!-- Credit Note Items Table -->
-            <div v-else class="overflow-x-auto">
-                <DataTable class="min-w-full divide-y divide-gray-300">
-                    <thead class="bg-gray-50">
-                        <tr>
-                            <th scope="col" class="py-3.5 pl-6 pr-3 text-left text-sm font-semibold text-gray-900">
-                                {{ $t('gestlab.general.labels.credit_notes.item_id') }}
-                            </th>
-                            <th scope="col" class="px-3 py-3.5 text-center text-sm font-semibold text-gray-900">
-                                {{ $t('gestlab.general.labels.credit_notes.qty') }}
-                            </th>
-                            <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">
-                                {{ $t('gestlab.general.labels.credit_notes.unit_price') }}
-                            </th>
-                            <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">
-                                {{ $t('gestlab.general.labels.credit_notes.discount') }}
-                            </th>
-                            <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">
-                                {{ $t('gestlab.general.labels.credit_notes.total') }}
-                            </th>
-                            <th scope="col" class="relative py-3.5 pl-3 pr-6">
-                                <span class="sr-only">{{ $t('gestlab.general.labels.actions') }}</span>
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-200 bg-white">
-                        <tr
-                            v-for="(item, index) in itemsWithSubTotal"
-                            :key="index"
-                            class="hover:bg-gray-50 transition-colors duration-150"
-                        >
-                            <!-- Item Selection -->
-                            <td class="whitespace-nowrap py-4 pl-6 pr-3 text-sm">
-                                <div class="space-y-2">
-                                    <comboboxEnhanced
-                                        v-if="form?.use_matrix_price"
-                                        v-model="item.item.item_id"
-                                        :load-options="loadMatrixes"
-                                        @update:model-value="onSelectedItem(item)"
-                                        :placeholder="$t('gestlab.general.labels.credit_notes.placeholders.select_matrix')"
-                                        class="min-w-[250px]"
-                                    />
-                                    <comboboxEnhanced
-                                        v-else
-                                        v-model="item.item.item_id"
-                                        :load-options="loadParameters"
-                                        @update:model-value="onSelectedItem(item)"
-                                        :placeholder="$t('gestlab.general.labels.credit_notes.placeholders.select_parameter')"
-                                        class="min-w-[250px]"
-                                    />
-                                    <textarea
-                                        v-model="item.item.obs"
-                                        :placeholder="$t('gestlab.general.labels.credit_notes.obs')"
-                                        rows="1"
-                                        class="ds-field min-h-16 resize-none py-2 text-sm"
-                                    />
-                                </div>
-                            </td>
-
-                            <!-- Quantity & Unit -->
-                            <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
-                                <div class="space-y-2">
-                                    <BaseInput
-                                        v-model="item.item.qty"
-                                        type="number"
-                                        step="1"
-                                        min="0"
-                                        class="ds-field w-20 text-center"
-                                    />
-                                    <comboboxEnhanced
-                                        v-model="item.item.unit_id"
-                                        :load-options="loadUnits"
-                                        :placeholder="$t('gestlab.general.labels.credit_notes.placeholders.unit')"
-                                        class="w-32"
-                                    />
-                                </div>
-                            </td>
-
-                            <!-- Unit Price -->
-                            <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-900 text-right">
-                                <div class="flex items-center justify-end gap-1">
-                                    <!-- <CurrencyEuroIcon class="h-4 w-4 text-gray-400" /> -->
-                                    <p class="text-gray-400 mr-2">AOA</p>
-
-                                    <BaseInput
-                                        v-model="item.unit_price"
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        class="ds-field w-32 text-right"
-                                    />
-                                </div>
-                            </td>
-
-                            <!-- Discount -->
-                            <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-900 text-right">
-                                <div class="flex items-center justify-end gap-2">
-                                    <BaseInput
-                                        v-model="item.item.discount_amount"
-                                        type="number"
-                                        min="0"
-                                        class="ds-field w-24 text-right"
-                                    />
-                                    <BaseSelect
-                                        v-model="item.item.discount_id"
-                                        class="ds-field px-2 py-1.5 text-sm"
-                                    >
-                                        <option
-                                            v-for="(type, typeIndex) in props.discount_categories"
-                                            :key="typeIndex"
-                                            :value="type.value"
-                                        >
-                                            {{ type.label }}
-                                        </option>
-                                    </BaseSelect>
-                                </div>
-                            </td>
-
-                            <!-- Total -->
-                            <td class="whitespace-nowrap px-3 py-4 text-sm font-medium text-gray-900 text-right">
-                                <div class="flex items-center justify-end gap-1">
-                                    <!-- <CurrencyEuroIcon class="h-4 w-4 text-gray-400" /> -->
-                                    <p class="text-gray-400 mr-2">AOA</p>
-
-                                    {{ parseFloat(item.total).toFixed(2) }}
-                                </div>
-                            </td>
-
-                            <!-- Actions -->
-                            <td class="whitespace-nowrap py-4 pl-3 pr-6 text-right text-sm font-medium">
-                                <button
-                                    @click="removeItem(index)"
-                                    type="button"
-                                    class="ds-table-action-danger"
-                                    :title="$t('gestlab.general.buttons.remove_item')"
-                                >
-                                    <TrashIcon class="h-5 w-5" />
-                                </button>
-                            </td>
-                        </tr>
-                    </tbody>
-
-                    <!-- Credit Note Summary -->
-                    <tfoot class="bg-gray-50 border-t-2 border-gray-200">
-                        <tr>
-                            <td colspan="4" class="whitespace-nowrap py-4 pl-6 pr-3 text-sm font-medium text-gray-900 text-right">
-                                {{ $t('gestlab.general.labels.credit_notes.subtotal') }}
-                            </td>
-                            <td class="whitespace-nowrap px-3 py-4 text-sm font-semibold text-gray-900 text-right">
-                                <div class="flex items-center justify-end gap-1">
-                                    <!-- <CurrencyEuroIcon class="h-4 w-4 text-gray-400" /> -->
-                                    <p class="text-gray-400 mr-2">AOA</p>
-
-                                    {{ subTotal }}
-                                </div>
-                            </td>
-                            <td></td>
-                        </tr>
-                        <tr>
-                            <td colspan="4" class="whitespace-nowrap py-4 pl-6 pr-3 text-sm font-medium text-gray-900 text-right">
-                                {{ $t('gestlab.general.labels.credit_notes.discount') }}
-                            </td>
-                            <td class="whitespace-nowrap px-3 py-4 text-sm text-red-600 text-right">
-                                <div class="flex items-center justify-end gap-1">
-                                    <!-- <CurrencyEuroIcon class="h-4 w-4" /> -->
-                                    <p class="text-gray-400 mr-2">AOA</p>
-
-                                    -{{ discountTotal }}
-                                </div>
-                            </td>
-                            <td></td>
-                        </tr>
-                        <tr>
-                            <td colspan="4" class="whitespace-nowrap py-4 pl-6 pr-3 text-sm font-medium text-gray-900 text-right">
-                                {{ $t('gestlab.general.labels.credit_notes.tax_total') }}
-                            </td>
-                            <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-900 text-right">
-                                <div class="flex items-center justify-end gap-1">
-                                    <!-- <CurrencyEuroIcon class="h-4 w-4 text-gray-400" /> -->
-                                    <p class="text-gray-400 mr-2">AOA</p>
-
-                                    {{ taxTotal }}
-                                </div>
-                            </td>
-                            <td></td>
-                        </tr>
-                        <tr class="bg-blue-50">
-                            <td colspan="4" class="whitespace-nowrap py-4 pl-6 pr-3 text-lg font-bold text-gray-900 text-right">
-                                {{ $t('gestlab.general.labels.credit_notes.total') }}
-                            </td>
-                            <td class="whitespace-nowrap px-3 py-4 text-lg font-bold text-blue-900 text-right">
-                                <div class="flex items-center justify-end gap-1">
-                                    <!-- <CurrencyEuroIcon class="h-5 w-5" /> -->
-                                    <p class="text-gray-400 mr-2">AOA</p>
-
-                                    {{ noteTotal }}
-                                </div>
-                            </td>
-                            <td></td>
-                        </tr>
-                    </tfoot>
-                </DataTable>
-            </div>
-        </section>
-
-        <!-- Observations -->
-        <section class="ds-panel commercial-document-section p-5 sm:p-6">
-            <div class="space-y-2">
-                <label class="ds-field-label flex items-center gap-2">
-                    <InformationCircleIcon class="h-4 w-4" />
-                    {{ $t('gestlab.general.labels.credit_notes.obs') }}
-                </label>
-                <textarea
-                    v-model="form.obs"
-                    rows="3"
-                    class="ds-field min-h-28 py-3"
-                    :placeholder="$t('gestlab.general.labels.credit_notes.placeholders.observations')"
-                />
-                <p v-if="form.errors.obs" class="text-xs text-red-600">
-                    {{ form.errors.obs }}
-                </p>
-            </div>
-        </section>
-
-        <!-- Submit Section -->
-        <div class="commercial-document-command flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div class="text-sm text-gray-500">
-                <div class="flex items-center gap-4">
-                    <div class="flex items-center gap-2">
-                        <div class="h-3 w-3 rounded-full bg-green-500"></div>
-                        <span>{{ form.items.length }} {{ $t('gestlab.general.labels.credit_notes.items') }}</span>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <!-- <CurrencyEuroIcon class="h-4 w-4 text-gray-400" /> -->
-                                    <p class="text-gray-400 mr-2">AOA</p>
-
-                        <span class="font-semibold">{{ noteTotal }} {{ $t('gestlab.general.labels.credit_notes.total') }}</span>
-                    </div>
-                </div>
-            </div>
-            <div class="flex items-center gap-4">
-                <button
-                    type="button"
-                    @click="showDeleteConfirmation = true"
-                    :disabled="form.processing || form.items.length === 0"
-                    class="ds-button ds-button-primary px-6 py-3"
-                >
-                    <ReceiptRefundIcon class="h-5 w-5" />
-                    {{ form.processing ? $t('gestlab.general.buttons.processing') : $t('gestlab.general.buttons.submit') }}
-                </button>
-            </div>
-        </div>
+  <form class="pl-page commercial-document-page commercial-document-create space-y-5" @submit.prevent="!missing && !form.processing && (confirmation = true)">
+    <Head title="Nova nota de crédito" />
+    <PageHeader :trail="[{ title: 'Notas de crédito', url: route('creditnotes.index') }, { title: 'Novo documento' }]" title="Nova nota de crédito"
+      lede="Rectifique artigos ou anule uma factura sem pagamentos. Confirme o saldo antes da emissão." />
+    <div v-if="form.hasErrors" role="alert" ref="errors" tabindex="-1" class="border-l-4 border-[var(--pl-bad)] pl-3 text-sm text-[var(--pl-bad)]">
+      <p v-for="(problem, key) in form.errors" :key="key">{{ problem }}</p>
     </div>
-
-    <!-- Confirmation Dialog -->
-    <confirm-dialog
-        size="sm:max-w-2xl"
-        alignment="sm:items-start"
-        @canceled="showDeleteConfirmation=false"
-        @close="showDeleteConfirmation=false"
-        @confirmed="submit"
-        v-if="showDeleteConfirmation"
-        :title="$t('gestlab.actions.confirmation_dialog_title.default')"
-        :description="$t('gestlab.actions.confirmation_dialog_description.default')"
-        :confirm="$t('gestlab.general.buttons.yes')"
-        :cancel="$t('gestlab.general.buttons.no')"
-    >
-        <div class="mt-4">
-            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-900 text-white text-xs font-semibold mb-4">
-                <InformationCircleIcon class="h-3 w-3" />
-                {{ $t('gestlab.general.labels.summary') }}
-            </div>
-
-            <div class="mt-4">
-                <!-- <div class="font-semibold inline-flex px-2 py-1 leading-4 text-xs rounded-full text-white bg-blue-900 sm:text-xs mb-2"><p class="text-xs">{{ $t('gestlab.general.labels.summary') }}</p></div> -->
-                <div>
-                    <div class="px-4 sm:px-0 rounded-full text-white bg-blue-900">
-                    <!-- <h3 class="text-base font-semibold leading-7 text-gray-900">Resumo</h3>
-                    <p class="mt-1 max-w-2xl text-sm leading-6 text-gray-500">Personal details and application.</p> -->
-                    </div>
-                    <div class="mt-6 border-t border-gray-100">
-                    <dl class="divide-y divide-gray-100">
-                        <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.invoice_id') }}</dt>
-                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ form.invoice_id?.label }}</dd>
-                        </div>
-                        <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.customer_id') }}</dt>
-                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ form.customer_id?.label }}</dd>
-                        </div>
-                        <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.warehouse_id') }}</dt>
-                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ form.warehouse_id?.label }}</dd>
-                        </div>
-                        <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.internal_ref') }}</dt>
-                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ form.internal_ref }}</dd>
-                        </div>
-                        <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.reason') }}</dt>
-                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ form.reason?.label }}</dd>
-                        </div>
-                        <div class="px-4 py-6 sm:grid sm:grid-cols-1 sm:gap-4 sm:px-0">
-
-                        <div class="w-full pt-2">
-                            <div class="mx-auto w-full rounded-lg bg-[var(--ds-panel-raised)]">
-                            <Disclosure v-slot="{ open }" v-for="(product, index) in itemsWithSubTotal" :key="index" v-if="itemsWithSubTotal.length">
-                                <DisclosureButton
-                                class="flex w-full justify-between rounded-lg bg-blue-900 px-4 py-2 mb-2 text-left text-sm font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-blue-900"
-                                >
-                                <span>{{ product.product_id?.label }}</span>
-                                <ChevronUpIcon
-                                    :class="open ? 'rotate-180 transform' : ''"
-                                    class="h-5 w-5 text-white"
-                                />
-                                </DisclosureButton>
-                                <DisclosurePanel class="px-4 pb-2 pt-4 text-sm text-gray-500">
-                                <div class="mt-6 border-t border-gray-100">
-                                    <dl class="divide-y divide-gray-100">
-                                    <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.item_id') }}</dt>
-                                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ product.item.item_id?.label }}</dd>
-                                    </div>
-                                    <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.qty') }}</dt>
-                                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ product.item.qty }} {{ product.item.unit_id?.label }}</dd>
-                                    </div>
-                                    <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.unit_price') }}</dt>
-                                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ product.unit_price }}</dd>
-                                    </div>
-                                    <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.discount') }}</dt>
-                                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ product.item.discount_amount }} {{ product.item.discount_id?.label }}</dd>
-                                    </div>
-                                    <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.total') }}</dt>
-                                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ parseFloat(product.total).toFixed(2) }}</dd>
-                                    </div>
-                                    <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.obs') }}</dt>
-                                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ product.item.obs }}</dd>
-                                    </div>
-                                    </dl>
-                                </div>
-                                </DisclosurePanel>
-                            </Disclosure>
-                            </div>
-                        </div>
-                        </div>
-                        <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.subtotal') }}</dt>
-                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ subTotal }}</dd>
-                        </div>
-                        <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.discount') }}</dt>
-                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ discountTotal }}</dd>
-                        </div>
-                        <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.tax_total') }}</dt>
-                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ taxTotal }}</dd>
-                        </div>
-                        <div class="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
-                        <dt class="text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.credit_notes.total') }}</dt>
-                        <dd class="mt-1 text-sm leading-6 text-gray-700 sm:col-span-2 sm:mt-0">{{ noteTotal }}</dd>
-                        </div>
-                    </dl>
-                    </div>
-                </div>
-
-                </div>
+    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
+      <div class="grid min-w-0 gap-5" :inert="form.processing">
+        <OpenInvoicePicker :key="contextLabId" :form="form" :invoice="picker" @select="selectInvoice" />
+        <p v-if="details.processing" role="status" class="text-sm">A obter artigos e saldo da factura…</p>
+        <div v-else-if="loadError || form.errors.invoice_id || invoice?.problem" class="space-y-3" role="status">
+          <p v-if="loadError || invoice?.problem" class="text-sm text-[var(--pl-bad)]">{{ loadError || invoice.problem }}</p>
+          <button type="button" class="ds-button ds-button-secondary" @click="selectInvoice(picker)">Recarregar factura</button>
         </div>
-    </confirm-dialog>
+        <section v-else-if="invoice" class="ds-panel commercial-document-section min-w-0 divide-y divide-[var(--pl-line)]" aria-labelledby="credit-form">
+          <div class="grid gap-3 p-4 sm:p-5">
+            <h2 id="credit-form" class="break-words font-semibold">{{ invoice.inv_no }} · {{ formatDate(invoice.date) }}</h2>
+            <fieldset class="flex flex-wrap gap-x-6 gap-y-2">
+              <legend class="sr-only">Tipo de nota de crédito</legend>
+              <label v-for="reason in reasons" :key="reason.value" class="flex min-h-11 items-center gap-2 text-sm font-medium">
+                <RadioInput name="reason" v-model="form.reason" :value="reason.value" :disabled="reason.value === 'A' && !invoice.can_cancel"
+                  class="shrink-0" />
+                {{ reason.label }}
+              </label>
+            </fieldset>
+            <p v-if="cancel" class="text-sm text-[var(--pl-bad)]">A anulação inclui todos os artigos e deixa a factura sem efeito.</p>
+            <p v-else class="text-sm text-[var(--pl-muted)]">
+              Seleccione os artigos e indique uma quantidade ou um valor sem IVA.
+              <span v-if="!invoice.can_cancel">Não é possível anular uma factura com pagamentos ou créditos anteriores.</span>
+            </p>
+          </div>
+          <div v-for="(item, index) in invoice.items" :key="item.id" class="grid min-w-0 gap-3 p-4 sm:p-5">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <label class="flex min-h-11 min-w-0 flex-1 items-start gap-3 py-2 text-sm font-medium">
+                <CheckboxInput v-if="!cancel" v-model="form.items[index].selected" :disabled="Number(item.remaining_total) === 0"
+                  class="mt-1 shrink-0" />
+                <span class="min-w-0 wrap-anywhere">{{ item.item_description || 'Artigo ' + (index + 1) }}</span>
+              </label>
+              <span v-if="preview.lines[index]?.total != null" class="py-2 font-semibold tabular-nums">{{ formatCurrency(preview.lines[index].total) }}</span>
+            </div>
+            <p class="text-sm text-[var(--pl-muted)]">
+              <template v-if="item.remaining_qty != null">{{ formatQuantity(item.remaining_qty) }} {{ item.unit || 'un.' }} · </template>
+              {{ formatCurrency(item.remaining_total) }} sem IVA
+              <span v-if="Number(item.credited_total) > 0"> · Já creditado {{ formatCurrency(item.credited_total) }} sem IVA</span>
+            </p>
+            <div v-if="!cancel && form.items[index].selected" class="grid items-start gap-4 sm:grid-cols-2">
+              <BaseSelect v-if="item.remaining_qty != null" v-model="form.items[index].mode" label="Corrigir por" :options="modes"
+                @update:model-value="form.items[index].value = ''" />
+              <p v-else class="text-sm">Após uma rectificação por valor, indique o montante sem IVA.</p>
+              <BaseInput v-model="form.items[index].value" class="ds-field tabular-nums" inputmode="decimal" required
+                :label="form.items[index].mode === 'amount' ? 'Valor sem IVA (Kz)' : 'Quantidade a creditar'"
+                :error="preview.lines[index]?.problem || form.errors[`items.${preview.lines[index]?.position}.value`]" />
+              <BaseInput v-model="form.items[index].obs" label="Observação do artigo" placeholder="Opcional" maxlength="5000" />
+              <p v-if="preview.lines[index]?.tax != null" class="self-center text-sm tabular-nums">IVA incluído no crédito · {{ formatCurrency(preview.lines[index].tax) }}</p>
+            </div>
+          </div>
+        </section>
+        <BaseInput v-model="form.internal_ref" class="ds-field" label="Referência interna" placeholder="Opcional" maxlength="255" :error="form.errors.internal_ref" />
+        <BaseTextarea v-model="form.obs" label="Observações da nota" placeholder="Descreva o motivo da correcção" maxlength="5000" :rows="3" :error="form.errors.obs" />
+      </div>
+      <aside class="ds-panel commercial-document-section grid min-w-0 gap-4 p-4 sm:p-5 xl:sticky xl:top-20" aria-labelledby="credit-summary">
+        <h2 id="credit-summary" class="font-semibold">Resumo do crédito</h2>
+        <dl class="grid gap-3 text-sm tabular-nums">
+          <div class="flex flex-wrap justify-between gap-2"><dt>Em dívida</dt><dd>{{ formatCurrency(invoice?.amount_due) }}</dd></div>
+          <div class="flex flex-wrap justify-between gap-2"><dt>Sem IVA</dt><dd>{{ formatCurrency(preview.subtotal) }}</dd></div>
+          <div class="flex flex-wrap justify-between gap-2"><dt>IVA</dt><dd>{{ formatCurrency(preview.tax) }}</dd></div>
+          <div class="border-t border-[var(--pl-line)] pt-3">
+            <dt>Total a creditar</dt>
+            <dd class="mt-1 text-xl font-semibold" aria-live="polite">{{ formatCurrency(preview.total) }}</dd>
+          </div>
+          <div class="flex flex-wrap justify-between gap-2"><dt>Saldo restante</dt><dd>{{ formatCurrency(preview.remaining) }}</dd></div>
+        </dl>
+        <p v-if="missing" class="text-sm text-[var(--pl-muted)]">{{ missing }}</p>
+        <button type="submit" class="ds-button ds-button-primary" :disabled="!!missing || form.processing">
+          {{ form.processing ? 'A emitir…' : 'Emitir nota de crédito' }}
+        </button>
+      </aside>
+    </div>
+    <DraftGuard :dirty="form.isDirty" />
+    <ConfirmDialog v-if="confirmation" :title="cancel ? 'Anular a factura?' : 'Emitir nota de crédito?'" :variant="cancel ? 'danger' : 'warning'"
+      :confirm="cancel ? 'Anular factura' : 'Emitir nota'" :disabled="form.processing" @confirmed="submit" @canceled="confirmation = false">
+      <p class="wrap-anywhere text-sm">{{ form.customer_id.label }} · {{ form.warehouse_id.label }} · {{ invoice.inv_no }}</p>
+      <strong class="block text-xl tabular-nums">{{ formatCurrency(preview.total) }}</strong>
+      <p class="text-sm">{{ cancel ? 'A factura será anulada na íntegra.' : 'Saldo após a emissão · ' + formatCurrency(preview.remaining) }} Só poderá corrigir as observações.</p>
+    </ConfirmDialog>
+  </form>
 </template>

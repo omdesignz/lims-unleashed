@@ -64,11 +64,7 @@ class CurrencyController extends Controller
     {
         abort_if(! auth()->user()->can('add_currencies'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('Currencies/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -108,10 +104,7 @@ class CurrencyController extends Controller
         // Find the record
         $record = Currency::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('Currencies/Edit', [
-            'record' => CurrencyResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', CurrencyResource::make($record));
     }
 
     /**

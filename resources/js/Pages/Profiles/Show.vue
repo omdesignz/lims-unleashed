@@ -172,7 +172,7 @@ function isCounted(parameter) {
     </dl>
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
-      <main class="min-w-0">
+      <div class="min-w-0">
         <section class="ds-card overflow-hidden">
           <div class="border-b border-[var(--ds-border)] px-5 py-4 sm:flex sm:items-start sm:justify-between sm:gap-4 sm:px-6">
             <div>
@@ -220,53 +220,53 @@ function isCounted(parameter) {
               <dl class="mt-5 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <dt class="ds-field-label">Unidade</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.unit_label) }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.unit_label) }}</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Categoria de resultado</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.category_label) }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.category_label) }}</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Faixa de referência</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ referenceRange(parameter) }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ referenceRange(parameter) }}</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Origem da referência</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.ref_val_origin) }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.ref_val_origin) }}</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Protocolo</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.protocol_label) }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.protocol_label) }}</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Norma</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.standard_label) }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.standard_label) }}</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Procedimento</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.nwp_label) }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.nwp_label) }}</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Fórmula</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.formula_label) }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.formula_label) }}</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Acreditação</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ parameter.pivot?.accredited ? "Acreditado" : "Não acreditado" }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ parameter.pivot?.accredited ? "Acreditado" : "Não acreditado" }}</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Subcontratado a</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.subcontractor) }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.subcontractor) }}</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Factor de expansão (k)</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.uncertainty_coverage_factor) }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ displayValue(parameter.pivot?.uncertainty_coverage_factor) }}</dd>
                 </div>
               </dl>
 
               <div v-if="parameter.pivot?.dilutions" class="mt-4 rounded-lg bg-[var(--ds-panel-subtle)] px-4 py-3 ring-1 ring-[var(--ds-border)]">
                 <p class="ds-field-label">Diluicoes / analitos</p>
-                <p class="mt-1.5 text-sm font-semibold text-[var(--ds-text-muted)]">{{ formatCollection(parameter.pivot.dilutions) }}</p>
+                <p class="mt-2 text-sm font-semibold text-[var(--ds-text-muted)]">{{ formatCollection(parameter.pivot.dilutions) }}</p>
               </div>
 
               <div v-if="dilutionSteps(parameter).length" class="mt-4">
@@ -281,13 +281,13 @@ function isCounted(parameter) {
             </article>
           </div>
 
-          <div v-else class="px-5 py-14 text-center sm:px-6">
+          <div v-else class="px-5 py-12 text-center sm:px-6">
             <BeakerIcon class="mx-auto h-9 w-9 text-[var(--ds-text-soft)]" />
             <h3 class="mt-3 text-sm font-bold text-[var(--ds-text)]">Sem ensaios configurados</h3>
             <p class="mx-auto mt-1 max-w-md text-sm font-medium text-[var(--ds-text-muted)]"> Este perfil ainda não possui parâmetros analíticos associados. </p>
           </div>
         </section>
-      </main>
+      </div>
 
       <aside class="space-y-6">
         <section class="ds-card p-5">
@@ -298,16 +298,16 @@ function isCounted(parameter) {
           <dl class="mt-5 grid gap-4 text-sm">
             <div>
               <dt class="ds-field-label">Categoria analítica</dt>
-              <dd class="mt-1.5 font-bold text-[var(--ds-text)]">{{ category.name || profile.category || "Não definida" }}</dd>
-              <p v-if="category.code" class="mt-1 font-mono text-xs font-semibold text-[var(--ds-text-muted)]">{{ category.code }}</p>
+              <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ category.name || profile.category || "Não definida" }}</dd>
+              <dd v-if="category.code" class="mt-1 font-mono text-xs font-semibold text-[var(--ds-text-muted)]">{{ category.code }}</dd>
             </div>
             <div>
               <dt class="ds-field-label">Departamento</dt>
-              <dd class="mt-1.5 font-bold text-[var(--ds-text)]">{{ category.department || "Não definido" }}</dd>
+              <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ category.department || "Não definido" }}</dd>
             </div>
             <div>
               <dt class="ds-field-label">Descrição</dt>
-              <dd class="mt-1.5 whitespace-pre-line font-medium leading-6 text-[var(--ds-text-muted)]">
+              <dd class="mt-2 whitespace-pre-line font-medium leading-6 text-[var(--ds-text-muted)]">
                 {{ profile.description || "Sem descrição operacional." }}
               </dd>
             </div>
@@ -330,7 +330,7 @@ function isCounted(parameter) {
               {{ category.department_id ? "Departamento responsável definido" : "Departamento responsável em falta" }}
             </p>
             <p v-if="parameters.some((parameter) => parameter.active === false)" class="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">
-              <ExclamationTriangleIcon class="mt-0.5 h-4 w-4 shrink-0" /> O perfil inclui parâmetros inactivos e deve ser revisto antes de nova utilização. </p>
+              <ExclamationTriangleIcon class="mt-1 h-4 w-4 shrink-0" /> O perfil inclui parâmetros inactivos e deve ser revisto antes de nova utilização. </p>
           </div>
         </section>
 

@@ -17,11 +17,11 @@
       <header class="pl-panel-head flex-wrap gap-3">
         <div class="relative min-w-[14rem] flex-1">
           <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--pl-faint)]" aria-hidden="true" />
-          <BaseInput v-model="filters.search" type="search" class="ds-field pl-9" :placeholder="$t('gestlab.general.labels.vap_labels.search_placeholder')" :aria-label="$t('gestlab.general.labels.vap_labels.search_placeholder')" />
+          <BaseInput v-model="filters.search" type="search" class="ds-field pl-10" :placeholder="$t('gestlab.general.labels.vap_labels.search_placeholder')" :aria-label="$t('gestlab.general.labels.vap_labels.search_placeholder')" />
         </div>
         <div class="pl-segmented" role="radiogroup" aria-label="Tipo de etiqueta">
           <button v-for="option in typeOptions" :key="option.value" type="button" role="radio" :aria-checked="filters.type === option.value" @click="filters.type = option.value">
-            {{ option.label }}<span v-if="option.count !== null" class="ml-1.5 text-[var(--pl-faint)]">{{ option.count }}</span>
+            {{ option.label }}<span v-if="option.count !== null" class="ml-2" :class="{ 'text-[var(--pl-faint)]': filters.type !== option.value }">{{ option.count }}</span>
           </button>
         </div>
         <div class="pl-segmented" role="radiogroup" aria-label="Estado">
@@ -33,7 +33,7 @@
 
       <ul v-if="labelRows.length" class="grid sm:grid-cols-2 xl:grid-cols-3" :aria-label="resultSummary">
         <li v-for="label in labelRows" :key="label.id" class="flex flex-col border-b border-r border-[var(--pl-line)]">
-          <Link :href="route('vap_labels.labels.show', label.id)" class="label-stage h-44 p-4" :aria-label="label.name">
+          <Link :href="route('vap_labels.labels.show', label.id)" class="label-stage h-44 p-4">
             <LabelPreview :label="label" :values="exampleValues" :scale="thumbnailScale(label)" :title="label.name" />
           </Link>
           <div class="flex flex-1 flex-col gap-3 border-t border-[var(--pl-line)] p-4">
@@ -66,7 +66,7 @@
         </li>
       </ul>
 
-      <div v-else class="px-5 py-14 text-center">
+      <div v-else class="px-5 py-12 text-center">
         <p class="text-sm font-bold text-[var(--pl-fg)]">{{ hasActiveFilters ? 'Nenhuma etiqueta corresponde aos filtros.' : 'Ainda não há etiquetas.' }}</p>
         <p class="mx-auto mt-2 max-w-md text-sm text-[var(--pl-muted)]">
           {{ hasActiveFilters ? 'Altere a pesquisa ou os filtros.' : 'Comece por um modelo aprovado ou crie uma etiqueta à medida do seu rolo de impressão.' }}
@@ -96,7 +96,7 @@
 import { computed, ref, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
 import { trans } from 'laravel-vue-i18n'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import {
   Copy as CopyIcon,
   Files as DocumentDuplicateIcon,

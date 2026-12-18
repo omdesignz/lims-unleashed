@@ -143,6 +143,82 @@ class TradeCertificateAuthoringTest extends TestCase
     }
 
     #[DataProvider('kinds')]
+    public function test_trade_register_separates_labs_and_archive_and_searches_by_number_or_party(string $kind, string $class, string $lineClass): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        $peer = VAPLab::factory()->create();
+        $payload = $this->payload($kind);
+        $save = app(SaveTradeCertificate::class);
+        $first = $save->execute($user->id, $lab->id, $kind, $payload);
+        $other = $save->execute($this->operator($peer)->id, $peer->id, $kind, $payload);
+        $prefix = $kind.'certificates.';
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
+        $this->get(route($prefix.'index'))->assertForbidden();
+        foreach (['view', 'delete', 'restore'] as $ability) {
+            $user->givePermissionTo(Permission::findOrCreate($ability.'_'.$class::MENU_NAME, 'web'));
+        }
+        $this->get(route($prefix.'show', $other->id))->assertNotFound();
+        $this->get(route($prefix.'edit', $other->id))->assertNotFound();
+        $this->get(route($prefix.'show', $first->id))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component(ucfirst($kind).'Certificates/Show')->where('record.data.cert_no', $first->cert_no));
+        foreach ([$first->cert_no, $first->exporter->name] as $search) {
+            $this->get(route($prefix.'index', ['search' => strtolower($search)]))->assertOk()
+                ->assertInertia(fn (Assert $page) => $page->component(ucfirst($kind).'Certificates/Index')
+                    ->has('record.data', 1)->where('record.data.0.id', $first->id)->where('query.search', strtolower($search)));
+        }
+        $this->getJson(route($prefix.'get'.ucfirst($kind).'Certificate', ['q' => strtolower($first->cert_no)]))
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.value', $first->id);
+        $this->delete(route($prefix.'destroy'), ['recordIds' => [$first->id]])->assertSessionHasNoErrors()->assertRedirect();
+        $this->get(route($prefix.'index'))->assertInertia(fn (Assert $page) => $page->has('record.data', 0));
+        $this->get(route($prefix.'index', ['filter' => 'trashed']))->assertInertia(fn (Assert $page) => $page
+            ->where('query.filter', 'trashed')->has('record.data', 1)->where('record.data.0.deleted', true));
+        $this->patch(route($prefix.'restore'), ['recordIds' => [$first->id]])->assertSessionHasNoErrors()->assertRedirect();
+        $this->get(route($prefix.'index', ['filter' => 'trashed']))->assertInertia(fn (Assert $page) => $page->has('record.data', 0));
+        $this->assertSame(1, $lineClass::withoutGlobalScopes()->where('certificate_id', $first->id)->count());
+    }
+
+    public function test_import_amounts_use_the_same_cent_rounding_on_screen_and_on_save(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        $payload = [...$this->payload('import'), 'cost_final' => '2.01', 'vat' => '50.00'];
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
+        $url = route('importcertificates.store');
+        $this->postJson($url, [...$payload, 'vat_cost' => '1.00'])->assertUnprocessable()->assertJsonValidationErrors('vat_cost');
+        $this->postJson($url, [...$payload, 'cost_final' => []])->assertUnprocessable()->assertJsonValidationErrors('cost_final');
+        $this->assertSame(0, ImportCertificate::withoutGlobalScopes()->count());
+        $this->post($url, [...$payload, 'vat_cost' => '1.01'])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('1.01', (string) ImportCertificate::withoutGlobalScopes()->sole()->vat_cost);
+    }
+
+    #[DataProvider('kinds')]
+    public function test_lookups_validate_the_matching_line_and_lock_each_directory_in_bulk(string $kind, string $class, string $lineClass): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        $payload = $this->payload($kind);
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
+        $url = route($kind.'certificates.store');
+        $invalid = [...$payload['items'], ['product_id' => 99999999, 'qty' => '1.50']];
+        $this->postJson($url, [...$payload, 'items' => $invalid])->assertUnprocessable()->assertJsonValidationErrors('items.1.product_id');
+        $this->assertSame(0, $class::withoutGlobalScopes()->count());
+        DB::enableQueryLog();
+        try {
+            $this->post($url, [...$payload, 'items' => array_fill(0, 8, $payload['items'][0])])->assertSessionHasNoErrors()->assertRedirect();
+            $checks = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'from "phytosanitary_products"'));
+            $this->assertCount(2, $checks);
+            foreach ($checks as $check) {
+                $this->assertStringContainsString('for share', $check['query']);
+            }
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $this->assertSame(8, $lineClass::withoutGlobalScopes()->count());
+    }
+
+    #[DataProvider('kinds')]
     public function test_invalid_input_and_forged_identity_are_rejected_without_writes(string $kind, string $class, string $lineClass): void
     {
         $lab = VAPLab::factory()->create();

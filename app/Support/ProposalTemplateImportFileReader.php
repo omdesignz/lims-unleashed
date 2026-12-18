@@ -105,6 +105,16 @@ class ProposalTemplateImportFileReader
             }
         }
 
+        $size = $row['export_settings']['paper_size'] ?? null;
+        if (is_string($size)) {
+            $row['export_settings']['paper_size'] = match (strtolower($size)) {
+                'a4' => 'A4',
+                'letter' => 'Letter',
+                'legal' => 'Legal',
+                default => $size,
+            };
+        }
+
         return $row;
     }
 

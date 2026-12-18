@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\SaveGeneralSettings;
+use App\Models\ISOActivityLog;
 use App\Models\Permission;
 use App\Models\User;
 use App\Settings\GeneralSettings;
@@ -60,6 +61,42 @@ class GeneralSettingsPersistenceTest extends TestCase
         Event::assertNotDispatched(SettingsSaved::class);
     }
 
+    public function test_retained_history_identifies_the_actor_and_changed_fields_without_recording_values(): void
+    {
+        $before = (new GeneralSettings)->revision();
+        $history = ISOActivityLog::where('log_name', SaveGeneralSettings::LOG)->where('causer_id', $this->actor->id);
+        $keys = $this->documentSigningKeys();
+        $this->save([...$keys, 'app_bank_account_number' => '0000001234']);
+        $after = (new GeneralSettings)->revision();
+        $event = $history->sole();
+        $this->assertContains(SaveGeneralSettings::LOG, ISOActivityLog::RETAINED_LOGS);
+        $this->assertSame($this->actor->getMorphClass(), $event->causer_type);
+        $this->assertSame('updated', $event->event);
+        $this->assertEqualsCanonicalizing(['app_private_key', 'app_public_key', 'app_bank_account_number'], $event->properties['fields']);
+        $this->assertSame($before, $event->properties['previous_revision']);
+        $this->assertSame($after, $event->properties['revision']);
+        $this->assertStringNotContainsString('PRIVATE KEY', $event->toJson());
+        $this->assertStringNotContainsString('0000001234', $event->toJson());
+
+        $this->save([...$keys, 'app_bank_account_number' => '0000001234']);
+        $this->assertSame(1, $history->count());
+    }
+
+    public function test_missing_history_rolls_back_the_settings_change(): void
+    {
+        $before = $this->rows();
+        activity()->disableLogging();
+        try {
+            $this->save(['app_slogan' => 'Must not be committed']);
+            $this->fail('A changed configuration must have a recorded history.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('history', $exception->errors());
+        } finally {
+            activity()->enableLogging();
+        }
+        $this->assertSame($before, $this->rows());
+    }
+
     public function test_locked_property_rejects_the_entire_patch(): void
     {
         (new GeneralSettings)->lock('app_name');
@@ -79,7 +116,7 @@ class GeneralSettingsPersistenceTest extends TestCase
             throw new RuntimeException('Simulated settings failure.');
         });
         try {
-            $this->save(['app_name' => 'Must roll back', 'app_private_key' => 'FAILED-FICTIONAL-KEY']);
+            $this->save(['app_name' => 'Must roll back', ...$this->documentSigningKeys()]);
             $this->fail('Expected save failure.');
         } catch (RuntimeException $exception) {
             $this->assertSame('Simulated settings failure.', $exception->getMessage());

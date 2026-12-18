@@ -1,23 +1,25 @@
+export function mediaObjectFit(value) {
+  if (value === 'cover') return 'cover'
+  return value === 'auto' ? 'scale-down' : 'contain'
+}
+
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
 }
 
-export function imagePositionCoordinates(position = 'center center') {
-  const value = String(position || '').trim().toLowerCase()
-  const tokens = value.split(/\s+/).filter(Boolean)
-  const percentages = tokens
-    .filter((token) => /^(?:100|[1-9]?\d)(?:\.\d{1,2})?%$/.test(token))
-    .map((percentage) => Number(percentage.replace('%', '')))
+const percent = /^(?:100(?:\.0{1,2})?|[1-9]?\d(?:\.\d{1,2})?)%$/
+const positions = ['left', 'right', 'top', 'bottom', 'center']
 
-  if (tokens.length === percentages.length && percentages.length >= 2) {
-    return {
-      x: clamp(Math.round(percentages[0]), 0, 100),
-      y: clamp(Math.round(percentages[1]), 0, 100),
-    }
-  }
+export function safeCssPositionValue(value, fallback = 'center center') {
+  const text = String(value || '').trim().toLowerCase()
+  const tokens = text.split(/\s+/)
+  return tokens.length <= 2 && tokens.every(token => positions.includes(token) || percent.test(token)) ? text : fallback
+}
 
-  let x = 50
-  let y = 50
+export function imagePositionCoordinates(position) {
+  const tokens = safeCssPositionValue(position).split(/\s+/)
+  let x = percent.test(tokens[0]) ? Math.round(parseFloat(tokens[0])) : 50
+  let y = percent.test(tokens[1]) ? Math.round(parseFloat(tokens[1])) : 50
 
   tokens.forEach((token) => {
     if (token === 'left') {

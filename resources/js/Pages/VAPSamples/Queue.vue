@@ -2,48 +2,48 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { Head, Link, useForm, useHttp } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/vue'
-import { ArrowRight as ArrowRightIcon, ChevronLeft as ChevronLeftIcon, ChevronRight as ChevronRightIcon, X as XMarkIcon } from '@lucide/vue'
+import { Search, ArrowRight as ArrowRightIcon, ChevronLeft as ChevronLeftIcon, ChevronRight as ChevronRightIcon, X as XMarkIcon } from '@lucide/vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
-import { sampleDate as date, sampleStatusLabels, sampleTypeLabels } from '@/Utils/samplePresentation'
+import { sampleDate as date, sampleText, sampleGroupLabels as states, sampleStatusLabels, sampleStatusTones, sampleTypeLabels } from '@/Utils/samplePresentation'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StateCells from '@/Components/plano/StateCells.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 
 defineOptions({ layout: Layout })
-const props = defineProps({ lab: Object, filters: Object, counts: { type: Object, default: () => ({}) }, samples: Object })
-const filter = useForm({ search: props.filters.search ?? '', status: props.filters.status ?? '', per_page: props.filters.per_page ?? 25 })
+const props = defineProps({ lab: Object, filters: Object, counts: { type: Object, default: () => ({}) }, overdue: { type: Number, default: 0 }, samples: Object })
+const filter = useForm({ search: props.filters.search ?? '', status: props.filters.status ?? '', due: props.filters.due ?? '', per_page: props.filters.per_page ?? 25 })
 const detail = useHttp({})
 const previewOpen = ref(false)
 const selected = ref(null)
 const previewError = ref('')
 let requestVersion = 0
-const states = { POR_INICIAR: 'Por iniciar', EN_PROGRESO: 'Em análise', EN_PAUSA: 'Em espera', COMPLETADO: 'Concluídas', CANCELADO: 'Canceladas' }
-const tones = { POR_INICIAR: 'neutral', EN_PROGRESO: 'run', EN_PAUSA: 'wait', COMPLETADO: 'ok', CANCELADO: 'done' }
 const totalCount = computed(() => Object.values(props.counts).reduce((sum, value) => sum + Number(value || 0), 0))
+// One choice at a time: a state, or the samples past their agreed delivery date.
+const cellKey = computed(() => (filter.due === 'overdue' ? 'overdue' : filter.status))
 const cells = computed(() => [
   { key: '', label: 'Todas', value: totalCount.value },
+  { key: 'overdue', label: 'Atrasadas', value: props.overdue, tone: props.overdue ? 'bad' : undefined },
   ...Object.entries(states).map(([key, label]) => ({ key, label, value: props.counts[key] ?? 0, tone: key === 'EN_PAUSA' && props.counts[key] ? 'bad' : undefined })),
 ])
 const lede = computed(() => {
   const open = (props.counts.POR_INICIAR ?? 0) + (props.counts.EN_PROGRESO ?? 0) + (props.counts.EN_PAUSA ?? 0)
   const held = props.counts.EN_PAUSA ?? 0
-  return `${open} amostras em curso no ${props.lab.name}.${held ? ` ${held} em espera.` : ''}`
+  return `${open === 1 ? '1 amostra' : `${open} amostras`} em curso no ${props.lab.name}, pela ordem de entrega acordada.${props.overdue ? ` ${props.overdue} com prazo ultrapassado.` : ''}${held ? ` ${held} em espera.` : ''}`
 })
-const hasFilters = computed(() => Boolean(filter.search || filter.status))
-const requestedServices = computed(() => {
-  const value = selected.value?.details?.requested_services
-  if (Array.isArray(value)) return value.filter(item => typeof item === 'string').join(', ') || 'Não registados'
-  return typeof value === 'string' ? value : 'Não registados'
-})
+const hasFilters = computed(() => Boolean(filter.search || filter.status || filter.due))
+const requestedServices = computed(() => sampleText(selected.value?.details?.requested_services, 'Não registados'))
 
 watch(() => props.filters, value => {
   filter.search = value.search ?? ''
   filter.status = value.status ?? ''
+  filter.due = value.due ?? ''
   filter.per_page = value.per_page ?? 25
 })
 
-function search(status = filter.status) {
-  filter.status = status
+function search(key = cellKey.value) {
+  filter.due = key === 'overdue' ? 'overdue' : ''
+  filter.status = key === 'overdue' ? '' : key
+  filter.transform((data) => Object.fromEntries(Object.entries(data).filter(([, value]) => value !== '')))
   filter.get(route('vap_samples.queue'), { preserveState: true, preserveScroll: true, replace: true })
 }
 
@@ -80,11 +80,11 @@ onUnmounted(() => { requestVersion++; detail.cancel() })
     <Head title="Fila de amostras" />
     <PageHeader :crumbs="[{ title: 'Amostras' }, { title: 'Fila' }]" title="Fila de amostras" :lede="lede" />
 
-    <StateCells class="mb-10" :items="cells" :model-value="filter.status" label="Filtrar estado das amostras" @update:model-value="search($event)" />
+    <StateCells class="mb-6" :items="cells" :model-value="cellKey" label="Filtrar estado das amostras" @update:model-value="search($event)" />
 
-    <form class="pl-filter" @submit.prevent="search()">
-      <label for="queue-search" class="pl-filter-prompt">Filtro://</label>
-      <BaseInput id="queue-search" v-model="filter.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="código, nome da amostra" />
+    <form class="pl-filter" role="search" @submit.prevent="search()">
+      <label for="queue-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Código ou nome da amostra</span></label>
+      <BaseInput id="queue-search" v-model="filter.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="Código ou nome" />
       <button class="ds-button ds-button-quiet" type="submit" :disabled="filter.processing">{{ filter.processing ? 'A procurar…' : 'Procurar' }}</button>
       <button v-if="hasFilters" class="ds-chip" type="button" @click="clearFilters">Limpar filtros <XMarkIcon class="h-3.5 w-3.5" aria-hidden="true" /></button>
       <div class="ml-auto flex items-center gap-2"><span id="queue-per-page" class="pl-k pl-muted">Por página</span><div class="w-24"><BaseSelect :model-value="filter.per_page" :options="[25, 50, 100]" aria-labelledby="queue-per-page" @update:model-value="filter.per_page = $event; search()" /></div></div>
@@ -93,15 +93,19 @@ onUnmounted(() => { requestVersion++; detail.cancel() })
 
     <section class="pl-panel" aria-label="Fila de amostras" :aria-busy="filter.processing">
       <DataTable v-if="samples.data.length">
-        <thead><tr><th scope="col">Código</th><th scope="col">Cliente</th><th scope="col">Amostra</th><th scope="col">Estado</th><th scope="col" class="text-right">Recepção</th><th scope="col" class="text-right">Retenção até</th><th scope="col"><span class="sr-only">Consulta</span></th></tr></thead>
+        <thead><tr><th scope="col">Código</th><th scope="col">Cliente</th><th scope="col">Amostra</th><th scope="col">Estado</th><th scope="col" class="text-right">Entrega acordada</th><th scope="col" class="text-right">Recepção</th><th scope="col"><span class="sr-only">Consulta</span></th></tr></thead>
         <tbody>
           <tr v-for="sample in samples.data" :key="sample.id" :data-selected="selected?.id === sample.id && previewOpen">
-            <td><button type="button" class="pl-num whitespace-nowrap text-left font-medium hover:text-[var(--pl-accent-text)]" @click="preview(sample)">{{ sample.code || 'Por atribuir' }}</button></td>
+            <td><button type="button" class="pl-num pl-specimen-link text-left" @click="preview(sample)">{{ sample.code || 'Por atribuir' }}</button></td>
             <td>{{ sample.customer?.name || 'Não associado' }}<span class="text-[var(--pl-muted)]"> · {{ sampleTypeLabels[sample.sample_type] || sample.sample_type || 'Tipo por definir' }}</span></td>
-            <td class="max-w-[14rem] truncate">{{ sample.name }}</td>
-            <td><StatusChip :tone="tones[sample.status]">{{ sampleStatusLabels[sample.status] || sample.status }}</StatusChip></td>
+            <td class="pl-specimen-name">{{ sample.name }}</td>
+            <td><StatusChip :tone="sampleStatusTones[sample.status]">{{ sampleStatusLabels[sample.status] || sample.status }}</StatusChip></td>
+            <td class="text-right">
+              <span class="pl-num" :class="{ 'font-semibold text-[var(--pl-bad)]': sample.overdue }">{{ sample.report_due_on ? date(sample.report_due_on) : 'Sem data' }}</span>
+              <StatusChip v-if="sample.overdue" tone="bad" class="ml-2">Atrasada</StatusChip>
+              <StatusChip v-else-if="sample.urgent" tone="wait" class="ml-2">Urgente</StatusChip>
+            </td>
             <td class="pl-num text-right">{{ date(sample.received_at) }}</td>
-            <td class="pl-num text-right">{{ date(sample.retention_due_at) }}</td>
             <td class="text-right"><button type="button" class="ds-icon-button pl-row-go" :aria-label="`Consultar ${sample.name}`" @click="preview(sample)"><ChevronRightIcon aria-hidden="true" /></button></td>
           </tr>
         </tbody>
@@ -135,10 +139,11 @@ onUnmounted(() => { requestVersion++; detail.cancel() })
           <p v-if="previewError" role="alert" class="pl-banner pl-banner-bad m-4">{{ previewError }}</p>
           <div v-else-if="!selected" class="grid gap-3 p-4" role="status" aria-live="polite"><span class="sr-only">A carregar a amostra…</span><span class="pl-skel h-5 w-2/3" /><span class="pl-skel h-4 w-full" /><span class="pl-skel h-4 w-5/6" /></div>
           <template v-else>
-            <p class="px-4 pt-4 text-[15px] font-semibold">{{ selected.name }}</p>
+            <p class="px-4 pt-4 text-base font-semibold">{{ selected.name }}</p>
             <dl class="pl-facts mt-3 border-y border-[var(--pl-line)]">
-              <div class="pl-fact"><dt>Estado</dt><dd><StatusChip :tone="tones[selected.status]">{{ sampleStatusLabels[selected.status] || selected.status }}</StatusChip></dd></div>
+              <div class="pl-fact"><dt>Estado</dt><dd><StatusChip :tone="sampleStatusTones[selected.status]">{{ sampleStatusLabels[selected.status] || selected.status }}</StatusChip></dd></div>
               <div class="pl-fact"><dt>Cliente</dt><dd>{{ selected.customer?.name || 'Não associado' }}</dd></div>
+              <div class="pl-fact"><dt>Entrega acordada</dt><dd><span class="pl-num">{{ selected.report_due_on ? date(selected.report_due_on) : 'Sem data acordada' }}</span><StatusChip v-if="selected.overdue" tone="bad" class="ml-2">Atrasada</StatusChip><StatusChip v-else-if="selected.urgent" tone="wait" class="ml-2">Urgente</StatusChip></dd></div>
               <div class="pl-fact"><dt>Recepção</dt><dd class="pl-num">{{ date(selected.received_at) }}</dd></div>
               <div class="pl-fact"><dt>Retenção até</dt><dd class="pl-num">{{ date(selected.retention_due_at) }}</dd></div>
               <div class="pl-fact"><dt>Início da análise</dt><dd class="pl-num">{{ date(selected.details?.analysis_started_at) }}</dd></div>

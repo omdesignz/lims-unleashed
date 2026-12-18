@@ -16,7 +16,7 @@
     </PageHeader>
 
     <form class="pl-filter" role="search" aria-label="Filtrar movimentos" @submit.prevent>
-      <label for="stock-movement-search" class="pl-filter-prompt">Filtro://</label>
+      <label for="stock-movement-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput id="stock-movement-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="item, código ou utilizador" />
       <span v-if="loading" class="pl-k pl-faint" role="status">A actualizar…</span>
       <button v-if="hasActiveFilters" type="button" class="ds-chip" @click="clearFilters">
@@ -29,7 +29,7 @@
       <BaseInput v-model="filters.date_to" type="date" label="Data final" />
       <div class="ds-field-group xl:col-span-2">
         <span class="ds-field-label">Item de inventário</span>
-        <ComboboxEnhanced
+        <Combobox
           :model-value="selectedItem"
           :options="itemOptions"
           placeholder="Pesquisar item por nome ou código"
@@ -55,7 +55,7 @@
         <dt>{{ card.label }}</dt>
         <dd>
           <span class="pl-num font-medium">{{ card.value }}</span>
-          <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ card.detail }}</span>
+          <span class="block text-xs text-[var(--pl-muted)]">{{ card.detail }}</span>
         </dd>
       </div>
     </dl>
@@ -92,7 +92,7 @@
     </div>
 
     <div v-if="filters.view === 'detailed'" class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
-      <section class="pl-panel min-w-0" aria-labelledby="movement-ledger" :aria-busy="loading">
+      <section class="pl-panel min-w-0" aria-labelledby="movement-ledger" :tabindex="transactionRows.length ? 0 : undefined" :aria-busy="loading">
         <div class="pl-panel-head">
           <h2 id="movement-ledger" class="pl-k">Livro de movimentos</h2>
           <span class="pl-k pl-faint">{{ transactions.total || transactionRows.length }} registos</span>
@@ -117,17 +117,17 @@
               <td class="pl-num">{{ formatDateTime(transaction.created_at) }}</td>
               <td>
                 <span class="font-medium">{{ transaction.item?.name || 'Item não identificado' }}</span>
-                <span class="pl-num block text-[12px] text-[var(--pl-muted)]">{{ transaction.item?.code || 'Sem código' }}</span>
-                <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ transaction.item?.category?.name || 'Sem categoria' }}</span>
+                <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ transaction.item?.code || 'Sem código' }}</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ transaction.item?.category?.name || 'Sem categoria' }}</span>
               </td>
               <td>
                 {{ transaction.warehouse?.name || 'N/D' }}
-                <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ transaction.warehouse?.location?.name || 'Sem localização' }}</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ transaction.warehouse?.location?.name || 'Sem localização' }}</span>
               </td>
               <td class="whitespace-nowrap"><StatusChip :tone="transactionTypeTone(transaction)">{{ transaction.type?.name || 'Movimento' }}</StatusChip></td>
               <td :class="['pl-num whitespace-nowrap text-right', quantityTone(transaction)]">{{ quantityLabel(transaction) }}</td>
               <td>{{ transaction.user?.name || 'N/D' }}</td>
-              <td class="max-w-xs text-[12.5px] text-[var(--pl-muted)]">{{ transaction.notes || 'Sem observações.' }}</td>
+              <td class="max-w-xs text-xs text-[var(--pl-muted)]">{{ transaction.notes || 'Sem observações.' }}</td>
             </tr>
           </tbody>
         </DataTable>
@@ -154,11 +154,11 @@
           <dl class="pl-facts">
             <div class="pl-fact">
               <dt>Item</dt>
-              <dd>{{ stats.most_active_item?.item?.name || 'Sem dados' }}<span class="block text-[12.5px] text-[var(--pl-muted)]">{{ stats.most_active_item?.transaction_count || 0 }} transacções</span></dd>
+              <dd>{{ stats.most_active_item?.item?.name || 'Sem dados' }}<span class="block text-xs text-[var(--pl-muted)]">{{ stats.most_active_item?.transaction_count || 0 }} transacções</span></dd>
             </div>
             <div class="pl-fact">
               <dt>Operador</dt>
-              <dd>{{ stats.most_active_user?.user?.name || 'Sem dados' }}<span class="block text-[12.5px] text-[var(--pl-muted)]">{{ stats.most_active_user?.transaction_count || 0 }} movimentos</span></dd>
+              <dd>{{ stats.most_active_user?.user?.name || 'Sem dados' }}<span class="block text-xs text-[var(--pl-muted)]">{{ stats.most_active_user?.transaction_count || 0 }} movimentos</span></dd>
             </div>
           </dl>
         </section>
@@ -170,7 +170,7 @@
           <ol v-if="typeMixRows.length">
             <li v-for="row in typeMixRows" :key="row.label" class="pl-row">
               <span class="min-w-0 truncate">{{ row.label }}</span>
-              <span class="pl-num text-[12.5px]">{{ row.value }}</span>
+              <span class="pl-num text-xs">{{ row.value }}</span>
             </li>
           </ol>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem movimentos no período.</p>
@@ -215,12 +215,13 @@
 </template>
 
 <script setup>
+import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
-import ComboboxEnhanced from '@/Components/combobox-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 import Pagination from '@/Components/pagination.vue'
 import InventoryReportExportButton from '@/Components/vap-inventory/InventoryReportExportButton.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'

@@ -42,11 +42,13 @@ test('restore requires a saved local override, confirmation, and an idle mutatio
   const resetForm = { clearErrors() {}, delete: (...args) => { calls.push(args); busy.value = true; } };
   const form = { clearErrors() {} };
   let loads = 0;
-  const restore = new Function('selectedTemplate', 'busy', 'props', 'window', 'resetForm', 'route', 'loadTemplate', 'form', body('restorePreset'));
-  const execute = (confirm) => restore(selectedTemplate, busy, props, { confirm: () => confirm }, resetForm, (name, parameters) => ({ name, parameters }), () => loads++, form);
+  const confirmation = { value: null };
+  const restore = new Function('selectedTemplate', 'busy', 'props', 'confirmation', 'confirmed', 'restorePreset', 'resetForm', 'route', 'loadTemplate', 'form', body('restorePreset'));
+  const execute = (confirm) => restore(selectedTemplate, busy, props, confirmation, confirm, execute, resetForm, (name, parameters) => ({ name, parameters }), () => loads++, form);
   execute(false);
   assert.equal(calls.length, 0);
-  execute(true); execute(true);
+  assert.equal(confirmation.value.label, 'Restaurar');
+  confirmation.value.apply(); execute(true);
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0][0], { name: 'admin.notification-templates.destroy', parameters: { key: 'quality.rating.requested' } });
   assert.equal(calls[0][1].preserveState, true);
@@ -66,15 +68,17 @@ test('changing selection never discards a draft without confirmation and never i
   const busy = { value: false };
   const selectedKey = { value: 'old.key' };
   const form = { isDirty: true };
-  const select = new Function('busy', 'selectedKey', 'form', 'window', 'template', body('selectTemplate'));
-  const execute = (confirm) => select(busy, selectedKey, form, { confirm: () => confirm }, { key: 'new.key' });
+  const confirmation = { value: null };
+  const select = new Function('busy', 'selectedKey', 'form', 'confirmation', 'confirmed', 'selectTemplate', 'template', body('selectTemplate'));
+  const execute = (confirm) => select(busy, selectedKey, form, confirmation, confirm, (template, confirmed) => execute(confirmed), { key: 'new.key' });
   execute(false);
   assert.equal(selectedKey.value, 'old.key');
   busy.value = true;
   execute(true);
   assert.equal(selectedKey.value, 'old.key');
   busy.value = false;
-  execute(true);
+  assert.equal(confirmation.value.label, 'Descartar');
+  confirmation.value.apply();
   assert.equal(selectedKey.value, 'new.key');
   assert.doesNotMatch(source, /watch\(filteredTemplates/);
   assert.doesNotMatch(source, /useForm\(['"]/);
@@ -94,8 +98,8 @@ test('save and restore retain drafts on transport failure or cancellation and al
     const form = makeForm();
     const resetForm = makeForm();
     let loads = 0;
-    const execute = new Function('selectedTemplate', 'busy', 'props', 'window', 'form', 'resetForm', 'route', 'loadTemplate', body(operation));
-    const run = () => execute({ value: { key: 'commercial.invoice.paid', is_overridden: true } }, busy, { canEdit: true }, { confirm: () => true }, form, resetForm, (name) => name, () => loads++);
+    const execute = new Function('selectedTemplate', 'busy', 'props', 'confirmed', 'form', 'resetForm', 'route', 'loadTemplate', body(operation));
+    const run = () => execute({ value: { key: 'commercial.invoice.paid', is_overridden: true } }, busy, { canEdit: true }, true, form, resetForm, (name) => name, () => loads++);
     run();
     for (const callback of ['onNetworkError', 'onHttpException', 'onCancel']) {
       const result = calls.at(-1)[1][callback]();
@@ -155,7 +159,7 @@ test('editor renders ownership, inheritance, errors, busy and read-only states',
         selectedKey: selectedTemplate.key, selectedTemplate, filteredTemplates: [selectedTemplate], ...state,
         form: { enabled: true, channels: ['database'], errors: { title_template: 'Title required', channels: 'Channel required', request: 'Save failed; draft retained' }, processing: state.busy, isDirty: true },
         resetForm: { processing: false, errors: { request: 'Restore failed; draft retained' } },
-        selectTemplate: () => {}, toggleChannel: () => {}, save: () => {}, restorePreset: () => {}, variableToken: (name) => `{{${name}}}`,
+        confirmation: null, selectTemplate: () => {}, toggleChannel: () => {}, save: () => {}, restorePreset: () => {}, variableToken: (name) => `{{${name}}}`,
       }), render,
     });
     for (const name of ['BaseInput', 'BaseTextarea', 'BaseSelect', 'CheckboxInput']) {
@@ -163,6 +167,7 @@ test('editor renders ownership, inheritance, errors, busy and read-only states',
     }
     app.component('NotificationAdminHeader', { props: ['description'], render() { return Vue.h('header', this.description); } });
     app.component('Head', { render: () => null });
+    app.component('ConfirmDialog', { render: () => Vue.h('dialog') });
     for (const name of ['ArrowPathIcon', 'CheckCircleIcon', 'EnvelopeIcon', 'MagnifyingGlassIcon', 'SignalIcon']) {
       app.component(name, { render: () => Vue.h('svg') });
     }

@@ -12,9 +12,9 @@
 */
 
 return [
-    'reset' => 'A palavra-passe foi redefinida!',
-    'sent' => 'O lembrete para a palavra-passe foi enviado!',
-    'throttled' => 'Por favor aguarde, antes de tentar novamente.',
-    'token' => 'Este código de recuperacção da palavra-passe é inválido.',
-    'user' => 'Não existe nenhum utilizador com o e-mail indicado.',
+    'reset' => 'Palavra-passe actualizada. Já pode iniciar sessão.',
+    'sent' => 'Consulte o seu correio electrónico para continuar. Verifique também a pasta de correio indesejado.',
+    'throttled' => 'Aguarde um momento antes de pedir uma nova ligação.',
+    'token' => 'Esta ligação é inválida ou expirou. Peça uma nova ligação de recuperação.',
+    'user' => 'Confirme o endereço de correio electrónico e a área de acesso.',
 ];

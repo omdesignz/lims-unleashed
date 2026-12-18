@@ -6,7 +6,7 @@
         <p class="mt-2 font-medium">
           {{ $t('gestlab.general.labels.vap_filemanager.labels.workflow_tasks.' + task.type) }}
         </p>
-        <p class="mt-1 text-[12.5px] text-[var(--pl-muted)]">
+        <p class="mt-1 text-xs text-[var(--pl-muted)]">
           {{ $t('gestlab.general.labels.vap_filemanager.labels.workflow_tasks.assigned_to') }} {{ task.assignee.name }}
         </p>
       </div>

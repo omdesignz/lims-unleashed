@@ -78,6 +78,9 @@ const evidenceItems = [
   <div class="pl-page space-y-6">
     <PageHeader title="Manual operacional" lede="Pontos de controlo para executar trabalho laboratorial rastreável e manter evidência compatível com a ISO/IEC 17025.">
       <template #actions>
+        <Link :href="route('users.guide')" class="ds-button ds-button-secondary">
+          Primeiros passos<ChevronRightIcon aria-hidden="true" />
+        </Link>
         <a :href="route('users.manual.pdf')" target="_blank" rel="noopener" class="ds-button ds-button-primary whitespace-nowrap">
           <ArrowDownTrayIcon class="h-4 w-4" />
           Descarregar PDF
@@ -128,7 +131,7 @@ const evidenceItems = [
           <h2 class="ds-heading mt-2 text-lg">Qualidade e decisão</h2>
           <div class="mt-5 divide-y divide-[var(--ds-border)]">
             <div v-for="control in qualityControls" :key="control.title" class="flex gap-4 py-4 first:pt-0 last:pb-0">
-              <component :is="control.icon" class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+              <component :is="control.icon" class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
               <div>
                 <h3 class="text-sm font-bold text-[var(--ds-text)]">{{ control.title }}</h3>
                 <p class="mt-1 text-sm leading-6 text-[var(--ds-text-muted)]">{{ control.text }}</p>

@@ -1,548 +1,142 @@
 <script setup>
-import Layout from "@/Shared/Layouts/Layout.vue";
-import PageHeader from "@/Components/plano/PageHeader.vue";
-import RestoreRevisionModal from "./Partials/RestoreRevisionModal.vue";
-import { computed, ref } from "vue";
-import { Link, router } from "@inertiajs/vue3";
-import {
-  Download as ArrowDownTrayIcon,
-  RefreshCw as ArrowPathIcon,
-  ArrowLeftRight as ArrowsRightLeftIcon,
-  FlaskConical as BeakerIcon,
-  ClipboardList as ClipboardDocumentListIcon,
-  Copy as DocumentDuplicateIcon,
-  FileText as DocumentTextIcon,
-  FolderOpen as FolderOpenIcon,
-  User as UserIcon,
-  Users as UsersIcon,
-} from "@lucide/vue";
+import Layout from '@/Shared/Layouts/Layout.vue'
+import PageHeader from '@/Components/plano/PageHeader.vue'
+import RestoreRevisionModal from './Partials/RestoreRevisionModal.vue'
+import { fieldLabels, revisionValue } from './revisionPresentation.mjs'
+import { formatDate } from '@/Utils/presentation.mjs'
+import { Link } from '@inertiajs/vue3'
+import { Download, GitCompareArrows, History, Undo2 } from '@lucide/vue'
+import { computed, ref } from 'vue'
 
-defineOptions({
-  layout: Layout,
-});
-
+defineOptions({ layout: Layout })
 const props = defineProps({
-  certificate: {
-    type: Object,
-    default: () => ({}),
-  },
-  revision: {
-    type: Object,
-    default: () => ({}),
-  },
-  snapshot: {
-    type: Object,
-    default: () => ({}),
-  },
-  differences: {
-    type: Array,
-    default: () => [],
-  },
-  relatedActivityLogs: {
-    type: Array,
-    default: () => [],
-  },
-  approvers: {
-    type: Array,
-    default: () => [],
-  },
-});
+  certificate: { type: Object, required: true },
+  revision: { type: Object, required: true },
+  snapshot: { type: Object, required: true },
+  relatedLogs: { type: Array, default: () => [] },
+  differences: { type: Array, default: () => [] },
+  approvers: { type: Array, required: true },
+  revisionAccess: { type: Object, required: true },
+})
 
-const activeTab = ref("certificate");
-const restoreModalOpen = ref(false);
-
-const certificateData = computed(() => props.snapshot?.certificate ?? {});
-const relations = computed(() => props.snapshot?.relations ?? {});
-
-const currentRevisionId = computed(() => {
-  return (
-    props.certificate?.current_revision?.id ||
-    props.certificate?.current_revision_id ||
-    (props.revision?.is_current ? props.revision.id : null)
-  );
-});
-
-const revisionMetrics = computed(() => [
-  {
-    label: "Versão",
-    value: `v${props.revision?.version || "-"}`,
-    note: `revisão ${props.revision?.revision_number ?? "-"}`,
-  },
-  {
-    label: "Data efectiva",
-    value: formatDate(props.revision?.effective_date),
-    note: props.revision?.is_current ? "versão corrente" : "versão historica",
-  },
-  {
-    label: "Criado por",
-    value: props.revision?.created_by?.name || "Sistema",
-    note: formatDateTime(props.revision?.created_at),
-  },
-  {
-    label: "Aprovado por",
-    value: props.revision?.approved_by?.name || "Pendente",
-    note: props.revision?.approved_at
-      ? formatDateTime(props.revision.approved_at)
-      : "sem aprovação registada",
-  },
-]);
-
-const snapshotTabs = computed(() => [
-  {
-    id: "certificate",
-    label: "Certificado",
-    count: Object.keys(certificateData.value).length,
-    icon: DocumentTextIcon,
-  },
-  {
-    id: "collection",
-    label: "Colheita",
-    count: relationObject("collection") ? 1 : 0,
-    icon: FolderOpenIcon,
-  },
-  {
-    id: "results",
-    label: "Resultados",
-    count: relationResults.value.length,
-    icon: BeakerIcon,
-  },
-  {
-    id: "customer",
-    label: "Cliente",
-    count: relationObject("customer") ? 1 : 0,
-    icon: UsersIcon,
-  },
-  {
-    id: "product",
-    label: "Produto",
-    count: relationObject("product") ? 1 : 0,
-    icon: DocumentDuplicateIcon,
-  },
-]);
-
-const relationResults = computed(() => {
-  return Array.isArray(relations.value.results) ? relations.value.results : [];
-});
-
+const activeTab = ref('certificate')
+const restoring = ref(false)
+const historyUrl = route('qualitycertificates.iso-revisions.index', props.certificate.id)
+const snapshotTabs = computed(() => {
+  const relations = props.snapshot.relations ?? {}
+  return [
+    { key: 'certificate', label: 'Boletim', data: props.snapshot.certificate ?? props.snapshot },
+    { key: 'results', label: 'Resultados', data: relations.results },
+    { key: 'sample', label: 'Amostra', data: relations.collection_product ?? relations.collection },
+    { key: 'customer', label: 'Cliente', data: relations.customer },
+    { key: 'product', label: 'Produto', data: relations.product },
+    { key: 'warehouse', label: 'Local', data: relations.warehouse },
+  ].filter(tab => tab.key === 'certificate' || (tab.data && Object.keys(tab.data).length))
+})
 const activeObjectEntries = computed(() => {
-  if (activeTab.value === "certificate") {
-    return Object.entries(certificateData.value).filter(([key]) => key !== "obs");
-  }
-
-  if (activeTab.value === "results") {
-    return [];
-  }
-
-  const relation = relationObject(activeTab.value);
-  return relation && typeof relation === "object" ? Object.entries(relation) : [];
-});
-
-const revisionMetadata = computed(() => [
-  {
-    label: "Tipo de alteração",
-    value: changeTypeLabel(props.revision?.change_type),
-  },
-  {
-    label: "Secção ISO",
-    value: props.revision?.compliance_metadata?.iso_section || "Não indicada",
-  },
-  {
-    label: "Categoria",
-    value: props.revision?.compliance_metadata?.change_category || "Não indicada",
-  },
-  {
-    label: "Risco",
-    value: props.revision?.compliance_metadata?.risk_assessment || "Não avaliado",
-  },
-]);
-
-function relationObject(type) {
-  if (type === "collection") {
-    return relations.value.collection ?? relations.value.collection_product ?? null;
-  }
-
-  return relations.value[type] ?? null;
-}
-
-function hasDataForTab(tabId) {
-  if (tabId === "certificate") {
-    return Object.keys(certificateData.value).length > 0;
-  }
-
-  if (tabId === "results") {
-    return relationResults.value.length > 0;
-  }
-
-  return Boolean(relationObject(tabId));
-}
-
-function changeTypeLabel(changeType) {
-  const labels = {
-    CREATED: "Criação",
-    UPDATED: "Atualizacao",
-    CORRECTED: "Correcao",
-    REISSUED: "Reemissao",
-    WITHDRAWN: "Retirada",
-  };
-
-  return labels[changeType] || changeType || "Alteração";
-}
-
-function changeTypeDot(changeType) {
-  const tones = {
-    CREATED: "lims-status-dot-release",
-    UPDATED: "lims-status-dot-instrument",
-    CORRECTED: "lims-status-dot-hold",
-    REISSUED: "lims-status-dot-instrument",
-    WITHDRAWN: "lims-status-dot-critical",
-  };
-
-  return tones[changeType] || "lims-status-dot-instrument";
-}
-
-function formatDate(date) {
-  if (!date) {
-    return "Não registada";
-  }
-
-  return new Date(date).toLocaleDateString("pt-PT", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function formatDateTime(date) {
-  if (!date) {
-    return "Não registada";
-  }
-
-  return new Date(date).toLocaleString("pt-PT", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatFieldLabel(field) {
-  const labels = {
-    code: "Código do certificado",
-    status: "Estado",
-    validated_by: "Validado por",
-    validated_at: "Data de validação",
-    obs: "Observações",
-    created_at: "Criado em",
-    updated_at: "Actualizado em",
-  };
-
-  return (
-    labels[field] ||
-    String(field)
-      .replaceAll("_", " ")
-      .replace(/\b\w/g, (letter) => letter.toUpperCase())
-  );
-}
-
-function formatValue(value) {
-  if (value === null || value === undefined || value === "") {
-    return "Não registado";
-  }
-
-  if (typeof value === "boolean") {
-    return value ? "Sim" : "Não";
-  }
-
-  if (Array.isArray(value)) {
-    return value.length ? value.join(", ") : "Sem valores";
-  }
-
-  if (typeof value === "object") {
-    return JSON.stringify(value);
-  }
-
-  return String(value);
-}
-
-function compareWithCurrent() {
-  if (!currentRevisionId.value || currentRevisionId.value === props.revision.id) {
-    return;
-  }
-
-  router.visit(
-    route("qualitycertificates.iso-revisions.compare-two", {
-      certificate: props.certificate.id,
-      revision_a: props.revision.id,
-      revision_b: currentRevisionId.value,
-    }),
-  );
-}
-
-function handleRevisionRestored() {
-  restoreModalOpen.value = false;
-  router.reload();
-}
+  const current = snapshotTabs.value.find(tab => tab.key === activeTab.value)
+  return Object.entries(current?.data ?? {}).filter(([key, value]) => value !== null && value !== '' && key in fieldLabels)
+})
+const restorableVersion = computed(() => ({
+  ...props.revision,
+  historical: props.snapshot.certificate,
+}))
 </script>
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :trail="[{ title: 'Revisões ISO', url: route('qualitycertificates.iso-revisions.index', certificate.id) }, { title: `Revisão v${revision.version} - ${certificate.code || 'Certificado'}` }]" :title="`Revisão v${revision.version} - ${certificate.code || 'Certificado'}`" lede="Conteúdo, relações e metadados preservados no momento desta revisão.">
+    <PageHeader :trail="[{ title: 'Revisões', url: historyUrl }, { title: 'Versão ' + revision.version }]" :title="'Revisão v' + revision.version" :lede="certificate.code">
       <template #badges>
-        <span class="ds-chip">
-          <span
-            :class="['lims-status-dot', revision.is_current ? 'lims-status-dot-release' : 'lims-status-dot-instrument']"
-          />
-          {{ revision.is_current ? "Versão actual" : "Versão historica" }}
-        </span>
-        <span class="ds-chip">
-          <span :class="['lims-status-dot', changeTypeDot(revision.change_type)]" />
-          {{ changeTypeLabel(revision.change_type) }}
-        </span>
+        <span class="ds-badge">{{ revision.is_current ? 'Actual' : 'Histórica' }}</span>
+        <span class="ds-badge">{{ revisionValue('change_type', revision.change_type) }}</span>
       </template>
       <template #actions>
-        <a
-          :href="route('qualitycertificates.iso-revisions.snapshot', { certificate: certificate.id, revision: revision.id })"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="ds-button ds-button-secondary"
-        >
-          <ArrowDownTrayIcon class="h-4 w-4" />
-          Abrir captura JSON
+        <a :href="route('qualitycertificates.iso-revisions.snapshot', [certificate.id, revision.id])" class="ds-button ds-button-secondary" :download="'revisao-' + revision.version + '.json'">
+          <Download class="size-4" aria-hidden="true" />Descarregar JSON
         </a>
-        <button
-          v-if="currentRevisionId && currentRevisionId !== revision.id"
-          type="button"
-          class="ds-button ds-button-primary"
-          @click="compareWithCurrent"
-        >
-          <ArrowsRightLeftIcon class="h-4 w-4" />
-          Comparar com actual
-        </button>
+        <Link v-if="certificate.current_revision && !revision.is_current" class="ds-button ds-button-primary"
+          :href="route('qualitycertificates.iso-revisions.compare-two', [certificate.id, revision.id, certificate.current_revision.id])">
+          <GitCompareArrows class="size-4" aria-hidden="true" />Comparar com a actual
+        </Link>
       </template>
     </PageHeader>
 
-    <dl class="pl-cells">
-      <div v-for="metric in revisionMetrics" :key="metric.label" class="pl-cell">
-        <dt class="pl-k pl-muted">{{ metric.label }}</dt>
-        <dd class="pl-cell-text">{{ metric.value }}</dd>
-      </div>
-    </dl>
-
-    <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
-      <div class="space-y-6">
-        <section class="ds-panel overflow-hidden">
-          <div class="border-b border-[var(--ds-border)] px-5 py-4 sm:px-6">
-            <p class="ds-kicker">Conteúdo preservado</p>
-            <h2 class="ds-heading mt-2 text-lg">Dados da captura</h2>
-            <p class="ds-copy mt-1 text-sm"> Consulte cada grupo sem perder o contexto da versão. </p>
-          </div>
-
-          <nav class="overflow-x-auto border-b border-[var(--ds-border)]" aria-label="Secções da captura">
-            <div class="flex min-w-max px-3 sm:px-5">
-              <button
-                v-for="tab in snapshotTabs"
-                :key="tab.id"
-                type="button"
-                :class="[
-                  '-mb-px flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ds-focus)]',
-                  activeTab === tab.id
-                    ? 'border-[rgb(var(--primary-700-rgb))] text-[rgb(var(--primary-800-rgb))] dark:border-[rgb(var(--primary-300-rgb))] dark:text-[rgb(var(--primary-200-rgb))]'
-                    : 'border-transparent text-[var(--ds-text-muted)] hover:border-[var(--ds-border-strong)] hover:text-[var(--ds-text)]',
-                ]"
-                @click="activeTab = tab.id"
-              >
-                <component :is="tab.icon" class="h-4 w-4" />
+    <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div class="min-w-0 space-y-5">
+        <section class="ds-card space-y-3 p-5 sm:p-6">
+          <h2 class="pl-d3">Justificação da revisão</h2>
+          <p class="whitespace-pre-wrap wrap-anywhere">{{ revision.change_reason || 'Justificação não registada.' }}</p>
+          <p class="text-sm wrap-anywhere text-[var(--pl-muted)]">{{ revision.created_by?.name || 'Autor não registado' }} · {{ formatDate(revision.effective_date || revision.created_at, true) }}</p>
+        </section>
+        <section v-if="differences.length" class="ds-card">
+          <h2 class="pl-d3 p-4 sm:px-6">Diferenças face ao boletim actual</h2>
+          <DataTable>
+            <thead><tr><th scope="col">Campo</th><th scope="col">v{{ revision.version }}</th><th scope="col">Actual</th></tr></thead>
+            <tbody>
+              <tr v-for="change in differences" :key="change.field">
+                <td>{{ change.label }}</td>
+                <td class="wrap-anywhere">{{ revisionValue(change.field, change.valueA) }}</td>
+                <td class="wrap-anywhere">{{ revisionValue(change.field, change.valueB) }}</td>
+              </tr>
+            </tbody>
+          </DataTable>
+        </section>
+        <section class="ds-card">
+          <header class="space-y-3 p-4 sm:px-6">
+            <h2 class="pl-d3">Dados conservados</h2>
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Secção da versão">
+              <button v-for="tab in snapshotTabs" :key="tab.key" type="button" class="ds-button"
+                :aria-pressed="activeTab === tab.key" :class="activeTab === tab.key ? 'ds-button-primary' : 'ds-button-secondary'" @click="activeTab = tab.key">
                 {{ tab.label }}
-                <span class="ds-chip min-w-6 justify-center px-1.5 py-0.5">{{ tab.count }}</span>
               </button>
             </div>
-          </nav>
-
-          <div v-if="hasDataForTab(activeTab)" class="px-5 py-5 sm:px-6">
-            <div v-if="activeTab !== 'results'" class="grid sm:grid-cols-2">
-              <dl class="contents">
-                <div
-                  v-for="([key, value]) in activeObjectEntries"
-                  :key="key"
-                  class="border-b border-[var(--ds-border)] px-1 py-4 sm:px-4"
-                >
-                  <dt class="ds-table-heading">{{ formatFieldLabel(key) }}</dt>
-                  <dd class="mt-2 break-words text-sm font-semibold text-[var(--ds-text)]">
-                    {{ formatValue(value) }}
-                  </dd>
-                </div>
-              </dl>
+          </header>
+          <DataTable v-if="activeTab === 'results'">
+            <thead><tr><th scope="col">Parâmetro</th><th scope="col">Resultado</th><th scope="col">Aprovação</th></tr></thead>
+            <tbody>
+              <tr v-for="result in snapshot.relations.results" :key="result.id">
+                <td>{{ result.parameter_label || result.parameter?.name || result.parameter_id || '—' }}</td>
+                <td class="pl-num">{{ result.approved_value ?? result.verified_value ?? result.inserted_value ?? '—' }}</td>
+                <td>{{ result.approved_by || 'Por aprovar' }}</td>
+              </tr>
+            </tbody>
+          </DataTable>
+          <dl v-else-if="activeObjectEntries.length">
+            <div v-for="[key, value] in activeObjectEntries" :key="key" class="grid gap-1 border-t border-[var(--pl-line)] px-4 py-3 text-sm sm:grid-cols-[10rem_1fr] sm:px-6">
+              <dt class="text-[var(--pl-muted)]">{{ fieldLabels[key] }}</dt>
+              <dd class="whitespace-pre-wrap wrap-anywhere">{{ revisionValue(key, value) }}</dd>
             </div>
-
-            <div v-if="activeTab === 'certificate' && certificateData.obs" class="ds-command-toolbar mt-5 p-4">
-              <p class="ds-table-heading">Observações</p>
-              <p class="ds-copy mt-2 whitespace-pre-line text-sm">{{ certificateData.obs }}</p>
-            </div>
-
-            <div v-if="activeTab === 'results'" class="ds-table-shell overflow-x-auto">
-              <DataTable class="min-w-full">
-                <thead class="ds-table-head">
-                  <tr>
-                    <th class="ds-table-heading px-4 py-3 text-left">Parâmetro</th>
-                    <th class="ds-table-heading px-4 py-3 text-left">Resultado</th>
-                    <th class="ds-table-heading px-4 py-3 text-left">Unidade</th>
-                    <th class="ds-table-heading px-4 py-3 text-left">Tipo</th>
-                  </tr>
-                </thead>
-                <tbody class="ds-table-body divide-y divide-[var(--ds-border)]">
-                  <tr v-for="result in relationResults" :key="result.id" class="ds-table-row">
-                    <td class="px-4 py-3 text-sm font-bold text-[var(--ds-text)]">
-                      {{ result.parameter_label || result.parameter_id || "-" }}
-                    </td>
-                    <td class="ds-table-cell px-4 py-3">
-                      {{ result.approved_value || result.verified_value || result.inserted_value || "-" }}
-                    </td>
-                    <td class="ds-table-cell px-4 py-3">{{ result.unit_label || "-" }}</td>
-                    <td class="ds-table-cell px-4 py-3">{{ result.type_label || "-" }}</td>
-                  </tr>
-                </tbody>
-              </DataTable>
-            </div>
-          </div>
-
-          <div v-else class="ds-empty-state m-5 p-8 text-center">
-            <DocumentDuplicateIcon class="mx-auto h-6 w-6 text-[var(--ds-text-soft)]" />
-            <p class="mt-2 text-sm font-semibold text-[var(--ds-text-muted)]"> Sem dados preservados nesta secção. </p>
-          </div>
-        </section>
-
-        <section v-if="differences.length" class="ds-command-surface overflow-hidden">
-          <div class="border-b border-[var(--ds-border)] px-5 py-4 sm:px-6">
-            <p class="ds-kicker">Desvio da versão actual</p>
-            <h2 class="ds-heading mt-2 text-lg">{{ differences.length }} alteração(oes)</h2>
-          </div>
-          <div class="divide-y divide-[var(--ds-border)]">
-            <article
-              v-for="difference in differences"
-              :key="difference.field || difference.category"
-              class="px-5 py-4 sm:px-6"
-            >
-              <div class="flex items-center justify-between gap-3">
-                <h3 class="ds-heading text-sm">
-                  {{ difference.label || formatFieldLabel(difference.field) }}
-                </h3>
-                <span class="ds-chip">
-                  <span class="lims-status-dot lims-status-dot-hold" />
-                  Alterado
-                </span>
-              </div>
-              <div class="mt-3 grid gap-3 sm:grid-cols-2">
-                <div class="ds-command-toolbar p-3">
-                  <p class="ds-table-heading">Nesta revisão</p>
-                  <p class="mt-2 break-words text-sm font-semibold text-[var(--ds-text)]">
-                    {{ formatValue(difference.revision_value ?? difference.old_value) }}
-                  </p>
-                </div>
-                <div class="ds-command-toolbar p-3">
-                  <p class="ds-table-heading">Valor actual</p>
-                  <p class="mt-2 break-words text-sm font-semibold text-[var(--ds-text)]">
-                    {{ formatValue(difference.current_value ?? difference.new_value) }}
-                  </p>
-                </div>
-              </div>
-            </article>
-          </div>
+          </dl>
+          <p v-else class="px-4 pb-4 text-sm">Sem dados guardados nesta versão.</p>
         </section>
       </div>
 
-      <aside class="space-y-6">
-        <section class="ds-command-surface overflow-hidden">
-          <div class="border-b border-[var(--ds-border)] px-5 py-4">
-            <p class="ds-kicker">Metadados ISO</p>
-            <h2 class="ds-heading mt-2 text-base">Classificação da revisão</h2>
+      <aside class="ds-card space-y-4 p-5">
+        <h2 class="font-semibold">Controlo documental</h2>
+        <dl class="space-y-3 text-sm">
+          <div><dt class="text-[var(--pl-muted)]">Aprovação</dt><dd class="font-medium wrap-anywhere">{{ revision.approved_by?.name || 'Não registada' }}</dd></div>
+          <div v-for="key in ['iso_section', 'risk_assessment', 'change_category', 'restored_from_revision']" v-show="revision.compliance_metadata?.[key]" :key="key">
+            <dt class="text-[var(--pl-muted)]">{{ fieldLabels[key] }}</dt>
+            <dd class="font-medium wrap-anywhere">{{ revisionValue(key, revision.compliance_metadata?.[key]) }}</dd>
           </div>
-          <dl class="divide-y divide-[var(--ds-border)]">
-            <div
-              v-for="item in revisionMetadata"
-              :key="item.label"
-              class="flex items-start justify-between gap-4 px-5 py-3"
-            >
-              <dt class="text-xs font-bold text-[var(--ds-text-muted)]">{{ item.label }}</dt>
-              <dd class="max-w-[12rem] break-words text-right text-xs font-bold text-[var(--ds-text)]">
-                {{ item.value }}
-              </dd>
-            </div>
-          </dl>
-          <div class="border-t border-[var(--ds-border)] px-5 py-4">
-            <p class="ds-table-heading">Motivo da mudanca</p>
-            <p class="ds-copy mt-2 text-xs">{{ revision.change_reason || "Não registado." }}</p>
-          </div>
-        </section>
-
-        <section class="ds-card p-5">
-          <p class="ds-kicker">Comandos</p>
-          <h2 class="ds-heading mt-2 text-base">Acções da revisão</h2>
-          <div class="mt-4 grid gap-2">
-            <button
-              v-if="currentRevisionId && currentRevisionId !== revision.id"
-              type="button"
-              class="ds-button ds-button-secondary justify-start"
-              @click="compareWithCurrent"
-            >
-              <ArrowsRightLeftIcon class="h-4 w-4" />
-              Comparar com actual
-            </button>
-            <button
-              v-if="!revision.is_current"
-              type="button"
-              class="ds-button ds-button-secondary justify-start"
-              @click="restoreModalOpen = true"
-            >
-              <ArrowPathIcon class="h-4 w-4" /> Repor esta versão </button>
-            <Link
-              :href="route('qualitycertificates.iso-revisions.index', certificate.id)"
-              class="ds-button ds-button-secondary justify-start"
-            >
-              <ClipboardDocumentListIcon class="h-4 w-4" />
-              Histórico de revisões
-            </Link>
-          </div>
-        </section>
-
-        <section class="ds-card overflow-hidden">
-          <div class="border-b border-[var(--ds-border)] px-5 py-4">
-            <p class="ds-kicker">Rastreabilidade</p>
-            <h2 class="ds-heading mt-2 text-base">Actividade relacionada</h2>
-          </div>
-          <ol v-if="relatedActivityLogs.length" class="divide-y divide-[var(--ds-border)]">
-            <li
-              v-for="activity in relatedActivityLogs"
-              :key="activity.id"
-              class="flex gap-3 px-5 py-4"
-            >
-              <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] text-[var(--ds-text-muted)]">
-                <UserIcon class="h-4 w-4" />
-              </span>
-              <div class="min-w-0">
-                <p class="text-xs font-bold text-[var(--ds-text)]">
-                  {{ activity.description || activity.action || "Evento registado" }}
-                </p>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">
-                  {{ activity.causer?.name || "Sistema" }} - {{ formatDateTime(activity.created_at) }}
-                </p>
-              </div>
-            </li>
-          </ol>
-          <div v-else class="ds-empty-state m-5 p-5 text-center">
-            <p class="text-xs font-semibold text-[var(--ds-text-muted)]">Sem actividade associada.</p>
-          </div>
-        </section>
+        </dl>
+        <template v-if="!revision.is_current && approvers.length">
+          <button v-if="snapshot.certificate?.id === certificate.id" class="ds-button ds-button-secondary w-full" type="button" @click="restoring = true">
+            <Undo2 class="size-4" aria-hidden="true" />Repor esta versão
+          </button>
+          <p v-else class="text-sm text-[var(--pl-muted)]">Só para consulta. Esta versão não conserva os dados necessários para uma reposição.</p>
+        </template>
+        <div class="space-y-3 border-t border-[var(--pl-line)] pt-4 text-sm">
+          <h3 class="font-semibold">Eventos associados</h3>
+          <p v-if="!relatedLogs.length" class="text-[var(--pl-muted)]">Não há eventos ligados à revisão.</p>
+          <p v-for="log in relatedLogs" :key="log.id" class="wrap-anywhere">{{ log.description }} · {{ formatDate(log.created_at, true) }}</p>
+          <Link :href="historyUrl" class="inline-flex min-h-10 items-center gap-2 font-semibold text-[var(--pl-accent-text)]">
+            <History class="size-4" aria-hidden="true" />Ver todas as revisões
+          </Link>
+        </div>
       </aside>
     </div>
 
-    <RestoreRevisionModal
-      :show="restoreModalOpen"
-      :revision="revision"
-      :certificate="certificate"
-      :approvers="approvers"
-      @close="restoreModalOpen = false"
-      @restored="handleRevisionRestored"
-    />
+    <RestoreRevisionModal v-if="restoring" :certificate="certificate" :revision="restorableVersion" :approvers="approvers" :revision-access="revisionAccess" @close="restoring = false" />
   </div>
 </template>

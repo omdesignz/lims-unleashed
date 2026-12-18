@@ -6,16 +6,19 @@ use App\Actions\CreatePortalDocumentsDemo;
 use App\Models\ContractGuide;
 use App\Models\CreditNote;
 use App\Models\Invoice;
+use App\Models\QualityCertificate;
 use App\Models\Quote;
 use App\Models\Receipt;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Settings\GeneralSettings;
+use App\Support\TestReportContent;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -23,13 +26,31 @@ class PortalDocumentsDemoTest extends TestCase
 {
     use DatabaseTransactions;
 
-    public function test_isolated_demo_supports_real_portal_login_lists_and_six_pdf_downloads_without_signing_or_notifications(): void
+    /** @return array<string, array{string, string, string}> */
+    public static function portalDownloads(): array
+    {
+        return [
+            'invoice' => ['invoice', 'invoices', 'getInvoicePDF'],
+            'quote' => ['quote', 'quotes', 'getQuotePDF'],
+            'credit note' => ['credit_note', 'creditnotes', 'getCreditNotePDF'],
+            'receipt' => ['receipt', 'receipts', 'getReceiptPDF'],
+            'contract guide' => ['contract_guide', 'contractguides', 'getContractGuidePDF'],
+            'certificate' => ['quality_certificate', 'qualitycertificates', 'getQualityCertificatePDF'],
+        ];
+    }
+
+    #[DataProvider('portalDownloads')]
+    public function test_isolated_demo_supports_real_portal_login_list_and_pdf_download_without_signing_or_notifications(string $document, string $list, string $download): void
     {
         $existing = User::factory()->create();
         $before = $existing->fresh()->getRawOriginal();
         $settingsRevision = app(GeneralSettings::class)->revision();
         Notification::fake();
         $demo = app(CreatePortalDocumentsDemo::class)->execute();
+        $report = app(TestReportContent::class)->forCertificate(QualityCertificate::findOrFail($demo['documents']['quality_certificate']), app(GeneralSettings::class));
+        $this->assertSame('', $report['{report_notices}']);
+        $this->assertStringContainsString('Responsável fictício', $report['{authorisation_block}']);
+        $this->assertStringContainsString('documento fictício', $report['{observations_block}']);
         $this->assertSame($before, $existing->fresh()->getRawOriginal());
         $this->assertSame($settingsRevision, app(GeneralSettings::class)->revision());
         foreach (['invoice' => Invoice::class, 'quote' => Quote::class, 'credit_note' => CreditNote::class, 'receipt' => Receipt::class] as $key => $model) {
@@ -38,18 +59,12 @@ class PortalDocumentsDemoTest extends TestCase
         $this->post(route('portal.login.store'), ['email' => $demo['portal']['email'], 'password' => $demo['portal']['password']])
             ->assertRedirect()->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs(Warehouse::findOrFail($demo['portal']['id']), 'portal');
-        foreach ([
-            'invoice' => ['invoices', 'getInvoicePDF'], 'quote' => ['quotes', 'getQuotePDF'],
-            'credit_note' => ['creditnotes', 'getCreditNotePDF'], 'receipt' => ['receipts', 'getReceiptPDF'],
-            'contract_guide' => ['contractguides', 'getContractGuidePDF'],
-            'quality_certificate' => ['qualitycertificates', 'getQualityCertificatePDF'],
-        ] as $key => [$list, $download]) {
-            $this->get(route('portal.'.$list))->assertOk()->assertInertia(fn (Assert $page) => $page
-                ->has('record.data', 1)->where('record.data.0.id', $demo['documents'][$key]));
-            $pdf = $this->get(route('portal.'.$list.'.'.$download, ['id' => $demo['documents'][$key]]));
-            $pdf->assertOk()->assertHeader('content-type', 'application/pdf');
-            $this->assertStringStartsWith('%PDF-', (string) $pdf->getContent());
-        }
+        $id = $demo['documents'][$document];
+        $this->get(route('portal.'.$list))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('record.data', 1)->where('record.data.0.id', $id));
+        $pdf = $this->get(route('portal.'.$list.'.'.$download, ['id' => $id]));
+        $pdf->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', (string) $pdf->getContent());
         $this->get(route('portal.invoices.getInvoicePDF', ['id' => $demo['hidden']['invoice']]))->assertNotFound();
         $this->get(route('portal.qualitycertificates.getQualityCertificatePDF', ['id' => $demo['hidden']['quality_certificate']]))->assertNotFound();
         Notification::assertNothingSent();

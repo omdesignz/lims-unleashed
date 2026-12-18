@@ -10,7 +10,7 @@ const helper = read('Composables/useGeneralSettingsForm.js')
 const { generalSettingsFormData, generalSettingsPayload } = await import(`data:text/javascript;base64,${Buffer.from(helper).toString('base64')}`)
 
 test('saved secrets never populate form defaults and empty keys are omitted', () => {
-  const settings = { app_name: 'Laboratory', app_private_key: 'must-not-enter-defaults' }
+  const settings = { app_name: 'Laboratory', app_private_key: 'must-not-enter-defaults', brand_css: 'render-only' }
   assert.deepEqual(generalSettingsFormData(settings, 'snapshot-revision'), { app_name: 'Laboratory', app_private_key: '', settings_revision: 'snapshot-revision' })
   assert.equal(settings.app_private_key, 'must-not-enter-defaults')
   for (const app_private_key of ['', '  ', null, undefined]) {
@@ -22,10 +22,16 @@ test('saved secrets never populate form defaults and empty keys are omitted', ()
 test('settings page exposes configured status without reading a private key prop', () => {
   assert.doesNotMatch(source, /settings\.app_private_key|maskedKey\(settings\.app_private_key\)/)
   assert.match(source, /securitySummary\.private_key_configured \? 'Configurada — conteúdo protegido'/)
-  assert.match(source, /<button v-if="canEdit"/)
+  assert.match(source, /securitySummary\.signature_ready \? 'Verificada' : 'Pendente'/)
+  assert.match(source, /securitySummary\.public_key_sha256/)
+  assert.doesNotMatch(source, /maskedKey\(/)
+  assert.doesNotMatch(source, /securitySummary\.private_key_configured && securitySummary\.public_key_configured/)
+  assert.match(source, /<button v-if="canEdit && !editSettings"/)
   assert.match(source, /<fieldset :disabled="form\.processing"/)
   assert.match(source, /<Head title="Configurações gerais"/)
-  assert.match(source, /<ul v-if="Object\.keys\(form\.errors\)\.length" role="alert"/)
+  assert.match(source, /<div v-if="Object\.keys\(form\.errors\)\.length" role="alert" ref="issues" tabindex="-1"[^>]*>\s*<ul[^>]*>\s*<li/)
+  assert.doesNotMatch(source, /<ul[^>]*role="alert"/)
+  assert.match(readFileSync('resources/js/Shared/Navigation/area-bar.vue', 'utf8'), /:aria-label="`LIMS — \$\{appName\} — Início`"/)
   assert.match(source, /v-for="\(error, field\) in form\.errors"/)
   const { descriptor, errors } = parse(source)
   assert.deepEqual(errors, [])
@@ -98,9 +104,48 @@ test('conflict recovery requires explicit discard and never silently adopts a ne
   state.request.options.onError({ settings_revision: 'Conflict' })
   assert.equal(state.form.settings_revision, 'draft-revision')
   assert.match(source, /Descartar rascunho/)
-  assert.match(source, /class="flex min-w-0 flex-wrap gap-2"/)
+  assert.match(source, /class="pl-nextbar-actions ml-auto"/)
   assert.match(source, /grid grid-cols-1 gap-4 xl:grid-cols-\[17rem_minmax\(0,1fr\)\]/)
   assert.match(source, /<aside class="min-w-0/)
-  assert.equal((source.match(/:disabled="form\.processing \|\| Boolean\(form\.errors\.settings_revision\)"/g) || []).length, 2)
+  assert.equal((source.match(/:disabled="!form\.isDirty \|\| form\.processing \|\| Boolean\(form\.errors\.settings_revision\)"/g) || []).length, 1)
+  assert.equal((source.match(/@click="submit"/g) || []).length, 1)
+  assert.match(source, /@click="discard"/)
+  assert.match(source, /await confirm\(\{/)
+  assert.match(source, /watch\(\(\) => form\.processing \? null : Object\.keys\(form\.errors\)\[0\]/)
+  assert.match(source, /target\?\.focus\(\{ preventScroll: true \}\)/)
+  assert.match(source, /target\?\.scrollIntoView\(\{ block: 'center'/)
+  assert.match(source, /class="settings-nav ds-panel"/)
   assert.match(source, /generalSettingsFormData\(props\.settings, props\.settingsRevision\)/)
+})
+
+test('a logo is previewed and confirmed independently against the displayed settings revision', () => {
+  const logo = readFileSync('resources/js/Components/settings/DocumentLogoField.vue', 'utf8')
+  assert.match(source, /:can-edit="canEdit && !editSettings" :revision="settingsRevision"/)
+  assert.doesNotMatch(source, /adoptRevision/)
+  assert.match(logo, /form\.settings_revision = props\.revision/)
+  assert.match(logo, /<ConfirmDialog[\s\S]*@confirmed="apply"/)
+  assert.match(logo, /URL\.revokeObjectURL/)
+  assert.match(logo, /onBeforeUnmount\(close\)/)
+  assert.doesNotMatch(logo.slice(logo.indexOf('function choose'), logo.indexOf('function apply')), /form\.(post|delete)\(/)
+})
+
+test('successful changes return focus after the form stops processing, while errors keep the edit context', async () => {
+  const { watch, nextTick, reactive } = await import('vue')
+  const body = source.slice(source.indexOf('watch(() => editSettings.value || form.processing'), source.indexOf('watch(() => form.processing ? null'))
+  let hits = 0
+  const form = reactive({ processing: false })
+  const editing = ref(true)
+  const stop = new Function('watch', 'editSettings', 'form', 'editAction', 'return ' + body)(watch, editing, form, ref({ focus: () => { hits++ } }))
+  for (const busy of [true, false, true]) {
+    form.processing = busy
+    await nextTick()
+    assert.equal(hits, 0)
+  }
+  editing.value = false
+  await nextTick()
+  assert.equal(hits, 0)
+  form.processing = false
+  await nextTick()
+  assert.equal(hits, 1)
+  stop()
 })

@@ -10,9 +10,11 @@ use App\Models\ItemCategory;
 use App\Models\MaintenanceCategory;
 use App\Models\MaintenanceTask;
 use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\VAPLab;
 use App\Support\MaintenanceTaskQuery;
+use App\Support\NotificationTemplateService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -79,6 +81,59 @@ class MaintenanceReportingTest extends TestCase
         $this->assertSame([$today->id], (new MaintenanceTasksExport($this->lab->id, $filters))->collection()->pluck('id')->all());
         $calendar = new MaintenanceCalendarExport($this->lab->id, $filters + ['date_from' => '2026-10-04']);
         $this->assertSame(['TODAY-ZERO'], $calendar->collection()->pluck('task_name')->all());
+    }
+
+    public function test_reminders_match_the_inclusive_calendar_and_only_reach_eligible_managers(): void
+    {
+        $role = Role::findOrCreate('maintenance_manager', 'web');
+        $this->operator->assignRole($role);
+        $this->task(['due_date' => '2026-10-03']);
+        $this->task();
+        $this->task(['due_date' => '2026-10-11']);
+        $this->task(['due_date' => '2026-10-12']);
+        $this->task(['is_executed' => true, 'result' => 'Executada']);
+        $this->task()->delete();
+        $foreign = VAPLab::factory()->create();
+        $equipment = $this->equipment->replicate(['internal_code']);
+        $equipment->lab_id = $foreign->id;
+        $equipment->save();
+        $this->task(['equipment_id' => $equipment->id]);
+        foreach ([[$foreign, true], [$this->lab, false]] as [$lab, $enabled]) {
+            $manager = User::factory()->create(['is_active' => $enabled, 'email_verified_at' => now()]);
+            $manager->assignRole($role);
+            $manager->givePermissionTo('view_maintenance_tasks');
+            DB::table('lab_user')->insert(['lab_id' => $lab->id, 'user_id' => $manager->id]);
+        }
+
+        $deliveries = [];
+        $this->mock(NotificationTemplateService::class)->shouldReceive('notify')->times(3)
+            ->andReturnUsing(function (iterable $users, string $key, array $context) use (&$deliveries): int {
+                $this->assertSame([$this->operator->id], collect($users)->pluck('id')->all());
+                $this->assertSame($this->lab->id, $context['lab_id']);
+                $deliveries[$context['due_date']] = $key;
+
+                return 1;
+            });
+
+        $this->postJson(route('vap-maintenance.notifications.send'), ['notification_type' => 'both', 'days_threshold' => 7])
+            ->assertOk()->assertJson(['upcoming_count' => 2, 'overdue_count' => 1, 'notification_count' => 3]);
+        $this->assertSame([
+            '03/10/2026' => 'maintenance.overdue',
+            '04/10/2026' => 'maintenance.reminder',
+            '11/10/2026' => 'maintenance.reminder',
+        ], $deliveries);
+    }
+
+    public function test_no_notifications_never_claims_delivery(): void
+    {
+        $this->mock(NotificationTemplateService::class)->shouldReceive('notify')->once()->andReturn(0);
+        $task = $this->task(['is_executed' => true, 'result' => 'Executada']);
+        $this->postJson(route('vap-maintenance.tasks.notify-completion', $task))->assertOk()
+            ->assertJson(['success' => false, 'notification_count' => 0])
+            ->assertJsonPath('message', 'Nenhum aviso enviado. Verifique os destinatários e os canais activos.');
+        $this->postJson(route('vap-maintenance.notifications.send'), ['notification_type' => 'overdue', 'days_threshold' => 7])
+            ->assertOk()->assertJson(['upcoming_count' => 0, 'overdue_count' => 0, 'notification_count' => 0])
+            ->assertJsonPath('message', 'Sem tarefas no período seleccionado.');
     }
 
     public function test_every_export_filter_and_summary_applies_before_pagination(): void

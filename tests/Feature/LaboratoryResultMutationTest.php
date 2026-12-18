@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Actions\PrepareSampleEntryPayload;
 use App\Actions\ProcessLaboratoryResults;
 use App\Actions\RequestLaboratoryCounterAnalysis;
+use App\Enums\InventoryCategoryType;
 use App\Jobs;
 use App\Models;
 use App\Services\LaboratoryResultSignatures;
@@ -398,20 +399,51 @@ class LaboratoryResultMutationTest extends TestCase
         $this->assertNull($first->fresh()->verified_date);
     }
 
+    #[DataProvider('removedCompetence')]
+    public function test_worker_rechecks_missing_or_revoked_qualification_without_writes(bool $delete): void
+    {
+        [$root] = $this->fixture($this->lab);
+        $rows = $this->rows($root, 'verify');
+        $qualification = Models\PersonnelQualification::query()->where('user_id', $this->operator->id)
+            ->where('lab_id', $this->lab->id)->where('department_id', $root->department_id)
+            ->where('capability', 'verify_results')->sole();
+        $this->operator->load('personnelQualifications');
+        $job = $this->job(Jobs\VerifyAnalysisResults::class, $root, $rows);
+        if ($delete) {
+            $qualification->delete();
+        } else {
+            $qualification->update(['is_active' => false]);
+        }
+        $before = $this->workflowSnapshot();
+        try {
+            $job->handle(app(ProcessLaboratoryResults::class));
+            $this->fail('Missing or revoked competence must reject the queued mutation.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+            $this->assertStringContainsString('qualificação activa', $exception->getMessage());
+        }
+        $this->assertSame($before, $this->workflowSnapshot());
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    public static function removedCompetence(): array
+    {
+        return ['missing' => [true], 'revoked' => [false]];
+    }
+
     public function test_worker_rechecks_expired_qualification_and_blocked_persisted_equipment(): void
     {
         [$root] = $this->fixture($this->lab);
         $rows = $this->rows($root, 'verify');
-        $qualification = Models\PersonnelQualification::query()->create(['user_id' => $this->operator->id,
-            'lab_id' => $this->lab->id,
-            'capability' => 'verify_results', 'department_id' => $root->department_id, 'is_active' => true, 'authorized_until' => now()->addYear()]);
+        $qualification = Models\PersonnelQualification::query()->where('user_id', $this->operator->id)
+            ->where('lab_id', $this->lab->id)->where('department_id', $root->department_id)
+            ->where('capability', 'verify_results')->sole();
         $this->operator->load('personnelQualifications');
         $job = $this->job(Jobs\VerifyAnalysisResults::class, $root, $rows);
         $qualification->update(['authorized_until' => now()->subDay()]);
         $this->reject(fn () => $job->handle(app(ProcessLaboratoryResults::class)));
         $qualification->update(['authorized_until' => now()->addYear()]);
-        $category = Models\ItemCategory::query()->withTrashed()->find(1)
-            ?? Models\ItemCategory::query()->forceCreate(['id' => 1, 'name' => 'Equipment category']);
+        $category = Models\ItemCategory::query()->create(['name' => 'Equipment category', 'inventory_type' => InventoryCategoryType::EQUIPMENT]);
         $equipment = Models\InventoryItem::query()->create(['lab_id' => $this->lab->id, 'name' => 'Blocked instrument', 'category_id' => $category->id, 'code' => fake()->unique()->bothify('EQ-#######'),
             'metrological_uncertainty_value' => 0.1, 'metrological_uncertainty_unit' => 'mg',
             'metrological_traceability_reference' => 'TRACE', 'next_calibration_date' => now()->subDay()]);
@@ -458,8 +490,7 @@ class LaboratoryResultMutationTest extends TestCase
     public function test_http_normalization_preserves_equipment_notes_and_lab_context(): void
     {
         [$root] = $this->fixture($this->lab);
-        $category = Models\ItemCategory::query()->withTrashed()->find(1)
-            ?? Models\ItemCategory::query()->forceCreate(['id' => 1, 'name' => 'Equipment category']);
+        $category = Models\ItemCategory::query()->create(['name' => 'Equipment category', 'inventory_type' => InventoryCategoryType::EQUIPMENT]);
         $equipment = Models\InventoryItem::query()->create(['lab_id' => $this->lab->id, 'name' => 'Instrument', 'category_id' => $category->id, 'code' => fake()->unique()->bothify('EQ-#######')]);
         $rows = $this->rows($root, 'approve');
         foreach ($rows as &$row) {
@@ -1258,6 +1289,17 @@ class LaboratoryResultMutationTest extends TestCase
         $collection = Models\Collection::query()->create(['customer_id' => $customer->id]);
         $cp = Models\CollectionProduct::query()->create(['customer_id' => $customer->id, 'product_id' => $product->id, 'collection_id' => $collection->id]);
         $department = Models\Department::factory()->create();
+        if ($lab->is($this->lab)) {
+            foreach (['insert_results', 'verify_results', 'approve_results'] as $capability) {
+                Models\PersonnelQualification::query()->create([
+                    'lab_id' => $lab->id, 'user_id' => $this->operator->id, 'department_id' => $department->id,
+                    'capability' => $capability, 'qualified_by_id' => $this->operator->id,
+                    'authorized_from' => now()->subDay()->toDateString(), 'authorized_until' => now()->addYear()->toDateString(),
+                    'training_completed_at' => now()->subDay()->toDateString(), 'training_reference' => 'RESULT-MUTATION-FIXTURE', 'is_active' => true,
+                ]);
+            }
+        }
+
         $category = Models\AnalysisCategory::query()->create(['name' => fake()->unique()->bothify('Category #######'), 'code' => fake()->unique()->bothify('AC-#######'), 'department_id' => $department->id]);
         $profile = Models\Profile::query()->create(['name' => fake()->unique()->bothify('Profile #######'), 'code' => fake()->unique()->bothify('PR-#######'), 'category_id' => $category->id]);
         $refs = [];

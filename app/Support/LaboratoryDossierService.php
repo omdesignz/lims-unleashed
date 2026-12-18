@@ -2,11 +2,13 @@
 
 namespace App\Support;
 
+use App\Enums\ResultApprovalChain;
 use App\Models\Analysis;
 use App\Models\QualityCertificate;
 use App\Models\User;
 use App\Models\VAPProposal;
 use App\Models\VAPSampleEntry;
+use App\Services\LaboratoryApprovalChain;
 use Illuminate\Support\Collection;
 
 class LaboratoryDossierService
@@ -22,7 +24,7 @@ class LaboratoryDossierService
             'department:id,name',
             'complianceAgreement',
             'sampleEntries:id,name,code,status,proposal_id,collection_product_id,customer_id,department_id,received_at,updated_at',
-            'sampleEntries.collectionProduct:id,customer_id,warehouse_id,product_id,status,obs',
+            'sampleEntries.collectionProduct:id,customer_id,warehouse_id,product_id,owner_id,status,obs',
             'sampleEntries.collectionProduct.product:id,name',
             'sampleEntries.collectionProduct.code:id,collection_id,code',
             'sampleEntries.collectionProduct.code.samples:id,cl_id,code',
@@ -51,6 +53,58 @@ class LaboratoryDossierService
         ];
     }
 
+    /** @return array<int, string> */
+    public function sampleRelations(): array
+    {
+        return collect($this->relations())
+            ->filter(fn (string $relation): bool => str_starts_with($relation, 'sampleEntries.'))
+            ->map(fn (string $relation): string => substr($relation, strlen('sampleEntries.')))
+            ->prepend('customer:id,name')->prepend('receivedBy:id,name')->prepend('collectionProduct.owner:id,name')->values()->all();
+    }
+
+    /** @return array<string, mixed> */
+    public function summarizeSample(VAPSampleEntry $entry, User $user): array
+    {
+        $entries = collect([$entry]);
+        $due = SampleDeadline::date($entry);
+        $chain = app(LaboratoryApprovalChain::class)->forLab($entry->lab_id === null ? null : (int) $entry->lab_id);
+        $analyses = $this->analysesFor($entries)->map(fn (Analysis $analysis): array => $this->summarizeAnalysis($analysis, $chain));
+        $reports = collect([$entry->collectionProduct?->quality_certificate])->filter()->values();
+        $stage = $this->resolveStage($entries, $analyses, $reports);
+        $needsScopeReview = $analyses->isNotEmpty() && empty(data_get($entry->client_submitted_info, 'required_parameters'));
+        $targets = match ($stage) {
+            'results' => ['pending_results', 'results'],
+            'verification' => ['verification'],
+            'approval' => ['approval'],
+            default => [],
+        };
+        $analysis = $analyses->first(fn (array $row): bool => in_array($row['stage'], $targets, true));
+        $canWork = $user->can('edit_analysis') && $user->can(match ($stage) {
+            'verification' => 'verify_results', 'approval' => 'approve_results', default => 'insert_results',
+        });
+
+        return [
+            'id' => $entry->id, 'code' => $entry->code, 'name' => $entry->name,
+            'customer' => $entry->customer?->name,
+            'origin' => $entry->proposal_id ? 'Proposta aceite' : (data_get($entry->client_submitted_info, 'request_origin') === 'internal' ? 'Controlo interno'
+                : (data_get($entry->client_submitted_info, 'collection_type') === 'programmed' ? 'Colheita programada' : 'Recepção directa')),
+            'stage' => $this->stagePresentation($stage),
+            'needs_scope_review' => $needsScopeReview,
+            'analyses_count' => $analyses->count(),
+            'received_at' => $entry->received_at?->toIso8601String(),
+            'received_by' => $entry->receivedBy?->name ?: $entry->received_by_label,
+            'owner' => $entry->collectionProduct?->owner?->name,
+            'report_due_on' => $due,
+            'overdue' => blank($entry->collectionProduct?->quality_certificate?->validated_at)
+                && $due !== null && $due < today()->toDateString(),
+            'show_url' => route('vap_samples.show', $entry),
+            'next_action' => [
+                'label' => $analysis && $canWork ? ($needsScopeReview ? 'Rever âmbito' : $this->stagePresentation($stage)['label']) : 'Abrir dossier',
+                'url' => $analysis && $canWork ? $analysis['url'] : route('vap_samples.show', $entry),
+            ],
+        ];
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -60,7 +114,9 @@ class LaboratoryDossierService
 
         $sampleEntries = $proposal->sampleEntries->values();
         $analyses = $this->analysesFor($sampleEntries);
-        $analysisRows = $analyses->map(fn (Analysis $analysis): array => $this->summarizeAnalysis($analysis));
+        $labId = $sampleEntries->pluck('lab_id')->filter()->first();
+        $chain = app(LaboratoryApprovalChain::class)->forLab($labId === null ? null : (int) $labId);
+        $analysisRows = $analyses->map(fn (Analysis $analysis): array => $this->summarizeAnalysis($analysis, $chain));
         $reports = $sampleEntries
             ->pluck('collectionProduct.quality_certificate')
             ->filter()
@@ -144,7 +200,7 @@ class LaboratoryDossierService
     /**
      * @return array<string, mixed>
      */
-    private function summarizeAnalysis(Analysis $analysis): array
+    private function summarizeAnalysis(Analysis $analysis, ResultApprovalChain $chain): array
     {
         $results = collect($analysis->sample?->results);
         $total = $results->count();
@@ -156,7 +212,7 @@ class LaboratoryDossierService
             'id' => $analysis->id,
             'profile' => $analysis->profile?->name,
             'department' => $analysis->department?->name,
-            'stage' => $this->analysisStage($total, $inserted, $verified, $approved),
+            'stage' => $this->analysisStage($total, $inserted, $verified, $approved, $chain),
             'url' => route('analysis.edit', $analysis),
             'results' => compact('total', 'inserted', 'verified', 'approved'),
         ];
@@ -213,7 +269,7 @@ class LaboratoryDossierService
         return 'issued';
     }
 
-    private function analysisStage(int $total, int $inserted, int $verified, int $approved): string
+    private function analysisStage(int $total, int $inserted, int $verified, int $approved, ResultApprovalChain $chain): string
     {
         if ($total === 0) {
             return 'pending_results';
@@ -223,7 +279,7 @@ class LaboratoryDossierService
             return 'results';
         }
 
-        if ($verified < $total) {
+        if ($chain->requiresVerification() && $verified < $total) {
             return 'verification';
         }
 

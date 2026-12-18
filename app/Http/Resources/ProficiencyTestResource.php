@@ -16,6 +16,7 @@ class ProficiencyTestResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'revision' => $this->resource->revision(),
             'name' => $this->name,
             'date' => $this->date?->toDateString(),
             'scheme_type' => $this->scheme_type,

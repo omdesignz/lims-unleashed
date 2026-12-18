@@ -38,6 +38,9 @@ class SharedDocumentDeliveryAccess
 
     public function assertCertificateIntegrity(QualityCertificate $document): void
     {
+        if ($document->currentRevision?->change_type === 'WITHDRAWN') {
+            throw new AuthorizationException('Um boletim retirado não pode ser enviado.');
+        }
         $labId = $this->owner($document);
         $document->loadMissing(['collection.product.matrix', 'collection.packaging', 'collection.sampleEntry.customerRequest',
             'collection.code', 'results.parameter', 'results.unit', 'results.profile', 'results.standard',

@@ -1,38 +1,54 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
-import { ChevronRight as ChevronRightIcon, Search as MagnifyingGlassIcon } from '@lucide/vue'
+import { ArrowRight, CalendarDays, CircleCheck, CirclePause, Clock, FlaskConical, Package, Search, X } from '@lucide/vue'
+import { planoShellKey } from '@/Support/planoShell'
+import { sampleDate, sampleGroupLabels, sampleStatusLabels, sampleStatusTones } from '@/Utils/samplePresentation'
+import { usePermission } from '@/Composables/usePermissions'
+import { useDashboardLayout } from '@/Composables/useDashboardLayout'
+import DashboardGrid from '@/Components/plano/DashboardGrid.vue'
+import LaboratoryIllustration from '@/Components/plano/LaboratoryIllustration.vue'
+import PendingLaboratory from '@/Components/PendingLaboratory.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import Pagination from '@/Components/pagination.vue'
-import AnimatedNumber from '@/Components/motion/AnimatedNumber.vue'
+import StateCells from '@/Components/plano/StateCells.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 
 defineOptions({ layout: Layout })
-const props = defineProps({ lab: Object, filters: Object, metrics: Object, samples: Object, stockAlerts: Number })
+const props = defineProps({ guide: Object, lab: Object, filters: Object, metrics: Object, samples: Object, stockAlerts: Number })
 const form = useForm({ search: props.filters.search ?? '', status: props.filters.status ?? '' })
-const statuses = { POR_INICIAR: 'Por iniciar', EN_PROGRESO: 'Em análise', EN_PAUSA: 'Em espera', COMPLETADO: 'Concluída', CANCELADO: 'Cancelada' }
-const tones = { POR_INICIAR: 'neutral', EN_PROGRESO: 'run', EN_PAUSA: 'wait', COMPLETADO: 'ok', CANCELADO: 'done' }
-const activeCount = computed(() => props.metrics.waiting + props.metrics.in_progress + props.metrics.on_hold)
+const reminder = useForm({ operation: 'pause' })
+const { hasPermission } = usePermission()
+const shell = inject(planoShellKey)
+const shortcuts = computed(() => shell.areas.value.filter(area => area.key !== 'home'))
 const flow = computed(() => [
-  { label: 'Por iniciar', value: props.metrics.waiting, status: 'POR_INICIAR' },
-  { label: 'Em análise', value: props.metrics.in_progress, status: 'EN_PROGRESO' },
-  { label: 'Em espera', value: props.metrics.on_hold, status: 'EN_PAUSA', late: true },
-  { label: 'Concluídas', value: props.metrics.completed, status: 'COMPLETADO' },
+  { key: 'POR_INICIAR', label: sampleGroupLabels.POR_INICIAR, value: props.metrics.waiting, icon: Clock },
+  { key: 'EN_PROGRESO', label: sampleGroupLabels.EN_PROGRESO, value: props.metrics.in_progress, icon: FlaskConical },
+  { key: 'EN_PAUSA', label: sampleGroupLabels.EN_PAUSA, value: props.metrics.on_hold, icon: CirclePause },
+  { key: 'COMPLETADO', label: sampleGroupLabels.COMPLETADO, value: props.metrics.completed, icon: CircleCheck },
 ])
-const flowMax = computed(() => Math.max(1, ...flow.value.map((step) => step.value)))
-const statusOptions = [{ value: '', label: 'Todos os estados' }, ...Object.entries(statuses).map(([value, label]) => ({ value, label }))]
-const today = new Intl.DateTimeFormat('pt-AO', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()).replace(/,/g, ' ·')
-const number = value => String(value)
-const date = value => value ? new Intl.DateTimeFormat('pt-AO', { day: '2-digit', month: 'short' }).format(new Date(value)) : 'Por registar'
+// The person orders the blocks of their own Hoje page; the order follows their account.
+const todayBlocks = computed(() => [
+  { key: 'flow', label: 'Estado das amostras' },
+  { key: 'queue', label: 'Na sua bancada' },
+  ...(hasPermission('view_inventory') ? [{ key: 'stock', label: 'Reposição de existências' }] : []),
+])
+const arranging = ref(false)
+const {
+  order: todayOrder,
+  isCustomised: todayCustomised,
+  saveError: todayLayoutError,
+  save: saveTodayLayout,
+  reset: resetTodayLayout,
+} = useDashboardLayout('today', () => todayBlocks.value.map((block) => block.key))
+const statusOptions = [{ value: '', label: 'Todos os estados' }, ...Object.entries(sampleStatusLabels).map(([value, label]) => ({ value, label }))]
+const today = new Intl.DateTimeFormat('pt-AO', {
+  weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Luanda',
+}).format(new Date())
 
-// One sentence that says what needs attention now, from the laboratory's own counts.
-const lede = computed(() => {
-  const parts = []
-  parts.push(props.metrics.waiting === 1 ? '1 amostra espera início' : `${props.metrics.waiting} amostras esperam início`)
-  parts.push(props.metrics.on_hold === 1 ? '1 está em espera' : `${props.metrics.on_hold} estão em espera`)
-  const sentence = `${parts.join(' e ')}.`
-
-  return props.stockAlerts ? `${sentence} ${props.stockAlerts === 1 ? 'Há 1 posição de existências a repor.' : `Há ${props.stockAlerts} posições de existências a repor.`}` : sentence
+watch(() => props.filters, ({ search, status }) => {
+  form.search = search ?? ''
+  form.status = status ?? ''
 })
 
 function filter(status = form.status) {
@@ -40,106 +56,188 @@ function filter(status = form.status) {
   form.get(route('dashboard'), { preserveState: true, preserveScroll: true, replace: true })
 }
 
-const toggle = (status) => filter(form.status === status ? '' : status)
+function clearFilters() {
+  form.search = ''
+  filter('')
+}
 </script>
 
 <template>
-  <div class="pl-today" data-template="today">
+  <div class="pl-page pl-today" data-template="today">
     <Head title="Hoje" />
-    <div class="pl-band">
-      <span class="pl-k">{{ today }}</span>
-      <span class="pl-k">{{ lab?.network_name || 'Laboratório' }}</span>
-    </div>
-    <section class="pl-hero" aria-labelledby="today-title">
-      <div class="pl-hero-meta flex justify-between gap-4"><span class="pl-k pl-muted">{{ lab?.name || 'Sem laboratório associado' }}</span><span class="pl-k pl-muted">{{ activeCount }} amostras em curso</span></div>
-      <div class="pl-hero-row">
-        <h1 id="today-title" class="pl-d0">Hoje</h1>
-        <p v-if="lab" class="pl-lede max-w-[400px]">{{ lede }}</p>
-        <p v-else class="pl-lede max-w-[400px]">Falta associar o seu laboratório. Peça ao administrador uma associação; nenhum dado de outros laboratórios é mostrado nesta vista.</p>
+    <header class="pl-today-head">
+      <div>
+        <p class="pl-today-date"><CalendarDays aria-hidden="true" />{{ today }}</p>
+        <h1 id="today-title" class="pl-d1">Hoje</h1>
       </div>
-    </section>
-
-    <div v-if="lab" class="pl-today-body">
-      <section aria-labelledby="waiting-heading">
-        <p id="waiting-heading" class="pl-k pl-muted pl-prompt mb-3.5">À sua espera</p>
-        <div class="pl-work">
-          <button type="button" class="pl-job text-left" :data-lead="form.status === 'POR_INICIAR'" :aria-pressed="form.status === 'POR_INICIAR'" @click="toggle('POR_INICIAR')">
-            <span class="pl-k">Por iniciar</span>
-            <AnimatedNumber class="pl-job-value" :value="metrics.waiting" :format="number" />
-            <span class="pl-job-foot"><span class="pl-muted">Recebidas, à espera de análise</span><ChevronRightIcon aria-hidden="true" /></span>
-          </button>
-          <button type="button" class="pl-job text-left" :data-lead="form.status === 'EN_PROGRESO'" :aria-pressed="form.status === 'EN_PROGRESO'" @click="toggle('EN_PROGRESO')">
-            <span class="pl-k">Em análise</span>
-            <AnimatedNumber class="pl-job-value" :value="metrics.in_progress" :format="number" />
-            <span class="pl-job-foot"><span class="pl-muted">Ensaios em execução</span><ChevronRightIcon aria-hidden="true" /></span>
-          </button>
-          <button type="button" class="pl-job text-left" :data-lead="form.status === 'EN_PAUSA'" :aria-pressed="form.status === 'EN_PAUSA'" @click="toggle('EN_PAUSA')">
-            <span class="pl-k" :class="{ 'text-[var(--pl-warn)]': metrics.on_hold && form.status !== 'EN_PAUSA' }">Em espera</span>
-            <AnimatedNumber class="pl-job-value" :value="metrics.on_hold" :format="number" />
-            <span class="pl-job-foot"><span class="pl-muted">{{ metrics.on_hold ? 'Informação em falta' : 'Nada suspenso' }}</span><ChevronRightIcon aria-hidden="true" /></span>
-          </button>
-          <component :is="lab.network_id ? Link : 'div'" :href="lab.network_id ? route('lab-network.index', lab.network_id) : undefined" class="pl-job">
-            <span class="pl-k" :class="{ 'text-[var(--pl-bad)]': stockAlerts }">Existências a repor</span>
-            <AnimatedNumber class="pl-job-value" :value="stockAlerts" :format="number" />
-            <span class="pl-job-foot"><span class="pl-muted">{{ lab.network_id ? 'Procurar na rede' : 'Posições abaixo do mínimo' }}</span><ChevronRightIcon v-if="lab.network_id" aria-hidden="true" /></span>
-          </component>
+      <div v-if="lab" class="pl-today-site">
+        <strong>{{ lab.name }}</strong>
+        <span v-if="lab.network_name">{{ lab.network_name }}</span>
+      </div>
+    </header>
+    <PendingLaboratory v-if="!lab" />
+    <template v-else>
+      <aside v-if="guide && guide.read < guide.total && !$page.props.fromGuide && !guide.dismissed" class="guide-invite">
+        <Link :href="route('users.guide')">
+          <LaboratoryIllustration class="guide-illustration" />
+          <span class="guide-copy">
+            <strong>{{ guide.revision ? 'Continuar guia' : 'Primeiros passos' }}</strong>
+            <span v-if="guide.revision">{{ guide.read }} de {{ guide.total }} lidos</span>
+            <span v-else class="guide-intro">Confirme o laboratório e prepare a sua conta.</span>
+          </span>
+          <span class="guide-link"><span>Abrir guia</span><ArrowRight aria-hidden="true" /></span>
+        </Link>
+        <button type="button" class="ds-icon-button" :disabled="reminder.processing" aria-label="Ocultar guia na página Hoje"
+          @click="reminder.transform(data => ({ ...data, lab_id: lab.id, revision: guide.revision })).patch(route('users.guide.update'), { preserveScroll: true })">
+          <X aria-hidden="true" />
+        </button>
+      </aside>
+      <p v-if="reminder.hasErrors" role="alert" class="ds-field-error">{{ Object.values(reminder.errors)[0] }}</p>
+      <DashboardGrid
+        v-if="metrics"
+        v-model:editing="arranging"
+        :blocks="todayBlocks"
+        :order="todayOrder"
+        :customised="todayCustomised"
+        :error="todayLayoutError"
+        label="a página Hoje"
+        @reorder="saveTodayLayout"
+        @reset="resetTodayLayout"
+      >
+        <template #flow>
+          <StateCells
+            :items="flow"
+            :model-value="form.status"
+            label="Filtrar as amostras da bancada"
+            @update:model-value="filter(form.status === $event ? '' : $event)"
+          />
+          <Link v-if="metrics.overdue" :href="route('vap_samples.queue', { due: 'overdue' })" class="pl-banner pl-banner-bad mt-4 justify-between">
+            <span>{{ metrics.overdue === 1 ? '1 amostra com prazo ultrapassado' : `${metrics.overdue} amostras com prazo ultrapassado` }}</span>
+            <span class="font-semibold">Ver atrasadas →</span>
+          </Link>
+        </template>
+        <template #queue>
+          <section aria-labelledby="queue-heading" :aria-busy="form.processing">
+            <div class="pl-bench-title">
+              <h2 id="queue-heading" class="pl-d3">Na sua bancada</h2>
+              <Link :href="route('vap_samples.queue')" class="pl-acc">Fila completa <ArrowRight aria-hidden="true" /></Link>
+            </div>
+            <form class="pl-filter" role="search" @submit.prevent="filter()">
+              <div class="pl-bench-search">
+                <label for="today-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Código ou nome da amostra</span></label>
+                <BaseInput id="today-search" v-model="form.search" type="search" data-bare class="pl-filter-input" placeholder="Código ou nome da amostra" maxlength="100" />
+                <button v-if="form.search || form.status" type="button" class="ds-icon-button" aria-label="Limpar filtros" @click="clearFilters"><X aria-hidden="true" /></button>
+              </div>
+              <div class="min-w-0 flex-1 sm:w-48 sm:flex-none"><BaseSelect :model-value="form.status" :options="statusOptions" aria-label="Estado da amostra" @update:model-value="filter($event)" /></div>
+              <button class="ds-button ds-button-secondary" type="submit" :disabled="form.processing">{{ form.processing ? 'A procurar…' : 'Procurar' }}</button>
+            </form>
+            <p v-if="form.hasErrors" role="alert" class="ds-field-error">{{ Object.values(form.errors)[0] }}</p>
+            <div class="pl-panel">
+              <DataTable v-if="samples.data.length" aria-labelledby="queue-heading">
+                <thead><tr><th scope="col">Código</th><th scope="col">Amostra</th><th scope="col">Estado</th><th scope="col" class="text-right">Entrega</th></tr></thead>
+                <tbody>
+                  <tr v-for="sample in samples.data" :key="sample.id">
+                    <td><Link :href="route('vap_samples.show', sample.id)" class="pl-num pl-specimen-link">{{ sample.code || 'Por atribuir' }}</Link></td>
+                    <td class="pl-specimen-name">{{ sample.name }}</td>
+                    <td><StatusChip :tone="sampleStatusTones[sample.status]">{{ sampleStatusLabels[sample.status] || sample.status }}</StatusChip></td>
+                    <td class="text-right">
+                      <span class="pl-num" :class="{ 'font-semibold text-[var(--pl-bad)]': sample.overdue }">{{ sample.report_due_on ? sampleDate(sample.report_due_on) : 'Sem data' }}</span>
+                      <StatusChip v-if="sample.overdue" tone="bad" class="ml-2">Atrasada</StatusChip>
+                      <StatusChip v-else-if="sample.urgent" tone="wait" class="ml-2">Urgente</StatusChip>
+                    </td>
+                  </tr>
+                </tbody>
+              </DataTable>
+              <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
+                <span class="pl-k">{{ form.search || form.status ? 'Nenhuma amostra neste filtro' : 'Ainda não há amostras' }}</span>
+                <p class="text-sm text-[var(--pl-muted)]">{{ form.search || form.status ? 'Experimente outro código, nome ou estado.' : 'As amostras recebidas neste laboratório aparecerão aqui.' }}</p>
+              </div>
+              <Pagination v-if="samples.total" v-bind="samples" />
+            </div>
+          </section>
+        </template>
+        <template #stock>
+          <div class="pl-bench-stock">
+            <Package aria-hidden="true" />
+            <span :class="{ 'font-semibold text-[var(--pl-bad)]': stockAlerts }">
+              {{ !stockAlerts ? 'Sem alertas de reposição' : stockAlerts === 1 ? '1 posição a repor' : `${stockAlerts} posições a repor` }}
+            </span>
+            <Link v-if="lab.network_id" :href="route('lab-network.index', lab.network_id)" class="pl-acc">Encontrar materiais na rede <ArrowRight aria-hidden="true" /></Link>
+          </div>
+        </template>
+      </DashboardGrid>
+      <section v-else aria-labelledby="area-heading" class="mt-6">
+        <h2 id="area-heading" class="pl-d3">As suas áreas de trabalho</h2>
+        <p v-if="shortcuts.length" class="mt-2 text-sm text-[var(--pl-muted)]">
+          Abra uma área para começar. Se faltar uma função, peça ao responsável do laboratório que reveja o seu acesso.
+        </p>
+        <div v-else class="mt-4 max-w-[64ch] space-y-4 border-s-4 border-[var(--pl-accent)] bg-[var(--pl-layer)] p-4">
+          <p>A sua conta ainda não tem acesso às áreas operacionais deste laboratório. Confirme o laboratório activo e peça ao responsável que reveja as suas permissões.</p>
+          <div class="flex flex-wrap gap-3">
+            <Link :href="route('users.profile')" class="ds-button ds-button-primary">Rever a minha conta</Link>
+            <Link :href="route('users.help')" class="ds-button ds-button-secondary">Manual operacional</Link>
+          </div>
         </div>
+        <ul v-if="shortcuts.length" class="mt-4 grid gap-3 md:grid-cols-2">
+          <li v-for="area in shortcuts" :key="area.key">
+            <Link :href="area.href" class="flex h-full items-center justify-between gap-4 border border-[var(--pl-line)] p-4 hover:bg-[var(--pl-layer)]">
+              <span class="grid gap-1">
+                <strong>{{ area.label }}</strong>
+                <span class="text-sm text-[var(--pl-muted)]">{{ area.sections[0].items[0].label }}</span>
+              </span>
+              <ArrowRight class="size-5 text-[var(--pl-accent-text)]" aria-hidden="true" />
+            </Link>
+          </li>
+        </ul>
+        <Link :href="route('notifications.index')" class="pl-acc mt-4">Ver notificações <ArrowRight aria-hidden="true" /></Link>
       </section>
 
-      <div class="pl-today-grid">
-        <section aria-labelledby="queue-heading" :aria-busy="form.processing">
-          <div class="mb-3.5 flex items-center justify-between gap-4"><h2 id="queue-heading" class="pl-d3">Na sua bancada</h2><Link :href="route('vap_samples.queue')" class="pl-k pl-acc">Ver fila completa →</Link></div>
-          <form class="pl-filter" @submit.prevent="filter()">
-            <label for="today-search" class="pl-filter-prompt">Filtro://</label>
-            <BaseInput id="today-search" v-model="form.search" type="search" data-bare class="pl-filter-input" placeholder="código ou nome da amostra" maxlength="100" />
-            <div class="w-48"><BaseSelect :model-value="form.status" :options="statusOptions" aria-label="Estado da amostra" @update:model-value="filter($event)" /></div>
-            <button class="ds-button ds-button-quiet" type="submit" :disabled="form.processing"><MagnifyingGlassIcon aria-hidden="true" />{{ form.processing ? 'A procurar…' : 'Procurar' }}</button>
-          </form>
-          <div class="pl-panel">
-            <DataTable v-if="samples.data.length">
-              <thead><tr><th scope="col">Código</th><th scope="col">Amostra</th><th scope="col">Estado</th><th scope="col" class="text-right">Recepção</th><th scope="col" class="text-right">Retenção até</th></tr></thead>
-              <tbody>
-                <tr v-for="sample in samples.data" :key="sample.id">
-                  <td><Link :href="route('vap_samples.show', sample.id)" class="pl-num font-medium hover:text-[var(--pl-accent-text)]">{{ sample.code || 'Por atribuir' }}</Link></td>
-                  <td class="max-w-[16rem] truncate">{{ sample.name }}</td>
-                  <td><StatusChip :tone="tones[sample.status]">{{ statuses[sample.status] || sample.status }}</StatusChip></td>
-                  <td class="pl-num text-right">{{ date(sample.received_at) }}</td>
-                  <td class="pl-num text-right">{{ date(sample.retention_due_at) }}</td>
-                </tr>
-              </tbody>
-            </DataTable>
-            <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
-              <span class="pl-k">{{ form.search || form.status ? 'Nenhuma amostra neste filtro' : 'A sua bancada está pronta' }}</span>
-              <p class="text-sm text-[var(--pl-muted)]">{{ form.search || form.status ? 'Experimente outro código, nome ou estado.' : 'As amostras recebidas neste laboratório aparecerão aqui.' }}</p>
-            </div>
-            <Pagination v-if="samples.total" v-bind="samples" />
-          </div>
-        </section>
-
-        <aside class="grid content-start gap-7" aria-label="Fluxo de trabalho">
-          <section class="pl-panel">
-            <div class="pl-panel-head"><span class="pl-k">Fluxo de trabalho</span><span class="pl-k pl-faint">Só {{ lab.name }}</span></div>
-            <button v-for="step in flow" :key="step.status" type="button" class="pl-hbar" :aria-pressed="form.status === step.status" @click="toggle(step.status)">
-              <span>{{ step.label }}</span>
-              <span class="pl-bar"><i :class="{ 'pl-bar-late': step.late && step.value }" :style="{ width: `${(step.value / flowMax) * 100}%` }" /></span>
-              <span class="pl-num text-right" :class="{ 'text-[var(--pl-warn)]': step.late && step.value }">{{ step.value }}</span>
-            </button>
-          </section>
-          <section>
-            <h2 class="pl-d3 mb-3.5">Precisa da sua atenção</h2>
-            <div class="pl-panel">
-              <button type="button" class="pl-row w-full text-left" :disabled="!metrics.on_hold" @click="filter('EN_PAUSA')">
-                <span>{{ metrics.on_hold ? `${metrics.on_hold} amostras em espera` : 'Nenhuma amostra em espera' }}<span class="block text-[12.5px] text-[var(--pl-muted)]">{{ metrics.on_hold ? 'Confirme a informação em falta antes de continuar.' : 'As amostras com trabalho suspenso aparecerão aqui.' }}</span></span>
-                <StatusChip :tone="metrics.on_hold ? 'wait' : 'ok'">{{ metrics.on_hold ? 'A rever' : 'Em dia' }}</StatusChip>
-              </button>
-              <component :is="lab.network_id ? Link : 'div'" :href="lab.network_id ? route('lab-network.index', lab.network_id) : undefined" class="pl-row">
-                <span>{{ stockAlerts ? `${stockAlerts} posições de existências a repor` : 'Materiais sem alertas de reposição' }}<span class="block text-[12.5px] text-[var(--pl-muted)]">{{ lab.network_id ? 'Encontrar materiais na rede de laboratórios.' : 'Consulte o inventário do laboratório.' }}</span></span>
-                <StatusChip :tone="stockAlerts ? 'bad' : 'ok'">{{ stockAlerts ? 'Repor' : 'Apto' }}</StatusChip>
-              </component>
-            </div>
-          </section>
-        </aside>
+      <div v-if="!metrics && hasPermission('view_inventory')" class="pl-bench-stock">
+        <Package aria-hidden="true" />
+        <span :class="{ 'font-semibold text-[var(--pl-bad)]': stockAlerts }">
+          {{ !stockAlerts ? 'Sem alertas de reposição' : stockAlerts === 1 ? '1 posição a repor' : `${stockAlerts} posições a repor` }}
+        </span>
+        <Link v-if="lab.network_id" :href="route('lab-network.index', lab.network_id)" class="pl-acc">Encontrar materiais na rede <ArrowRight aria-hidden="true" /></Link>
       </div>
-    </div>
+    </template>
   </div>
 </template>
+
+<style scoped>
+.guide-invite, .guide-invite a, .guide-link { display: flex; align-items: center; gap: 16px; }
+.guide-invite {
+  margin-bottom: 16px;
+  padding-inline: 16px 8px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--paper) 20%, transparent);
+}
+.guide-invite a { flex: 1; padding-block: 8px; color: inherit; font-size: var(--type-body); }
+.guide-invite a:hover .guide-link { text-decoration: underline; text-underline-offset: 4px; }
+.guide-invite button { flex: none; color: inherit; }
+.guide-invite button:hover { background: color-mix(in srgb, var(--paper) 12%, transparent); }
+.guide-invite :focus-visible { outline: 2px solid var(--paper); outline-offset: -4px; }
+.guide-illustration { flex: none; width: 112px; height: auto; }
+.guide-copy { display: grid; gap: 4px; }
+.guide-copy strong { font-size: var(--type-lead); }
+.guide-copy > span { color: color-mix(in srgb, var(--paper) 84%, var(--ink)); }
+.guide-link { margin-left: auto; gap: 8px; font-weight: 600; white-space: nowrap; }
+.guide-link svg, .guide-invite button svg { width: 16px; height: 16px; }
+@media (max-width: 960px) {
+  .guide-invite { padding-inline: 8px 4px; }
+  .guide-invite, .guide-invite a { gap: 8px; }
+  .guide-invite a { min-height: 64px; }
+  .guide-illustration { width: 80px; stroke-width: 1.5; }
+  .guide-link > span, .guide-intro { display: none; }
+  .guide-copy { gap: 0; }
+  .guide-copy > span { font-size: var(--type-caption); }
+}
+@media (max-width: 600px) {
+  .pl-today-head > div:first-child { display: flex; flex-wrap: wrap-reverse; align-items: baseline; gap: 4px 12px; }
+  .pl-today-date { order: 1; margin: 0; font-size: var(--type-caption); }
+  .pl-today-date svg { display: none; }
+}
+@media (max-width: 359px) {
+  .guide-illustration { width: 48px; }
+}
+</style>

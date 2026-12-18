@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
-import { useToast } from 'vue-toastification'
+import toast from '@/Stores/toast'
 import axios from 'axios'
 import { usePage } from '@inertiajs/vue3'
 import { trans } from 'laravel-vue-i18n';
@@ -69,7 +69,6 @@ export interface File {
 
 export const useFileStore = defineStore('files', () => {
   const page = usePage()
-  const toast = useToast()
   const files = ref<File[]>([])
   const currentFolder = ref<string | null>(null)
   const selectedItems = ref<Set<string>>(new Set())
@@ -398,7 +397,6 @@ async function initializeStore() {
 
       const uploadedFile = formData.get('file')
       const fileName = uploadedFile instanceof File ? uploadedFile.name : String(uploadedFile)
-      // toast.success(`File "${fileName}" uploaded successfully`)
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.file_uploaded') + ' - ' + fileName)
     } catch (error: any) {
       if (error.response?.status === 409) {
@@ -420,7 +418,6 @@ async function initializeStore() {
       }
       const uploadedFile = formData.get('file')
       const fileName = uploadedFile instanceof File ? uploadedFile.name : String(uploadedFile)
-      // toast.error(`Failed to upload "${fileName}"`)
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_uploading_file') + ' - ' + fileName)
       reportDevError('Error uploading file:', error)
       throw error
@@ -468,7 +465,6 @@ async function uploadFolder(folderHandle: FileSystemDirectoryHandle) {
         }
       }
 
-      // toast.success(`Folder "${folderHandle.name}" uploaded successfully`)
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.folder_uploaded') + ' - ' + folderHandle.name)
     } catch (error) {
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_uploading_folder'))
@@ -497,7 +493,6 @@ async function confirmOverride() {
         const newFile = mapFileRecord(response.data)
         replaceFileRecord(newFile)
 
-        // toast.success('File overridden successfully')
         toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.file_override'))
       }
     } catch (error) {
@@ -519,11 +514,9 @@ async function confirmOverride() {
       const response = await axios.put(`/api/files/${id}/rename`, { name: newName })
       const renamedFile = mapFileRecord(response.data)
       replaceFileRecord(renamedFile)
-      // toast.success('Item renamed successfully')
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.item_renamed') + ' - ' + newName)
     } catch (error: any) {
       if (error.response?.status === 409) {
-        // toast.error('An item with this name already exists')
         toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_item_already_exists'))
       } else {
         toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_renaming_item'))
@@ -537,14 +530,11 @@ async function confirmOverride() {
       const response = await axios.put(`/api/files/${id}/move`, { parent_id: newParentId })
       const movedFile = mapFileRecord(response.data)
       replaceFileRecord(movedFile)
-      // toast.success('Item moved successfully')
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.item_moved'))
     } catch (error: any) {
       if (error.response?.status === 409) {
-        // toast.error('An item with this name already exists in the destination folder')
         toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_item_already_exists'))
       } else {
-        // toast.error('Failed to move item')
         toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_moving_item'))
       }
       reportDevError('Error moving item:', error)
@@ -559,10 +549,8 @@ async function confirmOverride() {
         file.archived = true
         file.archivedAt = new Date()
       }
-      // toast.success('Item archived successfully')
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.item_archived'))
     } catch (error) {
-      // toast.error('Failed to archive item')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_archiving_item'))
       reportDevError('Error archiving item:', error)
     }
@@ -576,10 +564,8 @@ async function confirmOverride() {
         file.archived = false
         file.archivedAt = undefined
       }
-      // toast.success('Item restored successfully')
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.item_unarchived'))
     } catch (error) {
-      // toast.error('Failed to restore item')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_restoring_item'))
       reportDevError('Error restoring item:', error)
     }
@@ -589,7 +575,6 @@ async function confirmOverride() {
     try {
       await axios.delete(`/api/files/${id}`)
       files.value = files.value.filter(f => f.id !== id)
-      // toast.success('Item deleted permanently')
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.item_deleted'))
     } catch (error: any) {
       // A refusal carries its reason (a folder that still has documents): show it.
@@ -607,10 +592,8 @@ async function confirmOverride() {
         access_level: accessLevel
       })
       replaceFileRecord(mapFileRecord(response.data))
-      // toast.success('Item shared successfully')
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.item_shared'))
     } catch (error) {
-      // toast.error('Failed to share item')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_sharing_item'))
       reportDevError('Error sharing item:', error)
     }
@@ -620,10 +603,8 @@ async function confirmOverride() {
     try {
       const response = await axios.post(`/api/files/${fileId}/versions/${versionId}/restore`)
       replaceFileRecord(mapFileRecord(response.data))
-      // toast.success('Version restored successfully')
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.version_restored'))
     } catch (error) {
-      // toast.error('Failed to restore version')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_restoring_version'))
       reportDevError('Error restoring version:', error)
     }
@@ -651,7 +632,6 @@ async function confirmOverride() {
       return newFolder
     } catch (error: any) {
       if (error.response?.status !== 409) {
-        // toast.error('Failed to create folder')
         toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_creating_folder'))
         reportDevError('Error creating folder:', error)
       }
@@ -679,10 +659,8 @@ async function confirmOverride() {
       link.remove()
       window.URL.revokeObjectURL(url)
 
-      // toast.success(`File "${file.name}" downloaded successfully`)
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.file_downloaded') + ' - ' + file.name)
     } catch (error) {
-      // toast.error('Failed to download file')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_downloading_file'))
       reportDevError('Error downloading file:', error)
     }
@@ -698,10 +676,8 @@ async function confirmOverride() {
           tags: normalizeTags(response.data.tags),
         })
       }
-      // toast.success('Tags updated successfully')
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.tags_updated'))
     } catch (error) {
-      // toast.error('Failed to update tags')
       toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_updating_tags'))
       reportDevError('Error updating tags:', error)
     }
@@ -733,14 +709,11 @@ async function confirmOverride() {
       const movedFile = mapFileRecord(response.data)
       replaceFileRecord(movedFile)
 
-      // toast.success(`${file.name} moved successfully`)
       toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.file_moved') + ' - ' + file.name)
     } catch (error: any) {
       if (error.response?.status === 409) {
-        // toast.error('A file with the same name already exists in the destination folder')
         toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_file_already_exists'))
       } else {
-        // toast.error('Failed to move file')
         toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_moving_file'))
         reportDevError('Error moving file:', error)
       }

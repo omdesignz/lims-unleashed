@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Enums\Orders\InventoryOrderItemStatus;
 use App\Enums\Orders\InventoryOrderTrackingStatus;
+use App\Events\InventoryOrderUpdatedEvent;
+use App\Http\Requests\InventoryOrderRequest;
 use App\Models\Inventory;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemSupplier;
@@ -19,14 +21,16 @@ use App\Support\InventoryQuantity;
 use App\Support\PdfResponse;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Inertia\Response;
 use PDF;
 
 class VAPInventoryOrderController extends Controller
@@ -39,80 +43,73 @@ class VAPInventoryOrderController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index(Request $request)
+    public function index(Request $request): Response
     {
+        abort_unless($request->user()->can('view_iorders'), 403);
         $labId = $this->laboratoryAccess->activeLabId();
-        $query = InventoryOrder::forLaboratory($labId)->with(['supplier'])
-            ->withCount(['items as items_count'])
-            ->withSum('items as total_amount', 'total_price')
-            ->select('i_orders.*')
-            ->addSelect([
-                'earliest_expected_date' => InventoryOrderDetail::select('expected_date')
-                    ->whereColumn('order_id', 'i_orders.id')
-                    ->orderBy('expected_date')
-                    ->limit(1),
-            ]);
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', Rule::enum(InventoryOrderTrackingStatus::class)],
+            'supplier_id' => ['nullable', 'integer'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $filters['sort_by'] = in_array($request->input('sort_by'), ['created_at', 'date', 'reference'], true)
+            ? $request->input('sort_by') : 'created_at';
+        $filters['sort_direction'] = $request->input('sort_direction') === 'asc' ? 'asc' : 'desc';
+        $archived = $request->boolean('archived') || $request->input('filter') === 'trashed';
+        $register = InventoryOrder::forLaboratory($labId)->when($archived, fn ($query) => $query->onlyTrashed());
 
-        // Apply filters
+        $query = (clone $register)->select('i_orders.*')
+            ->with(['supplier.assessments' => fn ($query) => $query->where('lab_id', $labId)->latest('assessment_date')->latest('id')->limit(1)])
+            ->withCount('items')
+            ->withMin('items as earliest_expected_date', 'expected_date');
         if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('seq', 'like', "%{$search}%")
-                    ->orWhere('reference', 'like', "%{$search}%")
-                    ->orWhere('obs', 'like', "%{$search}%")
-                    ->orWhereHas('items.item', function ($q2) use ($search) {
-                        $q2->where('name', 'like', "%{$search}%")
-                            ->orWhere('code', 'like', "%{$search}%");
-                    });
+            $term = '%'.$filters['search'].'%';
+            $query->where(function ($query) use ($term): void {
+                $query->where('seq', 'ilike', $term)
+                    ->orWhere('reference', 'ilike', $term)
+                    ->orWhere('obs', 'ilike', $term)
+                    ->orWhereHas('supplier', fn ($supplier) => $supplier->where('name', 'ilike', $term))
+                    ->orWhereHas('items.item', fn ($item) => $item->where('name', 'ilike', $term)->orWhere('code', 'ilike', $term));
             });
         }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
+        foreach (['status', 'supplier_id'] as $field) {
+            if ($request->filled($field)) {
+                $query->where($field, $filters[$field]);
+            }
         }
-
-        if ($request->filled('supplier_id')) {
-            $query->where('supplier_id', $request->supplier_id);
-        }
-
         if ($request->filled('date_from')) {
-            $query->whereDate('date', '>=', $request->date_from);
+            $query->where('date', '>=', $filters['date_from']);
         }
-
         if ($request->filled('date_to')) {
-            $query->whereDate('date', '<=', $request->date_to);
+            $query->where('date', '<=', $filters['date_to']);
         }
-
-        // Apply sorting
-        $sortBy = in_array($request->input('sort_by'), ['created_at', 'date', 'reference'], true) ? $request->input('sort_by') : 'created_at';
-        $sortDirection = $request->input('sort_direction') === 'asc' ? 'asc' : 'desc';
-        $query->orderBy($sortBy, $sortDirection);
-
-        // Get stats for the dashboard
+        $counts = (clone $register)->toBase()->selectRaw('upper(status) as status_key, count(*) as aggregate')
+            ->groupByRaw('upper(status)')->pluck('aggregate', 'status_key');
+        $totals = (clone $register)->where('status', '<>', InventoryOrderTrackingStatus::CANCELLED)
+            ->toBase()->selectRaw("coalesce(nullif(currency, ''), 'AOA') as unit, sum(total_amount) as amount")
+            ->groupBy('unit')->orderBy('unit')->pluck('amount', 'unit');
         $stats = [
-            'total_orders' => InventoryOrder::forLaboratory($labId)->count(),
-            'pending_orders' => InventoryOrder::forLaboratory($labId)->whereRaw('upper(status) = ?', ['PENDING'])->count(),
-            'orders_today' => InventoryOrder::forLaboratory($labId)->whereDate('date', today())->count(),
-            'total_value' => InventoryOrder::forLaboratory($labId)->whereRaw('upper(status) <> ?', ['CANCELLED'])
-                ->sum('total_amount'),
-            'open_items' => InventoryOrderDetail::query()->whereRaw('upper(status) in (?, ?, ?)', ['PENDING', 'ORDERED', 'PARTIALLY_RECEIVED'])
-                ->where('lab_id', $labId)
-                ->count(),
-            'by_status' => InventoryOrder::forLaboratory($labId)
-                ->toBase()
-                ->selectRaw('upper(status) as status_key, count(*) as aggregate')
-                ->groupByRaw('upper(status)')
-                ->pluck('aggregate', 'status_key')
-                ->map(fn ($count): int => (int) $count),
+            'total_orders' => $counts->sum(),
+            'pending_orders' => $counts->get('PENDING', 0),
+            'orders_today' => (clone $register)->where('date', today())->count(),
+            'total_value' => $totals->count() > 1 ? null : ($totals->first() ?? 0),
+            'by_currency' => $totals,
+            'open_items' => InventoryOrderDetail::whereIn('order_id', (clone $register)->select('id'))
+                ->whereIn('status', ['PENDING', 'ORDERED', 'PARTIALLY_RECEIVED'])->count(),
+            'by_status' => $counts,
         ];
 
-        $orders = $query->paginate(15)->withQueryString();
+        $orders = $query->orderBy($filters['sort_by'], $filters['sort_direction'])
+            ->orderByDesc('id')->paginate(15)->withQueryString();
         $nonConformitiesAvailable = $this->nonConformitiesAvailable();
         $receptionNonConformityLookup = $this->receptionNonConformityLookup($orders->getCollection()->pluck('id'), $nonConformitiesAvailable);
 
         $orders->setCollection(
             $orders->getCollection()->map(function (InventoryOrder $order) use ($receptionNonConformityLookup) {
                 $order->setRelation('supplier', $this->decorateSupplierWithAssessment($order->supplier));
+                $order->supplier?->unsetRelation('assessments');
                 $order->setAttribute(
                     'reception_non_conformity_summary',
                     $receptionNonConformityLookup[$order->id] ?? [
@@ -132,7 +129,8 @@ class VAPInventoryOrderController extends Controller
         return Inertia::render('VAPInventory/Orders/Index', [
             'orders' => $orders,
             'suppliers' => $suppliers,
-            'filters' => $request->only(['search', 'status', 'supplier_id', 'date_from', 'date_to', 'sort_by', 'sort_direction']),
+            'filters' => $filters,
+            'archived' => $archived,
             'stats' => $stats,
             'nonConformitiesAvailable' => $nonConformitiesAvailable,
             'receivingAbilities' => $this->receivingAbilities(),
@@ -142,144 +140,22 @@ class VAPInventoryOrderController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create()
+    public function create(): Response
     {
-        $items = InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())->active()->with(['category', 'unit', 'inventory'])
-            ->select('id', 'name', 'code', 'category_id', 'unit_id', 'last_purchase_price', 'standard_cost')
-            // ->where('is_active', true)
-            ->get();
+        abort_unless(auth()->user()->can('add_iorders'), 403);
 
-        $suppliers = $this->supplierOptions();
-
-        $warehouses = InventoryItemWarehouse::where('lab_id', $this->laboratoryAccess->activeLabId())->select('id', 'name')
-            ->active()
-            ->get();
-
-        return Inertia::render('VAPInventory/Orders/Create', [
-            'items' => $items,
-            'suppliers' => $suppliers,
-            'warehouses' => $warehouses,
-        ]);
+        return Inertia::render('VAPInventory/Orders/Create', $this->formOptions());
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    public function store(InventoryOrderRequest $request): RedirectResponse
     {
-        $labId = $this->laboratoryAccess->activeLabId();
-        // dd(request()->all());
-
-        if ($request->has('status')) {
-            $request->merge([
-                'status' => strtoupper($request->status),
-            ]);
-        }
-
-        if ($request->has('order_items')) {
-            $request->merge([
-                'order_items' => collect($request->order_items)->map(function ($item) {
-                    return [
-                        'item_id' => $item['item_id'],
-                        'qty' => $item['qty'],
-                        'expected_date' => $item['expected_date'],
-                        'warehouse_id' => $item['warehouse_id'],
-                        'status' => strtoupper($item['status']),
-                        'unit_price' => $item['unit_price'],
-                    ];
-                })->toArray(),
-            ]);
-        }
-
-        $request->validate([
-            'supplier_id' => 'required|exists:i_suppliers,id',
-            'date' => 'required|date',
-            'reference' => 'nullable|string|max:255',
-            'status' => ['required', Rule::enum(InventoryOrderTrackingStatus::class)],
-            'obs' => 'nullable|string|max:500',
-            'currency' => 'nullable|string|size:3',
-            'order_items' => 'required|array|min:1',
-            'order_items.*.item_id' => ['required', 'integer', Rule::exists('i_items', 'id')->where('lab_id', $labId)->whereNotNull('unit_id')->whereNull('deleted_at')],
-            'order_items.*.qty' => 'required|numeric|decimal:0,4|min:0.0001',
-            'order_items.*.warehouse_id' => ['required', 'integer', Rule::exists('i_warehouses', 'id')->where('lab_id', $labId)->whereNull('deleted_at')],
-            'order_items.*.expected_date' => 'nullable|date|after_or_equal:date',
-            'order_items.*.unit_price' => 'required|numeric|min:0|decimal:0,4',
-            'order_items.*.status' => ['nullable', Rule::enum(InventoryOrderItemStatus::class)],
-        ]);
-
-        $supplier = InventoryItemSupplier::findOrFail($request->supplier_id);
-        $supplierAssessmentBlocker = $this->supplierAssessmentBlocker($supplier);
-
-        if ($supplierAssessmentBlocker !== null) {
-            return redirect()->back()
-                ->withInput()
-                ->with('error', $supplierAssessmentBlocker);
-        }
-
-        DB::beginTransaction();
-
-        try {
-            $currency = $request->currency ?? $supplier->currency ?? 'USD';
-
-            // Create the order
-            $order = InventoryOrder::create([
-                'lab_id' => $labId,
-                'date' => $request->date,
-                'user_id' => auth()->id(),
-                'supplier_id' => $request->supplier_id,
-                'order_year' => now()->format('Y'),
-                'obs' => $request->obs,
-                'status' => InventoryOrderTrackingStatus::from($request->status),
-                'currency' => $currency,
-            ]);
-
-            // Create order items
-            foreach ($request->order_items as $item) {
-                $unitPrice = $item['unit_price'];
-
-                InventoryOrderDetail::create([
-                    'order_id' => $order->id,
-                    'item_id' => $item['item_id'],
-                    'qty' => $item['qty'],
-                    'unit_price' => $unitPrice,
-                    'warehouse_id' => $item['warehouse_id'],
-                    'expected_date' => $item['expected_date'] ?? null,
-                    'status' => InventoryOrderItemStatus::from($item['status']) ?? InventoryOrderItemStatus::PENDING,
-                    'currency' => $currency,
-                ]);
-
-                // Update item's last purchase price
-                $this->updateItemPurchasePrice($item['item_id'], $unitPrice);
-            }
-
-            // Update order total amount
-            $order->update(['total_amount' => $order->items()->sum('total_price')]);
-
-            DB::commit();
-
-            $response = redirect()->route('vap-inventory.orders.show', $order->id)
-                ->with('success', 'Pedido de compra criado com sucesso.');
-
-            if ($warning = $this->supplierAssessmentWarning($supplier)) {
-                $response->with('warning', $warning);
-            }
-
-            return $response;
-        } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error('Failed to create order: '.$e->getMessage());
-
-            return redirect()->back()
-                ->with('error', 'Não foi possível criar o pedido de compra.');
-        }
+        return $this->saveOrder($request, new InventoryOrder);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(InventoryOrder $order)
+    public function show(InventoryOrder $order): Response
     {
         $this->ensureOwnedOrder($order);
+        abort_unless(auth()->user()->can('view_iorders'), 403);
         $order->load([
             'supplier',
             'user',
@@ -357,62 +233,11 @@ class VAPInventoryOrderController extends Controller
             ],
         ]);
     }
-    // public function show(InventoryOrder $order)
-    // {
-    //     $order->load([
-    //         'supplier',
-    //         'user',
-    //         'items' => function ($query) {
-    //             $query->with(['item', 'warehouse']);
-    //         }
-    //     ]);
 
-    //     // Calculate received quantity for each item
-    //     $order->items->each(function ($item) {
-    //         // Get total received quantity from inventory transactions
-    //         $receivedQty = InventoryTransaction::where('item_id', $item->item_id)
-    //             ->whereHas('type', function ($query) {
-    //                 $query->where('code', 'RECEIPT');
-    //             })
-    //             ->whereHas('inventory', function ($query) use ($item) {
-    //                 $query->where('warehouse_id', $item->warehouse_id);
-    //             })
-    //             ->where('notes', 'LIKE', '%Order #' . $item->order_id . '%')
-    //             ->sum('qty');
-
-    //         $item->received_qty = (int) $receivedQty;
-
-    //         // Update item status based on received quantity
-    //         if ($item->received_qty >= $item->qty) {
-    //             $item->status = InventoryOrderItemStatus::RECEIVED;
-    //         } elseif ($item->received_qty > 0) {
-    //             $item->status = InventoryOrderItemStatus::PARTIALLY_RECEIVED;
-    //         }
-    //     });
-
-    //     // Calculate order summary
-    //     $order->item_count = $order->items->count();
-    //     $order->total_quantity = $order->items->sum('qty');
-    //     $order->received_quantity = $order->items->sum('received_qty');
-    //     $order->total_amount = $order->items->sum('total_price');
-    //     $order->received_amount = $order->items->sum(function ($item) {
-    //         if ($item->unit_price && $item->received_qty) {
-    //             return $item->unit_price * $item->received_qty;
-    //         }
-    //         return 0;
-    //     });
-
-    //     return Inertia::render('VAPInventory/Orders/Show', [
-    //         'order' => $order,
-    //     ]);
-    // }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(InventoryOrder $order)
+    public function edit(InventoryOrder $order): Response|RedirectResponse
     {
         $this->ensureOwnedOrder($order);
+        abort_unless(auth()->user()->can('edit_iorders'), 403);
         // Only allow editing of pending or approved orders
         if (! in_array($order->status, [InventoryOrderTrackingStatus::PENDING, InventoryOrderTrackingStatus::APPROVED])) {
             return redirect()->route('vap-inventory.orders.show', $order->id)
@@ -426,193 +251,140 @@ class VAPInventoryOrderController extends Controller
                 ->select('id', 'name'),
         ]);
 
-        // Get received quantity for each item
-        $order->items->each(function ($item) {
-            $item->received_qty = $this->getReceivedQuantity($item);
-        });
-
-        $items = InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())->active()->with(['category', 'unit'])
-            ->select('id', 'name', 'code', 'category_id', 'unit_id', 'last_purchase_price', 'standard_cost')
-            ->get();
-
-        $suppliers = $this->supplierOptions();
-
-        $warehouses = InventoryItemWarehouse::where('lab_id', $this->laboratoryAccess->activeLabId())->active()->select('id', 'name')
-            ->get();
-
         return Inertia::render('VAPInventory/Orders/Edit', [
             'order' => $order,
-            'items' => $items,
-            'suppliers' => $suppliers,
-            'warehouses' => $warehouses,
+            ...$this->formOptions(),
         ]);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, InventoryOrder $order)
+    /** @return array<string, mixed> */
+    private function formOptions(): array
     {
-        $this->ensureOwnedOrder($order);
         $labId = $this->laboratoryAccess->activeLabId();
-        // Only allow updating of pending or approved orders
-        if (! in_array($order->status, [InventoryOrderTrackingStatus::PENDING, InventoryOrderTrackingStatus::APPROVED])) {
-            return redirect()->route('vap-inventory.orders.show', $order->id)
-                ->with('error', 'Apenas os pedidos pendentes ou aprovados podem ser actualizados.');
-        }
 
-        $request->validate([
-            'supplier_id' => 'required|exists:i_suppliers,id',
-            'date' => 'required|date',
-            'reference' => 'nullable|string|max:255',
-            'status' => ['required', Rule::enum(InventoryOrderTrackingStatus::class)],
-            'obs' => 'nullable|string|max:500',
-            'currency' => 'nullable|string|size:3',
-            'order_items' => 'required|array|min:1',
-            'order_items.*.id' => [
-                'bail',
-                'nullable',
-                'integer',
-                'distinct',
-                Rule::exists('i_order_details', 'id')
-                    ->where('order_id', $order->id)
-                    ->whereNull('deleted_at'),
-            ],
-            'order_items.*.item_id' => ['required', 'integer', Rule::exists('i_items', 'id')->where('lab_id', $labId)->whereNotNull('unit_id')->whereNull('deleted_at')],
-            'order_items.*.qty' => 'required|numeric|decimal:0,4|min:0.0001',
-            'order_items.*.warehouse_id' => ['required', 'integer', Rule::exists('i_warehouses', 'id')->where('lab_id', $labId)->whereNull('deleted_at')],
-            'order_items.*.expected_date' => 'nullable|date|after_or_equal:date',
-            'order_items.*.unit_price' => 'required|numeric|min:0|decimal:0,4',
-            'order_items.*.received_qty' => 'nullable|numeric|decimal:0,4|min:0',
-        ]);
+        return [
+            'items' => InventoryItem::forLaboratory($labId)->active()
+                ->whereNotNull('unit_id')->with([
+                    'category', 'unit',
+                    'inventory' => fn ($query) => $query->where('lab_id', $labId)
+                        ->select('item_id', 'warehouse_id', 'qty_available'),
+                ])
+                ->orderBy('name')->get(['id', 'name', 'code', 'category_id', 'unit_id', 'last_purchase_price', 'standard_cost']),
+            'suppliers' => $this->supplierOptions(),
+            'warehouses' => InventoryItemWarehouse::where('lab_id', $labId)->active()
+                ->orderBy('name')->get(['id', 'name']),
+        ];
+    }
 
-        $supplier = InventoryItemSupplier::findOrFail($request->supplier_id);
-        $supplierAssessmentBlocker = $this->supplierAssessmentBlocker($supplier);
+    public function update(InventoryOrderRequest $request, InventoryOrder $order): RedirectResponse
+    {
+        return $this->saveOrder($request, $order);
+    }
 
-        if ($supplierAssessmentBlocker !== null) {
-            return redirect()->back()
-                ->withInput()
-                ->with('error', $supplierAssessmentBlocker);
-        }
+    private function saveOrder(InventoryOrderRequest $request, InventoryOrder $order): RedirectResponse
+    {
+        $data = $request->validated();
+        $labId = $this->laboratoryAccess->activeLabId();
+        $permission = $order->exists ? 'edit_iorders' : 'add_iorders';
+        $userId = $request->user()->id;
 
-        DB::beginTransaction();
+        return DB::transaction(function () use ($order, $labId, $permission, $userId, $data): RedirectResponse {
+            $this->mutationAccess->operator($userId, $labId, $permission);
+            $editing = $order->exists;
+            if ($editing) {
+                $order = InventoryOrder::forLaboratory($labId)->lockForUpdate()->findOrFail($order->id);
+                if (! in_array($order->status, [InventoryOrderTrackingStatus::PENDING, InventoryOrderTrackingStatus::APPROVED], true)) {
+                    return to_route('vap-inventory.orders.show', $order)->with('error', 'O estado actual do pedido já não permite alterações.');
+                }
+            } else {
+                $order->fill(['lab_id' => $labId, 'user_id' => $userId, 'order_year' => now()->year]);
+            }
 
-        try {
-            // Get supplier currency if changed
-            $currency = $request->currency ?? $order->currency;
+            $supplier = InventoryItemSupplier::query()->lockForUpdate()->findOrFail($data['supplier_id']);
+            $assessment = $supplier->assessments()->where('lab_id', $labId)
+                ->latest('assessment_date')->latest('id')->lockForUpdate()->first();
+            if ($assessment && (in_array($assessment->status, ['rejected', 'suspended'], true)
+                || ($assessment->risk_level === 'critical' && ! $assessment->approved_supplier))) {
+                $message = 'O fornecedor está bloqueado ou tem risco crítico sem aprovação. Reveja a avaliação antes de emitir o pedido.';
 
-            // Update the order
-            $order->update([
-                'date' => $request->date,
-                'supplier_id' => $request->supplier_id,
-                'reference' => $request->reference,
-                'status' => InventoryOrderTrackingStatus::from($request->status),
-                'obs' => $request->obs,
+                return back()->withInput()->withErrors(['supplier_id' => $message])->with('error', $message);
+            }
+
+            $lines = $editing ? $order->items()->lockForUpdate()->get()->keyBy('id') : collect();
+            if ($lines->contains(fn (InventoryOrderDetail $line): bool => InventoryQuantity::compare($line->received_qty, 0) > 0)) {
+                throw ValidationException::withMessages(['order_items' => 'O pedido tem recepções registadas. Não é possível alterar as linhas.']);
+            }
+            $currency = $data['currency'] ?? $order->currency ?? $supplier->currency ?? 'AOA';
+            $previousStatus = $order->status;
+            $order->fill([
+                'date' => $data['date'],
+                'supplier_id' => $supplier->id,
+                'status' => $data['status'],
+                'obs' => $data['obs'] ?? null,
                 'currency' => $currency,
             ]);
+            if (! $order->save()) {
+                throw ValidationException::withMessages(['order_items' => 'Não foi possível guardar o pedido.']);
+            }
 
-            // Get existing item IDs
-            $existingItemIds = $order->items->pluck('id')->toArray();
-            $updatedItemIds = [];
+            $items = InventoryItem::forLaboratory($labId)->active()->whereNotNull('unit_id')
+                ->whereIn('id', array_column($data['order_items'], 'item_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $warehouses = InventoryItemWarehouse::where('lab_id', $labId)->active()
+                ->whereIn('id', array_column($data['order_items'], 'warehouse_id'))->orderBy('id')->lockForUpdate()->pluck('id')->flip();
 
-            // Update or create order items
-            foreach ($request->order_items as $itemData) {
-                if (isset($itemData['id'])) {
-                    // Update existing item
-                    $item = $order->items()->findOrFail($itemData['id']);
+            foreach ($data['order_items'] as $index => $values) {
+                $item = $items->get($values['item_id']);
+                if (! $item || ! $warehouses->has($values['warehouse_id'])) {
+                    throw ValidationException::withMessages(["order_items.$index.item_id" => 'O artigo ou armazém já não está disponível.']);
+                }
+                $line = isset($values['id']) ? $lines->pull($values['id']) : $order->items()->make();
+                if (! $line) {
+                    throw ValidationException::withMessages(["order_items.$index.id" => 'A linha já foi alterada. Reabra o pedido.']);
+                }
 
-                    $receivedQty = $this->getReceivedQuantity($item);
-
-                    // Check if item has been received
-                    if ($receivedQty > 0) {
-                        // Can't change item if it has been received
-                        if ($item->item_id != $itemData['item_id'] ||
-                            $item->warehouse_id != $itemData['warehouse_id']) {
-                            throw new \Exception('Não é possível alterar o artigo ou o armazém de artigos já recebidos.');
-                        }
-                    }
-
-                    // Check quantity is not less than received quantity
-                    if ($itemData['qty'] < $receivedQty) {
-                        throw new \Exception('A quantidade não pode ser inferior à quantidade recebida.');
-                    }
-
-                    $unitPrice = $itemData['unit_price'];
-
-                    $item->update([
-                        'item_id' => $itemData['item_id'],
-                        'qty' => $itemData['qty'],
-                        'unit_price' => $unitPrice,
-                        'warehouse_id' => $itemData['warehouse_id'],
-                        'expected_date' => $itemData['expected_date'] ?? null,
-                        'currency' => $currency,
-                    ]);
-
-                    $updatedItemIds[] = $itemData['id'];
-
-                    // Update item's last purchase price if changed
-                    if ($item->wasChanged('unit_price')) {
-                        $this->updateItemPurchasePrice($itemData['item_id'], $unitPrice);
-                    }
-                } else {
-                    // Create new item
-                    $unitPrice = $itemData['unit_price'];
-
-                    InventoryOrderDetail::create([
-                        'order_id' => $order->id,
-                        'item_id' => $itemData['item_id'],
-                        'qty' => $itemData['qty'],
-                        'unit_price' => $unitPrice,
-                        'warehouse_id' => $itemData['warehouse_id'],
-                        'expected_date' => $itemData['expected_date'] ?? null,
-                        'status' => 'pending',
-                        'currency' => $currency,
-                    ]);
-
-                    // Update item's last purchase price
-                    $this->updateItemPurchasePrice($itemData['item_id'], $unitPrice);
+                $line->fill([
+                    'item_id' => $item->id,
+                    'qty' => $values['qty'],
+                    'unit_price' => $values['unit_price'],
+                    'warehouse_id' => $values['warehouse_id'],
+                    'expected_date' => $values['expected_date'] ?? null,
+                    'actual_date' => $values['actual_date'] ?? $line->actual_date,
+                    'status' => $order->status === InventoryOrderTrackingStatus::CANCELLED
+                        ? InventoryOrderItemStatus::CANCELLED
+                        : ($line->status ?? $values['status'] ?? InventoryOrderItemStatus::PENDING),
+                    'currency' => $currency,
+                ]);
+                $priceChanged = ! $line->exists || $line->isDirty(['item_id', 'unit_price']);
+                if (! $line->save() || ($priceChanged && ! $item->update(['last_purchase_price' => $line->unit_price]))) {
+                    throw ValidationException::withMessages(["order_items.$index.item_id" => 'Não foi possível guardar o artigo. O pedido não foi alterado.']);
+                }
+            }
+            foreach ($lines as $line) {
+                if (! $line->delete()) {
+                    throw ValidationException::withMessages(['order_items' => 'Não foi possível retirar o artigo.']);
                 }
             }
 
-            // Delete items that were removed
-            $itemsToDelete = array_diff($existingItemIds, $updatedItemIds);
-            if (! empty($itemsToDelete)) {
-                // Check if any of these items have been received
-                foreach ($itemsToDelete as $itemId) {
-                    $item = $order->items()->findOrFail($itemId);
-                    $receivedQty = $this->getReceivedQuantity($item);
-
-                    if ($receivedQty > 0) {
-                        throw new \Exception('Não é possível eliminar artigos já recebidos.');
-                    }
-                }
-
-                $order->items()->whereIn('id', $itemsToDelete)->delete();
+            $order->total_amount = $order->items()->sum('total_price');
+            if (! $order->save()) {
+                throw ValidationException::withMessages(['order_items' => 'Não foi possível confirmar o total do pedido.']);
             }
+            $this->mutationAccess->operator($userId, $labId, $permission);
 
-            // Update order total amount
-            $order->update(['total_amount' => $order->items()->sum('total_price')]);
-
-            // Update overall order status if items have been received
-            $this->updateOrderStatus($order);
-
-            DB::commit();
-
-            $response = redirect()->route('vap-inventory.orders.show', $order->id)
-                ->with('success', 'Pedido de compra actualizado com sucesso.');
-
-            if ($warning = $this->supplierAssessmentWarning($supplier)) {
-                $response->with('warning', $warning);
+            if ($editing && $previousStatus !== $order->status) {
+                InventoryOrderUpdatedEvent::dispatch($order);
             }
+            $response = to_route('vap-inventory.orders.show', $order)
+                ->with('success', $editing ? 'Pedido de compra actualizado.' : 'Pedido de compra criado.');
+            $warning = match (true) {
+                ! $assessment => 'O fornecedor não tem avaliação formal. Registe uma avaliação.',
+                $assessment->next_review_at?->isBefore(today()) => 'A avaliação do fornecedor está vencida e deve ser revista.',
+                $assessment->status === 'conditional', $assessment->risk_level === 'high' => 'O fornecedor requer acompanhamento reforçado.',
+                default => null,
+            };
 
-            return $response;
-        } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error('Failed to update order: '.$e->getMessage());
-
-            return redirect()->back()
-                ->with('error', 'Não foi possível actualizar o pedido de compra.');
-        }
+            return $warning ? $response->with('warning', $warning) : $response;
+        });
     }
 
     private function ensureOwnedOrder(InventoryOrder $order): void
@@ -625,7 +397,7 @@ class VAPInventoryOrderController extends Controller
         return InventoryItemSupplier::query()
             ->active()
             ->with(['assessments' => function ($query) {
-                $query->where('lab_id', $this->laboratoryAccess->activeLabId())->latest('assessment_date');
+                $query->where('lab_id', $this->laboratoryAccess->activeLabId())->latest('assessment_date')->latest('id');
             }])
             ->get(['id', 'name', 'address', 'currency'])
             ->map(function (InventoryItemSupplier $supplier) {
@@ -657,7 +429,7 @@ class VAPInventoryOrderController extends Controller
 
         $latestAssessment = $supplier->relationLoaded('assessments')
             ? $supplier->assessments->where('lab_id', $this->laboratoryAccess->activeLabId())->sortByDesc('assessment_date')->first()
-            : $supplier->assessments()->where('lab_id', $this->laboratoryAccess->activeLabId())->latest('assessment_date')->first();
+            : $supplier->assessments()->where('lab_id', $this->laboratoryAccess->activeLabId())->latest('assessment_date')->latest('id')->first();
 
         $supplier->setAttribute('latest_assessment', $latestAssessment ? [
             'id' => $latestAssessment->id,
@@ -671,99 +443,55 @@ class VAPInventoryOrderController extends Controller
         return $supplier;
     }
 
-    private function supplierAssessmentBlocker(?InventoryItemSupplier $supplier): ?string
+    public function lookup(Request $request): JsonResponse
     {
-        $assessment = $supplier?->assessments()->where('lab_id', $this->laboratoryAccess->activeLabId())->latest('assessment_date')->first();
-
-        if (! $assessment) {
-            return null;
+        abort_unless($request->user()->can('view_iorders'), 403);
+        $query = $request->validate(['q' => ['nullable', 'string', 'max:255']])['q'] ?? '';
+        if ($query === '') {
+            return response()->json([]);
         }
 
-        if (in_array($assessment->status, ['rejected', 'suspended'], true)) {
-            return 'O fornecedor seleccionado está bloqueado por avaliação de desempenho. Actualize a avaliação antes de emitir a encomenda.';
-        }
-
-        if ($assessment->risk_level === 'critical' && ! $assessment->approved_supplier) {
-            return 'O fornecedor seleccionado está com risco crítico e sem aprovação activa. Reavalie o fornecedor antes de prosseguir.';
-        }
-
-        return null;
+        return response()->json(InventoryOrder::forLaboratory($this->laboratoryAccess->activeLabId())
+            ->where(fn ($orders) => $orders->whereRaw('CAST(date AS TEXT) ILIKE ?', ['%'.$query.'%'])
+                ->orWhere('reference', 'ilike', '%'.$query.'%'))
+            ->orderByDesc('date')->get(['id', 'date', 'reference', 'supplier_id', 'status', 'seq']));
     }
 
-    private function supplierAssessmentWarning(?InventoryItemSupplier $supplier): ?string
+    public function archive(Request $request): RedirectResponse
     {
-        $assessment = $supplier?->assessments()->where('lab_id', $this->laboratoryAccess->activeLabId())->latest('assessment_date')->first();
+        $labId = $this->laboratoryAccess->activeLabId();
+        $restore = $request->routeIs('*.restore');
+        $permission = $restore ? 'restore_iorders' : 'delete_iorders';
+        abort_if($request->session()->has('impersonate') || ! $request->user()->can($permission), 403);
+        $ids = $request->route('order') !== null
+            ? [$request->route('order')]
+            : $request->validate(['recordIds' => ['required', 'array', 'min:1'], 'recordIds.*' => ['integer', 'distinct']])['recordIds'];
 
-        if (! $assessment) {
-            return 'A encomenda foi registada sem avaliação formal do fornecedor. Recomenda-se abrir a avaliação de fornecedores.';
+        if ($request->isMethod('get')) {
+            InventoryOrder::forLaboratory($labId)->withTrashed()->findOrFail($ids);
+
+            return to_route('vap-inventory.orders.index', ['archived' => (int) $restore]);
         }
 
-        if ($assessment->next_review_at && $assessment->next_review_at->isPast()) {
-            return 'A avaliação do fornecedor está vencida e deve ser revista.';
-        }
-
-        if ($assessment->status === 'conditional' || $assessment->risk_level === 'high') {
-            return 'A encomenda foi registada com fornecedor sob monitorização reforçada. Acompanhe o plano de seguimento.';
-        }
-
-        return null;
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(InventoryOrder $order)
-    {
-        $this->ensureOwnedOrder($order);
-        // Only allow deletion of pending or cancelled orders
-        if (! in_array($order->status, [InventoryOrderTrackingStatus::PENDING, InventoryOrderTrackingStatus::CANCELLED])) {
-            return redirect()->route('vap-inventory.orders.show', $order->id)
-                ->with('error', 'Apenas pedidos pendentes ou cancelados podem ser eliminados.');
-        }
-
-        // Check if any items have been received
-        $hasReceivedItems = false;
-        foreach ($order->items as $item) {
-            $receivedQty = $this->getReceivedQuantity($item);
-
-            if ($receivedQty > 0) {
-                $hasReceivedItems = true;
-                break;
+        return DB::transaction(function () use ($request, $labId, $permission, $restore, $ids): RedirectResponse {
+            $this->mutationAccess->operator($request->user()->id, $labId, $permission);
+            $orders = InventoryOrder::forLaboratory($labId)->when($restore, fn ($query) => $query->onlyTrashed())
+                ->orderBy('id')->lockForUpdate()->findOrFail($ids);
+            foreach ($orders as $order) {
+                if (! $restore && (! in_array($order->status, [InventoryOrderTrackingStatus::PENDING, InventoryOrderTrackingStatus::CANCELLED], true)
+                    || $order->items()->where('received_qty', '>', 0)->exists())) {
+                    throw ValidationException::withMessages(['order' => 'Só pode arquivar pedidos pendentes ou cancelados sem recepções.']);
+                }
+                if (! ($restore ? $order->restore() : $order->delete())) {
+                    throw ValidationException::withMessages(['order' => 'Não foi possível actualizar o arquivo.']);
+                }
             }
-        }
 
-        if ($hasReceivedItems) {
-            return redirect()->route('vap-inventory.orders.show', $order->id)
-                ->with('error', 'Não é possível eliminar um pedido com artigos já recepcionados.');
-        }
-
-        DB::beginTransaction();
-
-        try {
-            // Delete order items first
-            $order->items()->delete();
-
-            // Delete the order
-            $order->delete();
-
-            DB::commit();
-
-            return redirect()->route('vap-inventory.orders.index')
-                ->with('success', 'Pedido de compra eliminado com sucesso.');
-        } catch (\Exception $e) {
-            DB::rollBack();
-
-            return redirect()->route('vap-inventory.orders.show', $order->id)
-                ->with('error', 'Não foi possível eliminar o pedido de compra.');
-        }
+            return to_route('vap-inventory.orders.index', ['archived' => (int) $restore])
+                ->with('success', $restore ? 'Pedido restaurado.' : 'Pedido arquivado.');
+        });
     }
 
-    /**
-     * Receive an order or order items.
-     */
-    /**
-     * Receive an order or order items.
-     */
     public function receive(Request $request, InventoryOrder $order)
     {
         $this->ensureOwnedOrder($order);
@@ -938,97 +666,28 @@ class VAPInventoryOrderController extends Controller
         }
     }
 
-    /** @return array{receive: bool, register_non_conformity: bool} */
+    /** @return array{create: bool, archive: bool, restore: bool, receive: bool, register_non_conformity: bool} */
     private function receivingAbilities(): array
     {
         $user = request()->user();
 
-        return ['receive' => $user->can('edit_iorders'),
-            'register_non_conformity' => $user->can('edit_iorders') && $user->can('add_occurrences')];
+        $writable = ! request()->session()->has('impersonate');
+
+        return [
+            'create' => $writable && $user->can('add_iorders'),
+            'archive' => $writable && $user->can('delete_iorders'),
+            'restore' => $writable && $user->can('restore_iorders'),
+            'receive' => $writable && $user->can('edit_iorders'),
+            'register_non_conformity' => $writable && $user->can('edit_iorders') && $user->can('add_occurrences')];
     }
-    // public function receive(Request $request, InventoryOrder $order)
-    // {
-    //     // Only allow receiving of ordered or partially_received orders
-    //     if (!in_array($order->status, [InventoryOrderTrackingStatus::ORDERED, InventoryOrderTrackingStatus::PARTIALLY_RECEIVED])) {
-    //         return redirect()->route('vap-inventory.orders.show', $order->id)
-    //             ->with('error', 'Only ordered or partially received orders can be received.');
-    //     }
 
-    //     $request->validate([
-    //         'items' => 'required|array',
-    //         'items.*.id' => 'required|exists:i_order_details,id',
-    //         'items.*.received_qty' => 'required|integer|min:1',
-    //         'items.*.unit_price' => 'nullable|numeric|min:0',
-    //         'receive_date' => 'required|date',
-    //         'reason' => 'nullable|string|max:255',
-    //         'notes' => 'nullable|string|max:500',
-    //     ]);
-
-    //     DB::beginTransaction();
-
-    //     try {
-    //         foreach ($request->items as $itemData) {
-    //             $orderItem = InventoryOrderDetail::find($itemData['id']);
-
-    //             // Check if item belongs to this order
-    //             if ($orderItem->order_id !== $order->id) {
-    //                 throw new \Exception('Invalid order item.');
-    //             }
-
-    //             // Use provided unit price or fallback to order price
-    //             $unitPrice = $itemData['unit_price'] ?? $orderItem->unit_price;
-
-    //             // Check if quantity is valid
-    //             $alreadyReceived = $this->getReceivedQuantity($orderItem);
-    //             $newReceivedQty = $itemData['received_qty'];
-    //             $totalReceived = $alreadyReceived + $newReceivedQty;
-
-    //             if ($totalReceived > $orderItem->qty) {
-    //                 throw new \Exception("Cannot receive more than ordered quantity for item: {$orderItem->item->name}");
-    //             }
-
-    //             // Update inventory stock with cost
-    //             $this->updateInventoryStock($orderItem, $newReceivedQty, $unitPrice, $request->receive_date, $request->reason, $request->notes);
-
-    //             // Update item status based on received quantity
-    //             if ($totalReceived >= $orderItem->qty) {
-    //                 $orderItem->status = InventoryOrderItemStatus::RECEIVED;
-    //                 $orderItem->actual_date = $request->receive_date;
-    //             } elseif ($totalReceived > 0) {
-    //                 $orderItem->status = InventoryOrderItemStatus::PARTIALLY_RECEIVED;
-    //                 $orderItem->actual_date = $request->receive_date;
-    //             }
-    //             $orderItem->save();
-
-    //             // Update item's last purchase price if different
-    //             if ($unitPrice != $orderItem->unit_price) {
-    //                 $this->updateItemPurchasePrice($orderItem->item_id, $unitPrice);
-    //             }
-    //         }
-
-    //         // Update overall order status
-    //         $this->updateOrderStatus($order);
-
-    //         DB::commit();
-
-    //         return redirect()->route('vap-inventory.orders.show', $order->id)
-    //             ->with('success', 'Order items received successfully!');
-    //     } catch (\Exception $e) {
-    //         DB::rollBack();
-    //         Log::error('Failed to receive order items: ' . $e->getMessage());
-    //         return redirect()->back()
-    //             ->with('error', 'Failed to receive order items: ' . $e->getMessage());
-    //     }
-    // }
-
-    /**
-     * Cancel an order.
-     */
-    public function cancel(InventoryOrder $order)
+    public function cancel(InventoryOrder $order): RedirectResponse
     {
         $this->ensureOwnedOrder($order);
+        abort_if(request()->session()->has('impersonate'), 403);
 
-        return DB::transaction(function () use ($order) {
+        return DB::transaction(function () use ($order): RedirectResponse {
+            $this->mutationAccess->operator(auth()->id(), $order->lab_id, 'edit_iorders');
             $order = InventoryOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if (! in_array($order->status, [
@@ -1047,8 +706,11 @@ class VAPInventoryOrderController extends Controller
                     ->with('error', 'Não é possível cancelar um pedido com artigos já recebidos.');
             }
 
-            $order->update(['status' => InventoryOrderTrackingStatus::CANCELLED]);
+            if (! $order->update(['status' => InventoryOrderTrackingStatus::CANCELLED])) {
+                throw ValidationException::withMessages(['order' => 'Não foi possível cancelar o pedido.']);
+            }
             $order->items()->update(['status' => InventoryOrderItemStatus::CANCELLED]);
+            InventoryOrderUpdatedEvent::dispatch($order);
 
             return redirect()->route('vap-inventory.orders.show', $order->id)
                 ->with('success', 'Pedido cancelado com sucesso.');
@@ -1329,65 +991,11 @@ class VAPInventoryOrderController extends Controller
             throw new \RuntimeException('Order status persistence was rejected.');
         }
     }
-    // private function updateOrderStatus(InventoryOrder $order)
-    // {
-    //     $items = $order->items()->with('item')->get();
 
-    //     if ($items->count() === 0) {
-    //         $order->update(['status' => InventoryOrderTrackingStatus::CANCELLED]);
-    //         return;
-    //     }
-
-    //     $allReceived = true;
-    //     $allCancelled = true;
-    //     $anyPartiallyReceived = false;
-    //     $anyReceived = false;
-
-    //     foreach ($items as $item) {
-    //         $receivedQty = $this->getReceivedQuantity($item);
-
-    //         // Update item status based on received quantity
-    //         if ($receivedQty >= $item->qty) {
-    //             $item->status = InventoryOrderItemStatus::RECEIVED;
-    //             $anyReceived = true;
-    //             $allCancelled = false;
-    //         } elseif ($receivedQty > 0) {
-    //             $item->status = InventoryOrderItemStatus::PARTIALLY_RECEIVED;
-    //             $anyPartiallyReceived = true;
-    //             $anyReceived = true;
-    //             $allReceived = false;
-    //             $allCancelled = false;
-    //         } elseif ($item->status === InventoryOrderItemStatus::CANCELLED) {
-    //             $allReceived = false;
-    //         } else {
-    //             $allReceived = false;
-    //             $allCancelled = false;
-    //         }
-
-    //         $item->save();
-    //     }
-
-    //     // Determine order status
-    //     if ($allReceived) {
-    //         $order->status = InventoryOrderTrackingStatus::RECEIVED;
-    //     } elseif ($allCancelled) {
-    //         $order->status = InventoryOrderTrackingStatus::CANCELLED;
-    //     } elseif ($anyPartiallyReceived) {
-    //         $order->status = InventoryOrderTrackingStatus::PARTIALLY_RECEIVED;
-    //     } elseif ($anyReceived) {
-    //         $order->status = InventoryOrderTrackingStatus::PARTIALLY_RECEIVED;
-    //     }
-    //     // If no items have been received, status remains as set by user
-
-    //     $order->save();
-    // }
-
-    /**
-     * Export order as PDF.
-     */
     public function exportPdf(InventoryOrder $order)
     {
         $this->ensureOwnedOrder($order);
+        abort_unless(auth()->user()->can('view_iorders'), 403);
         // Load the order with all necessary relationships
         $order->load([
             'supplier',

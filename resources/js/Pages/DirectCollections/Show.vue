@@ -46,7 +46,7 @@
     <section class="ds-command-surface overflow-hidden">
       <div class="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
         <div class="flex items-start gap-3">
-          <CircleStackIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+          <CircleStackIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
           <div>
             <p class="ds-kicker">Entrada canónica do processo</p>
             <h2 class="ds-heading mt-2 text-base">{{ sampleEntry ? (sampleEntry.code || `Entrada de amostra #${sampleEntry.id}`) : 'Registo legado de colheita' }}</h2>
@@ -67,7 +67,7 @@
     <section class="ds-panel overflow-hidden">
       <div class="flex flex-col gap-3 border-b border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
         <div class="flex items-start gap-3">
-          <ClipboardDocumentCheckIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+          <ClipboardDocumentCheckIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
           <div>
             <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.direct_collections.analysis_progress') }}</h2>
             <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Sequência operacional da colheita à aprovação.</p>
@@ -121,15 +121,15 @@
             <div class="border border-amber-200/80 bg-[color:var(--ds-panel)] p-3 dark:border-amber-500/20">
               <dt class="text-xs font-bold uppercase text-[color:var(--ds-text-soft)]">Condicionamento</dt>
               <dd class="mt-2 text-sm font-bold text-[color:var(--ds-text)]">{{ getConditioningLabel(scopeControl.conditioning_status) }}</dd>
-              <p v-if="scopeControl.packaging_condition" class="mt-2 text-xs text-[color:var(--ds-text-soft)]">Embalagem: {{ scopeControl.packaging_condition }}</p>
-              <p v-if="scopeControl.temperature_condition" class="mt-1 text-xs text-[color:var(--ds-text-soft)]">Temperatura: {{ scopeControl.temperature_condition }}</p>
+              <dd v-if="scopeControl.packaging_condition" class="mt-2 text-xs text-[color:var(--ds-text-soft)]">Embalagem: {{ scopeControl.packaging_condition }}</dd>
+              <dd v-if="scopeControl.temperature_condition" class="mt-1 text-xs text-[color:var(--ds-text-soft)]">Temperatura: {{ scopeControl.temperature_condition }}</dd>
             </div>
             <div class="border border-amber-200/80 bg-[color:var(--ds-panel)] p-3 dark:border-amber-500/20">
               <dt class="text-xs font-bold uppercase text-[color:var(--ds-text-soft)]">Perfis resolvidos</dt>
               <dd v-if="scopeControl.resolved_profiles?.length" class="mt-2 flex flex-wrap gap-2">
                 <span v-for="profile in scopeControl.resolved_profiles" :key="profile.id" class="ds-chip">{{ profile.name }}</span>
               </dd>
-              <p v-else class="mt-2 text-xs text-[color:var(--ds-text-soft)]">Nenhum perfil resolvido registado.</p>
+              <dd v-else class="mt-2 text-xs text-[color:var(--ds-text-soft)]">Nenhum perfil resolvido registado.</dd>
             </div>
           </dl>
 
@@ -150,7 +150,7 @@
       <div class="min-w-0 space-y-4">
         <section class="ds-panel overflow-hidden">
           <div class="flex items-start gap-3 border-b border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-5 py-4">
-            <DocumentTextIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+            <DocumentTextIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
             <div>
               <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.direct_collections.sample_details') }}</h2>
               <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Identificação física e estados do processo.</p>
@@ -186,7 +186,7 @@
 
         <section class="ds-panel overflow-hidden">
           <div class="flex items-start gap-3 border-b border-[color:var(--ds-border)] px-5 py-4">
-            <CircleStackIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+            <CircleStackIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
             <div>
               <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.direct_collections.collection_details') }}</h2>
               <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Condições, produto, quantidade e logística da colheita.</p>
@@ -204,7 +204,7 @@
         <section v-if="data.analysis_results && hasRole('admin')" class="ds-panel overflow-hidden">
           <div class="flex items-start justify-between gap-3 border-b border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-5 py-4">
             <div class="flex items-start gap-3">
-              <BeakerIcon class="mt-0.5 h-5 w-5 text-primary-700 dark:text-primary-300" />
+              <BeakerIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
               <div>
                 <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.direct_collections.analysis_results') }}</h2>
                 <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Resultados e intervalos de referência associados.</p>

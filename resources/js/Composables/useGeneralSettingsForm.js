@@ -1,4 +1,4 @@
-export function generalSettingsFormData(settings, revision) {
+export function generalSettingsFormData({ brand_css, ...settings }, revision) {
   return { ...settings, app_private_key: '', settings_revision: revision }
 }
 

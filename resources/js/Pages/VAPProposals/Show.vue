@@ -26,7 +26,7 @@
     <Journey v-if="journey.length" class="mb-10" :steps="journey" label="Percurso da proposta" />
 
     <div class="pl-dossier-grid">
-      <div class="grid min-w-0 gap-7">
+      <div class="grid min-w-0 gap-6">
         <section v-if="laboratoryDossier" class="pl-panel" aria-labelledby="execution-title">
           <div class="pl-panel-head">
             <h2 id="execution-title" class="pl-k">Execução laboratorial</h2>
@@ -37,7 +37,7 @@
             <thead><tr><th scope="col">Amostra</th><th scope="col">Código laboratorial</th><th scope="col">Produto</th><th scope="col"><span class="sr-only">Abrir</span></th></tr></thead>
             <tbody>
               <tr v-for="sample in laboratoryDossier.samples" :key="sample.id">
-                <td><span class="pl-num font-medium">{{ sample.code || 'Por gerar' }}</span><span class="block text-[12.5px] text-[var(--pl-muted)]">{{ sample.name }}</span></td>
+                <td><span class="pl-num font-medium">{{ sample.code || 'Por gerar' }}</span><span class="block text-xs text-[var(--pl-muted)]">{{ sample.name }}</span></td>
                 <td class="pl-num">{{ sample.lab_code || 'Pendente' }}</td>
                 <td>{{ sample.product || 'Âmbito por definir' }}</td>
                 <td class="text-right"><Link :href="sample.show_url" class="pl-k pl-acc">Abrir →</Link></td>
@@ -56,7 +56,7 @@
         <section class="pl-panel" aria-labelledby="items-title">
           <div class="pl-panel-head">
             <h2 id="items-title" class="pl-k">{{ $t('gestlab.general.labels.vap_proposals.show.items.title') }}</h2>
-            <span class="pl-k pl-faint">{{ proposalItems.length }} {{ $t('gestlab.general.labels.vap_proposals.items') }}</span>
+            <span class="pl-k pl-faint">{{ proposalItems.length }} {{ proposalItems.length === 1 ? $t('gestlab.general.labels.vap_proposals.row.single_item') : $t('gestlab.general.labels.vap_proposals.row.multiple_items') }}</span>
           </div>
           <DataTable v-if="proposalItems.length">
             <thead>
@@ -73,12 +73,12 @@
               <tr v-for="(item, index) in proposalItems" :key="item.id || index">
                 <td class="!whitespace-normal">
                   <span class="font-medium">{{ item.item_description }}</span>
-                  <span class="block text-[12.5px] text-[var(--pl-muted)]">
+                  <span class="block text-xs text-[var(--pl-muted)]">
                     {{ [item.itemable_type ? getItemableTypeLabel(item.itemable_type) : null, item.standard ? (item.standard.code || item.standard.name || item.standard.description) : null, item.exemption_code].filter(Boolean).join(' · ') || '—' }}
                   </span>
-                  <span v-if="item.obs" class="block text-[12.5px] text-[var(--pl-muted)]">{{ item.obs }}</span>
+                  <span v-if="item.obs" class="block text-xs text-[var(--pl-muted)]">{{ item.obs }}</span>
                 </td>
-                <td class="pl-num text-right">{{ item.qty }} {{ item.unit?.code || item.unit?.symbol || '' }}</td>
+                <td class="pl-num text-right">{{ formatQuantity(item.qty) }} {{ item.unit?.code || item.unit?.symbol || '' }}</td>
                 <td class="pl-num text-right">{{ formatCurrency(item.unit_price) }}</td>
                 <td class="pl-num text-right">{{ Number(item.discount_amount) > 0 ? `−${formatCurrency(item.discount_amount)}` : '—' }}</td>
                 <td class="pl-num text-right">{{ Number(item.tax_amount) > 0 ? `${formatCurrency(item.tax_amount)} (${item.tax_percentage}%)` : (item.charge_tax === false ? 'Isento' : '—') }}</td>
@@ -130,7 +130,7 @@
         </section>
       </div>
 
-      <aside class="grid min-w-0 gap-7">
+      <aside class="grid min-w-0 gap-6">
         <section class="pl-panel">
           <div class="pl-panel-head"><h2 class="pl-k">Dossier</h2><span class="pl-k pl-faint">{{ proposal.department?.name || '—' }}</span></div>
           <dl class="pl-facts">
@@ -146,13 +146,13 @@
           <div class="pl-panel-head"><h2 class="pl-k">{{ $t('gestlab.general.labels.vap_proposals.show.actions.share') }}</h2></div>
           <div class="grid gap-3 p-4">
             <p class="text-sm text-[var(--pl-muted)]">O cliente consulta, aceita ou rejeita a proposta nesta ligação.</p>
-            <div class="flex gap-2">
-              <BaseInput :value="publicLink" readonly aria-label="Ligação do cliente" class="ds-field min-w-0 flex-1" />
-              <button type="button" class="ds-button ds-button-secondary shrink-0" @click="copyToClipboard">
+            <p class="select-all break-all bg-[var(--ds-panel-subtle)] p-3 text-sm">{{ publicLink }}</p>
+            <div class="flex flex-wrap items-center gap-3">
+              <button type="button" class="ds-button ds-button-secondary" aria-live="polite" @click="copy(publicLink)">
                 {{ copied ? $t('gestlab.general.labels.vap_proposals.show.copied') : $t('gestlab.general.labels.vap_proposals.show.copy') }}
               </button>
+              <a :href="publicLink" target="_blank" rel="noopener" class="pl-k pl-acc">{{ $t('gestlab.general.labels.vap_proposals.show.actions.view_public_link') }} →<span class="sr-only"> (abre noutra janela)</span></a>
             </div>
-            <a :href="publicLink" target="_blank" rel="noopener" class="pl-k pl-acc">{{ $t('gestlab.general.labels.vap_proposals.show.actions.view_public_link') }} →<span class="sr-only"> (abre noutra janela)</span></a>
           </div>
         </section>
 
@@ -182,41 +182,52 @@
       </template>
     </NextStepBar>
 
-    <ConfirmationModal :show="showSendModal" @close="showSendModal = false" @confirm="confirmSend">
-      <template #title>{{ $t('gestlab.general.labels.vap_proposals.show.send_modal.title') }}</template>
-      <template #content>
-        <div class="grid gap-3 text-sm">
-          <p>{{ $t('gestlab.general.labels.vap_proposals.show.send_modal.message') }}</p>
-          <label class="flex items-center gap-3"><CheckboxInput v-model="sendOptions.generatePdf" type="checkbox" class="ds-checkbox" /><span>{{ $t('gestlab.general.labels.vap_proposals.show.send_modal.generate_pdf') }}</span></label>
-          <label class="flex items-center gap-3"><CheckboxInput v-model="sendOptions.sendEmail" type="checkbox" class="ds-checkbox" /><span>{{ $t('gestlab.general.labels.vap_proposals.show.send_modal.send_email') }}</span></label>
+    <ConfirmDialog v-if="showSendModal && canSend" keep-open-on-confirm variant="question"
+      :title="$t('gestlab.general.labels.vap_proposals.show.send_modal.title')"
+      :description="$t('gestlab.general.labels.vap_proposals.show.send_modal.message')"
+      :disabled="send.processing"
+      :confirm="send.processing ? $t('gestlab.general.labels.vap_proposals.show.send_modal.sending') : $t('gestlab.general.labels.vap_proposals.show.send_modal.confirm')"
+      @canceled="showSendModal = false" @confirmed="confirmSend">
+      <dl class="space-y-2 bg-[var(--ds-panel-subtle)] p-4 text-sm">
+        <div>
+          <dt class="pl-k">{{ $t('gestlab.general.labels.vap_proposals.editor.customer') }}</dt>
+          <dd class="mt-1 break-words">{{ proposal.customer?.name }} · {{ proposal.warehouse?.address || proposal.warehouse?.name }}</dd>
         </div>
-      </template>
-    </ConfirmationModal>
+        <div>
+          <dt class="pl-k">{{ proposal.proposal_number }}</dt>
+          <dd class="mt-1 text-xl font-semibold">{{ formatCurrency(proposal.total) }}</dd>
+        </div>
+      </dl>
+      <p v-if="send.hasErrors" role="alert" class="ds-field-error">{{ Object.values(send.errors)[0] }}</p>
+    </ConfirmDialog>
 
     <Modal :show="showTemplatePreview" max-width="4xl" @close="showTemplatePreview = false">
       <div class="grid gap-4 p-6">
         <div class="flex items-start justify-between gap-4">
           <div>
             <p class="pl-k pl-muted">{{ $t('gestlab.general.labels.vap_proposals.show.resolved_preview') }}</p>
-            <h2 class="pl-d3 mt-1">{{ proposal.template?.name }}</h2>
+            <DialogTitle class="pl-d3 mt-1">{{ proposal.template?.name }}</DialogTitle>
             <p class="mt-1 text-sm text-[var(--pl-muted)]">{{ $t('gestlab.general.labels.vap_proposals.show.resolved_preview_description') }}</p>
           </div>
           <button type="button" class="ds-icon-button" aria-label="Fechar" @click="showTemplatePreview = false"><XMarkIcon class="h-5 w-5" /></button>
         </div>
-        <div class="pl-panel max-h-[65vh] overflow-y-auto p-6">
-          <div class="prose max-w-none dark:prose-invert" v-html="resolvedTemplateContent"></div>
-        </div>
+        <DocumentPreview class="pl-panel" title="Pré-visualização da proposta" :content="resolvedTemplateContent" />
       </div>
     </Modal>
   </div>
 </template>
 
 <script setup>
+import { useClipboardFeedback } from '@/Composables/useClipboardFeedback'
+import DocumentPreview from '@/Components/documents/DocumentPreview.vue'
 import { computed, ref } from 'vue'
-import { Link, router } from '@inertiajs/vue3'
+import { formatDate as localDate, formatCurrency, formatQuantity } from '@/Utils/presentation.mjs'
+import { Link, useForm } from '@inertiajs/vue3'
+import toast from '@/Stores/toast'
 import { trans } from 'laravel-vue-i18n'
 import { Download as ArrowDownTrayIcon, ArrowRight as ArrowRightIcon, User as UserIcon, X as XMarkIcon } from '@lucide/vue'
-import ConfirmationModal from '@/Components/dialog-modal.vue'
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import { DialogTitle } from '@headlessui/vue'
 import Modal from '@/Components/modal.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
@@ -230,6 +241,7 @@ import Journey from '@/Components/plano/Journey.vue'
 const props = defineProps({
   proposal: { type: Object, required: true },
   revisions: { type: Array, default: () => [] },
+  revision: String,
   canSend: { type: Boolean, default: false },
   canRevise: { type: Boolean, default: false },
   parsedTemplateContent: { type: String, default: '' },
@@ -238,8 +250,8 @@ const props = defineProps({
 
 const showSendModal = ref(false)
 const showTemplatePreview = ref(false)
-const sendOptions = ref({ generatePdf: true, sendEmail: true })
-const copied = ref(false)
+const send = useForm({ revision: props.revision })
+const { copy, copied } = useClipboardFeedback()
 
 const proposalItems = computed(() => props.proposal.items || [])
 const resolvedTemplateContent = computed(() => props.parsedTemplateContent || props.proposal.template?.content || '')
@@ -317,17 +329,8 @@ const nextStep = computed(() => {
   }
 })
 
-function formatDate(date) {
-  return date ? new Intl.DateTimeFormat('pt-AO', { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(date)) : '—'
-}
-
-function formatDateTime(date) {
-  return date ? new Intl.DateTimeFormat('pt-AO', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(date)) : '—'
-}
-
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('pt-AO', { style: 'currency', currency: 'AOA' }).format(Number(amount || 0))
-}
+const formatDate = date => date ? localDate(date) : '—'
+const formatDateTime = date => date ? localDate(date, true) : '—'
 
 function stripHtml(html) {
   if (!html) {
@@ -340,10 +343,10 @@ function stripHtml(html) {
 }
 
 function getItemableTypeLabel(itemableType) {
-  if (itemableType.includes('Matrix')) {
+  if (itemableType === 'matrix') {
     return trans('gestlab.general.labels.vap_proposals.show.matrix')
   }
-  if (itemableType.includes('Parameter')) {
+  if (itemableType === 'parameter') {
     return trans('gestlab.general.labels.vap_proposals.show.parameter')
   }
 
@@ -351,22 +354,20 @@ function getItemableTypeLabel(itemableType) {
 }
 
 function confirmSend() {
-  router.post(route('vap-proposals.send', props.proposal.id), { options: sendOptions.value }, {
-    onSuccess: () => {
-      showSendModal.value = false
+  if (!props.canSend || send.processing) return
+  send.clearErrors()
+  send.revision = props.revision
+  send.post(route('vap-proposals.send', props.proposal.id), {
+    preserveScroll: true,
+    onSuccess: () => { showSendModal.value = false },
+    onError: errors => {
+      if (errors.revision) {
+        showSendModal.value = false
+        toast.error(errors.revision)
+      }
     },
+    onNetworkError: () => send.setError('request', trans('gestlab.general.labels.vap_proposals.show.send_modal.unconfirmed')),
+    onHttpException: () => send.setError('request', trans('gestlab.general.labels.vap_proposals.show.send_modal.unconfirmed')),
   })
-}
-
-async function copyToClipboard() {
-  try {
-    await navigator.clipboard.writeText(publicLink.value)
-    copied.value = true
-    setTimeout(() => {
-      copied.value = false
-    }, 2000)
-  } catch {
-    copied.value = false
-  }
 }
 </script>

@@ -1,5 +1,5 @@
 <script setup>
-import ComboboxMultiple from "@/Components/combobox-multiple.vue";
+import Combobox from "@/Components/combobox.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import ConfirmDialog from "@/Components/confirm-dialog.vue";
 import RecordsTable from "@/Components/records-table.vue";
@@ -339,7 +339,7 @@ function archiveRecord(action, ids) {
             <div>
               <label class="ds-field-label">Departamentos</label>
               <div class="mt-2">
-                <ComboboxMultiple
+                <Combobox
                   v-model="form.departments"
                   :load-options="loadDepartments"
                   placeholder="Pesquisar departamentos"
@@ -355,7 +355,7 @@ function archiveRecord(action, ids) {
                 <label
                   v-for="option in genderOptions"
                   :key="option.value"
-                  class="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2.5 text-sm font-semibold text-[var(--ds-text-muted)] transition hover:border-[rgb(var(--primary-300-rgb))] hover:text-[var(--ds-text)]"
+                  class="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2 text-sm font-semibold text-[var(--ds-text-muted)] transition hover:border-[rgb(var(--primary-300-rgb))] hover:text-[var(--ds-text)]"
                 >
                   <RadioInput v-model="form.gender" type="radio" class="ds-radio" :value="option.value" required />
                   {{ option.label }}

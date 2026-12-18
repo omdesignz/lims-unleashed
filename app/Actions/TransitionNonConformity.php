@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Http\Requests\TransitionNonConformityRequest;
 use App\Models\VAPNonConformity;
+use App\Services\LaboratoryApprovalChain;
 use App\Services\LaboratoryWorkflowMutationAccess;
 use App\Support\QualityModuleNotifier;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,11 @@ use Illuminate\Validation\ValidationException;
 
 class TransitionNonConformity
 {
-    public function __construct(private readonly LaboratoryWorkflowMutationAccess $access, private readonly QualityModuleNotifier $notifier) {}
+    public function __construct(
+        private readonly LaboratoryWorkflowMutationAccess $access,
+        private readonly QualityModuleNotifier $notifier,
+        private readonly LaboratoryApprovalChain $flows,
+    ) {}
 
     /** @param array<string, mixed> $data */
     public function execute(int $userId, int $labId, int $recordId, string $transition, array $data): VAPNonConformity
@@ -54,6 +59,11 @@ class TransitionNonConformity
             } elseif ($transition === 'verify') {
                 $record->verified_at = now();
                 $record->verification_evidence = $evidence;
+                // Where the laboratory signs non-conformities off in two steps, the verification closes the dossier.
+                if ($this->flows->nonConformityClosure($labId)->verificationCloses()) {
+                    $record->status = 'closed';
+                    $record->closed_at = now();
+                }
             } elseif ($transition === 'close') {
                 $record->status = 'closed';
                 $record->closed_at = now();

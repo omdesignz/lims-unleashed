@@ -1,22 +1,20 @@
 <template>
-    <div class="ds-floating-panel static flex min-h-11 flex-wrap items-center gap-2 p-1.5 sm:absolute sm:left-12 sm:top-0">
-    <button @click="bulkAction(action.id)" type="button" class="inline-flex items-center rounded-xl bg-[rgb(var(--primary-800-rgb))] px-3 py-2 text-sm font-semibold text-white shadow-sm ring-1 ring-inset ring-[rgb(var(--primary-800-rgb))] transition hover:bg-[rgb(var(--primary-700-rgb))] disabled:cursor-not-allowed disabled:opacity-30 dark:bg-[rgb(var(--primary-500-rgb))] dark:text-[var(--ds-panel)] dark:ring-[rgb(var(--primary-500-rgb))] dark:hover:bg-[rgb(var(--primary-300-rgb))]" 
-        v-for="(action, index) in props.actions" 
-        :key="index"
-        :disabled="props.processing"
-        :aria-busy="props.processing"
-                v-motion
-                :initial="{ opacity: 0, x: 100 }"
-                :enter="{ opacity: 1, x: 0, scale: 1 }"
-                :variants="{ custom: { scale: 2 } }"
-                :delay="100"
-        >
-        {{ $t(action.label) }}
+  <div class="flex flex-wrap items-center gap-2">
+    <button
+      v-for="action in props.actions"
+      :key="action.id"
+      type="button"
+      class="ds-button ds-button-secondary"
+      :disabled="props.processing"
+      :aria-busy="props.processing"
+      @click="bulkAction(action.id)"
+    >
+      {{ $t(action.label) }}
     </button>
-    </div>
-  </template>
-  
-  <script setup>
+  </div>
+</template>
+
+<script setup>
   const props = defineProps({
     actions: Array,
     processing: Boolean,
@@ -31,5 +29,4 @@
 
     emit('bulk-action', action);
   };
-  </script>
-  
+</script>

@@ -12,7 +12,7 @@
     </PageHeader>
 
     <form class="pl-filter" role="search" aria-label="Filtrar consumo" @submit.prevent>
-      <label for="consumption-search" class="pl-filter-prompt">Filtro://</label>
+      <label for="consumption-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput id="consumption-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="reagente, utilizador ou observação" />
       <span v-if="loading" class="pl-k pl-faint" role="status">A actualizar…</span>
       <button v-if="hasActiveFilters" type="button" class="ds-chip" @click="clearFilters">
@@ -25,7 +25,7 @@
       <BaseInput v-model="filters.date_to" type="date" label="Data final" />
       <div class="ds-field-group xl:col-span-2">
         <span class="ds-field-label">Reagente</span>
-        <ComboboxEnhanced
+        <Combobox
           :model-value="selectedItem"
           :options="itemOptions"
           placeholder="Pesquisar reagente por nome ou código"
@@ -55,7 +55,7 @@
         <dt>{{ card.label }}</dt>
         <dd>
           <span class="pl-num font-medium">{{ card.value }}</span>
-          <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ card.detail }}</span>
+          <span class="block text-xs text-[var(--pl-muted)]">{{ card.detail }}</span>
         </dd>
       </div>
     </dl>
@@ -72,7 +72,7 @@
       </section>
       <section class="pl-panel min-w-0" aria-labelledby="consumption-users-chart">
         <div class="pl-panel-head">
-          <h2 id="consumption-users-chart" class="pl-k">Consumo por utilizador</h2>
+          <h2 id="consumption-users-chart" class="pl-k">Distribuição dos registos por utilizador</h2>
           <span class="pl-k pl-faint">{{ userConsumptionTotal }} utilizadores</span>
         </div>
         <div class="min-h-64 p-4">
@@ -115,13 +115,13 @@
               <td class="pl-num">{{ formatDate(event.date) }}</td>
               <td>
                 <span class="font-medium">{{ event.reagent_name || event.item?.name || 'Reagente não identificado' }}</span>
-                <span class="pl-num block text-[12px] text-[var(--pl-muted)]">{{ event.item?.code || 'Sem código' }}</span>
-                <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ event.item?.category?.name || 'Sem categoria' }}</span>
+                <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ event.item?.code || 'Sem código' }}</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ event.item?.category?.name || 'Sem categoria' }}</span>
               </td>
               <td>{{ event.warehouse?.name || 'N/D' }}</td>
               <td class="pl-num text-right">{{ formatQuantity(event.quantity_used) }}</td>
               <td>{{ event.used_by || event.user?.name || 'N/D' }}</td>
-              <td class="max-w-xs text-[12.5px] text-[var(--pl-muted)]">{{ event.remarks || 'Sem observações.' }}</td>
+              <td class="max-w-xs text-xs text-[var(--pl-muted)]">{{ event.remarks || 'Sem observações.' }}</td>
             </tr>
           </tbody>
         </DataTable>
@@ -149,13 +149,13 @@
           <ol v-if="summaryByItem.length">
             <li v-for="(item, index) in summaryByItem.slice(0, 7)" :key="item.reagent_id || index" class="pl-row">
               <span class="flex min-w-0 items-center gap-3">
-                <span class="pl-num pl-faint w-5 shrink-0 text-[12px]">{{ String(index + 1).padStart(2, '0') }}</span>
+                <span class="pl-num pl-faint w-5 shrink-0 text-xs">{{ String(index + 1).padStart(2, '0') }}</span>
                 <span class="min-w-0">
                   <span class="block truncate font-medium">{{ item.reagent_name || 'Sem reagente' }}</span>
-                  <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ item.usage_count }} eventos · média {{ formatQuantity(item.avg_per_use) }}</span>
+                  <span class="block text-xs text-[var(--pl-muted)]">{{ item.usage_count }} eventos · média {{ formatQuantity(item.avg_per_use) }}</span>
                 </span>
               </span>
-              <span class="pl-num text-[12.5px]">{{ formatQuantity(item.total_consumption) }}</span>
+              <span class="pl-num text-xs">{{ formatQuantity(item.total_consumption) }}</span>
             </li>
           </ol>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem dados por reagente.</p>
@@ -169,9 +169,9 @@
             <li v-for="user in summaryByUser.slice(0, 7)" :key="user.used_by" class="pl-row">
               <span class="min-w-0">
                 <span class="block truncate font-medium">{{ user.used_by || 'Sem utilizador' }}</span>
-                <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ user.usage_count }} eventos</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ user.usage_count }} eventos</span>
               </span>
-              <span class="pl-num text-[12.5px]">{{ formatQuantity(user.total_consumption) }}</span>
+              <span class="pl-num text-xs">{{ formatQuantity(user.total_consumption) }}</span>
             </li>
           </ol>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem dados por utilizador.</p>
@@ -232,12 +232,13 @@
 </template>
 
 <script setup>
+import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
-import ComboboxEnhanced from '@/Components/combobox-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 import Pagination from '@/Components/pagination.vue'
 import InventoryReportExportButton from '@/Components/vap-inventory/InventoryReportExportButton.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'

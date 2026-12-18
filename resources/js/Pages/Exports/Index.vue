@@ -227,19 +227,19 @@ function formatDate(value) {
             <BaseInput v-model="catalogSearch" type="search" class="ds-field w-full" placeholder="Pesquisar conjunto" />
             <BaseSelect v-model="catalogCategory" class="ds-field w-full"><option value="all">Todas as áreas</option><option v-for="category in categories" :key="category" :value="category">{{ category }}</option></BaseSelect>
           </div>
-          <p class="text-xs font-semibold text-[var(--ds-text-soft)]">{{ filteredDatasets.length }} de {{ datasets.length }} conjuntos</p>
+          <p class="text-xs font-semibold text-[var(--pl-muted)]">{{ filteredDatasets.length }} de {{ datasets.length }} conjuntos</p>
         </div>
 
         <div v-if="filteredDatasets.length" class="divide-y divide-[var(--ds-border)]">
           <Link v-for="dataset in filteredDatasets" :key="dataset.key" :href="dataset.href" :class="['group flex min-w-0 items-start gap-3 border-l-2 px-5 py-4 transition', selectedDataset === dataset.key ? 'border-l-[rgb(var(--primary-600-rgb))] bg-[rgb(var(--primary-50-rgb))] dark:bg-[rgb(var(--primary-400-rgb)/0.08)]' : 'border-l-transparent hover:bg-[var(--ds-panel-subtle)]']">
             <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] text-[var(--ds-text-muted)]"><component :is="datasetIcon(dataset.key)" class="h-4 w-4" /></span>
             <span class="min-w-0 flex-1">
-              <span class="flex flex-wrap items-center justify-between gap-2"><span class="font-bold text-[var(--ds-text)]">{{ dataset.title }}</span><span class="font-mono text-xs font-bold text-[var(--ds-text-soft)]">{{ Number(dataset.count || 0).toLocaleString("pt-PT") }}</span></span>
-              <span class="mt-1 block text-xs font-semibold uppercase text-[var(--ds-text-soft)]">{{ dataset.category }}</span>
+              <span class="flex flex-wrap items-center justify-between gap-2"><span class="font-bold text-[var(--ds-text)]">{{ dataset.title }}</span><span class="font-mono text-xs font-bold text-[var(--pl-muted)]">{{ Number(dataset.count || 0).toLocaleString("pt-PT") }}</span></span>
+              <span class="mt-1 block text-xs font-semibold uppercase text-[var(--pl-muted)]">{{ dataset.category }}</span>
               <span class="ds-copy mt-2 block text-xs">{{ dataset.description }}</span>
-              <span class="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--ds-text-soft)]"><ClockIcon class="h-3.5 w-3.5" />{{ dataset.mode === "workspace" ? "Área operacional" : formatDate(dataset.updated_at) }}</span>
+              <span class="mt-2 flex items-center gap-2 text-xs font-semibold text-[var(--pl-muted)]"><ClockIcon class="h-3.5 w-3.5" />{{ dataset.mode === "workspace" ? "Área operacional" : formatDate(dataset.updated_at) }}</span>
             </span>
-            <ArrowTopRightOnSquareIcon v-if="dataset.mode === 'workspace'" class="mt-1 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
+            <ArrowTopRightOnSquareIcon v-if="dataset.mode === 'workspace'" class="mt-1 h-4 w-4 shrink-0 text-[var(--pl-muted)]" />
           </Link>
         </div>
         <div v-else class="px-5 py-10 text-center"><p class="text-sm font-bold text-[var(--ds-text)]">Nenhum conjunto encontrado</p><p class="ds-copy mt-1 text-xs">Ajuste a pesquisa ou a área seleccionada.</p></div>
@@ -335,7 +335,7 @@ function formatDate(value) {
             </div>
           </form>
         </template>
-        <div v-else class="grid min-h-72 place-items-center p-8 text-center"><div class="max-w-md"><CircleStackIcon class="mx-auto h-8 w-8 text-[var(--ds-text-soft)]" /><h2 class="ds-heading mt-4 text-lg">Catálogo de exportação</h2><p class="ds-copy mt-2 text-sm">Seleccione um conjunto autorizado para preparar o ficheiro ou abrir a respectiva área operacional.</p></div></div>
+        <div v-else class="grid min-h-72 place-items-center p-8 text-center"><div class="max-w-md"><CircleStackIcon class="mx-auto h-8 w-8 text-[var(--pl-muted)]" /><h2 class="ds-heading mt-4 text-lg">Catálogo de exportação</h2><p class="ds-copy mt-2 text-sm">Seleccione um conjunto autorizado para preparar o ficheiro ou abrir a respectiva área operacional.</p></div></div>
       </section>
     </div>
   </div>

@@ -898,7 +898,7 @@ class InventoryTransferConcurrencyTest extends IsolatedPostgresTestCase
         $pid = $connection->selectOne('select pg_backend_pid() as pid')->pid;
         $connection->beforeExecuting(function (string $query) use ($argv, $pid): void {
             if (str_contains($query, 'from "labs"') && str_contains($query, 'for update')) {
-                file_put_contents($argv[3].'/boundary-'.$argv[4], (string) $pid);
+                Tests\IsolatedPostgresTestCase::signalLockBoundary($argv[3].'/boundary-'.$argv[4], $pid);
             }
         });
         $operation = json_decode($argv[2], true, flags: JSON_THROW_ON_ERROR);
@@ -969,17 +969,7 @@ class InventoryTransferConcurrencyTest extends IsolatedPostgresTestCase
                 $this->assertTrue($process->isRunning(), $process->getErrorOutput().$process->getOutput());
                 $this->assertSame('', trim($process->getOutput()));
             }
-            $workerIds = array_map(fn (string $path): int => (int) file_get_contents($path), glob($barrier.'/boundary-*') ?: []);
-            $deadline = microtime(true) + 15;
-            do {
-                DB::select('select pg_stat_clear_snapshot()');
-                $waiting = DB::table('pg_stat_activity')->whereIn('pid', $workerIds)->where('wait_event_type', 'Lock')->pluck('pid')->all();
-                if (count($waiting) === count($operations)) {
-                    break;
-                }
-                usleep(10000);
-            } while (microtime(true) < $deadline);
-            $this->assertCount(count($operations), $waiting, 'Every worker must actually wait on the held PostgreSQL access lock.');
+            $this->assertWorkersBlocked(glob($barrier.'/boundary-*') ?: [], microtime(true) + 15, 'Every worker must actually wait on the held PostgreSQL access lock.');
             $beforeRelease?->__invoke();
             DB::commit();
             $results = [];

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
 import { ref } from 'vue'
 
-const source = readFileSync(new URL('../../resources/js/Pages/Invoices/Index.vue', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../../resources/js/Components/documents/InvoicePaymentDialog.vue', import.meta.url), 'utf8')
 const execute = new Function('form', 'route', 'paymentBusy', 'showPaymentConfirmation', source.match(/let submit = \(\) => \{([\s\S]*?)\n\}\n/)[1])
 
 test('payment uses POST, blocks duplicate submissions, keeps failures open and closes only on success', () => {
@@ -52,4 +52,21 @@ test('payment page compiles and exposes pending and validation states using the 
   const routes = readFileSync(new URL('../../resources/js/ziggy.js', import.meta.url), 'utf8')
   const definitions = JSON.parse(routes.match(/const Ziggy = (\{[^\n]*\});/)[1]).routes
   assert.deepEqual(definitions['invoices.changeStatusToPaid'].methods, ['POST'])
+})
+
+test('both register and dossier use the current balance and the same permitted payment action', () => {
+  for (const name of ['Show', 'Index']) {
+    const page = readFileSync(new URL(`../../resources/js/Pages/Invoices/${name}.vue`, import.meta.url), 'utf8')
+    assert.match(page, /<InvoicePaymentDialog v-if=/)
+    assert.match(page, /payment_status === 'unpaid'/)
+    assert.match(page, /hasPermission\('edit_invoices'\)/)
+    assert.doesNotMatch(page, /payments\/create|\/duplicate/)
+    const { descriptor } = parse(page)
+    const script = compileScript(descriptor, { id: name })
+    assert.deepEqual(compileTemplate({id: name, source: descriptor.template.content, compilerOptions: {bindingMetadata: script.bindings}}).errors, [])
+    if (name === 'Show') {
+      assert.match(page, /invoice.payment_status_label/)
+      assert.match(page, /route\('invoices.create', \{ copy: invoice.value.id \}\)/)
+    }
+  }
 })

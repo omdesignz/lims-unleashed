@@ -42,12 +42,8 @@ class WarehouseResource extends JsonResource
             'links' => [
                 'edit_path' => route('warehouses.edit', $this->id),
                 'show_path' => route('warehouses.show', $this->id),
-                'delete_path' => route('warehouses.destroy', [
-                    'recordIds' => [$this->id],
-                ]),
-                'restore_path' => route('warehouses.restore', [
-                    'recordIds' => [$this->id],
-                ]),
+                'delete_path' => route('warehouses.destroy'),
+                'restore_path' => route('warehouses.restore'),
             ],
         ];
     }

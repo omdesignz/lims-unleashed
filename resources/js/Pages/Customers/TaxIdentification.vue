@@ -158,16 +158,16 @@ function clearSearch() {
             </div>
           </dl>
 
-          <div class="border-t border-[var(--ds-border)] px-5 py-5 sm:px-6">
+          <dl class="border-t border-[var(--ds-border)] px-5 py-5 sm:px-6">
             <dt class="flex items-center gap-2 text-xs font-bold uppercase text-[var(--ds-text-soft)]">
               <MapPinIcon class="h-4 w-4" />
               Endereço fiscal
             </dt>
             <dd class="mt-2 whitespace-pre-line break-words text-sm font-semibold text-[var(--ds-text-muted)]">{{ taxData.addressDbb || "Endereço não disponibilizado pela fonte." }}</dd>
-          </div>
+          </dl>
         </section>
 
-        <div v-else-if="!isLoading && !searchError" class="ds-empty-state py-14 text-center">
+        <div v-else-if="!isLoading && !searchError" class="ds-empty-state py-12 text-center">
           <DocumentMagnifyingGlassIcon class="mx-auto h-10 w-10 text-[var(--ds-text-soft)]" />
           <h2 class="mt-4 text-sm font-bold text-[var(--ds-text)]">Nenhuma consulta efetuada</h2>
           <p class="ds-copy mx-auto mt-1 max-w-md text-sm">Os dados legais e fiscais aparecerao aqui depois de consultar um NIF válido.</p>
@@ -183,18 +183,18 @@ function clearSearch() {
             </h2>
           </header>
           <dl class="divide-y divide-[var(--ds-border)] px-5">
-            <div class="flex items-center justify-between gap-3 py-3.5"><dt class="text-xs font-bold text-[var(--ds-text-muted)]">NIF informado</dt><dd class="font-mono text-xs font-bold text-[var(--ds-text)]">{{ taxNumber || "Não" }}</dd></div>
-            <div class="flex items-center justify-between gap-3 py-3.5"><dt class="text-xs font-bold text-[var(--ds-text-muted)]">Dados disponíveis</dt><dd class="text-xs font-bold text-[var(--ds-text)]">{{ hasTaxData ? "Sim" : "Não" }}</dd></div>
-            <div class="flex items-center justify-between gap-3 py-3.5"><dt class="text-xs font-bold text-[var(--ds-text-muted)]">Em processamento</dt><dd class="text-xs font-bold text-[var(--ds-text)]">{{ isLoading ? "Sim" : "Não" }}</dd></div>
+            <div class="flex items-center justify-between gap-3 py-3"><dt class="text-xs font-bold text-[var(--ds-text-muted)]">NIF informado</dt><dd class="font-mono text-xs font-bold text-[var(--ds-text)]">{{ taxNumber || "Não" }}</dd></div>
+            <div class="flex items-center justify-between gap-3 py-3"><dt class="text-xs font-bold text-[var(--ds-text-muted)]">Dados disponíveis</dt><dd class="text-xs font-bold text-[var(--ds-text)]">{{ hasTaxData ? "Sim" : "Não" }}</dd></div>
+            <div class="flex items-center justify-between gap-3 py-3"><dt class="text-xs font-bold text-[var(--ds-text-muted)]">Em processamento</dt><dd class="text-xs font-bold text-[var(--ds-text)]">{{ isLoading ? "Sim" : "Não" }}</dd></div>
           </dl>
         </section>
 
         <section class="ds-card p-5">
           <h2 class="text-sm font-bold text-[var(--ds-text)]">Antes de usar os dados</h2>
           <ul class="mt-4 space-y-3 text-sm font-semibold text-[var(--ds-text-muted)]">
-            <li class="flex items-start gap-2"><CheckCircleIcon class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-300" />Confirme a designação legal com o cliente.</li>
-            <li class="flex items-start gap-2"><CheckCircleIcon class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-300" />Valide o regime de IVA no documento comercial.</li>
-            <li class="flex items-start gap-2"><CheckCircleIcon class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-300" />Registe o endereço no local de facturação correcto.</li>
+            <li class="flex items-start gap-2"><CheckCircleIcon class="mt-1 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-300" />Confirme a designação legal com o cliente.</li>
+            <li class="flex items-start gap-2"><CheckCircleIcon class="mt-1 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-300" />Valide o regime de IVA no documento comercial.</li>
+            <li class="flex items-start gap-2"><CheckCircleIcon class="mt-1 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-300" />Registe o endereço no local de facturação correcto.</li>
           </ul>
         </section>
       </aside>

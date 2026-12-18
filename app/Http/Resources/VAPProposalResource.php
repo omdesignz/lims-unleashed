@@ -24,6 +24,7 @@ class VAPProposalResource extends JsonResource
                 'created_at', 'updated_at', 'expiry_date', 'days_until_expiry',
             ]),
             'has_document' => filled($this->file_path),
+            'is_expired' => $this->resource->isExpired(),
             'can_revise' => (bool) $request->user()?->can('edit_proposals')
                 && in_array($this->status, ['PENDING', 'SENT', 'VIEWED', 'REJECTED'], true),
             'can_archive' => ! $this->resource->trashed() && (bool) $request->user()?->can('delete_proposals')

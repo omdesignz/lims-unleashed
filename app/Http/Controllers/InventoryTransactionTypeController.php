@@ -52,11 +52,7 @@ class InventoryTransactionTypeController extends Controller
     {
         abort_if(! auth()->user()->can('add_itransaction_types'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('InventoryTransactionTypes/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -95,10 +91,7 @@ class InventoryTransactionTypeController extends Controller
         // Find the record
         $record = InventoryTransactionType::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('InventoryTransactionTypes/Edit', [
-            'record' => InventoryTransactionTypeResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', InventoryTransactionTypeResource::make($record));
     }
 
     /**

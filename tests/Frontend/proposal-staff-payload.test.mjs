@@ -4,13 +4,61 @@ import { test } from 'node:test'
 import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
 import * as Vue from 'vue'
 import { renderToString } from '@vue/server-renderer'
+import { useClipboardFeedback } from '../../resources/js/Composables/useClipboardFeedback.js'
+import toast from '../../resources/js/Stores/toast.js'
 
 const read = path => readFileSync(new URL(`../../resources/js/Pages/${path}.vue`, import.meta.url), 'utf8')
 const index = read('VAPProposals/Index')
 const show = read('VAPProposals/Show')
 const create = read('VAPProposals/Create')
 const edit = read('VAPProposals/Edit')
+const editor = read('../Components/documents/ProposalEditor')
 const templateShow = read('VAPProposalTemplates/Show')
+
+test('the proposal confirmation exposes a working submit button and the exact version under review', () => {
+  assert.match(show, /import ConfirmDialog from '@\/Components\/confirm-dialog\.vue'/)
+  assert.match(show, /<ConfirmDialog v-if="showSendModal && canSend"[^>]*:disabled="send\.processing"[^>]*@confirmed="confirmSend"/)
+  assert.match(show, /if \(!props\.canSend \|\| send\.processing\) return/)
+  assert.match(show, /send\.revision = props\.revision/)
+  assert.match(show, /send\.post\(route\('vap-proposals\.send', props\.proposal\.id\)/)
+  assert.doesNotMatch(show, /sendOptions|@confirm=/)
+  assert.match(show, /itemableType === 'matrix'/)
+  assert.match(show, /itemableType === 'parameter'/)
+})
+
+test('clipboard feedback follows the latest request and never echoes the copied text on failure', async t => {
+  const scope = Vue.effectScope()
+  const { copy, copied } = scope.run(useClipboardFeedback)
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  const requests = []
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+    writeText: () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
+  } })
+  t.after(() => {
+    scope.stop()
+    if (previous) Object.defineProperty(navigator, 'clipboard', previous)
+    else delete navigator.clipboard
+  })
+  const earlier = copy('earlier', 'a')
+  const current = copy('later', 'b')
+  requests[1].resolve()
+  assert.equal(await current, true)
+  requests[0].reject()
+  assert.equal(await earlier, false)
+  assert.equal(copied.value, 'b')
+  assert.equal(toast.items.length, 0)
+  const denied = copy('private text')
+  requests[2].reject(new Error('denied'))
+  assert.equal(await denied, false)
+  assert.equal(copied.value, false)
+  assert.equal(toast.items.at(-1).variant, 'error')
+  assert.doesNotMatch(JSON.stringify(toast.items), /private text/)
+  const pending = copy('away')
+  scope.stop()
+  requests[3].resolve()
+  assert.equal(await pending, false)
+  assert.equal(copied.value, false)
+})
 
 async function renderFragment(source, state) {
   const compiled = compileTemplate({ id: 'staff-payload', source, compilerOptions: { mode: 'function' } })
@@ -48,7 +96,7 @@ test('PDF availability renders from a boolean without exposing or relying on sto
 })
 
 test('deleted authors render a stable fallback in all author previews', async () => {
-  for (const source of [create, edit, templateShow]) {
+  for (const source of [editor, templateShow]) {
     const fragments = [...source.matchAll(/<(p|span)\b[^>]*>[^<]*\{\{ (?:selectedTemplate|template)\.user[^<]*<\/\1>/g)]
     assert.ok(fragments.length > 0)
     for (const [fragment] of fragments) {
@@ -86,11 +134,15 @@ test('template activity links honor the existing proposal-view permission', asyn
 })
 
 test('all changed staff pages compile with their actual script bindings', () => {
-  for (const [filename, source] of Object.entries({ index, show, create, edit, templateShow })) {
+  for (const [filename, source] of Object.entries({ index, show, create, edit, editor, templateShow })) {
     const { descriptor, errors } = parse(source, { filename })
     assert.deepEqual(errors, [])
     const script = compileScript(descriptor, { id: filename })
     const template = compileTemplate({ id: filename, filename, source: descriptor.template.content, compilerOptions: { bindingMetadata: script.bindings } })
     assert.deepEqual(template.errors, [])
   }
+})
+
+test('the withholding control has a full touch row and a 24 pixel checkbox', () => {
+  assert.match(editor, /<label class="[^"]*min-h-11[^"]*">\s*<CheckboxInput id="withhold_tax"[^>]*min-h-6 min-w-6/)
 })

@@ -68,7 +68,7 @@ const nextStepText = computed(() => {
     </PageHeader>
 
     <div class="pl-dossier-grid">
-      <div class="grid min-w-0 content-start gap-7">
+      <div class="grid min-w-0 content-start gap-6">
         <section class="pl-panel" aria-labelledby="position-balance-title">
           <div class="pl-panel-head">
             <h2 id="position-balance-title" class="pl-k">Saldo e limites</h2>
@@ -83,7 +83,7 @@ const nextStepText = computed(() => {
         </section>
       </div>
 
-      <aside class="grid min-w-0 content-start gap-7">
+      <aside class="grid min-w-0 content-start gap-6">
         <section class="pl-panel" aria-labelledby="position-identity-title">
           <div class="pl-panel-head">
             <h2 id="position-identity-title" class="pl-k">Identificação da posição</h2>
@@ -99,7 +99,7 @@ const nextStepText = computed(() => {
     <NextStepBar>
       {{ nextStepText }}
       <template #actions>
-        <Link :href="route('inventory.index')" class="ds-button ds-button-quiet">Voltar ao registo</Link>
+        <Link :href="route('inventory.index')" class="ds-button ds-button-quiet pl-nextbar-back">Voltar ao registo</Link>
         <Link
           v-if="position.can_open_item"
           :href="route('vap-inventory.items.show', { item: position.item_id })"

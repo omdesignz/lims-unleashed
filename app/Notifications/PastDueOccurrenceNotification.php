@@ -10,7 +10,7 @@ use Illuminate\Notifications\Notification;
 
 class PastDueOccurrenceNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, QueuesInboxDelivery;
 
     public $occurrence;
 
@@ -27,7 +27,7 @@ class PastDueOccurrenceNotification extends Notification implements ShouldQueue
      *
      * @return array<int, string>
      */
-    public function via(object $notifiable): array
+    public function deliveryChannels(object $notifiable): array
     {
         return ['mail', 'database'];
     }

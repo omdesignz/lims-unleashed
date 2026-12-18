@@ -3,8 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\VAPProposal;
+use App\Models\VAPSampleEntry;
+use App\Services\LaboratoryWorkflowOwnership;
+use App\Services\SampleLaboratoryAccess;
 use App\Support\AnalysisReportService;
 use App\Support\LaboratoryDossierService;
+use App\Support\LaboratoryWorkloadSummary;
+use App\Support\SampleDeadline;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,7 +18,7 @@ use Inertia\Response;
 
 class LaboratoryWorkflowController extends Controller
 {
-    public function index(Request $request, LaboratoryDossierService $dossierService): Response
+    public function index(Request $request, LaboratoryDossierService $dossierService, SampleLaboratoryAccess $laboratory, LaboratoryWorkflowOwnership $ownership, LaboratoryWorkloadSummary $workload): Response
     {
         $this->authorizeWorkflow($request);
 
@@ -49,10 +55,33 @@ class LaboratoryWorkflowController extends Controller
             $dossiers = $dossiers->where('stage.key', $stage)->values();
         }
 
+        $assignment = in_array($request->string('assignment')->toString(), ['mine', 'unassigned'], true) ? $request->string('assignment')->toString() : '';
+        $overdue = $request->boolean('overdue');
+        $ownedProducts = $ownership->collectionProductsForLaboratory($laboratory->activeLabId())->select('collection_product.id');
+        $workSamples = $laboratory->samples()
+            ->whereNotIn('status', ['CANCELADO'])
+            ->with($dossierService->sampleRelations())
+            ->with(['collectionProduct' => fn ($query) => $query->whereIn('collection_product.id',
+                $ownership->collectionProductsForLaboratory($laboratory->activeLabId())->select('collection_product.id'))])
+            ->when($assignment === 'mine', fn ($query) => $query->whereHas('collectionProduct', fn ($product) => $product
+                ->whereIn('collection_product.id', clone $ownedProducts)->where('owner_id', $request->user()->id)))
+            ->when($assignment === 'unassigned', fn ($query) => $query->whereDoesntHave('collectionProduct', fn ($product) => $product
+                ->whereIn('collection_product.id', clone $ownedProducts)->whereNotNull('owner_id')))
+            ->when($assignment !== '' || $overdue, fn ($query) => $query->whereDoesntHave('collectionProduct.quality_certificate', fn ($report) => $report
+                ->whereIn('collection_id', clone $ownedProducts)->whereNotNull('validated_at')))
+            ->when($overdue, fn (Builder $query) => SampleDeadline::pastDue($query))
+            ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
+                ->where('code', 'ilike', "%{$search}%")->orWhere('name', 'ilike', "%{$search}%")
+                ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'ilike', "%{$search}%"))))
+            ->latest('updated_at')->paginate(25, ['*'], 'work_page')->withQueryString()
+            ->through(fn (VAPSampleEntry $entry): array => $dossierService->summarizeSample($entry, $request->user()));
+
         return Inertia::render('LaboratoryWorkflow/Index', [
             'dossiers' => $dossiers->values(),
+            'workSamples' => $workSamples,
+            'workload' => $workload->forLaboratory($laboratory->activeLabId(), $request->user()->id),
             'stats' => $stats,
-            'filters' => ['search' => $search, 'stage' => $stage],
+            'filters' => ['search' => $search, 'stage' => $stage, 'assignment' => $assignment, 'overdue' => $overdue],
             'stageOptions' => collect($dossierService->stageOptions())->map(
                 fn (string $label, string $value): array => compact('value', 'label')
             )->values(),

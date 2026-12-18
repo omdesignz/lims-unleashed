@@ -1,4 +1,5 @@
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import OccurrenceForm from "@/Pages/Occurrences/OccurrenceForm.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import Layout from "@/Shared/Layouts/Layout.vue";
@@ -9,7 +10,7 @@ import { computed } from "vue";
 defineOptions({ layout: Layout });
 
 const form = useForm({
-  date_reported: new Date().toISOString().slice(0, 10),
+  date_reported: laboratoryDate(new Date()),
   issue_description: "",
   corrective_action: "",
   date_resolved: "",

@@ -8,10 +8,10 @@ use App\Http\Requests\FilterActivityLogRequest;
 use App\Http\Resources\SystemActivityDetailResource;
 use App\Http\Resources\SystemActivityResource;
 use App\Http\Resources\UserResource;
+use App\Models\ISOActivityLog;
 use App\Models\SystemActivity;
 use App\Models\User;
 use App\Services\ProposalActivityAccess;
-use App\Services\StaffAccountHistory;
 use App\Support\ExportHubQuery;
 use App\Support\SpreadsheetDownloadResponder;
 use Carbon\Carbon;
@@ -46,7 +46,7 @@ class SystemActivityController extends Controller
             ->withQueryString()
             ->through(fn (Activity $activity): array => [...$activity->attributesToArray(),
                 'causer' => $activity->causer?->only(['id', 'name', 'email']),
-                'is_retained' => in_array($activity->log_name, StaffAccountHistory::RETAINED_LOGS, true),
+                'is_retained' => in_array($activity->log_name, ISOActivityLog::RETAINED_LOGS, true),
             ]);
 
         // Prepare data for Vue component
@@ -173,7 +173,7 @@ class SystemActivityController extends Controller
         if (! auth()->user()->can('delete_activity_log')) {
             abort(403, 'Acção não autorizada.');
         }
-        abort_if(app(StaffAccountHistory::class)->isRetained($activity), 409, 'Este histórico deve permanecer conservado.');
+        abort_if(in_array($activity->log_name, ISOActivityLog::RETAINED_LOGS, true), 409, 'Este histórico deve permanecer conservado.');
 
         try {
             $activity->delete();
@@ -200,7 +200,7 @@ class SystemActivityController extends Controller
 
         try {
             $query = Activity::query()->where(function ($query): void {
-                $query->whereNull('log_name')->orWhereNotIn('log_name', StaffAccountHistory::RETAINED_LOGS);
+                $query->whereNull('log_name')->orWhereNotIn('log_name', ISOActivityLog::RETAINED_LOGS);
             });
             $count = (clone $query)->count();
 
@@ -658,7 +658,7 @@ class SystemActivityController extends Controller
 
             // Archive old logs
             $oldActivities = Activity::where('created_at', '<', $cutoffDate)->where(function ($query): void {
-                $query->whereNull('log_name')->orWhereNotIn('log_name', StaffAccountHistory::RETAINED_LOGS);
+                $query->whereNull('log_name')->orWhereNotIn('log_name', ISOActivityLog::RETAINED_LOGS);
             })->get();
             $count = $oldActivities->count();
 

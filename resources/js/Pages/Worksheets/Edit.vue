@@ -204,7 +204,7 @@ function formatDate(date) {
       role="status"
     >
       <div class="flex items-start gap-3">
-        <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-200" />
+        <ExclamationTriangleIcon class="mt-1 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-200" />
         <div class="min-w-0">
           <h2 class="text-sm font-black text-amber-900 dark:text-amber-100">Parâmetros ainda em falta no fluxo</h2>
           <p class="mt-1 text-sm font-semibold text-amber-800 dark:text-amber-200">
@@ -214,7 +214,7 @@ function formatDate(date) {
             <li
               v-for="parameter in scopeControl.missing_parameters"
               :key="parameter.id"
-              class="rounded-md border border-amber-200 bg-[var(--ds-panel-raised)] px-2.5 py-1 text-xs font-bold text-amber-900 dark:border-amber-400/20 dark:text-amber-100"
+              class="rounded-md border border-amber-200 bg-[var(--ds-panel-raised)] px-2 py-1 text-xs font-bold text-amber-900 dark:border-amber-400/20 dark:text-amber-100"
             >
               {{ parameter.code || "N/D" }} · {{ parameter.name }}
             </li>

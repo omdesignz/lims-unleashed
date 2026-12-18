@@ -1,11 +1,6 @@
-export const studioUploadAssetKinds = Object.freeze([
-  'uploaded_asset',
-  'uploaded_background',
-  'uploaded_chart',
-  'uploaded_image',
-  'uploaded_signature',
-  'uploaded_stamp',
-])
+export function mediaAssetDocumentUrl(asset) {
+  return asset?.pdf_url || asset?.url || ''
+}
 
 export function uploadedStudioAssetKind(target = {}) {
   const scope = String(target?.scope || '')

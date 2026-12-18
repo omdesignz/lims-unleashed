@@ -10,6 +10,8 @@ use App\Services\ProposalStaffAccess;
 use App\Support\ProposalAuthoringPayload;
 use App\Support\ProposalWorkflowNotifier;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ValidatedInput;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class ReviseProposal
@@ -22,19 +24,21 @@ class ReviseProposal
         private readonly ProposalWorkflowNotifier $notifier
     ) {}
 
-    /** @param array<string, mixed> $data */
-    public function execute(int $labId, int $userId, VAPProposal $snapshot, array $data): VAPProposal
+    /** @param array<string, mixed>|ValidatedInput $data */
+    public function execute(int $labId, int $userId, VAPProposal $snapshot, array|ValidatedInput $data): VAPProposal
     {
         return DB::transaction(function () use ($labId, $userId, $snapshot, $data): VAPProposal {
             ['proposal' => $proposal, 'operator' => $operator] = $this->access->lock($labId, $userId, $snapshot, 'edit_proposals');
             $source = clone $proposal;
             abort_unless(in_array($proposal->status, ['PENDING', 'SENT', 'VIEWED', 'REJECTED'], true), 409,
                 'A proposta não pode ser actualizada no estado actual.');
-            $validated = $this->payload->validate($data, false);
-            $items = $this->payload->normalizeItems($validated['items']);
-            $totals = $this->payload->totals($items);
+            $validated = $this->payload->forWrite($data, false);
+            ['items' => $items, 'totals' => $totals] = $validated;
             $oldItems = $proposal->items()->orderBy('id')->lockForUpdate()->get();
             $proposal->setRelation('items', $oldItems);
+            if (isset($validated['revision']) && $validated['revision'] !== ProposalAuthoringPayload::revision($proposal)) {
+                throw ValidationException::withMessages(['revision' => 'A proposta foi alterada entretanto. Reveja a versão mais recente antes de guardar.']);
+            }
             $oldItemSnapshots = $oldItems->map(fn (VAPProposalItem $item): array => $item->getRawOriginal())->all();
             $oldValues = $proposal->only(['obs', 'service_location', 'tolerance_days', 'total', 'sub_total', 'tax', 'discount', 'withhold_tax', 'use_matrix_price']);
             $previousPath = $proposal->file_path;
@@ -64,7 +68,7 @@ class ReviseProposal
             ])->event('revised')->log('revised');
             abort_unless($audit?->exists, 409, 'Não foi possível registar o histórico da revisão.');
             $proposal->unsetRelation('items');
-            $this->payload->validate($validated, false);
+            $this->payload->checkReferences($validated);
             $this->access->lock($labId, $userId, $source, 'edit_proposals');
             $context = $this->ownership->context($proposal);
             $this->artifacts->removeAfterCommit($proposal->id, $previousPath);

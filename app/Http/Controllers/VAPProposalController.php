@@ -4,13 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Actions\CreateProposal;
 use App\Actions\DownloadStaffProposalPdf;
-use App\Actions\RecordPublicProposalDecision;
 use App\Actions\ReviseProposal;
 use App\Actions\SendProposal;
 use App\Actions\SetProposalArchived;
-use App\Http\Requests\RecordPublicProposalDecisionRequest;
-use App\Http\Requests\StoreVAPProposalRequest;
-use App\Http\Requests\UpdateVAPProposalRequest;
+use App\Http\Requests\ProposalAuthoringRequest;
 use App\Http\Resources\ProposalRevisionResource;
 use App\Http\Resources\VAPProposalResource;
 use App\Http\Resources\VAPProposalTemplateResource;
@@ -24,18 +21,17 @@ use App\Models\Unit;
 use App\Models\VAPProposal;
 use App\Models\VAPProposalTemplate;
 use App\Models\Warehouse;
+use App\Services\ProposalPdfDocument;
 use App\Settings\GeneralSettings;
 use App\Support\LaboratoryDossierService;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use App\Support\ProposalAuthoringPayload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Throwable;
+use Inertia\Response as InertiaResponse;
 
 class VAPProposalController extends Controller
 {
@@ -48,21 +44,7 @@ class VAPProposalController extends Controller
             ? $request->integer('period')
             : 30;
 
-        $query = VAPProposal::with([
-            'customer:id,name,code',
-            'department:id,name',
-            'user:id,name',
-            'template:id,name,category',
-        ])
-            ->withCount('items')
-            ->withSum('items', 'tax_amount')
-            ->withSum('items', 'discount_amount')
-            ->latest();
-
-        if ($status !== 'all') {
-            $query->where('status', $status);
-        }
-
+        $query = VAPProposal::query();
         if ($templateId) {
             $query->where('template_id', $templateId);
         }
@@ -78,20 +60,41 @@ class VAPProposalController extends Controller
             });
         }
 
-        $proposals = $query->paginate(20)->withQueryString()
-            ->through(fn (VAPProposal $proposal): array => VAPProposalResource::make($proposal)->resolve($request));
-
-        $statsQuery = VAPProposal::query()
-            ->when($templateId, fn ($builder) => $builder->where('template_id', $templateId));
+        $today = today()->toDateString();
+        $groups = [
+            'READY' => ['PENDING', 'REVISED'],
+            'WAITING' => ['SENT', 'VIEWED'],
+        ];
+        $counts = (clone $query)->selectRaw(
+            "case when expiry_date < ? and status not in ('ACCEPTED', 'REJECTED') then 'EXPIRED' else status end as queue_status,
+             count(*) as records, sum(total) as amount", [$today]
+        )->groupBy('queue_status')->toBase()->get()->keyBy('queue_status');
 
         $stats = [
-            'total' => (clone $statsQuery)->count(),
-            'pending' => (clone $statsQuery)->where('status', 'PENDING')->count(),
-            'accepted' => (clone $statsQuery)->where('status', 'ACCEPTED')->count(),
-            'rejected' => (clone $statsQuery)->where('status', 'REJECTED')->count(),
-            'expired' => (clone $statsQuery)->where('status', 'EXPIRED')->count(),
-            'total_value' => (clone $statsQuery)->where('status', 'ACCEPTED')->sum('total'),
+            'total' => $counts->sum('records'),
+            'pending' => $counts['PENDING']->records ?? 0,
+            'ready' => $counts->only($groups['READY'])->sum('records'),
+            'waiting' => $counts->only($groups['WAITING'])->sum('records'),
+            'accepted' => $counts['ACCEPTED']->records ?? 0,
+            'rejected' => $counts['REJECTED']->records ?? 0,
+            'expired' => $counts['EXPIRED']->records ?? 0,
+            'total_value' => $counts['ACCEPTED']->amount ?? 0,
         ];
+
+        if (isset($groups[$status])) {
+            $query->whereIn('status', $groups[$status])
+                ->where(fn ($dates) => $dates->whereNull('expiry_date')->orWhere('expiry_date', '>=', $today));
+        } elseif ($status === 'EXPIRED') {
+            $query->expired();
+        } elseif ($status !== 'all') {
+            $query->where('status', $status);
+        }
+
+        $proposals = $query->with([
+            'customer:id,name,code', 'department:id,name', 'user:id,name', 'template:id,name,category',
+        ])->withCount('items')->withSum('items', 'tax_amount')->withSum('items', 'discount_amount')
+            ->latest()->orderByDesc('id')->paginate(20)->withQueryString()
+            ->through(fn (VAPProposal $proposal): array => VAPProposalResource::make($proposal)->resolve($request));
 
         return Inertia::render('VAPProposals/Index', [
             'proposals' => $proposals,
@@ -108,26 +111,22 @@ class VAPProposalController extends Controller
         ]);
     }
 
-    public function create(Request $request)
+    public function create(Request $request): InertiaResponse
     {
+        $options = $this->editorOptions($request);
+        $templateId = $request->integer('template_id');
+
         return Inertia::render('VAPProposals/Create', [
-            'customers' => Customer::active()->get(['id', 'name', 'code']),
-            'warehouses' => Warehouse::active()->get(['id', 'name']),
-            'departments' => Department::active()->get(['id', 'name']),
-            'templates' => VAPProposalTemplate::query()
-                ->with('user')
-                ->where('is_active', true)
-                ->orderBy('name')
-                ->get()->map(fn (VAPProposalTemplate $template): array => VAPProposalTemplateResource::make($template)->forAuthoring()->resolve($request)),
-            'units' => Unit::all(['id', 'code', 'description']),
-            'standards' => Standard::all(['id', 'description', 'code']),
-            'nextProposalNo' => $this->generateProposalNumber(),
+            ...$options,
+            'selectedTemplateId' => $options['templates']->containsStrict('id', $templateId) ? $templateId : null,
+            'customers' => Customer::active()->orderBy('name')->get(['id', 'name', 'code']),
+            'departments' => Department::active()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
-    public function store(StoreVAPProposalRequest $request, CreateProposal $create): RedirectResponse
+    public function store(ProposalAuthoringRequest $request, CreateProposal $create): RedirectResponse
     {
-        $proposal = $create->execute((int) $request->attributes->get('proposal_laboratory_id'), $request->user()->id, $request->validated());
+        $proposal = $create->execute((int) $request->attributes->get('proposal_laboratory_id'), $request->user()->id, $request->safe());
 
         return redirect()->route('vap-proposals.show', $proposal)
             ->with('success', 'Proposta criada com sucesso. Já pode enviá-la ao cliente.');
@@ -137,18 +136,13 @@ class VAPProposalController extends Controller
         Request $request,
         VAPProposal $proposal,
         GeneralSettings $settings,
+        ProposalPdfDocument $document,
         LaboratoryDossierService $laboratoryDossierService
     ) {
-        $proposal->load([
-            'customer',
-            'warehouse',
-            'department',
-            'user',
-            'template.user',
-            'items.standard',
-            'items.unit',
-            'complianceAgreement',
-        ]);
+        $proposal->load(ProposalPdfDocument::RELATIONS);
+        $canSend = $request->user()->can('edit_proposals') && in_array($proposal->status, ['PENDING', 'REVISED'], true);
+        $revision = $canSend ? $document->fingerprint($proposal) : null;
+        $proposal->template?->load('user:id,name');
 
         // Get revision history
         $revisions = $proposal->activities()
@@ -163,7 +157,8 @@ class VAPProposalController extends Controller
             'parsedTemplateContent' => $proposal->template?->content
                 ? VAPProposalTemplate::parseContent($proposal->template->content, $proposal, $settings)
                 : null,
-            'canSend' => $request->user()->can('edit_proposals') && in_array($proposal->status, ['PENDING', 'REVISED'], true),
+            'canSend' => $canSend,
+            'revision' => $revision,
             'canRevise' => $request->user()->can('edit_proposals') && in_array($proposal->status, ['PENDING', 'SENT', 'VIEWED', 'REJECTED'], true),
             'laboratoryDossier' => $proposal->status === 'ACCEPTED'
                 ? $laboratoryDossierService->summarize($proposal, auth()->user())
@@ -171,7 +166,7 @@ class VAPProposalController extends Controller
         ]);
     }
 
-    public function edit(Request $request, VAPProposal $proposal)
+    public function edit(Request $request, VAPProposal $proposal): InertiaResponse|RedirectResponse
     {
         if (! in_array($proposal->status, ['PENDING', 'SENT', 'VIEWED', 'REJECTED'])) {
             return redirect()->route('vap-proposals.show', $proposal)
@@ -181,36 +176,45 @@ class VAPProposalController extends Controller
         $proposal->load(['customer', 'warehouse', 'department', 'user', 'items.standard', 'items.unit']);
 
         return Inertia::render('VAPProposals/Edit', [
+            ...$this->editorOptions($request, $proposal),
+            'revision' => ProposalAuthoringPayload::revision($proposal),
             'proposal' => VAPProposalResource::make($proposal)->resolve($request),
-            'customers' => Customer::active()->get(['id', 'name', 'code']),
-            'warehouses' => Warehouse::active()->get(['id', 'name']),
-            'departments' => Department::active()->get(['id', 'name']),
-            'templates' => VAPProposalTemplate::query()
-                ->with('user')
-                ->where(function ($query) use ($proposal): void {
-                    $query->where('is_active', true);
-
-                    if ($proposal->template_id !== null) {
-                        $query->orWhere('id', $proposal->template_id);
-                    }
-                })
-                ->orderBy('name')
-                ->get()->map(fn (VAPProposalTemplate $template): array => VAPProposalTemplateResource::make($template)->forAuthoring()->resolve($request)),
-            'units' => Unit::all(['id', 'code', 'description']),
-            'standards' => Standard::all(['id', 'description', 'code']),
         ]);
     }
 
-    public function update(UpdateVAPProposalRequest $request, VAPProposal $proposal, ReviseProposal $revise): RedirectResponse
+    /** @return array<string, mixed> */
+    private function editorOptions(Request $request, ?VAPProposal $proposal = null): array
     {
-        $revised = $revise->execute((int) $request->attributes->get('proposal_laboratory_id'), $request->user()->id, $proposal, $request->validated());
+        $templates = VAPProposalTemplate::query()->with('user:id,name');
+        if ($proposal) {
+            $templates->whereKey($proposal->template_id);
+        } else {
+            $templates->where('is_active', true);
+        }
+
+        return [
+            'proposalDate' => ($proposal?->created_at ?? today())->toDateString(),
+            'templates' => $templates->orderBy('name')->get()->map(
+                fn (VAPProposalTemplate $template): array => VAPProposalTemplateResource::make($template)->forAuthoring()->resolve($request)
+            ),
+            'units' => Unit::query()->orderBy('code')->get(['id', 'code', 'description']),
+            'standards' => Standard::query()->orderBy('code')->get(['id', 'code', 'description']),
+        ];
+    }
+
+    public function update(ProposalAuthoringRequest $request, VAPProposal $proposal, ReviseProposal $revise): RedirectResponse
+    {
+        $revised = $revise->execute((int) $request->attributes->get('proposal_laboratory_id'), $request->user()->id, $proposal, $request->safe());
 
         return redirect()->route('vap-proposals.show', $revised)->with('success', 'Proposta revista com sucesso.');
     }
 
     public function send(Request $request, VAPProposal $proposal, SendProposal $send): RedirectResponse
     {
-        $send->execute((int) $request->attributes->get('proposal_laboratory_id'), $request->user()->id, $proposal);
+        $data = $request->validate([
+            'revision' => [$request->hasHeader('X-Inertia') ? 'required' : 'sometimes', 'string', 'size:64'],
+        ]);
+        $send->execute((int) $request->attributes->get('proposal_laboratory_id'), $request->user()->id, $proposal, $data['revision'] ?? null);
 
         return back()->with('success', 'Proposta marcada como enviada e pronta para acompanhamento.');
     }
@@ -235,47 +239,6 @@ class VAPProposalController extends Controller
             ->with('success', 'Proposta eliminada com sucesso.');
     }
 
-    public function accept(RecordPublicProposalDecisionRequest $request, VAPProposal $proposal, RecordPublicProposalDecision $decision): JsonResponse
-    {
-        return $this->recordPublicDecision($request, $proposal, $decision, true);
-    }
-
-    public function reject(RecordPublicProposalDecisionRequest $request, VAPProposal $proposal, RecordPublicProposalDecision $decision): JsonResponse
-    {
-        return $this->recordPublicDecision($request, $proposal, $decision, false);
-    }
-
-    private function recordPublicDecision(RecordPublicProposalDecisionRequest $request, VAPProposal $proposal, RecordPublicProposalDecision $decision, bool $accepted): JsonResponse
-    {
-        try {
-            $recorded = $decision->execute($proposal, $accepted, $request->validated(), $request->ip());
-        } catch (HttpException $exception) {
-            if (! in_array($exception->getStatusCode(), [400, 409], true)) {
-                throw $exception;
-            }
-
-            return response()->json(['success' => false, 'message' => $exception->getMessage()], $exception->getStatusCode());
-        } catch (ModelNotFoundException|ValidationException $exception) {
-            throw $exception;
-        } catch (Throwable $exception) {
-            report($exception);
-            if (app()->environment('testing')) {
-                throw $exception;
-            }
-
-            return response()->json([
-                'success' => false,
-                'message' => $accepted ? 'Não foi possível aceitar a proposta.' : 'Não foi possível rejeitar a proposta.',
-            ], 500);
-        }
-
-        return response()->json([
-            'success' => true,
-            'message' => $accepted ? 'Proposta aceite com sucesso.' : 'Proposta rejeitada com sucesso.',
-            'redirect' => route('vap-proposals.public.thankyou', $recorded->unique_hash),
-        ]);
-    }
-
     public function getWarehouse(Request $request)
     {
         $query = $request->string('q')->value();
@@ -285,7 +248,7 @@ class VAPProposalController extends Controller
             ->when($customerId, function ($builder) use ($customerId): void {
                 $builder->where('customer_id', $customerId);
             })
-            ->when($query, function ($builder) use ($query): void {
+            ->when($query !== '', function ($builder) use ($query): void {
                 $builder->where(function ($nested) use ($query): void {
                     $nested->where('address', 'ilike', "%{$query}%")
                         ->orWhere('name', 'ilike', "%{$query}%");
@@ -312,11 +275,15 @@ class VAPProposalController extends Controller
 
     public function getProposal(Request $request)
     {
+        $legacy = $request->routeIs('proposals.getProposal');
+        if ($legacy && ! $request->has('q')) {
+            return response()->json([]);
+        }
         $query = $request->string('q')->value();
 
         return response()->json(
             VAPProposal::query()
-                ->when($query, function ($builder) use ($query): void {
+                ->when($query !== '', function ($builder) use ($query): void {
                     $builder->where(function ($nested) use ($query): void {
                         $nested->where('proposal_no', 'ilike', "%{$query}%")
                             ->orWhere('service_location', 'ilike', "%{$query}%")
@@ -324,7 +291,7 @@ class VAPProposalController extends Controller
                     });
                 })
                 ->latest('id')
-                ->limit(20)
+                ->limit($legacy ? 50 : 20)
                 ->get(['id', 'proposal_no', 'proposal_year', 'service_location', 'status', 'created_at'])
                 ->map(function (VAPProposal $proposal): array {
                     $label = trim(implode(' · ', array_filter([
@@ -355,7 +322,7 @@ class VAPProposalController extends Controller
         return response()->json(
             LabCode::query()
                 ->forLaboratory((int) $request->attributes->get('proposal_laboratory_id', 0))
-                ->when($query, function ($builder) use ($query): void {
+                ->when($query !== '', function ($builder) use ($query): void {
                     $builder->where('code', 'ilike', "%{$query}%");
                 })
                 ->orderByDesc('id')
@@ -371,74 +338,22 @@ class VAPProposalController extends Controller
         );
     }
 
-    public function getMatrix(Request $request)
+    public function getService(Request $request): JsonResponse
     {
-        $query = $request->string('q')->value();
+        $matrix = $request->routeIs('vap-proposals.options.matrixes');
+        $catalogue = $matrix ? Matrix::query() : Parameter::query()->where('active', true);
+        $name = $matrix ? 'description' : 'name';
+        $query = $request->string('q')->trim()->value();
+        if ($query !== '') {
+            $catalogue->where(fn ($items) => $items->whereLike($name, "%{$query}%")->orWhereLike('code', "%{$query}%"));
+        }
 
-        $matrixes = Matrix::query()
-            ->when($query, function ($builder) use ($query): void {
-                $builder->where(function ($nested) use ($query): void {
-                    $nested->where('description', 'ilike', "%{$query}%")
-                        ->orWhere('code', 'ilike', "%{$query}%");
-                });
-            })
-            ->orderBy('description')
-            ->limit(20)
-            ->get(['id', 'code', 'description', 'fixed_price', 'tax_id', 'charge_tax', 'tax_percentage', 'exemption_id', 'exemption_code', 'withhold_tax'])
-            ->map(fn (Matrix $matrix): array => [
-                'id' => $matrix->id,
-                'value' => $matrix->id,
-                'label' => $matrix->description ?: ($matrix->code ?: "Matriz #{$matrix->id}"),
-                'code' => $matrix->code,
-                'description' => $matrix->description,
-                'price' => (float) $matrix->fixed_price,
-                'tax_id' => $matrix->tax_id,
-                'charge_tax' => (bool) $matrix->charge_tax,
-                'tax_percentage' => (float) $matrix->tax_percentage,
-                'exemption_id' => $matrix->exemption_id,
-                'exemption_code' => $matrix->exemption_code,
-                'withhold_tax' => (bool) $matrix->withhold_tax,
-            ])
-            ->values();
-
-        return response()->json($matrixes);
+        return response()->json($catalogue->orderBy($name)->orderBy('id')->limit(20)
+            ->get(['id', 'code', $name, $matrix ? 'fixed_price' : 'price', 'tax_id', 'charge_tax', 'tax_percentage', 'exemption_id', 'exemption_code', 'withhold_tax'])
+            ->map($this->serviceOption(...)));
     }
 
-    public function getParameter(Request $request)
-    {
-        $query = $request->string('q')->value();
-
-        $parameters = Parameter::query()
-            ->where('active', true)
-            ->when($query, function ($builder) use ($query): void {
-                $builder->where(function ($nested) use ($query): void {
-                    $nested->where('name', 'ilike', "%{$query}%")
-                        ->orWhere('code', 'ilike', "%{$query}%");
-                });
-            })
-            ->orderBy('name')
-            ->limit(20)
-            ->get(['id', 'name', 'code', 'price', 'tax_id', 'charge_tax', 'tax_percentage', 'exemption_id', 'exemption_code', 'withhold_tax'])
-            ->map(fn (Parameter $parameter): array => [
-                'id' => $parameter->id,
-                'value' => $parameter->id,
-                'label' => $parameter->name ?: ($parameter->code ?: "Parâmetro #{$parameter->id}"),
-                'name' => $parameter->name,
-                'code' => $parameter->code,
-                'price' => (float) $parameter->price,
-                'tax_id' => $parameter->tax_id,
-                'charge_tax' => (bool) $parameter->charge_tax,
-                'tax_percentage' => (float) $parameter->tax_percentage,
-                'exemption_id' => $parameter->exemption_id,
-                'exemption_code' => $parameter->exemption_code,
-                'withhold_tax' => (bool) $parameter->withhold_tax,
-            ])
-            ->values();
-
-        return response()->json($parameters);
-    }
-
-    public function getLabCodeParameters(Request $request)
+    public function getLabCodeParameters(Request $request): JsonResponse
     {
         $codeId = $request->integer('code_id');
         $useMatrixPrice = $request->boolean('use_matrix_price', true);
@@ -463,9 +378,7 @@ class VAPProposalController extends Controller
         }
 
         if ($useMatrixPrice) {
-            return response()->json([
-                $this->matrixOptionPayload($matrix),
-            ]);
+            return response()->json([$this->serviceOption($matrix)]);
         }
 
         $parameterIds = DB::table('parameter_profile')
@@ -483,78 +396,37 @@ class VAPProposalController extends Controller
                 ->where('active', true)
                 ->orderBy('name')
                 ->get()
-                ->map(fn (Parameter $parameter) => $this->parameterOptionPayload($parameter))
+                ->map($this->serviceOption(...))
                 ->values()
         );
     }
 
-    private function generateProposalNumber(): string
+    /** @return array<string, mixed> */
+    private function serviceOption(Matrix|Parameter $source): array
     {
-        $year = date('Y');
-        $lastProposal = VAPProposal::where('proposal_year', $year)
-            ->orderBy('seq', 'desc')
-            ->first();
-
-        $nextNumber = $lastProposal ? $lastProposal->seq + 1 : 1;
-
-        return str_pad($nextNumber, 6, '0', STR_PAD_LEFT);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function matrixOptionPayload(Matrix $matrix): array
-    {
-        $label = $matrix->description ?: ($matrix->code ?: "Matriz #{$matrix->id}");
+        $matrix = $source instanceof Matrix;
+        $label = ($matrix ? $source->description : $source->name) ?: ($source->code ?: ($matrix ? 'Matriz' : 'Parâmetro').' #'.$source->id);
 
         return [
-            'id' => $matrix->id,
-            'value' => $matrix->id,
+            'id' => $source->id,
+            'value' => $source->id,
             'label' => $label,
-            'item_id' => $matrix->id,
-            'itemable_type' => Matrix::class,
-            'itemable_id' => $matrix->id,
+            'code' => $source->code,
+            'item_id' => $source->id,
+            'itemable_type' => $source::class,
+            'itemable_id' => $source->id,
             'item_description' => $label,
             'name' => $label,
-            'description' => $label,
-            'price' => (float) $matrix->fixed_price,
-            'unit_id' => Unit::query()->value('id'),
+            'description' => $source->description ?? $label,
+            'price' => (float) ($matrix ? $source->fixed_price : $source->price),
+            'unit_id' => null,
             'qty' => 1,
-            'tax_percentage' => (float) $matrix->tax_percentage,
-            'charge_tax' => (bool) $matrix->charge_tax,
-            'tax_id' => $matrix->tax_id,
-            'exemption_id' => $matrix->exemption_id,
-            'exemption_code' => $matrix->exemption_code,
-            'withhold_tax' => (bool) $matrix->withhold_tax,
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function parameterOptionPayload(Parameter $parameter): array
-    {
-        $label = $parameter->name ?: ($parameter->code ?: "Parâmetro #{$parameter->id}");
-
-        return [
-            'id' => $parameter->id,
-            'value' => $parameter->id,
-            'label' => $label,
-            'item_id' => $parameter->id,
-            'itemable_type' => Parameter::class,
-            'itemable_id' => $parameter->id,
-            'item_description' => $label,
-            'name' => $label,
-            'description' => $parameter->description ?: $label,
-            'price' => (float) $parameter->price,
-            'unit_id' => Unit::query()->value('id'),
-            'qty' => 1,
-            'tax_percentage' => (float) $parameter->tax_percentage,
-            'charge_tax' => (bool) $parameter->charge_tax,
-            'tax_id' => $parameter->tax_id,
-            'exemption_id' => $parameter->exemption_id,
-            'exemption_code' => $parameter->exemption_code,
-            'withhold_tax' => (bool) $parameter->withhold_tax,
+            'tax_percentage' => (float) $source->tax_percentage,
+            'charge_tax' => (bool) $source->charge_tax,
+            'tax_id' => $source->tax_id,
+            'exemption_id' => $source->exemption_id,
+            'exemption_code' => $source->exemption_code,
+            'withhold_tax' => (bool) $source->withhold_tax,
         ];
     }
 }

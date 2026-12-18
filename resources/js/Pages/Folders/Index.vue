@@ -29,7 +29,7 @@
   <script setup>
   import { ref, onMounted } from 'vue';
   import { router } from '@inertiajs/vue3';
-  import axios from 'axios';
+  import axios from '@/lib/http';
 import Filemanager from "@/Components/file-manager/manager.vue";
 import { commercialDocumentThemeClasses } from "@/Composables/useCommercialDocumentTheme";
 

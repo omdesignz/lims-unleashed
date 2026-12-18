@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 const read = path => readFileSync(new URL('../../resources/js/' + path, import.meta.url), 'utf8')
 const stock = read('Pages/Inventory/Index.vue')
@@ -42,8 +42,50 @@ test('document actions are capability gated, reversible, and share persistent fa
   assert.doesNotMatch(media, /media\.destroy|media\.restore|select-action/)
 })
 
+test('a second selection appends to the current upload and each file keeps its own outcome', async () => {
+  const source = parse(read('Pages/Media/Create.vue')).descriptor.scriptSetup.content
+  const script = source.slice(source.indexOf('const dragging ='))
+  let dispose
+  const requests = []
+  const upload = {
+    clearErrors() { this.errors = {} },
+    post() {
+      this.processing = true
+      return new Promise((resolve, reject) => requests.push({ name: this.file.name, resolve, reject }))
+        .finally(() => { this.processing = false })
+    },
+    defaults(data) { Object.assign(this, data); return this },
+    reset() {},
+    cancel() { requests.at(-1).reject() },
+  }
+  const state = new Function('ref', 'computed', 'useHttp', 'onScopeDispose', 'route', script + '\nreturn {addFiles, entries, completed}')
+    (ref, computed, () => upload, handler => { dispose = handler }, value => value)
+  const batch = state.addFiles([{ name: 'primeira.png' }, { name: 'inválida.txt' }])
+  await state.addFiles([{ name: 'rede.png' }, { name: 'última.webp' }])
+  assert.equal(requests.length, 1)
+  requests[0].resolve({ id: 1, preview_url: 'a' })
+  await new Promise(resolve => setImmediate(resolve))
+  upload.errors.file = 'Formato inválido'
+  requests[1].reject()
+  await new Promise(resolve => setImmediate(resolve))
+  requests[2].reject()
+  await new Promise(resolve => setImmediate(resolve))
+  requests[3].resolve({ id: 4, preview_url: 'b' })
+  await batch
+  assert.deepEqual(requests.map(item => item.name), ['primeira.png', 'inválida.txt', 'rede.png', 'última.webp'])
+  assert.equal(state.completed.value, 2)
+  assert.equal(state.entries.value[1].error, 'Formato inválido')
+  assert.match(state.entries.value[2].error, /confirmar o envio/)
+  assert.equal(state.entries.value[3].preview, 'b')
+  assert.ok(state.entries.value.every(item => item.file === null))
+  const abandoned = state.addFiles([{ name: 'em curso.png' }, { name: 'em espera.jpg' }])
+  dispose()
+  await abandoned
+  assert.equal(requests.length, 5)
+})
+
 test('changed private-file and stock surfaces compile with single roots', () => {
-  for (const path of ['Pages/Inventory/Index.vue', 'Pages/VAPInventory/Items/Show.vue', 'Pages/VAPInventory/Items/Edit.vue', 'Components/vap-inventory/InventoryItemFormSurface.vue', 'Pages/Media/Index.vue']) {
+  for (const path of ['Pages/Inventory/Index.vue', 'Pages/VAPInventory/Items/Show.vue', 'Pages/VAPInventory/Items/Edit.vue', 'Components/vap-inventory/InventoryItemFormSurface.vue', 'Pages/Media/Index.vue', 'Pages/Media/Create.vue']) {
     const source = read(path)
     const { descriptor, errors } = parse(source)
     assert.deepEqual(errors, [], path)

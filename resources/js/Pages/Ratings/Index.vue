@@ -1,5 +1,6 @@
 <template>
   <div class="pl-page space-y-8" :class="commercialDocumentThemeClasses">
+    <ConfirmDialog v-if="decision" v-bind="decision" />
     <PageHeader title="Avaliações de processos e serviços" lede="Acompanhe a satisfação interna e de clientes para identificar oportunidades de melhoria, risco operacional e evidências de feedback.">
       <template #actions>
         <Link
@@ -95,6 +96,8 @@
 </template>
 
 <script setup>
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import { useConfirmation } from '@/Composables/useConfirmation'
 import { computed } from 'vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import { commercialDocumentThemeClasses } from "@/Composables/useCommercialDocumentTheme";
@@ -102,6 +105,7 @@ import { Link, useForm } from '@inertiajs/vue3'
 import PlanoChart from '@/Components/plano/PlanoChart.vue'
 import Pagination from '@/Components/pagination.vue'
 
+const { decision, confirm } = useConfirmation()
 const props = defineProps({
   ratings: {
     type: Object,
@@ -127,8 +131,10 @@ function issueInvitation() {
   invitationForm.post(route('ratings.invitations.store'), { preserveState: 'errors', onSuccess: () => invitationForm.reset() })
 }
 
-function revokeInvitation(invitation) {
-  if (revokeForm.processing || !window.confirm('Revogar este convite? O destinatário deixará de poder responder.')) return
+async function revokeInvitation(invitation) {
+  if (revokeForm.processing || !await confirm({
+    title: 'Revogar convite?', description: 'O destinatário deixará de poder responder.', confirm: 'Revogar convite', variant: 'danger',
+  })) return
   revokeForm.post(route('ratings.invitations.revoke', { invitation: invitation.invitation }), { preserveState: 'errors' })
 }
 

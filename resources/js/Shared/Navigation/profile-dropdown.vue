@@ -1,6 +1,6 @@
 <template>
   <Menu as="div" class="relative ml-4 shrink-0">
-    <MenuButton class="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-sm font-bold text-white transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-cyan-200/50">
+    <MenuButton class="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-sm font-bold text-white transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-cyan-200/50">
       <span class="sr-only">Abrir menu do utilizador</span>
       <img
         v-if="user?.profile_photo_url"

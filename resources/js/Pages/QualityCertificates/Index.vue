@@ -1,4 +1,5 @@
 <script setup>
+import { Search } from '@lucide/vue'
 import Layout from "@/Shared/Layouts/Layout.vue";
 import Pagination from "@/Components/pagination.vue";
 import confirmDialog from "@/Components/confirm-dialog.vue";
@@ -32,6 +33,7 @@ const cells = computed(() => [
   { key: "", label: "Todos", value: props.counts.all ?? 0 },
   { key: "pending", label: "Por validar", value: props.counts.pending ?? 0, tone: props.counts.pending ? "bad" : undefined },
   { key: "validated", label: "Validados", value: props.counts.validated ?? 0 },
+  { key: "withdrawn", label: "Retirados", value: props.counts.withdrawn ?? 0 },
   { key: "archived", label: "Arquivados", value: props.counts.archived ?? 0 },
 ]);
 
@@ -83,7 +85,7 @@ function archive(certificate) {
     <StateCells class="mb-10" :items="cells" :model-value="filter.state" label="Filtrar estado dos boletins" @update:model-value="search($event)" />
 
     <form class="pl-filter" @submit.prevent="search()">
-      <label for="certificate-search" class="pl-filter-prompt">Filtro://</label>
+      <label for="certificate-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput id="certificate-search" v-model="filter.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="boletim, código laboratorial, cliente, produto" />
       <button class="ds-button ds-button-quiet" type="submit" :disabled="filter.processing">{{ filter.processing ? "A procurar…" : "Procurar" }}</button>
       <button v-if="filter.search || filter.state" class="ds-chip" type="button" @click="clearFilters">Limpar filtros <XMarkIcon class="h-3.5 w-3.5" aria-hidden="true" /></button>
@@ -107,18 +109,19 @@ function archive(certificate) {
           <tr v-for="certificate in record.data" :key="certificate.id">
             <td><Link :href="certificate.links.show_path" class="pl-num font-medium hover:text-[var(--pl-accent-text)]">{{ certificate.code || `#${certificate.id}` }}</Link></td>
             <td class="pl-num">{{ certificate.lab_code || "—" }}</td>
-            <td>{{ certificate.customer || "Não associado" }}<span v-if="certificate.warehouse" class="block text-[12.5px] text-[var(--pl-muted)]">{{ certificate.warehouse }}</span></td>
+            <td>{{ certificate.customer || "Não associado" }}<span v-if="certificate.warehouse" class="block text-xs text-[var(--pl-muted)]">{{ certificate.warehouse }}</span></td>
             <td>{{ certificate.product || "—" }}</td>
             <td>
               <StatusChip v-if="certificate.deleted" tone="neutral">Arquivado</StatusChip>
+              <StatusChip v-else-if="certificate.withdrawn" tone="bad">Retirado</StatusChip>
               <StatusChip v-else-if="certificate.validated_at" tone="ok">Validado</StatusChip>
               <StatusChip v-else tone="wait">Por validar</StatusChip>
-              <span v-if="certificate.validated_at" class="block pt-1 text-[12px] text-[var(--pl-muted)]">{{ certificate.validated_by_user }}</span>
+              <span v-if="certificate.validated_at" class="block pt-1 text-xs text-[var(--pl-muted)]">{{ certificate.validated_by_user }}</span>
             </td>
             <td class="pl-num text-right">{{ formatDate(certificate.validated_at || certificate.created_at) }}</td>
             <td class="text-right">
               <div class="flex justify-end gap-1">
-                <a :href="certificate.links.pdf_path" target="_blank" rel="noopener" class="ds-table-action" :aria-label="`PDF do boletim ${certificate.code}`"><DocumentArrowDownIcon class="h-4 w-4" aria-hidden="true" /></a>
+                <a v-if="!certificate.deleted && !certificate.withdrawn && hasPermission('validate_quality_certificates')" :href="certificate.links.pdf_path" target="_blank" rel="noopener" class="ds-table-action" :aria-label="`PDF do boletim ${certificate.code}`"><DocumentArrowDownIcon class="h-4 w-4" aria-hidden="true" /></a>
                 <button
                   v-if="!certificate.validated_at && hasPermission(certificate.deleted ? 'restore_quality_certificates' : 'delete_quality_certificates')"
                   type="button"

@@ -54,6 +54,24 @@ class NotificationTemplateTest extends TestCase
         $this->assertArrayNotHasKey('notifications:sync-templates', Artisan::all());
     }
 
+    public function test_event_bookmarks_use_the_scoped_catalog_and_save_a_validated_override(): void
+    {
+        foreach (['app-events.index', 'app-events.sync'] as $route) {
+            $this->get(route($route))->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Notifications/Templates')
+                ->where('laboratory.id', $this->lab->id)
+                ->has('templates', count(app(NotificationTemplateCatalog::class)->definitions())));
+        }
+
+        $this->assertDatabaseCount('notification_templates', 0);
+        $this->post(route('app-events.associate', 'unknown'), $this->copy())->assertNotFound();
+        $this->post(route('app-events.associate', $this->key), ['email_template_id' => 1])->assertSessionHasErrors();
+        $this->assertDatabaseCount('notification_templates', 0);
+        $this->post(route('app-events.associate', $this->key), $this->copy())
+            ->assertRedirect(route('admin.notification-templates.index'));
+        $this->assertDatabaseHas('notification_templates', ['lab_id' => $this->lab->id, 'key' => $this->key]);
+    }
+
     public function test_admin_can_edit_only_the_active_laboratory_copy_and_delivery_channels(): void
     {
         $peer = NotificationTemplate::factory()->create(['lab_id' => $this->peer->id, 'title_template' => 'Private peer copy']);
@@ -129,6 +147,7 @@ class NotificationTemplateTest extends TestCase
     {
         DB::table('lab_user')->where('user_id', $this->admin->id)->delete();
         $this->get(route('admin.notification-templates.index'))->assertForbidden();
+        $this->post(route('app-events.associate', $this->key), $this->copy())->assertForbidden();
         $this->put($this->url(), $this->copy())->assertForbidden();
         $this->delete(route('admin.notification-templates.destroy', ['key' => $this->key]))->assertForbidden();
         $this->attach($this->admin);
@@ -144,6 +163,7 @@ class NotificationTemplateTest extends TestCase
         $reader->givePermissionTo(Permission::findOrCreate('view_settings', 'web'));
         $this->actingAs($reader)->get(route('admin.notification-templates.index'))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('canEdit', false));
+        $this->post(route('app-events.associate', $this->key), $this->copy())->assertForbidden();
         $this->put($this->url(), $this->copy())->assertForbidden();
         $this->delete(route('admin.notification-templates.destroy', ['key' => $this->key]))->assertForbidden();
         $this->assertDatabaseCount('notification_templates', 0);

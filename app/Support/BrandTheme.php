@@ -15,7 +15,7 @@ use App\Settings\GeneralSettings;
 final class BrandTheme
 {
     /** The palette the stylesheet itself carries. */
-    public const DEFAULT_COLOURS = ['primary' => '#0757b5', 'secondary' => '#061f46', 'accent' => '#087cf0'];
+    public const DEFAULT_COLOURS = ['primary' => '#0757b5', 'secondary' => '#061f46', 'accent' => '#0757b5'];
 
     /**
      * Ready-made palettes, by the value kept in `app_theme_preset`.
@@ -23,7 +23,7 @@ final class BrandTheme
      * @var array<string, array{label: string, primary: string, secondary: string, accent: string}>
      */
     public const PALETTES = [
-        'corporate' => ['label' => 'Azul VAP', 'primary' => '#0757b5', 'secondary' => '#061f46', 'accent' => '#087cf0'],
+        'corporate' => ['label' => 'Azul VAP', ...self::DEFAULT_COLOURS],
         'clinical' => ['label' => 'Verde clínico', 'primary' => '#0f6e56', 'secondary' => '#0a2c24', 'accent' => '#12a37f'],
         'executive' => ['label' => 'Grafite', 'primary' => '#334155', 'secondary' => '#0f172a', 'accent' => '#64748b'],
         'vibrant' => ['label' => 'Violeta', 'primary' => '#5b34c9', 'secondary' => '#1e1147', 'accent' => '#8b5cf6'],
@@ -34,13 +34,9 @@ final class BrandTheme
     /** The value of `app_theme_preset` when the colours were chosen by hand. */
     public const CUSTOM = 'custom';
 
-    private const LIGHT_SURFACE = '#ffffff';
+    private const PAPER = '#ffffff';
 
-    private const DARK_SURFACE = '#070f1c';
-
-    private const LIGHT_INK = '#ffffff';
-
-    private const DARK_INK = '#04101f';
+    private const INK = self::DEFAULT_COLOURS['secondary'];
 
     /**
      * @return list<array{value: string, label: string, primary: string, secondary: string, accent: string}>
@@ -68,11 +64,16 @@ final class BrandTheme
      */
     public static function colours(?GeneralSettings $settings): array
     {
-        return [
+        $colours = [
             'primary' => self::hex($settings?->app_primary_color, self::DEFAULT_COLOURS['primary']),
             'secondary' => self::hex($settings?->app_secondary_color, self::DEFAULT_COLOURS['secondary']),
             'accent' => self::hex($settings?->app_accent_color, self::DEFAULT_COLOURS['accent']),
         ];
+
+        // Recognise the original factory palette without overwriting a laboratory's own colours.
+        return $colours === ['primary' => '#0757b5', 'secondary' => '#061f46', 'accent' => '#087cf0']
+            ? self::DEFAULT_COLOURS
+            : $colours;
     }
 
     /**
@@ -101,7 +102,7 @@ final class BrandTheme
      */
     public static function documentAccent(?GeneralSettings $settings): string
     {
-        return self::readableOn(self::colours($settings)['primary'], self::LIGHT_SURFACE, 4.5);
+        return self::readableOn(self::colours($settings)['primary'], self::PAPER, 4.5);
     }
 
     /**
@@ -112,7 +113,7 @@ final class BrandTheme
     {
         [$action, $actionInk] = self::filledOnLight($colours['primary']);
         [$hover, $hoverInk] = self::filledOnLight(
-            strcasecmp($colours['secondary'], $colours['primary']) !== 0 ? $colours['secondary'] : self::mix($action, '#000000', 0.35)
+            strcasecmp($colours['secondary'], $colours['primary']) !== 0 ? $colours['secondary'] : self::mix($action, self::INK, 0.35)
         );
         [$band, $bandInk] = self::filledOnLight($colours['accent']);
         $tokens = [
@@ -120,13 +121,13 @@ final class BrandTheme
             '--pl-accent-ink' => $actionInk,
             '--pl-accent-hover' => $hover,
             '--pl-accent-hover-ink' => $hoverInk,
-            '--pl-accent-text' => self::readableOn($colours['primary'], self::LIGHT_SURFACE, 4.5),
+            '--pl-accent-text' => self::readableOn($colours['primary'], self::PAPER, 4.5),
             '--pl-band' => $band,
             '--pl-band-ink' => $bandInk,
         ];
 
         // Body text takes the secondary colour only when it is dark enough to read at length.
-        if (self::contrast($colours['secondary'], self::LIGHT_SURFACE) >= 12.0) {
+        if (self::contrast($colours['secondary'], self::PAPER) >= 12.0) {
             $tokens['--pl-fg'] = $colours['secondary'];
         }
 
@@ -140,13 +141,13 @@ final class BrandTheme
     public static function darkTokens(array $colours): array
     {
         [$action, $actionInk] = self::filledOnDark($colours['accent']);
-        $text = self::readableOn($colours['accent'], self::DARK_SURFACE, 7.0);
+        $text = self::readableOn($colours['accent'], self::INK, 7.0);
 
         return [
             '--pl-accent' => $action,
             '--pl-accent-ink' => $actionInk,
             '--pl-accent-hover' => $text,
-            '--pl-accent-hover-ink' => self::DARK_INK,
+            '--pl-accent-hover-ink' => self::INK,
             '--pl-accent-text' => $text,
         ];
     }
@@ -219,7 +220,7 @@ final class BrandTheme
      */
     public static function readableOn(string $colour, string $surface, float $ratio): string
     {
-        $towards = self::luminance($surface) > 0.5 ? '#000000' : '#ffffff';
+        $towards = self::luminance($surface) > 0.5 ? self::INK : self::PAPER;
         $candidate = $colour;
 
         for ($step = 1; $step <= 20 && self::contrast($candidate, $surface) < $ratio; $step++) {
@@ -238,15 +239,15 @@ final class BrandTheme
      */
     private static function filledOnLight(string $colour): array
     {
-        if (self::contrast($colour, self::LIGHT_INK) >= 4.5) {
-            return [$colour, self::LIGHT_INK];
+        if (self::contrast($colour, self::PAPER) >= 4.5) {
+            return [$colour, self::PAPER];
         }
 
-        if (self::contrast($colour, self::DARK_INK) >= 4.5 && self::contrast($colour, self::LIGHT_SURFACE) >= 3.0) {
-            return [$colour, self::DARK_INK];
+        if (self::contrast($colour, self::INK) >= 4.5 && self::contrast($colour, self::PAPER) >= 3.0) {
+            return [$colour, self::INK];
         }
 
-        return [self::readableOn($colour, self::LIGHT_INK, 4.5), self::LIGHT_INK];
+        return [self::readableOn($colour, self::PAPER, 4.5), self::PAPER];
     }
 
     /**
@@ -257,9 +258,7 @@ final class BrandTheme
      */
     private static function filledOnDark(string $colour): array
     {
-        $fill = self::readableOn($colour, self::DARK_SURFACE, 4.5);
-
-        return [self::readableOn($fill, self::DARK_INK, 4.5), self::DARK_INK];
+        return [self::readableOn($colour, self::INK, 4.5), self::INK];
     }
 
     private static function hex(?string $colour, string $fallback): string

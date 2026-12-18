@@ -40,7 +40,7 @@ class IntegrationConnectorAuthoringConcurrencyTest extends IsolatedPostgresTestC
             $pid = $db->selectOne('SELECT pg_backend_pid() AS pid')->pid;
             $db->beforeExecuting(function (string $query) use ($argv, $pid): void {
                 if (str_contains($query, 'from "labs"') && str_contains($query, 'for update')) {
-                    file_put_contents($argv[2].'/boundary', (string) $pid);
+                    Tests\IsolatedPostgresTestCase::signalLockBoundary($argv[2].'/boundary', $pid);
                 }
             });
             try {
@@ -71,16 +71,7 @@ class IntegrationConnectorAuthoringConcurrencyTest extends IsolatedPostgresTestC
                 usleep(10000);
             }
             $this->assertFileExists($barrier.'/boundary', $process->getErrorOutput().$process->getOutput());
-            $pid = (int) file_get_contents($barrier.'/boundary');
-            $waiting = false;
-            do {
-                DB::select('SELECT pg_stat_clear_snapshot()');
-                $waiting = DB::table('pg_stat_activity')->where('pid', $pid)->where('wait_event_type', 'Lock')->exists();
-                if (! $waiting) {
-                    usleep(10000);
-                }
-            } while (! $waiting && microtime(true) < $deadline);
-            $this->assertTrue($waiting, 'The authoring worker must actually wait on the lab-first boundary.');
+            $this->assertWorkersBlocked([$barrier.'/boundary'], $deadline, 'The authoring worker must actually wait on the lab-first boundary.');
             switch ($change) {
                 case 'equipment_archived':
                     DB::table('i_items')->where('id', $item->id)->update(['deleted_at' => now()]);

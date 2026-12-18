@@ -1,7 +1,10 @@
 <template>
   <span class="brand-mark" :style="{ width: `${width}px` }">
-    <img class="brand-mark-light" :src="`/brand/svg/${source}.svg`" :alt="alt" :width="width" :height="height" />
-    <img class="brand-mark-dark" :src="`/brand/svg/${source}_White.svg`" :alt="alt" :width="width" :height="height" />
+    <img v-if="src" :src="src" alt="" :width="width" :height="height" />
+    <template v-else>
+      <img class="brand-mark-light" :src="`/brand/svg/${source}.svg`" alt="" :width="width" :height="height" />
+      <img class="brand-mark-dark" :src="`/brand/svg/${source}_White.svg`" alt="" :width="width" :height="height" />
+    </template>
   </span>
 </template>
 
@@ -9,13 +12,10 @@
 import { computed } from 'vue'
 
 const props = defineProps({
+  src: String,
   width: {
     type: Number,
     default: 52,
-  },
-  alt: {
-    type: String,
-    default: 'VAP Sistemas',
   },
 })
 
@@ -35,6 +35,8 @@ const height = computed(() => Math.round(props.width * 385 / 910))
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 910 / 385;
+  object-fit: contain;
 }
 
 .brand-mark .brand-mark-dark,

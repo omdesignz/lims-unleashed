@@ -1,6 +1,6 @@
 <script setup>
 import DialogModal from '@/Components/dialog-modal.vue'
-import axios from 'axios'
+import axios from '@/lib/http'
 import { computed, reactive, ref, watch } from 'vue'
 
 /**

@@ -19,7 +19,7 @@
     </PageHeader>
 
     <form class="pl-filter" role="search" @submit.prevent="applyFilters">
-      <label for="inventory-item-search" class="pl-filter-prompt">Filtro://</label>
+      <label for="inventory-item-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput
         id="inventory-item-search"
         v-model="localFilters.search"
@@ -38,7 +38,7 @@
       <label class="flex min-w-[12rem] flex-1 items-center gap-3">
         <span class="pl-k pl-muted">Categoria</span>
         <span class="block min-w-0 flex-1">
-          <comboboxEnhanced
+          <Combobox
             v-model="selectedCategory"
             :hasError="false"
             :options="categories.map((category) => ({ value: category.id, label: category.name }))"
@@ -49,7 +49,7 @@
       <label class="flex min-w-[12rem] flex-1 items-center gap-3">
         <span class="pl-k pl-muted">Tipo</span>
         <span class="block min-w-0 flex-1">
-          <comboboxEnhanced
+          <Combobox
             v-model="selectedType"
             :hasError="false"
             :options="types.map((type) => ({ value: type.id, label: type.name }))"
@@ -60,7 +60,7 @@
       <label class="flex min-w-[12rem] flex-1 items-center gap-3">
         <span class="pl-k pl-muted">Estado</span>
         <span class="block min-w-0 flex-1">
-          <comboboxEnhanced
+          <Combobox
             v-model="selectedStatus"
             :hasError="false"
             :options="statuses.map((status) => ({ value: status.id, label: status.name }))"
@@ -98,20 +98,20 @@
             <td>
               <Link v-if="!item.is_archived" :href="route('vap-inventory.items.show', item.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ item.name }}</Link>
               <span v-else class="font-medium">{{ item.name }}</span>
-              <span class="pl-num block text-[12.5px] text-[var(--pl-muted)]">
+              <span class="pl-num block text-xs text-[var(--pl-muted)]">
                 {{ item.code || 'Sem código' }}<template v-if="item.internal_code"> · {{ item.internal_code }}</template><template v-if="item.barcode"> · {{ item.barcode }}</template>
               </span>
             </td>
             <td>
               {{ item.category?.name || '—' }}
-              <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ item.type?.name || 'Sem tipo' }}</span>
+              <span class="block text-xs text-[var(--pl-muted)]">{{ item.type?.name || 'Sem tipo' }}</span>
             </td>
             <td class="text-right">
               <span class="pl-num font-medium">{{ item.inventory_sum_qty_available || 0 }}</span>
-              <span class="pl-num block text-[12.5px] text-[var(--pl-muted)]">Reposição {{ item.reorder_qty > 0 ? item.reorder_qty : '—' }}</span>
+              <span class="pl-num block text-xs text-[var(--pl-muted)]">Reposição {{ item.reorder_qty > 0 ? item.reorder_qty : '—' }}</span>
             </td>
             <td>
-              <div class="flex max-w-sm flex-wrap gap-1.5">
+              <div class="flex max-w-sm flex-wrap gap-2">
                 <StatusChip v-if="item.status" :tone="statusTone(item.status)">{{ item.status.name }}</StatusChip>
                 <StatusChip v-if="item.is_reagent && item.is_expired" tone="bad">Vencido</StatusChip>
                 <StatusChip v-else-if="item.is_reagent && item.days_to_expiry <= 30" tone="wait">Vence em {{ item.days_to_expiry }} dias</StatusChip>
@@ -180,9 +180,10 @@
 </template>
 
 <script setup>
+import { Search } from '@lucide/vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import {
   Download as ArrowDownTrayIcon,
   SquarePen as PencilSquareIcon,
@@ -195,7 +196,7 @@ import ArchiveMutationFeedback from '@/Components/archive-mutation-feedback.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import { useRecordArchive } from '@/Composables/useRecordArchive'
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 
 /**
  * Inventory catalogue (Plano queue). The navigation opens it per category

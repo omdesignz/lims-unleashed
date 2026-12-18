@@ -129,7 +129,7 @@ const loadItems = useInventoryCatalogueOptions()
               <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--ds-panel-subtle)] text-xs font-bold text-[var(--ds-text-muted)]">{{ index + 1 }}</span>
               <div>
                 <h3 class="text-sm font-semibold text-[var(--ds-text)]">Linha de material</h3>
-                <p class="mt-0.5 text-xs text-[var(--ds-text-muted)]">Item, origem e calendário de entrega</p>
+                <p class="mt-1 text-xs text-[var(--ds-text-muted)]">Item, origem e calendário de entrega</p>
               </div>
             </div>
             <button type="button" class="ds-icon-button text-red-600" title="Remover linha" @click="removeItem(index)">
@@ -139,7 +139,7 @@ const loadItems = useInventoryCatalogueOptions()
           </div>
 
           <div class="grid gap-4 lg:grid-cols-12">
-            <div class="lg:col-span-4">
+            <div class="lg:col-span-6">
               <Combobox
                 v-model="item.item_id"
                 title-label="Item de inventário"
@@ -156,7 +156,7 @@ const loadItems = useInventoryCatalogueOptions()
               <p v-if="form.errors[`items.${index}.qty`]" class="ds-field-error mt-2">{{ form.errors[`items.${index}.qty`] }}</p>
             </div>
 
-            <div class="lg:col-span-3">
+            <div class="lg:col-span-4">
               <Combobox
                 v-model="item.warehouse_id"
                 title-label="Armazém de origem"
@@ -167,8 +167,8 @@ const loadItems = useInventoryCatalogueOptions()
               <p v-if="form.errors[`items.${index}.warehouse_id`]" class="ds-field-error mt-2">{{ form.errors[`items.${index}.warehouse_id`] }}</p>
             </div>
 
-            <div class="lg:col-span-3">
-              <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            <div class="lg:col-span-12">
+              <div class="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label :for="`delivery-expected-date-${index}`" class="ds-field-label mb-2 block">Data prevista</label>
                   <DateTimePicker :id="`delivery-expected-date-${index}`" v-model="item.expected_date" type="date" class="ds-field" />

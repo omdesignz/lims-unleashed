@@ -15,6 +15,7 @@ use App\Services\QuoteAuthoringData;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ValidatedInput;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
@@ -25,8 +26,8 @@ class SaveQuote
         private readonly IssuedFinancialDocumentIntegrity $integrity, private readonly UpdateFinancialDocumentObservation $observations,
         private readonly SignQuoteRevision $revisions) {}
 
-    /** @param array<string, mixed> $input */
-    public function execute(int $userId, int $labId, array $input, ?int $id = null): Quote
+    /** @param array<string, mixed>|ValidatedInput $input */
+    public function execute(int $userId, int $labId, array|ValidatedInput $input, ?int $id = null): Quote
     {
         $permission = $id === null ? 'add_quotes' : 'edit_quotes';
 
@@ -34,24 +35,22 @@ class SaveQuote
             $operator = $this->access->operator($userId, $labId, $permission);
             $record = $id === null ? new Quote : Quote::query()->where('lab_id', $labId)->lockForUpdate()->findOrFail($id);
             $locked = $record->exists && ($record->invoice_id !== null || $record->converted_to_invoice);
-            $attributes = $this->data->validate($input, $locked);
+            $attributes = $input instanceof ValidatedInput ? $input->all() : $this->data->validate($input, $locked);
+            if ($locked === isset($attributes['items'])) {
+                throw ValidationException::withMessages(['revision' => 'O estado da proforma mudou. Consulte a versão actual.']);
+            }
             if ($locked) {
                 $this->observations->execute($userId, $labId, Quote::class, $record->id, $attributes['obs']);
 
                 return $record->refresh();
             }
+            $record->assertEditableDraft($attributes['revision'] ?? null);
+            unset($attributes['revision']);
             $retainedHistory = $record->exists ? $this->revisions->history($record, true) : [];
             $oldLines = $record->exists ? $record->items()->withTrashed()->orderBy('id')->lockForUpdate()->get() : collect();
             $previousSnapshot = $record->exists ? $this->revisions->snapshot($record, $oldLines) : null;
             $lineEvidence = $oldLines->mapWithKeys(fn (Model $line): array => [$line->id => $line->getAttributes()])->all();
-            if (! Customer::query()->whereKey($attributes['customer_id'])->sharedLock()->first()
-                || ! Warehouse::query()->whereKey($attributes['warehouse_id'])->where('customer_id', $attributes['customer_id'])->sharedLock()->first()) {
-                throw ValidationException::withMessages(['warehouse_id' => 'O local deve pertencer ao cliente seleccionado.']);
-            }
-            $units = collect($attributes['items'])->pluck('unit_id')->filter()->unique()->sort()->values();
-            if (Unit::query()->whereKey($units)->orderBy('id')->sharedLock()->get()->count() !== $units->count()) {
-                throw ValidationException::withMessages(['items' => 'Uma unidade seleccionada já não está disponível.']);
-            }
+            $units = $this->data->assertPartyAndUnits($attributes);
             $newSources = collect($attributes['items'])->pluck('collection_product_id')->filter()->unique()->sort()->values();
             $oldSources = $oldLines->where('itemable_type', 'collectionproduct')->pluck('itemable_id')->filter()->unique();
             $sourceIds = $oldSources->merge($newSources)->unique()->sort()->values();
@@ -67,18 +66,10 @@ class SaveQuote
                     throw ValidationException::withMessages(['items' => 'A origem deve estar disponível para este cliente, local e cotação.']);
                 }
             }
-            $calculations = [];
-            $subtotal = $tax = $discount = 0;
-            foreach ($attributes['items'] as $index => $item) {
-                $calculation = $this->data->calculate($item, $index);
-                $calculations[] = $calculation;
-                $subtotal += $this->data->scaled($calculation['line']['total']);
-                $tax += $this->data->scaled($calculation['line']['tax_amount']);
-                $discount += $calculation['discount_total'];
-            }
+            $priced = $this->data->priceItems($attributes['items']);
+            $calculations = $priced['calculations'];
             $record->fill(Arr::except($attributes, ['items']));
-            $record->forceFill(['sub_total' => $this->data->decimal($subtotal), 'tax' => $this->data->decimal($tax),
-                'discount' => $this->data->decimal($discount), 'total' => $this->data->decimal($subtotal + $tax)]);
+            $record->forceFill($priced['totals']);
             if ($id === null) {
                 $record->forceFill(['lab_id' => $labId, 'user_id' => $operator->id, 'quote_month' => now()->format('Y'),
                     'date' => $attributes['date'] ?? now()->toDateString(), 'status' => false, 'is_original' => true,

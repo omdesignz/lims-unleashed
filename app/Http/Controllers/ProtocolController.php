@@ -60,11 +60,7 @@ class ProtocolController extends Controller
     {
         abort_if(! auth()->user()->can('add_protocols'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('Protocols/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -104,10 +100,7 @@ class ProtocolController extends Controller
         // Find the record
         $record = Protocol::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('Protocols/Edit', [
-            'record' => ProtocolResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', ProtocolResource::make($record));
     }
 
     /**

@@ -3,8 +3,6 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
-use App\Actions\Fortify\DisableTwoFactorAuthentication;
-use App\Actions\Fortify\EnableTwoFactorAuthentication;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
@@ -16,15 +14,16 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Inertia\Inertia;
-use Laravel\Fortify\Actions\DisableTwoFactorAuthentication as BaseDisableTwoFactorAuthentication;
-use Laravel\Fortify\Actions\EnableTwoFactorAuthentication as BaseEnableTwoFactorAuthentication;
+use Inertia\Response;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse as TwoFactorLoginResponseContract;
+use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -37,18 +36,6 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->bind(StatefulGuard::class, function () {
             return Auth::guard($this->requestIsPortal() ? 'portal' : config('fortify.guard', null));
         });
-
-        // Bind custom EnableTwoFactorAuthentication action
-        $this->app->singleton(
-            BaseEnableTwoFactorAuthentication::class,
-            EnableTwoFactorAuthentication::class
-        );
-
-        // Bind custom DisableTwoFactorAuthentication action
-        $this->app->singleton(
-            BaseDisableTwoFactorAuthentication::class,
-            DisableTwoFactorAuthentication::class
-        );
     }
 
     /**
@@ -61,87 +48,40 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::updateUserPasswordsUsing(UpdateUserPassword::class);
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
 
-        Fortify::authenticateUsing(function (Request $request) {
-            $username = filter_var($request->email, FILTER_VALIDATE_EMAIL) ? 'email' : 'nif';
-
+        Fortify::authenticateUsing(function (Request $request): User|Warehouse|null {
             if ($this->requestIsPortal()) {
-                $request->session()->put('fortify.portal_login_attempt', true);
-
+                $username = filter_var($request->email, FILTER_VALIDATE_EMAIL) ? 'email' : 'nif';
                 $user = Warehouse::where($username, $request->email)->first();
-
             } else {
-                $request->session()->forget('fortify.portal_login_attempt');
-
-                $user = User::where($username, $request->email)->first();
+                $user = User::where('email', $request->email)->first();
             }
 
-            if ($user &&
-                    Hash::check($request->password, $user->password)) {
-                return $user;
-            }
+            return $user && Hash::check($request->password, $user->password) ? $user : null;
         });
 
-        Fortify::loginView(function () {
-            if ($this->requestIsPortal()) {
-                return Inertia::render('PortalAuth/Login');
-            }
-
-            return Inertia::render('Auth/Login');
+        Event::listen(TwoFactorAuthenticationChallenged::class, function (TwoFactorAuthenticationChallenged $event): void {
+            request()->session()->put('fortify.portal_login_attempt', $event->user instanceof Warehouse);
         });
 
-        Fortify::registerView(function () {
-            if ($this->requestIsPortal()) {
-                return Inertia::render('PortalAuth/Register');
-            }
-
-            return Inertia::render('Auth/Register');
-        });
-
-        Fortify::requestPasswordResetLinkView(function () {
-            if ($this->requestIsPortal()) {
-                return Inertia::render('PortalAuth/ForgotPassword');
-            }
-
-            return Inertia::render('Auth/ForgotPassword');
-        });
-
-        Fortify::resetPasswordView(function () {
-            if ($this->requestIsPortal()) {
-                return Inertia::render('PortalAuth/ResetPassword', [
-                    'token' => request()->token,
-                    'email' => request()->email,
-                ]);
-            }
-
-            return Inertia::render('Auth/ResetPassword', [
-                'token' => request()->token,
-                'email' => request()->email,
-            ]);
-        });
-
-        Fortify::confirmPasswordView(function () {
-            if ($this->requestIsPortal()) {
-                return Inertia::render('PortalAuth/ConfirmPassword');
-            }
-
-            return Inertia::render('Auth/ConfirmPassword');
-        });
-
-        Fortify::verifyEmailView(function () {
-            if ($this->requestIsPortal()) {
-                return Inertia::render('PortalAuth/VerifyEmail');
-            }
-
-            return Inertia::render('Auth/VerifyEmail');
-        });
-
-        Fortify::twoFactorChallengeView(function () {
-            if (session('fortify.portal_login_attempt')) {
-                return Inertia::render('PortalAuth/TwoFactorChallenge');
-            }
-
-            return Inertia::render('Auth/TwoFactorChallenge');
-        });
+        $area = fn (): string => $this->requestIsPortal() ? 'PortalAuth/' : 'Auth/';
+        Fortify::loginView(fn (Request $request): Response => Inertia::render($area().'Login', [
+            'status' => $request->session()->get('status'),
+        ]));
+        Fortify::registerView(fn (): Response => Inertia::render('Auth/Register', [
+            'commitment' => CreateNewUser::COMMITMENT,
+        ]));
+        Fortify::requestPasswordResetLinkView(fn (Request $request): Response => Inertia::render($area().'ForgotPassword', [
+            'status' => $request->session()->get('status'),
+        ]));
+        Fortify::resetPasswordView(fn (Request $request): Response => Inertia::render($area().'ResetPassword', [
+            'token' => $request->route('token'),
+            'email' => is_string($request->query('email')) ? $request->query('email') : '',
+        ]));
+        Fortify::confirmPasswordView(fn (): Response => Inertia::render($area().'ConfirmPassword'));
+        Fortify::verifyEmailView(fn (Request $request): Response => Inertia::render($area().'VerifyEmail', [
+            'status' => $request->session()->get('status'),
+        ]));
+        Fortify::twoFactorChallengeView(fn (): Response => Inertia::render($area().'TwoFactorChallenge'));
 
         RateLimiter::for('login', function (Request $request) {
             $email = (string) $request->email;
@@ -150,7 +90,7 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('two-factor', function (Request $request) {
-            return Limit::perMinute(5)->by($request->session()->get('login.id'));
+            return Limit::perMinute(5)->by(config('fortify.guard').':'.$request->session()->get('login.id'));
         });
 
         $this->app->singleton(LoginResponseContract::class, LoginResponse::class);

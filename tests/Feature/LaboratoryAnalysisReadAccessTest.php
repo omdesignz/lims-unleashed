@@ -64,6 +64,25 @@ class LaboratoryAnalysisReadAccessTest extends TestCase
                 ->where('record.id', $local['analysis']->id)->where('record.sample_entry.id', $local['entry']->id));
     }
 
+    public function test_department_filter_supports_existing_links_and_can_be_cleared_without_losing_the_queue(): void
+    {
+        $first = $this->fixture($this->lab);
+        $this->fixture($this->lab);
+        $this->fixture($this->peerLab);
+        $id = $first['analysis']->department_id;
+        foreach ([$id, ['value' => $id, 'label' => 'Old department name']] as $department) {
+            $this->get(route('analysis.index', ['department' => $department, 'sort' => '-col_date', 'per_page' => 25]))
+                ->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+                ->where('query.department', (string) $id)->where('query.category', 'insert')
+                ->where('query.sort', '-col_date')->where('record.meta.per_page', 25)
+                ->has('record.data', 1)->where('record.data.0.id', $first['analysis']->id));
+        }
+        $this->get(route('analysis.index', ['department' => '']))->assertOk()
+            ->assertInertia(fn (Assert $page): Assert => $page->where('query.department', null)->has('record.data', 2));
+        $this->getJson(route('analysis.index', ['department' => ['value' => 'x'], 'per_page' => 0]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['department.value', 'per_page']);
+    }
+
     public function test_forged_lab_switch_does_not_grant_network_operational_access(): void
     {
         $local = $this->fixture($this->lab);
@@ -99,6 +118,28 @@ class LaboratoryAnalysisReadAccessTest extends TestCase
             $this->getJson(route('analysis.getAnalysis', ['q' => $search]))
                 ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $local['analysis']->id);
         }
+    }
+
+    public function test_worklist_status_and_date_filters_accept_zero_and_support_both_range_boundaries(): void
+    {
+        $pending = $this->fixture($this->lab)['analysis'];
+        $active = $this->fixture($this->lab)['analysis'];
+        $pending->forceFill(['status' => false, 'col_date' => '2026-02-01'])->saveQuietly();
+        $active->forceFill(['status' => true, 'col_date' => '2026-02-28'])->saveQuietly();
+        foreach ([
+            [['status' => '0'], $pending],
+            [['status' => '1'], $active],
+            [['col_date' => ['end' => '2026-02-01']], $pending],
+            [['col_date' => ['start' => '2026-02-28']], $active],
+            [['col_date' => ['start' => '2026-02-28', 'end' => '2026-02-28']], $active],
+        ] as [$filter, $expected]) {
+            $this->get(route('analysis.index', ['filter' => $filter]))->assertOk()
+                ->assertInertia(fn (Assert $page) => $page->has('record.data', 1)->where('record.data.0.id', $expected->id));
+        }
+        $this->getJson(route('analysis.index', ['filter' => ['status' => 'unknown', 'col_date' => ['start' => '2026-02-15', 'end' => '2026-02-01']]]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['filter.status', 'filter.col_date.end']);
+        $this->getJson(route('analysis.index', ['filter' => ['col_date' => ['start' => '2026-02-31']]]))
+            ->assertUnprocessable()->assertJsonValidationErrors('filter.col_date.start');
     }
 
     public function test_archive_filters_do_not_remove_the_lab_ownership_boundary(): void
@@ -164,6 +205,7 @@ class LaboratoryAnalysisReadAccessTest extends TestCase
 
         $this->getJson(route('analysis.index'))->assertForbidden();
         $this->getJson(route('analysis.getAnalysis', ['q' => '']))->assertForbidden();
+        $this->getJson(route('labcodes.getSampleStatus', ['id' => $local['accession']->id]))->assertForbidden();
         if ($change !== 'permission') {
             $this->getJson(route('analysis.edit', $local['analysis']->id))->assertForbidden();
         }
@@ -225,6 +267,38 @@ class LaboratoryAnalysisReadAccessTest extends TestCase
         $this->get(route('analysis.edit', $local['analysis']->id))->assertOk()
             ->assertInertia(fn (Assert $page): Assert => $page->where('action', 'completed'));
         $this->assertSame($before, $local['analysis']->fresh()->getAttributes());
+    }
+
+    public function test_status_and_editor_use_the_same_issued_count_even_when_some_records_are_missing(): void
+    {
+        $local = $this->fixture($this->lab);
+        $peer = $this->fixture($this->peerLab);
+        $this->getJson(route('labcodes.getSampleStatus'))->assertUnprocessable()->assertJsonValidationErrors('id');
+        $this->getJson(route('labcodes.getSampleStatus', ['id' => $peer['accession']->id]))->assertNotFound();
+        $status = route('labcodes.getSampleStatus', ['id' => $local['accession']->id]);
+        $this->getJson($status)->assertOk()->assertJsonCount(1)->assertJsonPath('0.progress', 0)
+            ->assertJsonPath('0.completed_params', 0)->assertJsonPath('0.total_params', 1);
+
+        $data = $local['entry']->fresh()->client_submitted_info;
+        $other = Models\Parameter::query()->create(['name' => 'Additional item', 'code' => Str::uuid(), 'active' => true]);
+        $expected = data_get($data, 'required_parameters');
+        $expected[] = [...$expected[0], 'id' => $other->id, 'name' => $other->name, 'code' => (string) $other->code];
+        $local['entry']->forceFill(['client_submitted_info' => collect($data)->put('required_parameters', $expected)])->saveQuietly();
+        Models\Result::query()->create([
+            'sample_id' => $local['sample']->id, 'parameter_id' => $local['parameter']->id,
+            'profile_id' => $local['profile']->id, 'code_id' => $local['code']->id,
+            'collection_id' => $local['accession']->id, 'product_id' => $local['product']->id,
+            'resultable_id' => $local['analysis']->id, 'resultable_type' => $local['analysis']->getMorphClass(),
+            'inserted_value' => '0', 'inserted_date' => now()->subDays(2),
+            'verified_value' => '0', 'verified_date' => now()->subDay(),
+            'approved_value' => '0', 'approved_date' => now(),
+        ]);
+        $this->getJson($status)->assertOk()->assertJsonPath('0.progress', 50)
+            ->assertJsonPath('0.completed_params', 1)->assertJsonPath('0.total_params', 2);
+        $this->get(route('analysis.edit', $local['analysis']->id))->assertOk()
+            ->assertInertia(fn (Assert $page): Assert => $page->where('action', 'analyze')
+                ->where('expected_parameters_count', 2)->where('actual_results_count', 1)
+                ->where('results_summary.approved', 1)->where('results_summary.pending_insertion', 1));
     }
 
     public function test_result_workflow_counts_issued_parameters_after_catalogue_changes(): void

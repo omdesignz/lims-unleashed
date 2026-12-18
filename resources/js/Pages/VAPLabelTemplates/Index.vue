@@ -17,7 +17,7 @@
       <header class="pl-panel-head flex-wrap gap-3">
         <div class="relative min-w-[14rem] flex-1">
           <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--pl-faint)]" aria-hidden="true" />
-          <BaseInput v-model="filters.search" type="search" class="ds-field pl-9" :placeholder="$t('gestlab.general.labels.vap_labels.templates.search_placeholder')" :aria-label="$t('gestlab.general.labels.vap_labels.templates.search')" />
+          <BaseInput v-model="filters.search" type="search" class="ds-field pl-10" :placeholder="$t('gestlab.general.labels.vap_labels.templates.search_placeholder')" :aria-label="$t('gestlab.general.labels.vap_labels.templates.search')" />
         </div>
         <BaseSelect v-model="filters.category" class="min-w-[12rem]" :aria-label="$t('gestlab.general.labels.vap_labels.templates.category')">
           <option value="">{{ $t('gestlab.general.labels.vap_labels.templates.all_categories') }}</option>
@@ -39,7 +39,7 @@
           </div>
           <div class="flex flex-1 flex-col gap-3 border-t border-[var(--pl-line)] p-4">
             <div>
-              <div class="flex flex-wrap items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-2">
                 <h2 class="mr-1 truncate text-sm font-bold text-[var(--pl-fg)]">{{ template.name }}</h2>
                 <StatusChip v-if="template.is_featured" tone="wait">{{ $t('gestlab.general.labels.vap_labels.templates.featured') }}</StatusChip>
                 <StatusChip v-if="!template.is_active">{{ $t('gestlab.general.labels.vap_labels.templates.inactive') }}</StatusChip>
@@ -68,7 +68,7 @@
         </li>
       </ul>
 
-      <div v-else class="px-5 py-14 text-center">
+      <div v-else class="px-5 py-12 text-center">
         <p class="text-sm font-bold text-[var(--pl-fg)]">{{ $t('gestlab.general.labels.vap_labels.templates.empty_state.title') }}</p>
         <p class="mx-auto mt-2 max-w-md text-sm text-[var(--pl-muted)]">{{ $t('gestlab.general.labels.vap_labels.templates.empty_state.description') }}</p>
         <button v-if="hasActiveFilters" type="button" class="ds-button ds-button-secondary mt-4" @click="clearFilters">{{ $t('gestlab.general.buttons.clear') }}</button>
@@ -96,7 +96,7 @@
 import { computed, ref, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
 import { trans } from 'laravel-vue-i18n'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import {
   Search as MagnifyingGlassIcon,
   Pencil as PencilIcon,

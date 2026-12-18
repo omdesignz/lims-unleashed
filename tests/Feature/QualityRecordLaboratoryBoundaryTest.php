@@ -105,7 +105,7 @@ class QualityRecordLaboratoryBoundaryTest extends TestCase
             'area' => 'Local room',
             'recorded_at' => now()->toDateTimeString(),
             'temperature_c' => 21,
-        ])->assertSessionHasNoErrors();
+        ])->assertRedirect(route('environmental-conditions.index'))->assertSessionHasNoErrors();
 
         foreach (['complaints', 'management_reviews', 'uncertainty_sources', 'environmental_conditions'] as $table) {
             $this->assertSame(1, DB::table($table)->where('lab_id', $lab->id)->count());
@@ -189,9 +189,11 @@ class QualityRecordLaboratoryBoundaryTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->put(route('environmental-conditions.update', $condition), [
             'area' => 'Updated room',
+            'reason' => 'Correcção do nome da sala',
+            'revision' => $condition->refresh()->revision(),
             'recorded_at' => now()->toDateTimeString(),
             'temperature_c' => 22,
-        ])->assertSessionHasNoErrors();
+        ])->assertRedirect(route('environmental-conditions.index'))->assertSessionHasNoErrors();
 
         $this->assertSame('Updated source', $source->fresh()->title);
         $this->assertSame('Updated room', $condition->fresh()->area);
@@ -199,9 +201,14 @@ class QualityRecordLaboratoryBoundaryTest extends TestCase
         $this->assertSame($lab->id, $condition->fresh()->lab_id);
 
         $this->delete(route('uncertainty-sources.destroy', $source))->assertSessionHasNoErrors();
-        $this->delete(route('environmental-conditions.destroy', $condition))->assertSessionHasNoErrors();
+        $this->delete(route('environmental-conditions.destroy', $condition), [
+            'revision' => $condition->refresh()->revision(), 'reason' => 'Leitura em duplicado',
+        ])->assertRedirect(route('environmental-conditions.index'))->assertSessionHasNoErrors();
         $this->assertSoftDeleted($source);
-        $this->assertDatabaseMissing('environmental_conditions', ['id' => $condition->id]);
+        $this->assertDatabaseMissing('environmental_conditions', ['id' => $condition->id, 'deleted_at' => null]);
+        $this->assertSoftDeleted($condition);
+        $this->assertSame('Updated room', EnvironmentalCondition::onlyTrashed()->findOrFail($condition->id)->area);
+        $this->assertNull(EnvironmentalCondition::query()->find($condition->id));
     }
 
     private function member(VAPLab $lab): User

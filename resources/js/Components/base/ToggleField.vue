@@ -41,7 +41,7 @@ defineEmits(["update:modelValue"]);
     />
     <span class="min-w-0">
       <span class="block text-sm font-bold text-[var(--ds-text)]">{{ label }}</span>
-      <span v-if="description" class="mt-0.5 block text-xs font-semibold leading-5 text-[var(--ds-text-muted)]">{{ description }}</span>
+      <span v-if="description" class="mt-1 block text-xs font-semibold leading-5 text-[var(--ds-text-muted)]">{{ description }}</span>
     </span>
   </label>
 </template>

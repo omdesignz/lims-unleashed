@@ -123,7 +123,7 @@ const loadFormulas = (query, setOptions) => loadSelectOptions("/formulas/getForm
   <div class="divide-y divide-[var(--ds-border)]">
     <section class="px-5 py-5 sm:px-6">
       <div class="mb-5 flex items-start gap-3">
-        <IdentificationIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+        <IdentificationIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
         <div>
           <p class="ds-kicker">Identidade e âmbito</p>
           <h2 class="ds-heading mt-1 text-base">Perfil analítico controlado</h2>
@@ -133,7 +133,7 @@ const loadFormulas = (query, setOptions) => loadSelectOptions("/formulas/getForm
 
       <div class="grid gap-5 lg:grid-cols-2">
         <div class="ds-field-group">
-          <label for="profile-name" class="ds-field-label">{{ $t('gestlab.general.labels.profiles.name') }} <span class="ds-field-required">*</span></label>
+          <label for="profile-name" class="ds-field-label">{{ $t('gestlab.general.labels.profiles.name') }} <span class="ds-field-required" aria-hidden="true">*</span></label>
           <BaseInput id="profile-name" v-model="form.name" class="ds-field" type="text" :aria-invalid="Boolean(form.errors.name)" placeholder="Nome do pacote analítico" />
           <p v-if="form.errors.name" class="ds-field-error">{{ form.errors.name }}</p>
         </div>
@@ -151,8 +151,8 @@ const loadFormulas = (query, setOptions) => loadSelectOptions("/formulas/getForm
         </div>
 
         <div class="ds-field-group lg:col-span-2">
-          <label class="ds-field-label">{{ $t('gestlab.general.labels.profiles.category_id_1') }} <span class="ds-field-required">*</span></label>
-          <Combobox v-model="form.category_id" :load-options="loadCategories" :has-error="Boolean(form.errors.category_id)" placeholder="Pesquisar categoria analítica" />
+          <label id="profile-label-category" for="profile-category" class="ds-field-label">{{ $t('gestlab.general.labels.profiles.category_id_1') }} <span class="ds-field-required" aria-hidden="true">*</span></label>
+          <Combobox id="profile-category" aria-labelledby="profile-label-category" v-model="form.category_id" :load-options="loadCategories" :has-error="Boolean(form.errors.category_id)" placeholder="Pesquisar categoria analítica" />
           <p v-if="form.errors.category_id" class="ds-field-error">{{ form.errors.category_id }}</p>
           <p v-else-if="form.category_id?.department_name" class="ds-field-hint">Departamento responsável: {{ form.category_id.department_name }}</p>
         </div>
@@ -169,7 +169,7 @@ const loadFormulas = (query, setOptions) => loadSelectOptions("/formulas/getForm
         </div>
         <div class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-4 py-3">
           <p class="ds-kicker">Governação</p>
-          <p class="mt-1 flex items-center gap-1.5 text-sm font-bold" :class="governanceIssues.length ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'">
+          <p class="mt-1 flex items-center gap-2 text-sm font-bold" :class="governanceIssues.length ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'">
             <ExclamationTriangleIcon v-if="governanceIssues.length" class="h-4 w-4" />
             <CheckCircleIcon v-else class="h-4 w-4" />
             {{ governanceIssues.length ? `${governanceIssues.length} pendência(s)` : 'Âmbito coerente' }}
@@ -185,7 +185,7 @@ const loadFormulas = (query, setOptions) => loadSelectOptions("/formulas/getForm
     <section class="px-5 py-5 sm:px-6">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div class="flex items-start gap-3">
-          <BeakerIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <BeakerIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div>
             <p class="ds-kicker">Composição do perfil</p>
             <h2 class="ds-heading mt-1 text-base">Ensaios, método e critérios</h2>
@@ -217,14 +217,14 @@ const loadFormulas = (query, setOptions) => loadSelectOptions("/formulas/getForm
               <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[rgb(var(--primary-700-rgb))] text-xs font-bold text-white">{{ index + 1 }}</span>
               <div class="min-w-0">
                 <h3 class="ds-heading truncate text-sm">{{ parameter.parameter_id?.label || 'Ensaio por configurar' }}</h3>
-                <p class="ds-copy mt-0.5 text-xs">
+                <p class="ds-copy mt-1 text-xs">
                   {{ parameter.unit_id?.label || 'Sem unidade' }}
                   <span aria-hidden="true"> · </span>
                   {{ Number(parameter.price || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2 }) }} AOA
                 </p>
               </div>
             </div>
-            <button type="button" class="ds-table-action ds-table-action-danger shrink-0" title="Remover ensaio" @click="form.parameters.splice(index, 1)">
+            <button type="button" class="ds-table-action ds-table-action-danger shrink-0" title="Remover ensaio" :aria-label="'Remover ensaio ' + (index + 1)" @click="form.parameters.splice(index, 1)">
               <TrashIcon class="h-4 w-4" />
               <span class="sr-only">Remover ensaio</span>
             </button>
@@ -232,67 +232,67 @@ const loadFormulas = (query, setOptions) => loadSelectOptions("/formulas/getForm
 
           <div class="grid gap-5 px-4 py-5 sm:px-5 lg:grid-cols-6">
             <div class="ds-field-group lg:col-span-4">
-              <label class="ds-field-label">{{ $t('gestlab.general.labels.profiles.parameter_id') }} <span class="ds-field-required">*</span></label>
-              <Combobox :model-value="parameter.parameter_id" :load-options="loadParameters" :has-error="Boolean(form.errors[`parameters.${index}.parameter_id`])" placeholder="Pesquisar parâmetro activo" @update:model-value="selectParameter(parameter, $event)" />
+              <label :id="`profile-label-parameter-id-${index}`" :for="`profile-parameter-id-${index}`" class="ds-field-label">{{ $t('gestlab.general.labels.profiles.parameter_id') }} <span class="ds-field-required" aria-hidden="true">*</span></label>
+              <Combobox :id="`profile-parameter-id-${index}`" :aria-labelledby="`profile-label-parameter-id-${index}`" :model-value="parameter.parameter_id" :load-options="loadParameters" :has-error="Boolean(form.errors[`parameters.${index}.parameter_id`])" placeholder="Pesquisar parâmetro activo" @update:model-value="selectParameter(parameter, $event)" />
               <p v-if="form.errors[`parameters.${index}.parameter_id`]" class="ds-field-error">{{ form.errors[`parameters.${index}.parameter_id`] }}</p>
             </div>
             <div class="ds-field-group lg:col-span-2">
-              <label class="ds-field-label"><ClockIcon class="inline h-4 w-4" /> Prazo otimo</label>
-              <BaseInput v-model="parameter.optimal_analysis_time" class="ds-field" type="text" readonly placeholder="Definido no parâmetro" />
+              <label :for="`profile-optimal-analysis-time-${index}`" class="ds-field-label"><ClockIcon class="inline h-4 w-4" /> Prazo óptimo</label>
+              <BaseInput :id="`profile-optimal-analysis-time-${index}`" v-model="parameter.optimal_analysis_time" class="ds-field" type="text" readonly placeholder="Definido no parâmetro" />
             </div>
 
             <div class="ds-field-group lg:col-span-2">
-              <label class="ds-field-label">{{ $t('gestlab.general.labels.profiles.unit_id') }} <span class="ds-field-required">*</span></label>
-              <Combobox v-model="parameter.unit_id" :load-options="loadUnits" :has-error="Boolean(form.errors[`parameters.${index}.unit_id`])" placeholder="Unidade" />
+              <label :id="`profile-label-unit-id-${index}`" :for="`profile-unit-id-${index}`" class="ds-field-label">{{ $t('gestlab.general.labels.profiles.unit_id') }} <span class="ds-field-required" aria-hidden="true">*</span></label>
+              <Combobox :id="`profile-unit-id-${index}`" :aria-labelledby="`profile-label-unit-id-${index}`" v-model="parameter.unit_id" :load-options="loadUnits" :has-error="Boolean(form.errors[`parameters.${index}.unit_id`])" placeholder="Unidade" />
               <p v-if="form.errors[`parameters.${index}.unit_id`]" class="ds-field-error">{{ form.errors[`parameters.${index}.unit_id`] }}</p>
             </div>
             <div class="ds-field-group lg:col-span-2">
-              <label class="ds-field-label">Categoria do resultado <span class="ds-field-required">*</span></label>
-              <Combobox v-model="parameter.category_id" :load-options="loadResultCategories" :has-error="Boolean(form.errors[`parameters.${index}.category_id`])" placeholder="Categoria" />
+              <label :id="`profile-label-category-id-${index}`" :for="`profile-category-id-${index}`" class="ds-field-label">Categoria do resultado <span class="ds-field-required" aria-hidden="true">*</span></label>
+              <Combobox :id="`profile-category-id-${index}`" :aria-labelledby="`profile-label-category-id-${index}`" v-model="parameter.category_id" :load-options="loadResultCategories" :has-error="Boolean(form.errors[`parameters.${index}.category_id`])" placeholder="Categoria" />
               <p v-if="form.errors[`parameters.${index}.category_id`]" class="ds-field-error">{{ form.errors[`parameters.${index}.category_id`] }}</p>
             </div>
             <div class="ds-field-group lg:col-span-2">
-              <label class="ds-field-label"><CalculatorIcon class="inline h-4 w-4" /> Fórmula</label>
-              <Combobox v-model="parameter.formula_id" :load-options="loadFormulas" :has-error="Boolean(form.errors[`parameters.${index}.formula_id`])" placeholder="Opcional" />
+              <label :id="`profile-label-formula-id-${index}`" :for="`profile-formula-id-${index}`" class="ds-field-label"><CalculatorIcon class="inline h-4 w-4" /> Fórmula</label>
+              <Combobox :id="`profile-formula-id-${index}`" :aria-labelledby="`profile-label-formula-id-${index}`" v-model="parameter.formula_id" :load-options="loadFormulas" :has-error="Boolean(form.errors[`parameters.${index}.formula_id`])" placeholder="Opcional" />
               <p v-if="form.errors[`parameters.${index}.formula_id`]" class="ds-field-error">{{ form.errors[`parameters.${index}.formula_id`] }}</p>
             </div>
 
             <div class="lg:col-span-6">
               <div class="grid gap-5 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4 lg:grid-cols-3">
                 <div class="ds-field-group">
-                  <label class="ds-field-label">Limite minimo <span class="ds-field-required">*</span></label>
-                  <BaseInput v-model="parameter.min_ref_value" class="ds-field" type="number" step="any" :aria-invalid="Boolean(form.errors[`parameters.${index}.min_ref_value`])" />
+                  <label :for="`profile-min-ref-value-${index}`" class="ds-field-label">Limite mínimo <span class="ds-field-required" aria-hidden="true">*</span></label>
+                  <BaseInput :id="`profile-min-ref-value-${index}`" v-model="parameter.min_ref_value" class="ds-field" type="number" step="any" :aria-invalid="Boolean(form.errors[`parameters.${index}.min_ref_value`])" />
                   <p v-if="form.errors[`parameters.${index}.min_ref_value`]" class="ds-field-error">{{ form.errors[`parameters.${index}.min_ref_value`] }}</p>
                 </div>
                 <div class="ds-field-group">
-                  <label class="ds-field-label">Limite maximo</label>
-                  <BaseInput v-model="parameter.max_ref_value" class="ds-field" type="number" step="any" :aria-invalid="Boolean(form.errors[`parameters.${index}.max_ref_value`])" />
+                  <label :for="`profile-max-ref-value-${index}`" class="ds-field-label">Limite máximo</label>
+                  <BaseInput :id="`profile-max-ref-value-${index}`" v-model="parameter.max_ref_value" class="ds-field" type="number" step="any" :aria-invalid="Boolean(form.errors[`parameters.${index}.max_ref_value`])" />
                   <p v-if="form.errors[`parameters.${index}.max_ref_value`]" class="ds-field-error">{{ form.errors[`parameters.${index}.max_ref_value`] }}</p>
                 </div>
                 <div class="ds-field-group">
-                  <label class="ds-field-label"><ScaleIcon class="inline h-4 w-4" /> Origem da referência</label>
-                  <BaseInput v-model="parameter.ref_val_origin" class="ds-field" type="text" placeholder="Norma, método ou populacao" />
+                  <label :for="`profile-ref-val-origin-${index}`" class="ds-field-label"><ScaleIcon class="inline h-4 w-4" /> Origem da referência</label>
+                  <BaseInput :id="`profile-ref-val-origin-${index}`" v-model="parameter.ref_val_origin" class="ds-field" type="text" placeholder="Norma, método ou população" />
                   <p v-if="form.errors[`parameters.${index}.ref_val_origin`]" class="ds-field-error">{{ form.errors[`parameters.${index}.ref_val_origin`] }}</p>
                 </div>
               </div>
             </div>
 
             <div class="ds-field-group lg:col-span-2">
-              <label class="ds-field-label">Protocolo / método</label>
-              <Combobox v-model="parameter.protocol_id" :load-options="loadProtocols" placeholder="Opcional" />
+              <label :id="`profile-label-protocol-id-${index}`" :for="`profile-protocol-id-${index}`" class="ds-field-label">Protocolo / método</label>
+              <Combobox :id="`profile-protocol-id-${index}`" :aria-labelledby="`profile-label-protocol-id-${index}`" v-model="parameter.protocol_id" :load-options="loadProtocols" placeholder="Opcional" />
             </div>
             <div class="ds-field-group lg:col-span-2">
-              <label class="ds-field-label"><DocumentCheckIcon class="inline h-4 w-4" /> Norma</label>
-              <Combobox v-model="parameter.standard_id" :load-options="loadStandards" placeholder="Opcional" />
+              <label :id="`profile-label-standard-id-${index}`" :for="`profile-standard-id-${index}`" class="ds-field-label"><DocumentCheckIcon class="inline h-4 w-4" /> Norma</label>
+              <Combobox :id="`profile-standard-id-${index}`" :aria-labelledby="`profile-label-standard-id-${index}`" v-model="parameter.standard_id" :load-options="loadStandards" placeholder="Opcional" />
             </div>
             <div class="ds-field-group lg:col-span-2">
-              <label class="ds-field-label">Procedimento interno</label>
-              <Combobox v-model="parameter.nwp_id" :load-options="loadNwps" placeholder="Opcional" />
+              <label :id="`profile-label-nwp-id-${index}`" :for="`profile-nwp-id-${index}`" class="ds-field-label">Procedimento interno</label>
+              <Combobox :id="`profile-nwp-id-${index}`" :aria-labelledby="`profile-label-nwp-id-${index}`" v-model="parameter.nwp_id" :load-options="loadNwps" placeholder="Opcional" />
             </div>
 
             <div class="ds-field-group lg:col-span-6">
-              <label class="ds-field-label">{{ form.category_id?.value === 1 ? 'Analitos' : $t('gestlab.general.labels.profiles.dilutions') }}</label>
-              <BaseInput v-model="parameter.dilutions" class="ds-field" type="text" :placeholder="form.category_id?.value === 1 ? 'Lista de analitos' : 'Plano geral de diluicao'" />
+              <label :for="`profile-dilutions-${index}`" class="ds-field-label">{{ form.category_id?.value === 1 ? 'Analitos' : $t('gestlab.general.labels.profiles.dilutions') }}</label>
+              <BaseInput :id="`profile-dilutions-${index}`" v-model="parameter.dilutions" class="ds-field" type="text" :placeholder="form.category_id?.value === 1 ? 'Lista de analitos' : 'Plano geral de diluicao'" />
             </div>
 
             <div v-if="form.category_id?.value === 2" class="lg:col-span-6">
@@ -308,9 +308,9 @@ const loadFormulas = (query, setOptions) => loadSelectOptions("/formulas/getForm
               </div>
               <div v-if="parameter.extra_data?.dilutions?.length" class="mt-3 overflow-hidden rounded-lg border border-[var(--ds-border)]">
                 <div v-for="(dilution, dilutionIndex) in parameter.extra_data.dilutions" :key="dilutionIndex" class="grid gap-3 border-b border-[var(--ds-border)] p-3 last:border-b-0 sm:grid-cols-[1fr_1fr_auto]">
-                  <BaseInput v-model="dilution.quantity" class="ds-field" type="text" placeholder="Quantidade" />
-                  <BaseInput v-model="dilution.ratio" class="ds-field" type="text" placeholder="Proporcao" />
-                  <button type="button" class="ds-table-action ds-table-action-danger" title="Remover etapa" @click="parameter.extra_data.dilutions.splice(dilutionIndex, 1)">
+                  <BaseInput label="Quantidade" v-model="dilution.quantity" class="ds-field" type="text" placeholder="Quantidade" />
+                  <BaseInput label="Proporção" v-model="dilution.ratio" class="ds-field" type="text" placeholder="Proporção" />
+                  <button type="button" class="ds-table-action ds-table-action-danger" title="Remover etapa" :aria-label="'Remover etapa ' + (dilutionIndex + 1)" @click="parameter.extra_data.dilutions.splice(dilutionIndex, 1)">
                     <TrashIcon class="h-4 w-4" />
                     <span class="sr-only">Remover etapa</span>
                   </button>

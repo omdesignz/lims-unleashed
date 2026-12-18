@@ -115,15 +115,15 @@ function formatCurrency(value) {
               <dl class="mt-4 grid gap-4 sm:grid-cols-3">
                 <div>
                   <dt class="ds-field-label">Departamento</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ profile.category_id?.department || "Não definido" }}</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ profile.category_id?.department || "Não definido" }}</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Parâmetros</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ profile.parameters?.length || 0 }} configurado(s)</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ profile.parameters?.length || 0 }} configurado(s)</dd>
                 </div>
                 <div>
                   <dt class="ds-field-label">Cobertura activa</dt>
-                  <dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ (profile.parameters || []).filter((parameter) => parameter.active !== false).length }} activo(s)</dd>
+                  <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ (profile.parameters || []).filter((parameter) => parameter.active !== false).length }} activo(s)</dd>
                 </div>
               </dl>
 
@@ -135,7 +135,7 @@ function formatCurrency(value) {
             </article>
           </div>
 
-          <div v-else class="px-5 py-14 text-center sm:px-6">
+          <div v-else class="px-5 py-12 text-center sm:px-6">
             <ClipboardDocumentCheckIcon class="mx-auto h-9 w-9 text-[var(--ds-text-soft)]" />
             <h3 class="mt-3 text-sm font-bold text-[var(--ds-text)]">Sem perfis associados</h3>
             <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">A matriz ainda não possui um âmbito analítico utilizável.</p>
@@ -152,15 +152,15 @@ function formatCurrency(value) {
           <dl class="mt-5 grid gap-4 text-sm">
             <div>
               <dt class="ds-field-label">Código</dt>
-              <dd class="mt-1.5 font-mono font-bold text-[var(--ds-text)]">{{ matrix.code }}</dd>
+              <dd class="mt-2 font-mono font-bold text-[var(--ds-text)]">{{ matrix.code }}</dd>
             </div>
             <div>
               <dt class="ds-field-label">Descrição</dt>
-              <dd class="mt-1.5 whitespace-pre-line font-medium leading-6 text-[var(--ds-text-muted)]">{{ matrix.description || "Sem descrição operacional." }}</dd>
+              <dd class="mt-2 whitespace-pre-line font-medium leading-6 text-[var(--ds-text-muted)]">{{ matrix.description || "Sem descrição operacional." }}</dd>
             </div>
             <div>
               <dt class="ds-field-label">Departamento</dt>
-              <dd class="mt-1.5 font-bold text-[var(--ds-text)]">{{ departmentNames.join(", ") || "Não definido" }}</dd>
+              <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ departmentNames.join(", ") || "Não definido" }}</dd>
             </div>
           </dl>
         </section>
@@ -173,20 +173,20 @@ function formatCurrency(value) {
           <dl class="mt-5 grid gap-4 text-sm">
             <div>
               <dt class="ds-field-label">Tratamento</dt>
-              <dd class="mt-1.5 font-bold text-[var(--ds-text)]">{{ matrix.charge_tax ? "Tributavel" : "Isenta" }}</dd>
+              <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ matrix.charge_tax ? "Tributavel" : "Isenta" }}</dd>
             </div>
             <div v-if="matrix.charge_tax">
               <dt class="ds-field-label">Categoria fiscal</dt>
-              <dd class="mt-1.5 font-bold text-[var(--ds-text)]">{{ matrix.tax || matrix.tax_id?.name || "Não definida" }}</dd>
-              <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ matrix.tax_percentage || 0 }}%</p>
+              <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ matrix.tax || matrix.tax_id?.name || "Não definida" }}</dd>
+              <dd class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ matrix.tax_percentage || 0 }}%</dd>
             </div>
             <div v-else>
               <dt class="ds-field-label">Isencao</dt>
-              <dd class="mt-1.5 font-bold text-[var(--ds-text)]">{{ matrix.exemption || matrix.exemption_id?.code || "Não definida" }}</dd>
+              <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ matrix.exemption || matrix.exemption_id?.code || "Não definida" }}</dd>
             </div>
             <div>
               <dt class="ds-field-label">Retencao</dt>
-              <dd class="mt-1.5 font-bold text-[var(--ds-text)]">{{ matrix.withhold_tax ? "Aplicavel" : "Não aplicavel" }}</dd>
+              <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ matrix.withhold_tax ? "Aplicavel" : "Não aplicavel" }}</dd>
             </div>
           </dl>
         </section>
@@ -207,7 +207,7 @@ function formatCurrency(value) {
               <span :class="['lims-status-dot mt-1', activeParameterCount === parameterCount && parameterCount ? 'lims-status-dot-release' : 'lims-status-dot-hold']" />
               {{ activeParameterCount }} de {{ parameterCount }} parâmetros activos </p>
             <p v-if="commercialVariance < 0" class="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">
-              <ExclamationTriangleIcon class="mt-0.5 h-4 w-4 shrink-0" /> O preço fixo esta abaixo do valor composto dos perfis. </p>
+              <ExclamationTriangleIcon class="mt-1 h-4 w-4 shrink-0" /> O preço fixo esta abaixo do valor composto dos perfis. </p>
           </div>
         </section>
 

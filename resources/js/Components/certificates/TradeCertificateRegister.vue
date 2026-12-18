@@ -6,13 +6,8 @@ import { useRecordArchive } from "@/Composables/useRecordArchive";
 import RecordsTable from "@/Components/records-table.vue";
 import { usePermission } from "@/Composables/usePermissions";
 import { Link, router } from "@inertiajs/vue3";
-import {
-  Repeat as ArrowPathRoundedSquareIcon,
-  FileCheck as DocumentCheckIcon,
-  Eye as EyeIcon,
-  Globe as GlobeAltIcon,
-  ShieldCheck as ShieldCheckIcon,
-} from "@lucide/vue";
+import { FileCheck as DocumentCheckIcon } from "@lucide/vue";
+import { formatDate } from "@/Utils/presentation.mjs";
 import { trans } from "laravel-vue-i18n";
 import { computed, ref } from "vue";
 
@@ -21,9 +16,7 @@ const props = defineProps({
   record: { type: Object, default: () => ({ data: [], meta: {} }) },
   fields: { type: Array, default: () => [] },
   model: String,
-  abilities: { type: Array, default: () => [] },
-  query: { type: Object, default: () => ({}) },
-  slideOverEdit: { type: Boolean, default: false },
+  query: { type: [Object, Array], default: () => ({}) },
 });
 
 const { hasPermission } = usePermission();
@@ -34,18 +27,15 @@ const config = computed(() => props.kind === "import"
       routeParameter: "importcertificate",
       translationPrefix: "gestlab.general.labels.import_certificates",
       permissionKey: "import_certificates",
-      icon: ShieldCheckIcon,
-      kicker: "Controlo de entrada transfronteiriça",
     }
   : {
       routePrefix: "exportcertificates",
       routeParameter: "exportcertificate",
       translationPrefix: "gestlab.general.labels.export_certificates",
       permissionKey: "export_certificates",
-      icon: GlobeAltIcon,
-      kicker: "Controlo de saída transfronteiriça",
     });
 
+const archived = computed(() => props.query.filter === "trashed");
 const selectedAction = ref(null);
 const pendingIDs = ref([]);
 const showBulkConfirmation = ref(false);
@@ -59,17 +49,14 @@ const archive = useRecordArchive({
   },
 });
 const pageRecords = computed(() => props.record?.data || []);
-const totalRecords = computed(() => props.record?.meta?.total ?? pageRecords.value.length);
 const selectedRecordIds = computed(() => pageRecords.value.filter((record) => record.selected).map((record) => record.id));
-const archivedRecords = computed(() => pageRecords.value.filter((record) => record.deleted).length);
-const activeRecords = computed(() => pageRecords.value.length - archivedRecords.value);
 const confirmationDialogTitle = computed(() => trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`));
 const confirmationDialogDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`));
 
 const actions = computed(() => [
   { id: null, label: "gestlab.actions.bulk_actions_text" },
-  ...(hasPermission(`delete_${config.value.permissionKey}`) ? [{ id: "delete", label: "gestlab.actions.delete" }] : []),
-  ...(hasPermission(`restore_${config.value.permissionKey}`) ? [{ id: "restore", label: "gestlab.actions.restore" }] : []),
+  ...(!archived.value && hasPermission(`delete_${config.value.permissionKey}`) ? [{ id: "delete", label: "gestlab.actions.delete" }] : []),
+  ...(archived.value && hasPermission(`restore_${config.value.permissionKey}`) ? [{ id: "restore", label: "gestlab.actions.restore" }] : []),
 ]);
 
 function createRecord() {
@@ -112,54 +99,39 @@ function archiveRecord(operation, ids) {
       </template>
     </PageHeader>
 
-    <dl class="pl-cells">
-      <div class="pl-cell">
-        <dt class="pl-k pl-muted">Registos</dt>
-        <dd class="pl-cell-value">{{ totalRecords }}</dd>
-      </div>
-      <div class="pl-cell">
-        <dt class="pl-k pl-muted">Activos nesta página</dt>
-        <dd class="pl-cell-value">{{ activeRecords }}</dd>
-      </div>
-      <div class="pl-cell">
-        <dt class="pl-k pl-muted">Seleccionados</dt>
-        <dd class="pl-cell-value">{{ selectedRecordIds.length }}</dd>
-      </div>
-    </dl>
-
     <ArchiveMutationFeedback :processing="archive.processing.value" :message="archive.message.value" :failed="archive.failed.value" @refresh="router.reload()" />
     <RecordsTable
       :action-processing="archive.processing.value"
       :archive-handler="archiveRecord"
       :record="record"
       :model="model"
-      :abilities="abilities"
       :fields="fields"
-      :slide-over-edit="slideOverEdit"
       :query="query"
+      :filter-options="[{ id: null, label: 'Activos' }, { id: 'trashed', label: 'Arquivados' }]"
       :actions="actions"
       @execute-action="prepareBulkAction"
-      @create-record="createRecord"
+      :create-action="false"
     >
-      <template #actions="{ data }">
-        <div class="flex items-center justify-end gap-2">
-          <Link
-            v-if="!data.deleted"
-            :href="route(`${config.routePrefix}.show`, { [config.routeParameter]: data.id })"
-            class="ds-icon-button"
-            :title="trans('gestlab.general.buttons.show')"
-          >
-            <EyeIcon class="h-4 w-4" />
-          </Link>
-          <span v-if="data.deleted" class="ds-badge ds-badge-warning">
-            <ArrowPathRoundedSquareIcon class="h-3.5 w-3.5" />
-            Arquivado
-          </span>
-          <span v-else class="ds-badge ds-badge-info">
-            <DocumentCheckIcon class="h-3.5 w-3.5" />
-            Certificado controlado
-          </span>
-        </div>
+      <template #cell-cert_no="{ data, value }">
+        <span v-if="data.deleted">{{ value || `N.º ${data.id}` }}</span>
+        <Link v-else :href="route(`${config.routePrefix}.show`, { [config.routeParameter]: data.id })"
+          class="font-semibold text-[var(--pl-accent-text)] hover:underline">{{ value || `N.º ${data.id}` }}</Link>
+      </template>
+      <template #cell-date="{ value }">{{ formatDate(value) }}</template>
+      <template #cell-importer="{ data, value }">
+        <span>
+          {{ value || "—" }}
+          <span v-if="data.importer_warehouse" class="pl-muted block text-xs">{{ data.importer_warehouse }}</span>
+        </span>
+      </template>
+      <template #cell-exporter="{ data, value }">
+        <span>
+          {{ value || "—" }}
+          <span v-if="data.exporter_warehouse" class="pl-muted block text-xs">{{ data.exporter_warehouse }}</span>
+        </span>
+      </template>
+      <template #cell-country_origin="{ data, value }">
+        {{ [value, data.country_destination].filter(Boolean).join(" → ") || "—" }}
       </template>
     </RecordsTable>
 

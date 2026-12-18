@@ -14,7 +14,7 @@
 
     <Journey v-if="journey.length" class="mb-10" :steps="journey" label="Percurso da necessidade" />
 
-    <div v-if="actionForm.hasErrors || conversionForm.hasErrors" class="pl-banner pl-banner-bad mb-7" role="alert">
+    <div v-if="actionForm.hasErrors || conversionForm.hasErrors" class="pl-banner pl-banner-bad mb-6" role="alert">
       <div>
         <p class="font-semibold">Não foi possível concluir a acção.</p>
         <ul class="mt-2 list-inside list-disc">
@@ -24,7 +24,7 @@
     </div>
 
     <div class="pl-dossier-grid">
-      <div class="grid min-w-0 gap-7">
+      <div class="grid min-w-0 gap-6">
         <section class="pl-panel" aria-labelledby="need-lines-title">
           <div class="pl-panel-head">
             <h2 id="need-lines-title" class="pl-k">Linhas da necessidade</h2>
@@ -45,7 +45,7 @@
               <tr v-for="item in itemRows" :key="item.id">
                 <td>
                   <span class="font-medium">{{ item.inventory_item?.name || 'Item não identificado' }}</span>
-                  <span class="pl-num block text-[12.5px] text-[var(--pl-muted)]">{{ item.inventory_item?.code || 'Sem código' }}</span>
+                  <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ item.inventory_item?.code || 'Sem código' }}</span>
                 </td>
                 <td class="pl-num text-right">{{ formatQuantity(item.quantity_requested) }} {{ item.inventory_item?.unit?.code }}</td>
                 <td class="pl-num text-right">{{ item.quantity_approved ? `${formatQuantity(item.quantity_approved)} ${item.inventory_item?.unit?.code || ''}` : '—' }}</td>
@@ -67,21 +67,21 @@
 
         <section v-if="canApprove" class="pl-panel" aria-labelledby="need-decision-title">
           <div class="pl-panel-head">
-            <h2 id="need-decision-title" class="pl-k">Decisão de aprovação</h2>
-            <span class="pl-k pl-faint">Quantidades até ao solicitado</span>
+            <h2 id="need-decision-title" class="pl-k">{{ isReview ? 'Revisão das quantidades' : isFinalApproval ? 'Aprovação final' : 'Decisão de aprovação' }}</h2>
+            <span class="pl-k pl-faint">{{ isFinalApproval ? `Revista por ${need.reviewed_by?.name || '—'}` : 'Quantidades até ao solicitado' }}</span>
           </div>
           <DataTable>
             <thead>
               <tr>
                 <th scope="col">Item</th>
-                <th scope="col" class="text-right">Solicitado</th>
-                <th scope="col">Quantidade aprovada</th>
+                <th scope="col" class="text-right">{{ isFinalApproval ? 'Revisto' : 'Solicitado' }}</th>
+                <th scope="col">{{ isReview ? 'Quantidade revista' : 'Quantidade aprovada' }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="(item, index) in actionForm.items" :key="item.id">
                 <td>{{ item.name }}</td>
-                <td class="pl-num text-right">{{ formatQuantity(itemRows[index]?.quantity_requested) }} {{ itemRows[index]?.inventory_item?.unit?.code }}</td>
+                <td class="pl-num text-right">{{ formatQuantity(decisionLimit(itemRows[index])) }} {{ itemRows[index]?.inventory_item?.unit?.code }}</td>
                 <td class="w-48">
                   <BaseInput
                     :id="`need-approved-${item.id}`"
@@ -89,8 +89,8 @@
                     type="number"
                     min="0.0001"
                     step="0.0001"
-                    :max="itemRows[index]?.quantity_requested"
-                    :aria-label="`Quantidade aprovada: ${item.name}`"
+                    :max="decisionLimit(itemRows[index])"
+                    :aria-label="`${isReview ? 'Quantidade revista' : 'Quantidade aprovada'}: ${item.name}`"
                     :error="actionForm.errors[`items.${index}.quantity_approved`]"
                   />
                 </td>
@@ -118,7 +118,7 @@
           </div>
           <div class="pl-form-grid p-4">
             <div class="ds-field-group pl-span-2">
-              <comboboxEnhanced
+              <Combobox
                 v-model="selectedSupplierOption"
                 title-label="Fornecedor"
                 :has-error="Boolean(conversionForm.errors.supplier_id)"
@@ -160,7 +160,7 @@
         </section>
       </div>
 
-      <aside class="grid min-w-0 gap-7">
+      <aside class="grid min-w-0 gap-6">
         <section class="pl-panel" aria-labelledby="need-facts-title">
           <div class="pl-panel-head"><h2 id="need-facts-title" class="pl-k">Dossier</h2><span class="pl-k pl-faint">{{ need.reference }}</span></div>
           <dl class="pl-facts">
@@ -181,7 +181,10 @@
     </div>
 
     <NextStepBar>
-      <template v-if="canApprove">Reveja as quantidades aprovadas e registe a decisão. A rejeição exige notas.</template>
+      <template v-if="canApprove && isReview">Reveja as quantidades. A aprovação final cabe a outra pessoa. A rejeição exige notas.</template>
+      <template v-else-if="canApprove && isFinalApproval">Revista por {{ need.reviewed_by?.name || '—' }}. Confirme as quantidades e dê a aprovação final.</template>
+      <template v-else-if="canApprove">Reveja as quantidades aprovadas e registe a decisão. A rejeição exige notas.</template>
+      <template v-else-if="approvalFlow.awaits_other_approver">Reviu esta necessidade. A aprovação final cabe a outra pessoa.</template>
       <template v-else-if="canConvertToOrder">{{ conversionForm.supplier_id ? `Converter ${approvedLineCount} ${approvedLineCount === 1 ? 'linha aprovada' : 'linhas aprovadas'} num pedido de compra a ${selectedSupplier?.name || 'este fornecedor'}.` : 'Escolha o fornecedor para converter as linhas aprovadas num pedido de compra.' }}</template>
       <template v-else-if="need.status === 'rejected'">Rejeitada por {{ need.approved_by?.name || '—' }} em {{ formatDateTime(need.rejected_at) }}. A necessidade está fechada.</template>
       <template v-else-if="need.inventory_order">Convertida no pedido {{ need.inventory_order.reference || `#${need.inventory_order.id}` }}. A recepção acompanha-se no pedido de compra.</template>
@@ -189,7 +192,7 @@
       <template #actions>
         <template v-if="canApprove">
           <button type="button" class="ds-button ds-button-quiet" :disabled="actionForm.processing" @click="reject">Rejeitar</button>
-          <button type="button" class="ds-button ds-button-primary" :disabled="actionForm.processing" @click="approve">{{ actionForm.processing ? 'A registar…' : 'Aprovar' }}</button>
+          <button type="button" class="ds-button ds-button-primary" :disabled="actionForm.processing" @click="approve">{{ actionForm.processing ? 'A registar…' : isReview ? 'Registar revisão' : 'Aprovar' }}</button>
         </template>
         <button v-else-if="canConvertToOrder" type="button" class="ds-button ds-button-primary" :disabled="conversionForm.processing" @click="convertToOrder">
           {{ conversionForm.processing ? 'A converter…' : 'Converter em pedido' }}
@@ -201,9 +204,10 @@
 </template>
 
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 import Journey from '@/Components/plano/Journey.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
@@ -242,7 +246,16 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
+  // The laboratory's approvals for needs: with two, a review comes before a different person's final approval.
+  approvalFlow: {
+    type: Object,
+    default: () => ({ steps: 1, decision: 'approve', awaits_other_approver: false }),
+  },
 })
+
+const isReview = computed(() => props.approvalFlow.decision === 'review')
+const isFinalApproval = computed(() => props.need.status === 'reviewed')
+const hasReviewStep = computed(() => props.approvalFlow.steps === 2 || Boolean(props.need.reviewed_at))
 
 const selectedSupplierOption = ref(null)
 
@@ -258,7 +271,8 @@ const needTitle = computed(() => {
 
 const itemRows = computed(() => props.need.items || [])
 
-const approvedLineCount = computed(() => itemRows.value.filter((item) => Number(item.quantity_approved || 0) > 0).length)
+// Reviewed quantities are not approved yet: lines count as approved once the need is.
+const approvedLineCount = computed(() => props.need.approved_at ? itemRows.value.filter((item) => Number(item.quantity_approved || 0) > 0).length : 0)
 const estimatedNeedValue = computed(() => itemRows.value.reduce((sum, item) => {
   const quantity = Number(item.quantity_approved || item.quantity_requested || 0)
   const unitPrice = Number(item.estimated_unit_price || 0)
@@ -277,7 +291,7 @@ const actionForm = useForm({
 
 const conversionForm = useForm({
   supplier_id: '',
-  date: new Date().toISOString().slice(0, 10),
+  date: laboratoryDate(new Date()),
   expected_date: props.need.needed_by_date || '',
   reference: props.need.reference,
   obs: props.need.justification || '',
@@ -295,8 +309,14 @@ watch(selectedSupplierOption, (supplier) => {
 const selectedSupplier = computed(() => props.suppliers.find((supplier) => String(supplier.id) === String(conversionForm.supplier_id)) ?? null)
 const selectedSupplierAssessment = computed(() => selectedSupplier.value?.latest_assessment ?? null)
 
+/** The most a decision may accept: what was requested, or what the reviewer accepted. */
+function decisionLimit(item) {
+  return isFinalApproval.value && item?.quantity_approved ? item.quantity_approved : item?.quantity_requested
+}
+
 const statusLabel = computed(() => ({
-  submitted: 'Por aprovar',
+  submitted: hasReviewStep.value ? 'Por rever' : 'Por aprovar',
+  reviewed: 'Aprovação final',
   approved: 'Aprovada',
   rejected: 'Rejeitada',
   ordered: 'Em pedido',
@@ -306,6 +326,7 @@ const statusLabel = computed(() => ({
 
 const statusTone = computed(() => ({
   submitted: 'wait',
+  reviewed: 'wait',
   approved: 'ok',
   rejected: 'bad',
   ordered: 'run',
@@ -314,11 +335,12 @@ const statusTone = computed(() => ({
 }[props.need.status] ?? 'neutral'))
 
 /**
- * Submitted → approved → ordered → fulfilled. A rejected need leaves the sequence, so
- * the strip is hidden and the decision history tells the story.
+ * Submitted → (reviewed →) approved → ordered → fulfilled. The review step shows where
+ * the laboratory approves needs twice. A rejected need leaves the sequence, so the strip
+ * is hidden and the decision history tells the story.
  */
 const journey = computed(() => {
-  const sequence = ['submitted', 'approved', 'ordered', 'fulfilled']
+  const sequence = hasReviewStep.value ? ['submitted', 'reviewed', 'approved', 'ordered', 'fulfilled'] : ['submitted', 'approved', 'ordered', 'fulfilled']
   const position = sequence.indexOf(props.need.status === 'partially_fulfilled' ? 'ordered' : props.need.status)
 
   if (position < 0) {
@@ -334,12 +356,15 @@ const journey = computed(() => {
   }
   const orderReference = props.need.inventory_order ? (props.need.inventory_order.reference || `#${props.need.inventory_order.id}`) : null
 
-  return [
-    { label: 'Submetida', state: stateOf(0), title: props.need.requested_by?.name, note: formatDateTime(props.need.submitted_at) },
-    { label: 'Aprovada', state: stateOf(1), title: props.need.approved_by?.name || 'Por decidir', note: formatDateTime(props.need.approved_at) },
-    { label: 'Em pedido', state: stateOf(2), title: orderReference || 'Sem pedido', note: orderReference ? 'Pedido de compra' : null },
-    { label: 'Satisfeita', state: stateOf(3), title: props.need.status === 'partially_fulfilled' ? 'Parcialmente' : null, note: null },
-  ]
+  const steps = [
+    { key: 'submitted', label: 'Submetida', title: props.need.requested_by?.name, note: formatDateTime(props.need.submitted_at) },
+    { key: 'reviewed', label: 'Revista', title: props.need.reviewed_by?.name || 'Por rever', note: formatDateTime(props.need.reviewed_at) },
+    { key: 'approved', label: 'Aprovada', title: props.need.approved_by?.name || 'Por decidir', note: formatDateTime(props.need.approved_at) },
+    { key: 'ordered', label: 'Em pedido', title: orderReference || 'Sem pedido', note: orderReference ? 'Pedido de compra' : null },
+    { key: 'fulfilled', label: 'Satisfeita', title: props.need.status === 'partially_fulfilled' ? 'Parcialmente' : null, note: null },
+  ].filter((step) => sequence.includes(step.key))
+
+  return steps.map(({ key, ...step }, index) => ({ ...step, state: stateOf(index) }))
 })
 
 const traceabilityFields = computed(() => [
@@ -348,6 +373,7 @@ const traceabilityFields = computed(() => [
   ['Necessária até', formatDate(props.need.needed_by_date)],
   ['Solicitante', props.need.requested_by?.name || '—'],
   ['Submetida em', formatDateTime(props.need.submitted_at)],
+  ...(hasReviewStep.value ? [['Revista por', props.need.reviewed_by?.name || '—'], ['Revista em', formatDateTime(props.need.reviewed_at)]] : []),
   [props.need.status === 'rejected' ? 'Decisor' : 'Aprovador', props.need.approved_by?.name || '—'],
   [props.need.status === 'rejected' ? 'Rejeitada em' : 'Aprovada em', formatDateTime(props.need.status === 'rejected' ? props.need.rejected_at : props.need.approved_at)],
   ['Pedido criado', props.need.inventory_order?.reference || (props.need.inventory_order ? `#${props.need.inventory_order.id}` : '—')],
@@ -361,6 +387,15 @@ const decisionHistory = computed(() => {
       detail: `Por ${props.need.requested_by?.name || '—'} · ${itemRows.value.length} ${itemRows.value.length === 1 ? 'linha' : 'linhas'}.`,
     },
   ]
+
+  if (props.need.reviewed_at) {
+    events.push({
+      label: 'Revista',
+      at: formatDateTime(props.need.reviewed_at),
+      detail: `Por ${props.need.reviewed_by?.name || '—'}.`,
+      notes: props.need.review_notes,
+    })
+  }
 
   if (props.need.status === 'rejected') {
     events.push({
@@ -377,7 +412,7 @@ const decisionHistory = computed(() => {
       notes: props.need.approval_notes,
     })
   } else {
-    events.push({ label: 'Decisão', at: '—', detail: 'Aguarda aprovação ou rejeição.' })
+    events.push({ label: 'Decisão', at: '—', detail: props.need.status === 'reviewed' ? 'Aguarda a aprovação final por outra pessoa.' : 'Aguarda aprovação ou rejeição.' })
   }
 
   if (props.need.inventory_order) {

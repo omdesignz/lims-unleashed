@@ -24,7 +24,7 @@
           <Link v-for="queue in assuranceQueues" :key="queue.label" :href="queue.href" class="pl-row">
             <span class="min-w-0">
               <span class="block font-medium">{{ queue.label }}</span>
-              <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ queue.detail }}</span>
+              <span class="block text-xs text-[var(--pl-muted)]">{{ queue.detail }}</span>
             </span>
             <span class="flex items-center gap-3">
               <span v-if="queue.value !== null" class="pl-num" :class="{ 'text-[var(--pl-bad)]': queue.value > 0 }">{{ queue.value }}</span>
@@ -124,6 +124,7 @@
 </template>
 
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import { computed, reactive, ref } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
@@ -200,9 +201,7 @@ const assuranceQueues = computed(() => [
 ])
 
 function dateOffset(days) {
-  const date = new Date()
-  date.setDate(date.getDate() + days)
-  return date.toISOString().split('T')[0]
+  return laboratoryDate(new Date(Date.now() + days * 86400000))
 }
 
 function formatNumber(value) {

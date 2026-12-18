@@ -13,6 +13,7 @@ use App\Models\ReportStudioTemplate;
 use App\Models\VAPProposal;
 use App\Models\VAPProposalTemplate;
 use App\Settings\GeneralSettings;
+use Carbon\Exceptions\InvalidFormatException;
 use Endroid\QrCode\Color\Color;
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
@@ -33,8 +34,6 @@ class ReportStudioPdfBuilder
 
     /** @var array<string, mixed>|null what the surfaces are being printed with, while that is recorded */
     private ?array $recordedSurfaceValues = null;
-
-    private const DEFAULT_CHART_PALETTE = ['#143d37', '#d9b05f', '#0f766e', '#475569', '#7c2d12', '#3f6f58'];
 
     public function buildAnalysisReportPayload(
         QualityCertificate $certificate,
@@ -64,41 +63,54 @@ class ReportStudioPdfBuilder
             'document_code' => $certificate->code,
             'customer_name' => $certificate->customer?->name,
             'warehouse_name' => $certificate->warehouse?->name,
-            'issue_date' => optional($certificate->created_at)->format('d/m/Y'),
+            'issue_date' => $this->documentDate($certificate->created_at) ?? ControlledDocument::NOT_RECORDED,
         ];
         $surfaceContext = $this->buildSurfaceContext($headerContext, $placeholderValues, $settings);
 
         $bodyHtml = data_get($layout, 'body_html');
         $bodyHtml = $this->renderTemplateHtml((string) $bodyHtml, $placeholderValues);
 
+        return $this->documentPayload(
+            $studio?->name ?? 'Relatório Analítico',
+            $bodyHtml,
+            $layout, $export, $surfaceContext, 'analysis',
+        );
+    }
+
+    /**
+     * The four surfaces, paper and margins are identical for previews and issued copies.
+     * An older layout may define just some of its margins. Keep its document-specific defaults.
+     *
+     * @param  array<string, mixed>  $layout
+     * @param  array<string, mixed>  $export
+     * @param  array<string, mixed>  $context
+     * @return array{view: string, data: array<string, mixed>}
+     */
+    private function documentPayload(
+        string $title,
+        string $body,
+        array $layout,
+        array $export,
+        array $context,
+        string $format = 'commercial',
+    ): array {
+        [$top, $bottom, $side, $firstTop] = match ($format) {
+            'analysis' => [20, 24, 14, 58],
+            'executive' => [20, 20, 14, 42],
+            'certificate' => [20, 20, 14, 52],
+            'custom' => [16, 20, 15, 40],
+            default => [20, 22, 14, 56],
+        };
+        $blocks = $layout['canvas_blocks'] ?? [];
+
         return [
             'view' => 'PDFs.studios.document',
             'data' => [
-                'documentTitle' => $studio?->name ?? 'Relatório Analítico',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $bodyHtml,
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
+                'documentTitle' => $title,
+                'firstPageHeader' => $this->buildSurfaceHtml($layout['first_page_header_html'], $blocks, 'first_page_header_html', $context),
+                'defaultHeader' => $this->buildSurfaceHtml($layout['default_header_html'], $blocks, 'default_header_html', $context),
+                'footerHtml' => $this->buildSurfaceHtml($layout['footer_html'], $blocks, 'footer_html', $context),
+                'bodyHtml' => $this->buildSurfaceHtml($body, $blocks, 'content', $context),
                 'styles' => $this->stylesCss($layout),
                 'backgroundImage' => data_get($layout, 'background_image_path'),
                 'backgroundSize' => data_get($layout, 'background_size', 'cover'),
@@ -109,11 +121,11 @@ class ReportStudioPdfBuilder
                 'customPageWidth' => data_get($export, 'custom_page_width'),
                 'customPageHeight' => data_get($export, 'custom_page_height'),
                 'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 24),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 58),
+                    'top' => data_get($export, 'margin_top', $top),
+                    'bottom' => data_get($export, 'margin_bottom', $bottom),
+                    'left' => data_get($export, 'margin_left', $side),
+                    'right' => data_get($export, 'margin_right', $side),
+                    'first_top' => data_get($export, 'first_page_margin_top', $firstTop),
                 ],
             ],
         ];
@@ -163,52 +175,11 @@ class ReportStudioPdfBuilder
             $placeholderValues
         );
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio->name ?: 'Pré-visualização de Relatório Analítico',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $bodyHtml,
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 24),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 58),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio->name ?: 'Pré-visualização de Relatório Analítico',
+            $bodyHtml,
+            $layout, $export, $surfaceContext, 'analysis',
+        );
     }
 
     public function buildExecutiveReportPayload(
@@ -230,52 +201,11 @@ class ReportStudioPdfBuilder
         $surfaceContext = $this->buildSurfaceContext($headerContext, $placeholderValues, $settings);
         $bodyHtml = $this->renderTemplateHtml((string) data_get($layout, 'body_html'), $placeholderValues);
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio?->name ?? 'Relatório Executivo',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $bodyHtml,
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 20),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 42),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio?->name ?? 'Relatório Executivo',
+            $bodyHtml,
+            $layout, $export, $surfaceContext, 'executive',
+        );
     }
 
     /**
@@ -311,23 +241,22 @@ class ReportStudioPdfBuilder
     private function executiveCanvasChartData(array $payload): array
     {
         $chart = data_get($payload, 'charts.throughput', []);
-        $labels = collect(data_get($chart, 'labels', ['Recepção', 'Preparação', 'Ensaio', 'Verificação', 'Emissão']))
-            ->map(fn (mixed $label): string => trim((string) $label))
-            ->filter()
-            ->take(12)
-            ->values()
-            ->all();
-        $values = collect(data_get($chart, 'series', [24, 21, 18, 16, 12]))
-            ->filter(fn (mixed $value): bool => is_numeric($value))
-            ->map(fn (mixed $value): string => $this->formatChartValue((float) $value))
-            ->take(12)
-            ->values()
-            ->all();
+        $labels = [];
+        $values = [];
+        foreach (array_slice((array) ($chart['series'] ?? []), 0, 12) as $i => $value) {
+            if (! is_numeric($value) || ! is_finite((float) $value)) {
+                $labels = $values = [];
+                break;
+            }
+            $label = trim((string) ($chart['labels'][$i] ?? ''));
+            $labels[] = $label !== '' ? $label : 'S'.($i + 1);
+            $values[] = StudioChart::format((float) $value);
+        }
 
         return [
             'title' => trim((string) data_get($chart, 'title', 'Capacidade técnica por etapa')) ?: 'Capacidade técnica por etapa',
-            'labels' => $labels !== [] ? $labels : ['Recepção', 'Preparação', 'Ensaio', 'Verificação', 'Emissão'],
-            'values' => $values !== [] ? $values : ['24', '21', '18', '16', '12'],
+            'labels' => $labels,
+            'values' => $values,
             'caption' => trim((string) data_get($chart, 'caption', 'Dados provenientes da série executiva do período seleccionado.')) ?: 'Dados provenientes da série executiva do período seleccionado.',
         ];
     }
@@ -352,14 +281,15 @@ class ReportStudioPdfBuilder
             'service_location' => $proposal->service_location,
             'department' => $proposal->department?->name,
             'warehouse' => $proposal->warehouse?->address ?: $proposal->warehouse?->name,
-            'issue_date' => optional($proposal->created_at)->format('d/m/Y'),
-            'expiry_date' => optional($proposal->expiry_date)->format('d/m/Y'),
+            'issue_date' => $this->documentDate($proposal->created_at) ?? ControlledDocument::NOT_RECORDED,
+            'expiry_date' => $this->documentDate($proposal->expiry_date) ?? ControlledDocument::NOT_RECORDED,
             'bank_name' => $settings->app_bank_name,
             'bank_iban' => $settings->app_bank_iban,
             'document_keywords' => $settings->app_document_keywords,
         ];
+        $contentValues = VAPProposalTemplate::placeholderValues($proposal, $settings);
         $proposalPlaceholderValues = array_merge(
-            VAPProposalTemplate::placeholderValues($proposal, $settings),
+            $contentValues,
             $this->bankPlaceholderValues($settings),
             [
                 '{proposal_content}' => $parsedContent,
@@ -370,53 +300,44 @@ class ReportStudioPdfBuilder
         );
         $surfaceContext = $this->buildSurfaceContext($headerContext, $proposalPlaceholderValues, $settings);
 
-        $bodyHtml = $this->renderTemplateHtml((string) data_get($layout, 'body_html'), $proposalPlaceholderValues);
+        $bodyHtml = $this->renderProposalBody($layout['body_html'], $proposalPlaceholderValues, $proposal->template?->content, $contentValues['{banking_details}']);
+
+        return $this->documentPayload(
+            $proposal->template?->name ?? $studio?->name ?? 'Proposta Comercial',
+            $bodyHtml,
+            $layout, $export, $surfaceContext,
+        );
+    }
+
+    /** @return array{values: array<string, mixed>, defaults: array<string, string>} */
+    public function proposalEditorPreview(GeneralSettings $settings, string $creator): array
+    {
+        $layout = $this->layoutWithDefaults($this->resolveStudio('proposal'));
+        $values = $this->proposalTemplateValues($settings, $creator);
+        $defaults = array_intersect_key($layout, array_flip(['first_page_header_html', 'default_header_html', 'footer_html', 'body_html']));
+        if (trim($defaults['body_html']) === ReportStudioDefaultTemplates::proposalBodyHtml()) {
+            $defaults['body_html'] = ReportStudioDefaultTemplates::proposalBodyHtml(adaptToContent: true);
+        }
 
         return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $proposal->template?->name ?? $studio?->name ?? 'Proposta Comercial',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $bodyHtml,
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 22),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 56),
-                ],
-            ],
+            'values' => $this->withDocumentControl($this->buildSurfaceContext([], $values, $settings)),
+            'defaults' => $defaults,
+        ];
+    }
+
+    /** @return array<string, string|int> */
+    private function proposalTemplateValues(GeneralSettings $settings, string $creator, ?int $id = null): array
+    {
+        $values = $this->proposalPreviewPlaceholderValues(
+            $settings,
+            $creator,
+            'Pré-visualização do modelo com estrutura editorial, blocos de assinatura e variáveis activas.'
+        );
+
+        return [
+            ...$values,
+            '{document_code}' => $id ? 'TPL-'.str_pad((string) $id, 4, '0', STR_PAD_LEFT) : $values['{proposal_number}'],
+            '{issue_date}' => $values['{created_at}'],
         ];
     }
 
@@ -428,76 +349,39 @@ class ReportStudioPdfBuilder
         $layout = $this->layoutWithDefaults($studio, $this->mergeLayoutSchema($studio?->layout_schema ?? [], $templateLayout));
         $export = array_replace($studio?->export_settings ?? [], $templateExport);
 
-        $headerContext = [
-            'lab_name' => $settings->app_client_lab_name ?: $settings->app_name ?: 'Laboratório',
-            'document_code' => 'TPL-'.str_pad((string) $template->id, 4, '0', STR_PAD_LEFT),
-            'customer_name' => 'Cliente industrial',
-            'issue_date' => now()->format('d/m/Y'),
-            'expiry_date' => now()->addDays(15)->format('d/m/Y'),
-        ];
-
-        $previewValues = $this->proposalPreviewPlaceholderValues(
-            $settings,
-            $template->user?->name ?? 'Utilizador do sistema',
-            'Pré-visualização do modelo com estrutura editorial, blocos de assinatura e variáveis activas.'
-        );
+        $previewValues = $this->proposalTemplateValues($settings, $template->user?->name ?? 'Utilizador do sistema', $template->id);
         $parsedContent = $this->renderTemplateHtml($template->content, $previewValues);
         $previewValues['{proposal_content}'] = $parsedContent;
         $previewValues['{parsed_content}'] = $parsedContent;
-        $surfaceContext = $this->buildSurfaceContext($headerContext, $previewValues, $settings);
+        $surfaceContext = $this->buildSurfaceContext([], $previewValues, $settings);
 
-        $bodyTemplate = data_get($layout, 'body_html');
-        $bodyHtml = $this->renderTemplateHtml(
-            filled($bodyTemplate) ? (string) $bodyTemplate : $template->content,
-            $previewValues
+        $bodyHtml = $this->renderProposalBody($layout['body_html'], $previewValues, $template->content);
+
+        return $this->documentPayload(
+            $template->name,
+            $bodyHtml,
+            $layout, $export, $surfaceContext,
         );
+    }
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $template->name,
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $bodyHtml,
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 22),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 56),
-                ],
-            ],
-        ];
+    /** @param array<string, mixed> $values */
+    private function renderProposalBody(string $body, array $values, ?string $source, ?string $bankingDetails = null): string
+    {
+        if (trim($body) === ReportStudioDefaultTemplates::proposalBodyHtml()) {
+            $body = ReportStudioDefaultTemplates::proposalBodyHtml(adaptToContent: true);
+            $content = $this->resolveConditionalBlocks((string) $source, $values);
+            preg_match_all(self::PLACEHOLDER_PATTERN, $content, $tokens, PREG_SET_ORDER);
+            foreach ($tokens as $token) {
+                $key = $token[1] ?: $token[2];
+                if (! str_contains($body, '{ifnot:embedded_'.$key.'}')) {
+                    continue;
+                }
+                $html = $key === 'banking_details' && $bankingDetails !== null ? $bankingDetails : $values['{'.$key.'}'];
+                $values['{embedded_'.$key.'}'] = filled($html) && str_contains($values['{proposal_content}'], (string) $html);
+            }
+        }
+
+        return $this->renderTemplateHtml($body, $values);
     }
 
     public function buildProposalStudioPreviewPayload(
@@ -528,52 +412,11 @@ class ReportStudioPdfBuilder
             $previewValues
         );
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio->name ?: 'Pré-visualização de proposta',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $bodyHtml,
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 22),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 56),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio->name ?: 'Pré-visualização de proposta',
+            $bodyHtml,
+            $layout, $export, $surfaceContext,
+        );
     }
 
     public function buildExportCertificatePayload(
@@ -589,7 +432,7 @@ class ReportStudioPdfBuilder
             'lab_name' => $settings->app_client_lab_name ?: $settings->app_name ?: 'Laboratório',
             'document_code' => $certificate->cert_no,
             'customer_name' => $certificate->exporter?->name,
-            'issue_date' => optional($certificate->date ?? $certificate->created_at)->format('d/m/Y'),
+            'issue_date' => $this->documentDate($certificate->date ?? $certificate->created_at) ?? ControlledDocument::NOT_RECORDED,
             'exporter_name' => $certificate->exporter?->name,
             'origin_country' => $certificate->country_origin?->name,
             'destination_country' => $certificate->country_destination?->name,
@@ -600,52 +443,11 @@ class ReportStudioPdfBuilder
         $bodyHtml = data_get($layout, 'body_html');
         $bodyHtml = $this->renderTemplateHtml((string) $bodyHtml, $placeholderValues);
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio?->name ?? 'Certificado de Exportação',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $bodyHtml,
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 20),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 52),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio?->name ?? 'Certificado de Exportação',
+            $bodyHtml,
+            $layout, $export, $surfaceContext, 'certificate',
+        );
     }
 
     public function buildExportCertificatePreviewPayload(
@@ -696,52 +498,11 @@ class ReportStudioPdfBuilder
             ]
         );
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio->name ?: 'Pré-visualização de certificado de exportação',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $headerContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $headerContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $headerContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $bodyHtml,
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $headerContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 20),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 52),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio->name ?: 'Pré-visualização de certificado de exportação',
+            $bodyHtml,
+            $layout, $export, $headerContext, 'certificate',
+        );
     }
 
     public function buildImportCertificatePayload(
@@ -757,7 +518,7 @@ class ReportStudioPdfBuilder
             'lab_name' => $settings->app_client_lab_name ?: $settings->app_name ?: 'Laboratório',
             'document_code' => $certificate->cert_no,
             'customer_name' => $certificate->importer?->name,
-            'issue_date' => optional($certificate->date ?? $certificate->created_at)->format('d/m/Y'),
+            'issue_date' => $this->documentDate($certificate->date ?? $certificate->created_at) ?? ControlledDocument::NOT_RECORDED,
             'importer_name' => $certificate->importer?->name,
             'exporter_name' => $certificate->exporter?->name,
             'destination_country' => $certificate->destination_country?->name,
@@ -768,52 +529,11 @@ class ReportStudioPdfBuilder
         $bodyHtml = data_get($layout, 'body_html');
         $bodyHtml = $this->renderTemplateHtml((string) $bodyHtml, $placeholderValues);
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio?->name ?? 'Certificado de Importação',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $bodyHtml,
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 20),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 52),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio?->name ?? 'Certificado de Importação',
+            $bodyHtml,
+            $layout, $export, $surfaceContext, 'certificate',
+        );
     }
 
     public function buildImportCertificatePreviewPayload(
@@ -865,52 +585,11 @@ class ReportStudioPdfBuilder
             ]
         );
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio->name ?: 'Pré-visualização de certificado de importação',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $headerContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $headerContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $headerContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $bodyHtml,
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $headerContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 20),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 52),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio->name ?: 'Pré-visualização de certificado de importação',
+            $bodyHtml,
+            $layout, $export, $headerContext, 'certificate',
+        );
     }
 
     public function buildQuotePayload(
@@ -926,9 +605,9 @@ class ReportStudioPdfBuilder
             'lab_name' => $settings->app_client_lab_name ?: $settings->app_name ?: 'Laboratório',
             'document_code' => $quote->quote_no,
             'customer_name' => $quote->customer?->name,
-            'issue_date' => optional($quote->date ?? $quote->created_at)->format('d/m/Y'),
+            'issue_date' => $this->documentDate($quote->date ?? $quote->created_at) ?? ControlledDocument::NOT_RECORDED,
             'service_location' => $quote->warehouse?->name,
-            'expiry_date' => optional($quote->due_date)->format('d/m/Y'),
+            'expiry_date' => $this->documentDate($quote->due_date) ?? ControlledDocument::NOT_RECORDED,
         ];
 
         $placeholderValues = $this->quotePlaceholderValues($quote, $settings);
@@ -936,52 +615,11 @@ class ReportStudioPdfBuilder
         $bodyHtml = data_get($layout, 'body_html');
         $bodyHtml = $this->renderTemplateHtml((string) $bodyHtml, $placeholderValues);
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio?->name ?? 'Proforma / Orçamento',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $this->appendCommercialEvidenceBody($bodyHtml, $placeholderValues),
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 22),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 56),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio?->name ?? 'Proforma / Orçamento',
+            $this->appendCommercialEvidenceBody($bodyHtml, $placeholderValues),
+            $layout, $export, $surfaceContext,
+        );
     }
 
     public function buildQuotePreviewPayload(
@@ -1045,52 +683,11 @@ class ReportStudioPdfBuilder
             $placeholderValues
         );
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio->name ?: 'Pré-visualização de proforma',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $this->appendCommercialEvidenceBody($bodyHtml, $placeholderValues),
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 22),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 56),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio->name ?: 'Pré-visualização de proforma',
+            $this->appendCommercialEvidenceBody($bodyHtml, $placeholderValues),
+            $layout, $export, $surfaceContext,
+        );
     }
 
     public function buildInvoicePayload(
@@ -1106,8 +703,8 @@ class ReportStudioPdfBuilder
             'lab_name' => $settings->app_client_lab_name ?: $settings->app_name ?: 'Laboratório',
             'document_code' => $invoice->inv_no,
             'customer_name' => $invoice->customer?->name,
-            'issue_date' => optional($invoice->date ?? $invoice->created_at)->format('d/m/Y'),
-            'due_date' => optional($invoice->due_date)->format('d/m/Y'),
+            'issue_date' => $this->documentDate($invoice->date ?? $invoice->created_at) ?? ControlledDocument::NOT_RECORDED,
+            'due_date' => $this->documentDate($invoice->due_date) ?? ControlledDocument::NOT_RECORDED,
             'service_location' => $invoice->warehouse?->name,
         ];
 
@@ -1117,52 +714,11 @@ class ReportStudioPdfBuilder
         $bodyHtml = $this->renderTemplateHtml((string) $bodyHtml, $placeholderValues);
         $bodyHtml = $this->ensureInvoicePaymentStatusBody($bodyHtml, $placeholderValues);
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio?->name ?? 'Factura',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $this->appendCommercialEvidenceBody($bodyHtml, $placeholderValues),
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 22),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 56),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio?->name ?? 'Factura',
+            $this->appendCommercialEvidenceBody($bodyHtml, $placeholderValues),
+            $layout, $export, $surfaceContext,
+        );
     }
 
     public function buildReceiptPayload(
@@ -1178,7 +734,7 @@ class ReportStudioPdfBuilder
             'lab_name' => $settings->app_client_lab_name ?: $settings->app_name ?: 'Laboratório',
             'document_code' => $receipt->rec_no,
             'customer_name' => $receipt->customer?->name,
-            'issue_date' => optional($receipt->date ?? $receipt->created_at)->format('d/m/Y'),
+            'issue_date' => $this->documentDate($receipt->date ?? $receipt->created_at) ?? ControlledDocument::NOT_RECORDED,
             'service_location' => $receipt->warehouse?->name,
         ];
 
@@ -1187,52 +743,11 @@ class ReportStudioPdfBuilder
         $bodyHtml = data_get($layout, 'body_html');
         $bodyHtml = $this->renderTemplateHtml((string) $bodyHtml, $placeholderValues);
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio?->name ?? 'Recibo',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $this->appendCommercialEvidenceBody($bodyHtml, $placeholderValues),
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 22),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 56),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio?->name ?? 'Recibo',
+            $this->appendCommercialEvidenceBody($bodyHtml, $placeholderValues),
+            $layout, $export, $surfaceContext,
+        );
     }
 
     public function buildCreditNotePayload(
@@ -1248,7 +763,7 @@ class ReportStudioPdfBuilder
             'lab_name' => $settings->app_client_lab_name ?: $settings->app_name ?: 'Laboratório',
             'document_code' => $creditNote->note_no,
             'customer_name' => $creditNote->customer?->name,
-            'issue_date' => optional($creditNote->date ?? $creditNote->created_at)->format('d/m/Y'),
+            'issue_date' => $this->documentDate($creditNote->date ?? $creditNote->created_at) ?? ControlledDocument::NOT_RECORDED,
             'service_location' => $creditNote->warehouse?->name,
         ];
 
@@ -1257,52 +772,11 @@ class ReportStudioPdfBuilder
         $bodyHtml = data_get($layout, 'body_html');
         $bodyHtml = $this->renderTemplateHtml((string) $bodyHtml, $placeholderValues);
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio?->name ?? 'Nota de Crédito',
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $this->appendCommercialEvidenceBody($bodyHtml, $placeholderValues),
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 22),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 56),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio?->name ?? 'Nota de Crédito',
+            $this->appendCommercialEvidenceBody($bodyHtml, $placeholderValues),
+            $layout, $export, $surfaceContext,
+        );
     }
 
     public function buildInvoicePreviewPayload(ReportStudioTemplate $studio, GeneralSettings $settings): array
@@ -1821,7 +1295,15 @@ class ReportStudioPdfBuilder
         $signature = trim((string) $uniqueHash);
         $hashExcerpt = $this->documentHashExcerpt($signature);
         $validationNumber = trim((string) ($settings->app_agt_validation_number ?: ''));
-        $signatureStatus = $signature !== '' ? 'Assinado' : 'Assinatura pendente';
+        $signatureStatus = match (true) {
+            $signature === '' => 'Assinatura pendente',
+            str_starts_with($signature, 'DEV-') => 'Demonstração sem assinatura fiscal',
+            str_starts_with($signature, 'PREVIEW-') => 'Pré-visualização',
+            default => 'Assinado',
+        };
+        if ($signatureStatus !== 'Assinado') {
+            $validationNumber = '';
+        }
         $payloadParts = array_filter([
             'Documento: '.$documentNumber,
             'Estado: '.$signatureStatus,
@@ -2093,7 +1575,7 @@ HTML;
             '{destination_city}' => $certificate->destination_city ?: ControlledDocument::NOT_RECORDED,
             '{transport_type}' => $certificate->trans_type?->name ?: ControlledDocument::NOT_RECORDED,
             '{authorized_personnel}' => $certificate->authorized_personnel ?: ControlledDocument::NOT_RECORDED,
-            '{expedition_date}' => optional($certificate->expedition_date ?: $certificate->date)->format('d/m/Y') ?: now()->format('d/m/Y'),
+            '{expedition_date}' => $this->documentDate($certificate->expedition_date ?: $certificate->date) ?? ControlledDocument::NOT_RECORDED,
             '{expedition_location}' => $certificate->expedition_location ?: ControlledDocument::NOT_RECORDED,
             '{products_table}' => $productsTable,
             '{remarks}' => $certificate->obs ?: '',
@@ -2134,7 +1616,7 @@ HTML;
             '{port_exit}' => $certificate->port_exit ?: ControlledDocument::NOT_RECORDED,
             '{transport_type}' => $certificate->trans?->description ?: $certificate->trans?->name ?: ControlledDocument::NOT_RECORDED,
             '{authorized_personnel}' => $certificate->authorized_personnel ?: ControlledDocument::NOT_RECORDED,
-            '{issue_date}' => optional($certificate->date ?: $certificate->created_at)->format('d/m/Y') ?: now()->format('d/m/Y'),
+            '{issue_date}' => $this->documentDate($certificate->date ?: $certificate->created_at) ?? ControlledDocument::NOT_RECORDED,
             '{items_table}' => $itemsTable,
             '{remarks}' => $certificate->obs ?: '',
             '{signature_block}' => '<div style="margin-top:28px; border-top:1px solid #0f172a; padding-top:10px;"><strong>'.e($certificate->authorized_personnel ?: 'Direcção Técnica').'</strong><br />Validação do certificado de importação</div>',
@@ -2144,25 +1626,28 @@ HTML;
         ];
     }
 
-    private function quotePlaceholderValues(Quote $quote, GeneralSettings $settings): array
+    private function commercialItemsTable(Quote|Invoice|CreditNote $document): string
     {
-        $itemsTable = $this->reportTableHtml(
+        return $this->reportTableHtml(
             [
-                ['label' => 'Serviço', 'translation' => 'Service'],
+                $document instanceof Quote ? ['label' => 'Serviço', 'translation' => 'Service'] : ['label' => 'Item', 'translation' => 'Item'],
                 ['label' => 'Qtd.', 'translation' => 'Qty.', 'align' => 'right'],
                 ['label' => 'Valor', 'translation' => 'Amount', 'align' => 'right'],
             ],
-            collect($quote->items ?? [])
+            collect($document->items)
                 ->map(fn ($item): array => [
-                    $item->item_description ?? $item->description ?? $item->itemable?->description ?? $item->itemable?->name ?? 'Serviço',
-                    (string) ($item->qty ?? 1),
+                    $item->item_description ?? $item->description ?? $item->itemable?->description ?? $item->itemable?->name ?? ControlledDocument::NOT_RECORDED,
+                    (string) ($item->qty ?? ControlledDocument::NOT_RECORDED),
                     number_format((float) ($item->total ?? $item->price ?? 0), 2, ',', '.'),
                 ])
                 ->values()
                 ->all(),
-            'Sem serviços registados.'
+            $document instanceof Quote ? 'Sem serviços registados.' : 'Sem itens registados.'
         );
+    }
 
+    private function quotePlaceholderValues(Quote $quote, GeneralSettings $settings): array
+    {
         $summaryTable = $this->financialSummaryTableHtml([
             ['label' => 'Subtotal', 'value' => number_format((float) ($quote->sub_total ?? 0), 2, ',', '.')],
             ['label' => 'IVA', 'value' => number_format((float) ($quote->tax ?? 0), 2, ',', '.')],
@@ -2174,9 +1659,9 @@ HTML;
             '{document_number}' => $quote->quote_no,
             '{customer_name}' => $quote->customer?->name ?: ControlledDocument::NOT_RECORDED,
             '{service_location}' => $quote->warehouse?->name ?: ControlledDocument::NOT_RECORDED,
-            '{issue_date}' => optional($quote->date ?: $quote->created_at)->format('d/m/Y') ?: now()->format('d/m/Y'),
-            '{expiry_date}' => optional($quote->due_date)->format('d/m/Y') ?: now()->addDays(15)->format('d/m/Y'),
-            '{items_table}' => $itemsTable,
+            '{issue_date}' => $this->documentDate($quote->date ?: $quote->created_at) ?? ControlledDocument::NOT_RECORDED,
+            '{expiry_date}' => $this->documentDate($quote->due_date) ?? ControlledDocument::NOT_RECORDED,
+            '{items_table}' => $this->commercialItemsTable($quote),
             '{summary_table}' => $summaryTable,
             '{observations}' => $quote->obs ?: '',
             '{signature_block}' => '<div style="border-top:1px solid #0f172a; padding-top:8px;"><strong>'.e($quote->user?->name ?: 'Direcção Comercial').'</strong><br />Validação e emissão da proforma</div>',
@@ -2193,31 +1678,14 @@ HTML;
     {
         $paymentStatus = $invoice->paymentStatus();
         $amountDue = max(0, (float) ($invoice->amount_due ?? 0));
-        $paidDate = optional($invoice->paid_date)->format('d/m/Y');
-
-        $itemsTable = $this->reportTableHtml(
-            [
-                ['label' => 'Item', 'translation' => 'Item'],
-                ['label' => 'Qtd.', 'translation' => 'Qty.', 'align' => 'right'],
-                ['label' => 'Valor', 'translation' => 'Amount', 'align' => 'right'],
-            ],
-            collect($invoice->items ?? [])
-                ->map(fn ($item): array => [
-                    $item->item_description ?? $item->description ?? $item->itemable?->description ?? $item->itemable?->name ?? 'Serviço',
-                    (string) ($item->qty ?? 1),
-                    number_format((float) ($item->total ?? $item->price ?? 0), 2, ',', '.'),
-                ])
-                ->values()
-                ->all(),
-            'Sem itens registados.'
-        );
+        $paidDate = $this->documentDate($invoice->paid_date);
 
         return [
             '{document_number}' => $invoice->inv_no,
             '{customer_name}' => $invoice->customer?->name ?: ControlledDocument::NOT_RECORDED,
             '{service_location}' => $invoice->warehouse?->name ?: ControlledDocument::NOT_RECORDED,
-            '{issue_date}' => optional($invoice->date ?: $invoice->created_at)->format('d/m/Y') ?: now()->format('d/m/Y'),
-            '{due_date}' => optional($invoice->due_date)->format('d/m/Y') ?: now()->addDays(30)->format('d/m/Y'),
+            '{issue_date}' => $this->documentDate($invoice->date ?: $invoice->created_at) ?? ControlledDocument::NOT_RECORDED,
+            '{due_date}' => $this->documentDate($invoice->due_date) ?? ControlledDocument::NOT_RECORDED,
             '{payment_status}' => match ($paymentStatus) {
                 'paid' => 'Paga',
                 'canceled' => 'Anulada',
@@ -2234,7 +1702,7 @@ HTML;
             '{amount_due}' => number_format($amountDue, 2, ',', '.'),
             '{is_paid}' => $paymentStatus === 'paid',
             '{is_unpaid}' => $paymentStatus === 'unpaid',
-            '{items_table}' => $itemsTable,
+            '{items_table}' => $this->commercialItemsTable($invoice),
             '{summary_table}' => $this->financialSummaryTableHtml([
                 ['label' => 'Subtotal', 'value' => number_format((float) ($invoice->sub_total ?? 0), 2, ',', '.')],
                 ['label' => 'IVA', 'value' => number_format((float) ($invoice->tax ?? 0), 2, ',', '.')],
@@ -2274,7 +1742,7 @@ HTML;
             '{document_number}' => $receipt->rec_no,
             '{customer_name}' => $receipt->customer?->name ?: ControlledDocument::NOT_RECORDED,
             '{service_location}' => $receipt->warehouse?->name ?: ControlledDocument::NOT_RECORDED,
-            '{issue_date}' => optional($receipt->date ?: $receipt->created_at)->format('d/m/Y') ?: now()->format('d/m/Y'),
+            '{issue_date}' => $this->documentDate($receipt->date ?: $receipt->created_at) ?? ControlledDocument::NOT_RECORDED,
             '{payment_type}' => $receipt->type?->description ?: $receipt->type?->name ?: ControlledDocument::NOT_RECORDED,
             '{items_table}' => $itemsTable,
             '{summary_table}' => $this->financialSummaryTableHtml([
@@ -2293,29 +1761,16 @@ HTML;
 
     private function creditNotePlaceholderValues(CreditNote $creditNote, GeneralSettings $settings): array
     {
-        $itemsTable = $this->reportTableHtml(
-            [
-                ['label' => 'Item', 'translation' => 'Item'],
-                ['label' => 'Valor', 'translation' => 'Amount', 'align' => 'right'],
-            ],
-            collect($creditNote->items ?? [])
-                ->map(fn ($item): array => [
-                    $item->description ?? $item->itemable?->description ?? $item->itemable?->name ?? 'Rectificação',
-                    number_format((float) ($item->total ?? $item->price ?? 0), 2, ',', '.'),
-                ])
-                ->values()
-                ->all(),
-            'Sem itens de rectificação registados.'
-        );
-
         return [
             '{document_number}' => $creditNote->note_no,
             '{customer_name}' => $creditNote->customer?->name ?: ControlledDocument::NOT_RECORDED,
             '{service_location}' => $creditNote->warehouse?->name ?: ControlledDocument::NOT_RECORDED,
-            '{issue_date}' => optional($creditNote->date ?: $creditNote->created_at)->format('d/m/Y') ?: now()->format('d/m/Y'),
+            '{issue_date}' => $this->documentDate($creditNote->date ?: $creditNote->created_at) ?? ControlledDocument::NOT_RECORDED,
             '{reason_label}' => $creditNote->reason === CreditNote::REASON_CANCELATION ? 'Cancelamento' : 'Rectificação',
-            '{items_table}' => $itemsTable,
+            '{items_table}' => $this->commercialItemsTable($creditNote),
             '{summary_table}' => $this->financialSummaryTableHtml([
+                ['label' => 'Subtotal', 'value' => number_format((float) $creditNote->sub_total, 2, ',', '.')],
+                ['label' => 'IVA', 'value' => number_format(collect($creditNote->items)->sum('tax_amount'), 2, ',', '.')],
                 ['label' => 'Total da nota', 'value' => number_format((float) ($creditNote->total ?? 0), 2, ',', '.'), 'emphasis' => true],
             ]),
             '{observations}' => $creditNote->obs ?: '',
@@ -2359,52 +1814,11 @@ HTML;
             $placeholders
         );
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $studio->name ?: $documentTitle,
-                'firstPageHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'first_page_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'first_page_header_html',
-                    $surfaceContext
-                ),
-                'defaultHeader' => $this->buildSurfaceHtml(
-                    data_get($layout, 'default_header_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'default_header_html',
-                    $surfaceContext
-                ),
-                'footerHtml' => $this->buildSurfaceHtml(
-                    data_get($layout, 'footer_html'),
-                    data_get($layout, 'canvas_blocks', []),
-                    'footer_html',
-                    $surfaceContext
-                ),
-                'bodyHtml' => $this->buildSurfaceHtml(
-                    $this->appendCommercialEvidenceBody($bodyHtml, $placeholders),
-                    data_get($layout, 'canvas_blocks', []),
-                    'content',
-                    $surfaceContext
-                ),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 20),
-                    'bottom' => data_get($export, 'margin_bottom', 22),
-                    'left' => data_get($export, 'margin_left', 14),
-                    'right' => data_get($export, 'margin_right', 14),
-                    'first_top' => data_get($export, 'first_page_margin_top', 56),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $studio->name ?: $documentTitle,
+            $this->appendCommercialEvidenceBody($bodyHtml, $placeholders),
+            $layout, $export, $surfaceContext,
+        );
     }
 
     /**
@@ -2422,7 +1836,7 @@ HTML;
         $values = (array) ($input['fields'] ?? []);
         $title = trim((string) $studio->name) ?: 'Documento';
         $documentCode = trim((string) ($input['document_code'] ?? '')) ?: ControlledDocument::NOT_RECORDED;
-        $issueDate = $this->analysisDateValue($input['issue_date'] ?? null) ?: now()->format('d/m/Y');
+        $issueDate = $this->documentDate($input['issue_date'] ?? null) ?: now()->format('d/m/Y');
 
         $placeholders = [
             '{document_title}' => e($title),
@@ -2448,34 +1862,12 @@ HTML;
             'customer_name' => filled($values['recipient'] ?? null) ? e((string) $values['recipient']) : '',
         ], $placeholders, $settings);
         $bodyHtml = $this->renderTemplateHtml((string) data_get($layout, 'body_html'), $placeholders);
-        $canvasBlocks = data_get($layout, 'canvas_blocks', []);
 
-        return [
-            'view' => 'PDFs.studios.document',
-            'data' => [
-                'documentTitle' => $title,
-                'firstPageHeader' => $this->buildSurfaceHtml((string) data_get($layout, 'first_page_header_html'), $canvasBlocks, 'first_page_header_html', $surfaceContext),
-                'defaultHeader' => $this->buildSurfaceHtml((string) data_get($layout, 'default_header_html'), $canvasBlocks, 'default_header_html', $surfaceContext),
-                'footerHtml' => $this->buildSurfaceHtml((string) data_get($layout, 'footer_html'), $canvasBlocks, 'footer_html', $surfaceContext),
-                'bodyHtml' => $this->buildSurfaceHtml($bodyHtml, $canvasBlocks, 'content', $surfaceContext),
-                'styles' => $this->stylesCss($layout),
-                'backgroundImage' => data_get($layout, 'background_image_path'),
-                'backgroundSize' => data_get($layout, 'background_size', 'cover'),
-                'backgroundPosition' => data_get($layout, 'background_position', 'center center'),
-                'backgroundRepeat' => data_get($layout, 'background_repeat', 'no-repeat'),
-                'orientation' => data_get($export, 'orientation', 'P'),
-                'format' => data_get($export, 'paper_size', 'A4'),
-                'customPageWidth' => data_get($export, 'custom_page_width'),
-                'customPageHeight' => data_get($export, 'custom_page_height'),
-                'margins' => [
-                    'top' => data_get($export, 'margin_top', 16),
-                    'bottom' => data_get($export, 'margin_bottom', 20),
-                    'left' => data_get($export, 'margin_left', 15),
-                    'right' => data_get($export, 'margin_right', 15),
-                    'first_top' => data_get($export, 'first_page_margin_top', 40),
-                ],
-            ],
-        ];
+        return $this->documentPayload(
+            $title,
+            $bodyHtml,
+            $layout, $export, $surfaceContext, 'custom',
+        );
     }
 
     /**
@@ -2531,7 +1923,7 @@ HTML;
         }
 
         return match ($field['type']) {
-            'date' => e($this->analysisDateValue($text) ?: $text),
+            'date' => e($this->documentDate($text) ?: $text),
             'long_text' => nl2br(e($text), false),
             default => e($text),
         };
@@ -2542,7 +1934,7 @@ HTML;
         $resultId = data_get($certificate->collection, 'result_id');
         $labName = $settings->app_client_lab_name ?: $settings->app_name ?: 'Laboratório';
         $customerName = $certificate->customer?->name ?: 'Cliente';
-        $issueDate = optional($certificate->created_at)->format('d/m/Y') ?: now()->format('d/m/Y');
+        $issueDate = $this->documentDate($certificate->created_at) ?? ControlledDocument::NOT_RECORDED;
         $labCode = $certificate->lab_code?->code ?: 'Sem código';
         $warehouse = $certificate->warehouse?->name ?: ($certificate->warehouse?->address ?: 'Sem local');
         $validation = $certificate->validated_by ?: ($certificate->validated_by_user?->name ?: 'Validação pendente');
@@ -2580,8 +1972,8 @@ HTML;
             '{sample_lot}' => (string) ($collectionProduct?->lot ?: data_get($clientInfo, 'lot', 'Sem lote')),
             '{sample_origin}' => (string) ($collectionProduct?->origin ?: data_get($clientInfo, 'origin', 'Sem origem declarada')),
             '{sampling_plan_ref}' => (string) ($collectionProduct?->sampling_plan_ref ?: data_get($clientInfo, 'sampling_plan_ref', 'Sem plano declarado')),
-            '{collection_date}' => $this->analysisDateValue($collectionProduct?->collection_date) ?: (string) data_get($clientInfo, 'received_at', 'Sem data'),
-            '{received_at}' => $this->analysisDateValue($sampleEntry?->received_at) ?: (string) data_get($clientInfo, 'received_at', 'Sem recepção'),
+            '{collection_date}' => $this->documentDate($collectionProduct?->collection_date) ?: (string) data_get($clientInfo, 'received_at', 'Sem data'),
+            '{received_at}' => $this->documentDate($sampleEntry?->received_at) ?: (string) data_get($clientInfo, 'received_at', 'Sem recepção'),
             '{validated_by}' => $validation,
             '{sample_details}' => $sampleDetails,
             '{collection_details}' => $collectionDetails,
@@ -2759,8 +2151,8 @@ HTML;
             ['Fornecedor', 'Supplier', data_get($clientInfo, 'supplier_name')],
             ['Quantidade recebida', 'Received quantity', $collectionProduct?->qty ?: data_get($clientInfo, 'quantity')],
             ['Quantidade colhida', 'Collected quantity', $collectionProduct?->collected_qty ?: data_get($clientInfo, 'collected_qty')],
-            ['Data de recepção', 'Data de recepção', $this->analysisDateValue($sampleEntry?->received_at)],
-            ['Data de colheita', 'Sampling date', $this->analysisDateValue($collectionProduct?->collection_date ?: $sampleEntry?->collected_at)],
+            ['Data de recepção', 'Data de recepção', $this->documentDate($sampleEntry?->received_at)],
+            ['Data de colheita', 'Sampling date', $this->documentDate($collectionProduct?->collection_date ?: $sampleEntry?->collected_at)],
         ], 'Identificação da amostra');
     }
 
@@ -2781,8 +2173,8 @@ HTML;
             ['DU', 'Customs document', $collectionProduct?->du_no],
             ['Termo', 'Term', $collectionProduct?->term_no],
             ['BL', 'Bill of lading', $collectionProduct?->bl],
-            ['Produção', 'Production date', $this->analysisDateValue($collectionProduct?->production_date ?: data_get($clientInfo, 'production_date'))],
-            ['Validade', 'Expiry date', $this->analysisDateValue($collectionProduct?->expiry_date ?: data_get($clientInfo, 'expiry_date'))],
+            ['Produção', 'Production date', $this->documentDate($collectionProduct?->production_date ?: data_get($clientInfo, 'production_date'))],
+            ['Validade', 'Expiry date', $this->documentDate($collectionProduct?->expiry_date ?: data_get($clientInfo, 'expiry_date'))],
             ['Cadeia de custódia', 'Chain of custody', data_get($clientInfo, 'chain_of_custody_notes')],
             ['Observações de integridade', 'Integrity observations', data_get($clientInfo, 'integrity_observations')],
         ], 'Recepção e cadeia de custódia');
@@ -2846,7 +2238,7 @@ HTML;
 HTML;
     }
 
-    private function analysisDateValue(mixed $value): ?string
+    private function documentDate(mixed $value): ?string
     {
         if (! filled($value)) {
             return null;
@@ -2858,7 +2250,7 @@ HTML;
 
         try {
             return Carbon::parse($value)->format('d/m/Y');
-        } catch (\Throwable) {
+        } catch (InvalidFormatException) {
             return (string) $value;
         }
     }
@@ -2902,9 +2294,13 @@ HTML;
         $segments = preg_split(self::PAGE_BREAK_PATTERN, $interpolatedBase) ?: [$interpolatedBase];
         $pageSeparator = '<pagebreak />';
 
-        $pages = collect($segments)->values()->map(function (string $segment, int $index) use ($canvasBlocks, $data): string {
+        [$inline, $free] = collect($canvasBlocks)->partition(
+            fn (array $block): bool => ($block['block_kind'] ?? '') === 'chart_snapshot' && ($block['flow_with_text'] ?? false)
+        );
+        $pages = collect($segments)->values()->map(function (string $segment, int $index) use ($inline, $free, $data): string {
             $pageNumber = $index + 1;
-            $blocks = $this->renderCanvasBlocks($canvasBlocks, 'content', $data, $pageNumber);
+            $segment = $this->renderCanvasBlocks($inline->all(), 'content', $data, $pageNumber, inline: true).$segment;
+            $blocks = $this->renderCanvasBlocks($free->all(), 'content', $data, $pageNumber);
 
             if ($blocks === '') {
                 return $segment;
@@ -2925,7 +2321,7 @@ HTML;
      * @param  array<int, array<string, mixed>>  $canvasBlocks
      * @param  array<string, mixed>  $data
      */
-    private function renderCanvasBlocks(array $canvasBlocks, string $surface, array $data, ?int $pageNumber = null): string
+    private function renderCanvasBlocks(array $canvasBlocks, string $surface, array $data, ?int $pageNumber = null, bool $inline = false): string
     {
         $blocksForSurface = collect($canvasBlocks)
             ->filter(function (array $block) use ($surface, $pageNumber): bool {
@@ -2950,7 +2346,7 @@ HTML;
             return '';
         }
 
-        return $blocksForSurface->map(function (array $block) use ($data): string {
+        return $blocksForSurface->map(function (array $block) use ($data, $inline): string {
             $content = $this->renderCanvasBlockContent($block, $data);
             $blockKind = (string) ($block['block_kind'] ?? 'rich_text');
             $x = (float) ($block['x'] ?? 0);
@@ -2960,18 +2356,18 @@ HTML;
             $zIndex = (int) ($block['z_index'] ?? 10);
             $padding = (float) ($block['padding'] ?? 0);
             $borderRadius = (float) ($block['border_radius'] ?? 0);
-            $backgroundColor = $this->safeCssColor((string) ($block['background_color'] ?? ''), '');
+            $backgroundColor = ReportStudioCssEscaper::color((string) ($block['background_color'] ?? ''), '');
             $backgroundImage = (string) ($block['background_image'] ?? '');
-            $backgroundImageFit = $this->safeCssImageFit((string) ($block['background_image_fit'] ?? 'cover'), 'cover');
-            $backgroundImagePosition = $this->safeCssPosition((string) ($block['background_image_position'] ?? 'center center'), 'center center');
-            $overlayColor = $this->safeCssColor((string) ($block['overlay_color'] ?? ''), '');
+            $backgroundImageFit = ReportStudioCssEscaper::imageFit((string) ($block['background_image_fit'] ?? 'cover'), 'cover');
+            $backgroundImagePosition = ReportStudioCssEscaper::position((string) ($block['background_image_position'] ?? 'center center'));
+            $overlayColor = ReportStudioCssEscaper::color((string) ($block['overlay_color'] ?? ''), '');
             $overlayOpacity = max(0, min(1, (float) ($block['overlay_opacity'] ?? 0.35)));
-            $textColor = $this->safeCssColor((string) ($block['text_color'] ?? ''), '');
+            $textColor = ReportStudioCssEscaper::color((string) ($block['text_color'] ?? ''), '');
             $borderWidth = (float) ($block['border_width'] ?? 0);
-            $borderColor = $this->safeCssColor((string) ($block['border_color'] ?? ''), 'rgba(148,163,184,0.35)');
+            $borderColor = ReportStudioCssEscaper::color((string) ($block['border_color'] ?? ''), 'rgba(148,163,184,0.35)');
             $opacity = max(0.05, min(1, (float) ($block['opacity'] ?? 1)));
             $rotation = max(-45, min(45, (float) ($block['rotation_deg'] ?? 0)));
-            $shadowPreset = (string) ($block['shadow_preset'] ?? 'soft');
+            $shadowPreset = (string) ($block['shadow_preset'] ?? ($inline ? 'none' : 'soft'));
             $textAlign = (string) ($block['text_align'] ?? 'left');
             $fontSize = isset($block['font_size']) && $block['font_size'] !== '' ? (float) $block['font_size'] : null;
             $lineHeight = isset($block['line_height']) && $block['line_height'] !== '' ? (float) $block['line_height'] : null;
@@ -3016,8 +2412,13 @@ HTML;
                 );
             }
 
+            $placement = $inline
+                ? 'position:relative; box-sizing:border-box; page-break-inside:avoid; break-inside:avoid; margin-bottom:16px; margin-left: '.min($x, 100 - $width).'%;'
+                : "position:absolute; left: {$x}%; top: {$y}%;";
+            $class = $inline ? ' class="studio-avoid-break"' : '';
+
             return <<<HTML
-<div data-canvas-block-kind="{$blockKind}" style="position:absolute; left: {$x}%; top: {$y}%; width: {$width}%; min-height: {$minHeight}px; z-index: {$zIndex}; padding: {$padding}px; border-radius: {$borderRadius}px; {$backgroundStyle} {$backgroundImageStyle} {$textColorStyle} {$borderStyle} {$fontSizeStyle} {$lineHeightStyle} {$textAlignStyle} {$opacityStyle} {$transformStyle} {$shadowStyle} {$mediaFrameStyle}">
+<div data-canvas-block-kind="{$blockKind}"{$class} style="{$placement} width: {$width}%; min-height: {$minHeight}px; z-index: {$zIndex}; padding: {$padding}px; border-radius: {$borderRadius}px; {$backgroundStyle} {$backgroundImageStyle} {$textColorStyle} {$borderStyle} {$fontSizeStyle} {$lineHeightStyle} {$textAlignStyle} {$opacityStyle} {$transformStyle} {$shadowStyle} {$mediaFrameStyle}">
     {$overlayHtml}
     <div style="position:relative; z-index:1; min-height:inherit;">
         {$content}
@@ -3069,7 +2470,7 @@ HTML;
         $signatureAlign = (string) ($block['signature_align'] ?? 'left');
         $signatureLineStyle = (string) ($block['signature_line_style'] ?? 'solid');
         $signatureImage = (string) ($block['signature_image'] ?? '');
-        $signatureImagePosition = $this->safeCssPosition((string) ($block['signature_image_position'] ?? 'center center'), 'center center');
+        $signatureImagePosition = ReportStudioCssEscaper::position((string) ($block['signature_image_position'] ?? 'center center'));
         $signatureImageWidth = $this->clampedCssNumber($block['signature_image_width'] ?? null, 24, 360, 180);
         $signatureImageHeight = $this->clampedCssNumber($block['signature_image_height'] ?? null, 16, 240, 72);
         $signatureImageFit = match ((string) ($block['signature_image_fit'] ?? 'contain')) {
@@ -3150,7 +2551,6 @@ HTML;
         $caption = $this->interpolate((string) ($block['chart_caption'] ?? ''), $data);
         $chartSvg = $this->sanitizeChartSvg(trim($this->interpolate((string) ($block['chart_svg'] ?? ''), $data)));
         $chartImageUrl = trim($this->interpolate((string) ($block['chart_image_url'] ?? ''), $data));
-        $generatedChartSvg = $this->renderGeneratedChartSvg($block, $data);
 
         $titleHtml = $title !== ''
             ? sprintf('<div style="font-size:13px; font-weight:700; color:#0f172a; margin-bottom:8px;">%s</div>', e($title))
@@ -3169,10 +2569,12 @@ HTML;
                 e($resolvedChartImage),
                 e($title ?: 'Gráfico')
             );
-        } elseif ($generatedChartSvg !== '') {
-            $chartHtml = $generatedChartSvg;
         } else {
-            $chartHtml = '<div style="display:flex; min-height:140px; align-items:center; justify-content:center; border:1px dashed #94a3b8; border-radius:16px; color:#64748b; font-size:11px;">Adicione dados, SVG exportado do ApexCharts ou uma imagem do gráfico.</div>';
+            $chartHtml = StudioChart::render($block, fn (string $value): string => $this->interpolate($value, $data));
+            if ($chartHtml !== '') {
+                $titleHtml = '';
+            }
+            $chartHtml = $chartHtml ?: '<div style="display:flex; min-height:140px; align-items:center; justify-content:center; border:1px dashed #94a3b8; border-radius:16px; color:#64748b; font-size:11px;">Sem uma série numérica completa para apresentar.</div>';
         }
 
         return <<<HTML
@@ -3209,322 +2611,11 @@ HTML;
             : '';
     }
 
-    /**
-     * @param  array<string, mixed>  $block
-     * @param  array<string, mixed>  $data
-     */
-    private function renderGeneratedChartSvg(array $block, array $data): string
-    {
-        $values = $this->chartNumericValues($block, $data);
-
-        if ($values === []) {
-            return '';
-        }
-
-        $labels = $this->chartLabelValues($block, count($values), $data);
-        $colors = $this->chartColorValues($block, $data);
-        $type = in_array(($block['chart_type'] ?? 'bar'), ['bar', 'line', 'doughnut'], true)
-            ? (string) $block['chart_type']
-            : 'bar';
-        $title = e($this->interpolate((string) ($block['chart_title'] ?? $block['title'] ?? 'Gráfico'), $data));
-        $primaryFallback = $colors[0] ?? '#143d37';
-        $backgroundColor = $this->hexColor(
-            $this->interpolate((string) ($block['chart_background_color'] ?? '#f8f4ea'), $data),
-            '#f8f4ea'
-        );
-        $primaryColor = $this->hexColor(
-            $this->interpolate((string) ($block['chart_primary_color'] ?? $primaryFallback), $data),
-            $primaryFallback
-        );
-        $showValues = (bool) ($block['chart_show_values'] ?? true);
-        $palette = $this->chartSvgPalette($backgroundColor);
-
-        return match ($type) {
-            'line' => $this->renderLineChartSvg($values, $labels, $colors, $title, $backgroundColor, $primaryColor, $showValues, $data, $palette),
-            'doughnut' => $this->renderDoughnutChartSvg($values, $labels, $colors, $title, $backgroundColor, $data, $palette),
-            default => $this->renderBarChartSvg($values, $labels, $colors, $title, $backgroundColor, $showValues, $data, $palette),
-        };
-    }
-
-    /**
-     * @param  array<int, float>  $values
-     * @param  array<int, string>  $labels
-     * @param  array<int, string>  $colors
-     * @param  array{ink:string, muted:string, grid:string, marker_stroke:string}  $palette
-     */
-    private function renderBarChartSvg(array $values, array $labels, array $colors, string $title, string $backgroundColor, bool $showValues, array $data, array $palette): string
-    {
-        $maxValue = max(max($values), 1);
-        $slot = 470 / max(count($values), 1);
-        $bars = collect($values)->map(function (float $value, int $index) use ($maxValue, $slot, $labels, $colors, $showValues, $data, $palette): string {
-            $height = max(6, ($value / $maxValue) * 132);
-            $x = 58 + ($index * $slot) + max(6, $slot * 0.15);
-            $y = 202 - $height;
-            $width = max(18, $slot * 0.7);
-            $valueText = $showValues ? sprintf(
-                '<text x="%.1f" y="%.1f" text-anchor="middle" font-size="11" font-weight="700" fill="%s">%s</text>',
-                $x + ($width / 2),
-                $y - 10,
-                $palette['ink'],
-                e($this->formatChartValue($value))
-            ) : '';
-
-            return sprintf(
-                '<g><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="10" fill="%s"/>%s<text x="%.1f" y="230" text-anchor="middle" font-size="10" fill="%s">%s</text></g>',
-                $x,
-                $y,
-                $width,
-                $height,
-                $colors[$index % count($colors)],
-                $valueText,
-                $x + ($width / 2),
-                $palette['muted'],
-                e($this->interpolate($labels[$index] ?? 'S'.($index + 1), $data))
-            );
-        })->implode('');
-
-        return <<<SVG
-<svg class="report-chart-svg" data-chart-type="bar" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 260" role="img" aria-label="{$title}" style="font-family:inherit;"><rect width="560" height="260" rx="24" fill="{$backgroundColor}"/><text x="28" y="38" font-size="16" font-weight="700" fill="{$palette['ink']}">{$title}</text><line x1="52" y1="202" x2="532" y2="202" stroke="{$palette['grid']}"/><line x1="52" y1="70" x2="52" y2="202" stroke="{$palette['grid']}"/>{$bars}</svg>
-SVG;
-    }
-
-    /**
-     * @param  array<int, float>  $values
-     * @param  array<int, string>  $labels
-     * @param  array<int, string>  $colors
-     * @param  array{ink:string, muted:string, grid:string, marker_stroke:string}  $palette
-     */
-    private function renderLineChartSvg(array $values, array $labels, array $colors, string $title, string $backgroundColor, string $primaryColor, bool $showValues, array $data, array $palette): string
-    {
-        $maxValue = max(max($values), 1);
-        $pointCount = max(count($values) - 1, 1);
-        $points = collect($values)->map(function (float $value, int $index) use ($maxValue, $pointCount): string {
-            $x = 58 + ($index * (470 / $pointCount));
-            $y = 202 - (($value / $maxValue) * 132);
-
-            return sprintf('%.1f,%.1f', $x, $y);
-        })->implode(' ');
-        $markers = collect($values)->map(function (float $value, int $index) use ($maxValue, $pointCount, $labels, $colors, $showValues, $data, $palette): string {
-            $x = 58 + ($index * (470 / $pointCount));
-            $y = 202 - (($value / $maxValue) * 132);
-            $valueText = $showValues ? sprintf(
-                '<text x="%.1f" y="%.1f" text-anchor="middle" font-size="10" font-weight="700" fill="%s">%s</text>',
-                $x,
-                $y - 12,
-                $palette['ink'],
-                e($this->formatChartValue($value))
-            ) : '';
-
-            return sprintf(
-                '<g><circle cx="%.1f" cy="%.1f" r="5" fill="%s" stroke="%s" stroke-width="2"/>%s<text x="%.1f" y="230" text-anchor="middle" font-size="10" fill="%s">%s</text></g>',
-                $x,
-                $y,
-                $colors[$index % count($colors)],
-                $palette['marker_stroke'],
-                $valueText,
-                $x,
-                $palette['muted'],
-                e($this->interpolate($labels[$index] ?? 'S'.($index + 1), $data))
-            );
-        })->implode('');
-
-        return <<<SVG
-<svg class="report-chart-svg" data-chart-type="line" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 260" role="img" aria-label="{$title}" style="font-family:inherit;"><rect width="560" height="260" rx="24" fill="{$backgroundColor}"/><text x="28" y="38" font-size="16" font-weight="700" fill="{$palette['ink']}">{$title}</text><line x1="52" y1="202" x2="532" y2="202" stroke="{$palette['grid']}"/><line x1="52" y1="70" x2="52" y2="202" stroke="{$palette['grid']}"/><polyline points="{$points}" fill="none" stroke="{$primaryColor}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>{$markers}</svg>
-SVG;
-    }
-
-    /**
-     * @param  array<int, float>  $values
-     * @param  array<int, string>  $labels
-     * @param  array<int, string>  $colors
-     * @param  array{ink:string, muted:string, grid:string, marker_stroke:string}  $palette
-     */
-    private function renderDoughnutChartSvg(array $values, array $labels, array $colors, string $title, string $backgroundColor, array $data, array $palette): string
-    {
-        $total = array_sum(array_map(fn (float $value): float => max($value, 0), $values)) ?: 1;
-        $circumference = 251.2;
-        $offset = 0.0;
-        $rings = '';
-
-        foreach ($values as $index => $value) {
-            $segment = (max($value, 0) / $total) * $circumference;
-            $rings .= sprintf(
-                '<circle cx="130" cy="128" r="40" fill="none" stroke="%s" stroke-width="18" stroke-dasharray="%.2f %.2f" stroke-dashoffset="%.2f" transform="rotate(-90 130 128)" />',
-                $colors[$index % count($colors)],
-                $segment,
-                $circumference - $segment,
-                -$offset
-            );
-            $offset += $segment;
-        }
-
-        $legend = collect($values)->map(function (float $value, int $index) use ($labels, $colors, $data, $palette): string {
-            $y = 70 + ($index * 26);
-
-            return sprintf(
-                '<g><rect x="250" y="%d" width="12" height="12" rx="3" fill="%s"/><text x="272" y="%d" font-size="12" fill="%s">%s</text><text x="520" y="%d" font-size="12" font-weight="700" fill="%s" text-anchor="end">%s</text></g>',
-                $y - 10,
-                $colors[$index % count($colors)],
-                $y,
-                $palette['muted'],
-                e($this->interpolate($labels[$index] ?? 'S'.($index + 1), $data)),
-                $y,
-                $palette['ink'],
-                e($this->formatChartValue($value))
-            );
-        })->implode('');
-        $totalText = e($this->formatChartValue($total));
-
-        return <<<SVG
-<svg class="report-chart-svg" data-chart-type="doughnut" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 260" role="img" aria-label="{$title}" style="font-family:inherit;"><rect width="560" height="260" rx="24" fill="{$backgroundColor}"/><text x="28" y="38" font-size="16" font-weight="700" fill="{$palette['ink']}">{$title}</text><circle cx="130" cy="128" r="40" fill="none" stroke="{$palette['grid']}" stroke-width="18"/>{$rings}<text x="130" y="126" text-anchor="middle" font-size="18" font-weight="800" fill="{$palette['ink']}">{$totalText}</text><text x="130" y="144" text-anchor="middle" font-size="10" fill="{$palette['muted']}">total</text>{$legend}</svg>
-SVG;
-    }
-
-    /**
-     * @param  array<string, mixed>  $block
-     * @return array<int, float>
-     */
-    private function chartNumericValues(array $block, array $data): array
-    {
-        return collect($this->chartListValue($block['chart_values'] ?? $block['chart_series'] ?? [], $data))
-            ->filter(fn (string $value): bool => is_numeric(str_replace(',', '.', $value)))
-            ->map(fn (string $value): float => (float) str_replace(',', '.', $value))
-            ->take(12)
-            ->values()
-            ->all();
-    }
-
-    /**
-     * @param  array<string, mixed>  $block
-     * @return array<int, string>
-     */
-    private function chartLabelValues(array $block, int $count, array $data): array
-    {
-        $labels = $this->chartListValue($block['chart_labels'] ?? [], $data);
-
-        if ($labels !== []) {
-            return array_slice($labels, 0, max($count, 1));
-        }
-
-        return collect(range(1, max($count, 1)))
-            ->map(fn (int $index): string => 'S'.$index)
-            ->all();
-    }
-
-    /**
-     * @param  array<string, mixed>  $block
-     * @return array<int, string>
-     */
-    private function chartColorValues(array $block, array $data): array
-    {
-        $colors = collect($this->chartListValue($block['chart_colors'] ?? [], $data))
-            ->filter(fn (string $value): bool => preg_match('/^#[0-9a-fA-F]{6}$/', $value) === 1)
-            ->values()
-            ->all();
-
-        return $colors !== [] ? $colors : self::DEFAULT_CHART_PALETTE;
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function chartListValue(mixed $value, array $data = []): array
-    {
-        if (is_array($value)) {
-            return collect($value)
-                ->flatMap(fn (mixed $item): array => $this->splitChartListString($this->interpolate((string) $item, $data)))
-                ->filter()
-                ->values()
-                ->all();
-        }
-
-        return collect($this->splitChartListString($this->interpolate((string) $value, $data)))
-            ->filter()
-            ->values()
-            ->all();
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function splitChartListString(string $value): array
-    {
-        return collect(preg_split('/[\r\n;]+|(?<!\d),|,(?!\d)/', $value) ?: [])
-            ->map(fn (string $item): string => trim($item))
-            ->filter()
-            ->values()
-            ->all();
-    }
-
     private function hexColor(string $value, string $fallback): string
     {
         $value = trim($value);
 
         return preg_match('/^#[0-9a-fA-F]{6}$/', $value) === 1 ? $value : $fallback;
-    }
-
-    /**
-     * @return array{ink:string, muted:string, grid:string, marker_stroke:string}
-     */
-    private function chartSvgPalette(string $backgroundColor): array
-    {
-        $rgb = $this->hexColorRgb($backgroundColor) ?? $this->hexColorRgb('#f8f4ea');
-        $luminance = $this->relativeLuminance($rgb ?? [248, 244, 234]);
-
-        if ($luminance < 0.42) {
-            return [
-                'ink' => '#fffdf7',
-                'muted' => '#d7e3dc',
-                'grid' => '#48615a',
-                'marker_stroke' => '#07110f',
-            ];
-        }
-
-        return [
-            'ink' => '#0f172a',
-            'muted' => '#64748b',
-            'grid' => '#cbd5e1',
-            'marker_stroke' => '#fffaf0',
-        ];
-    }
-
-    /**
-     * @return array{0:int, 1:int, 2:int}|null
-     */
-    private function hexColorRgb(string $hexColor): ?array
-    {
-        if (preg_match('/^#([0-9a-fA-F]{6})$/', trim($hexColor), $matches) !== 1) {
-            return null;
-        }
-
-        return [
-            hexdec(substr($matches[1], 0, 2)),
-            hexdec(substr($matches[1], 2, 2)),
-            hexdec(substr($matches[1], 4, 2)),
-        ];
-    }
-
-    /**
-     * @param  array{0:int, 1:int, 2:int}  $rgb
-     */
-    private function relativeLuminance(array $rgb): float
-    {
-        $channels = array_map(function (int $value): float {
-            $normalized = $value / 255;
-
-            return $normalized <= 0.03928
-                ? $normalized / 12.92
-                : (($normalized + 0.055) / 1.055) ** 2.4;
-        }, $rgb);
-
-        return (0.2126 * $channels[0]) + (0.7152 * $channels[1]) + (0.0722 * $channels[2]);
-    }
-
-    private function formatChartValue(float $value): string
-    {
-        return floor($value) === $value
-            ? (string) (int) $value
-            : rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
     }
 
     /**
@@ -3541,7 +2632,7 @@ SVG;
 
         $resolvedImageUrl = $this->resolvePdfImageSource($imageUrl);
         $imageFit = (string) ($block['image_fit'] ?? $block['background_image_fit'] ?? 'contain');
-        $imagePosition = $this->safeCssPosition((string) ($block['image_position'] ?? 'center center'), 'center center');
+        $imagePosition = ReportStudioCssEscaper::position((string) ($block['image_position'] ?? 'center center'));
         $imageAlt = e($this->interpolate((string) ($block['image_alt'] ?? $block['title'] ?? 'Imagem'), $data));
         $objectFit = match ($imageFit) {
             'cover' => 'cover',
@@ -3778,7 +2869,7 @@ HTML;
     private function documentControlCss(array $layout): string
     {
         $fontFamily = $this->safeCssFontFamily((string) data_get($layout, 'document_font_family', ''));
-        $pageBackgroundColor = $this->safeCssColor((string) data_get($layout, 'page_background_color', ''), '');
+        $pageBackgroundColor = ReportStudioCssEscaper::color((string) data_get($layout, 'page_background_color', ''), '');
 
         if ($fontFamily === '' && $pageBackgroundColor === '') {
             return '';
@@ -3819,14 +2910,14 @@ CSS);
             return '';
         }
 
-        $headerBackground = $this->safeCssColor((string) data_get($layout, 'table_header_background', '#143d37'), '#143d37');
-        $headerTextColor = $this->safeCssColor((string) data_get($layout, 'table_header_text_color', '#ffffff'), '#ffffff');
-        $borderColor = $this->safeCssColor((string) data_get($layout, 'table_border_color', '#ded3bf'), '#ded3bf');
+        $headerBackground = ReportStudioCssEscaper::color((string) data_get($layout, 'table_header_background', '#143d37'), '#143d37');
+        $headerTextColor = ReportStudioCssEscaper::color((string) data_get($layout, 'table_header_text_color', '#ffffff'), '#ffffff');
+        $borderColor = ReportStudioCssEscaper::color((string) data_get($layout, 'table_border_color', '#ded3bf'), '#ded3bf');
         $fontSize = $this->clampedCssNumber(data_get($layout, 'table_font_size', 10), 8, 16, 10);
         $cellPadding = $this->clampedCssNumber(data_get($layout, 'table_cell_padding', 8), 2, 24, 8);
-        $summaryBackground = $this->safeCssColor((string) data_get($layout, 'table_summary_background', '#fffdf7'), '#fffdf7');
-        $summaryTextColor = $this->safeCssColor((string) data_get($layout, 'table_summary_text_color', '#15231f'), '#15231f');
-        $summaryMutedColor = $this->safeCssColor((string) data_get($layout, 'table_summary_muted_color', '#64748b'), '#64748b');
+        $summaryBackground = ReportStudioCssEscaper::color((string) data_get($layout, 'table_summary_background', '#fffdf7'), '#fffdf7');
+        $summaryTextColor = ReportStudioCssEscaper::color((string) data_get($layout, 'table_summary_text_color', '#15231f'), '#15231f');
+        $summaryMutedColor = ReportStudioCssEscaper::color((string) data_get($layout, 'table_summary_muted_color', '#64748b'), '#64748b');
         $secondaryFontSize = max(7, round($fontSize * 0.82, 2));
 
         return trim(<<<CSS
@@ -3856,29 +2947,6 @@ CSS);
 CSS);
     }
 
-    private function safeCssColor(string $value, string $fallback): string
-    {
-        $value = trim($value);
-
-        if ($value === '') {
-            return $fallback;
-        }
-
-        if (preg_match('/\A#[0-9a-fA-F]{3,8}\z/', $value) === 1) {
-            return $value;
-        }
-
-        if (preg_match('/\A(?:rgb|rgba|hsl|hsla)\([0-9\s,.%+-]+\)\z/i', $value) === 1) {
-            return $value;
-        }
-
-        if (preg_match('/\A[a-zA-Z][a-zA-Z0-9-]{2,32}\z/', $value) === 1) {
-            return $value;
-        }
-
-        return $fallback;
-    }
-
     private function safeCssFontFamily(string $value): string
     {
         $value = trim($value);
@@ -3890,13 +2958,6 @@ CSS);
         return preg_match('/\A[-_a-zA-Z0-9\s,"\']+\z/', $value) === 1 ? $value : '';
     }
 
-    private function safeCssImageFit(string $value, string $fallback): string
-    {
-        $value = trim($value);
-
-        return in_array($value, ['cover', 'contain', 'auto'], true) ? $value : $fallback;
-    }
-
     private function safeCssUrlString(string $value): string
     {
         $value = (string) preg_replace('/[\x00-\x1F\x7F]/', '', $value);
@@ -3906,21 +2967,6 @@ CSS);
             ['\\\\', '\\"'],
             $value
         );
-    }
-
-    private function safeCssPosition(string $value, string $fallback): string
-    {
-        $value = trim($value);
-
-        if ($value === '') {
-            return $fallback;
-        }
-
-        $positionToken = '(?:left|right|top|bottom|center|(?:100|[1-9]?\d)(?:\.\d{1,2})?%)';
-
-        return preg_match('/\A'.$positionToken.'(?:\s+'.$positionToken.')?\z/i', $value) === 1
-            ? $value
-            : $fallback;
     }
 
     private function clampedCssNumber(mixed $value, float $min, float $max, float $fallback): float|int

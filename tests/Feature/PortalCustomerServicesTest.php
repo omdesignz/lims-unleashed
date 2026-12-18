@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Customer;
 use App\Models\CustomerRequest;
 use App\Models\CustomerRequestCategory;
+use App\Models\FAQ;
+use App\Models\FAQCategory;
 use App\Models\PortalServiceInvitation;
 use App\Models\Profile;
 use App\Models\Warehouse;
@@ -44,6 +46,23 @@ class PortalCustomerServicesTest extends TestCase
         return PortalServiceInvitation::factory()->create(['warehouse_id' => $warehouse->id, 'customer_id' => $warehouse->customer_id])->token;
     }
 
+    public function test_portal_session_renewal_stays_bound_to_its_own_customer_site(): void
+    {
+        config(['session.lifetime' => 17]);
+        $site = $this->portalWarehouse();
+        $this->actingAs($site, 'portal');
+        foreach (['portal.home', 'portal.requests.index'] as $route) {
+            $this->get(route($route))->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->where('auth.session_lifetime', 1020)->where('auth.user.id', $site->id)
+                ->where('auth.user.name', $site->name)->where('auth.user.customer', $site->customer->name)
+                ->missing('auth.user.links')->missing('auth.user.data'));
+        }
+        $this->postJson(route('portal.session.renew'), ['account_id' => $site->id + 1, 'lab_id' => null])->assertConflict();
+        $this->postJson(route('portal.session.renew'), ['account_id' => $site->id, 'lab_id' => 1])->assertConflict();
+        $this->postJson(route('portal.session.renew'), ['account_id' => $site->id, 'lab_id' => null])->assertNoContent();
+        $this->assertAuthenticatedAs($site, 'portal');
+    }
+
     private function portalCategory(string $name): CustomerRequestCategory
     {
         return CustomerRequestCategory::query()->firstOrCreate(
@@ -63,6 +82,63 @@ class PortalCustomerServicesTest extends TestCase
                 'category_id' => null,
             ]
         );
+    }
+
+    public function test_request_counts_reconcile_with_filtered_rows_and_never_mix_another_account(): void
+    {
+        $site = $this->portalWarehouse();
+        $peer = $this->portalWarehouse();
+        foreach ([
+            [$site, 'pending', false, 'analysis_request'],
+            [$site, 'in_progress', false, 'collection_request'],
+            [$site, '', true, 'general_support'],
+            [$site, '', false, 'analysis_request'],
+            [$site, 'cancelled', false, 'general_support'],
+            [$peer, 'pending', false, 'analysis_request'],
+        ] as [$warehouse, $status, $answered, $type]) {
+            CustomerRequest::create([
+                'customer_id' => $warehouse->customer_id, 'warehouse_id' => $warehouse->id, 'request_type' => $type,
+                'title' => $status === 'pending' ? '100% revisado' : '100 notas', 'answered' => $answered, 'status' => $status,
+            ]);
+        }
+        $this->actingAs($site, 'portal')->get(route('portal.home', ['search' => 'unrelated']))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('stats.open_requests', 3)->where('stats.analysis_requests', 2)
+            ->where('stats.collection_requests', 1)->where('charts.request_status.series', [2, 1, 1, 1])
+            ->where('charts.request_trend.series.0.data', [0, 0, 0, 0, 0, 0, 2])
+            ->where('charts.request_trend.series.1.data', [0, 0, 0, 0, 0, 0, 1])
+            ->where('charts.request_trend.series.2.data', [0, 0, 0, 0, 0, 0, 2])
+            ->has('recentRequests.data', 5));
+        $this->get(route('portal.profile'))->assertInertia(fn (Assert $page) => $page
+            ->where('requestStats.total', 5)->where('requestStats.open', 3)->where('requestStats.completed', 1));
+        $this->get(route('portal.requests.index', ['status_filter' => 'open']))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('record.meta.total', 3));
+        foreach (['pending' => 2, 'in_progress' => 1, 'completed' => 1, 'cancelled' => 1] as $status => $count) {
+            $this->get(route('portal.requests.index', ['status_filter' => $status]))->assertOk()
+                ->assertInertia(fn (Assert $page) => $page->where('record.meta.total', $count)->where('record.data.0.status', $status));
+        }
+        $this->get(route('portal.requests.index', ['search' => '100% REVI']))->assertInertia(fn (Assert $page) => $page
+            ->where('record.meta.total', 1)->where('record.data.0.title', '100% revisado'));
+        $this->get(route('portal.requests.index', ['search' => '100%']))->assertInertia(fn (Assert $page) => $page->where('record.meta.total', 1));
+        $this->get(route('portal.requests.index', ['search' => ['invalid']]))->assertSessionHasErrors('search');
+    }
+
+    public function test_request_badges_count_matches_across_every_page_and_respect_the_search(): void
+    {
+        $site = $this->portalWarehouse();
+        foreach (range(1, 10) as $index) {
+            CustomerRequest::create([
+                'customer_id' => $site->customer_id, 'warehouse_id' => $site->id,
+                'title' => $index === 1 ? 'Alpha' : 'Bravo', 'status' => $index <= 8 ? 'pending' : 'completed',
+            ]);
+        }
+
+        $this->actingAs($site, 'portal')->get(route('portal.requests.index', ['page' => 2]))
+            ->assertInertia(fn (Assert $page) => $page->has('record.data', 4)
+                ->where('record.meta.total', 10)->where('status_counts.pending', 8)->where('status_counts.completed', 2));
+        $this->get(route('portal.requests.index', ['search' => 'bravo']))
+            ->assertInertia(fn (Assert $page) => $page->has('record.data', 6)
+                ->where('record.meta.total', 9)->where('status_counts.pending', 7)->where('status_counts.completed', 2));
     }
 
     public function test_portal_pages_load_for_authenticated_customer(): void
@@ -128,6 +204,46 @@ class PortalCustomerServicesTest extends TestCase
         $this->actingAs($warehouse, 'portal')
             ->get(route('portal.faqs'))
             ->assertOk();
+    }
+
+    public function test_each_service_opens_the_matching_form_without_filtering_the_history(): void
+    {
+        $this->actingAs($this->portalWarehouse(), 'portal');
+        $catalogue = $this->get(route('portal.services'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('ClientPortal/Services/Index')->has('services', 7))
+            ->viewData('page')['props']['services'];
+        $this->assertCount(7, array_unique(array_column($catalogue, 'type')));
+        foreach ($catalogue as $service) {
+            $this->get(route('portal.requests.index', ['service' => $service['type'], 'new' => 1]))
+                ->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->component('ClientPortal/Requests/Index')
+                ->where('prefill.request_type', $service['type'])
+                ->where('prefill.title', $service['title'])
+                ->where('prefill.open_form', true)
+                ->missing('query.request_type'));
+        }
+        $this->get(route('portal.requests.index', ['request_type' => 'complaint', 'new' => 1, 'title' => 'Assunto personalizado']))
+            ->assertInertia(fn (Assert $page) => $page->where('prefill.title', 'Assunto personalizado')
+                ->where('prefill.request_type', 'complaint')->where('query.request_type', 'complaint'));
+        $this->getJson(route('portal.requests.index', ['service' => 'unknown', 'new' => 1, 'title' => ['invalid']]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['service', 'title']);
+    }
+
+    public function test_portal_profile_options_do_not_truncate_large_catalogues_or_include_archived_records(): void
+    {
+        $code = Str::upper(Str::random(5));
+        Profile::query()->insert(array_map(fn (int $i): array => [
+            'name' => "Perfil de formação {$code}-{$i}", 'code' => "{$code}-{$i}", 'price' => 0,
+        ], range(1, 101)));
+        $archived = $this->analysisProfile();
+        $archived->delete();
+        $catalogue = $this->actingAs($this->portalWarehouse(), 'portal')->get(route('portal.services'))->assertOk()->viewData('page');
+        $options = collect($this->get(route('portal.requests.index'), [
+            'X-Inertia' => 'true', 'X-Inertia-Version' => $catalogue['version'],
+        ])->assertOk()->json('props.analysis_profiles'));
+        $this->assertCount(101, $options->filter(fn (array $option): bool => str_contains($option['name'], $code)));
+        $this->assertFalse($options->contains('id', $archived->id));
+        $this->assertSame(['id', 'name', 'category_id'], array_keys($options->first()));
     }
 
     public function test_portal_login_ignores_staff_intended_url_and_redirects_to_portal_home(): void
@@ -434,5 +550,38 @@ class PortalCustomerServicesTest extends TestCase
                 'category' => 999999,
             ]))
             ->assertOk();
+    }
+
+    public function test_portal_faqs_keep_categories_between_searches_and_only_expose_public_content(): void
+    {
+        $first = FAQCategory::query()->create(['name' => 'Certificados '.Str::uuid()]);
+        $second = FAQCategory::query()->create(['name' => 'Recibos '.Str::uuid()]);
+        $question = FAQ::query()->create(['category_id' => $first->id, 'description' => 'Como consultar 100% dos certificados?']);
+        $question->answers()->create(['description' => 'Abra os documentos da conta.', 'extra_data' => ['internal' => true]]);
+        $question->answers()->create(['description' => '   ']);
+        $question->answers()->create(['description' => 'Resposta retirada'])->delete();
+        foreach ([' ', null, 'Como consultar 1000 certificados?'] as $text) {
+            FAQ::query()->create(['category_id' => $first->id, 'description' => $text]);
+        }
+        FAQ::query()->create(['category_id' => $first->id, 'description' => 'Como consultar 100% dos antigos?'])->delete();
+        FAQ::query()->create(['category_id' => $second->id, 'description' => 'Como consultar 100% dos recibos?']);
+
+        $this->actingAs($this->portalWarehouse(), 'portal')
+            ->get(route('portal.faqs', ['category' => $first->id, 'search' => 'CONSULTAR 100%', 'filter' => 'trashed']))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->component('ClientPortal/FAQs/Index')
+            ->where('record.meta.total', 1)
+            ->where('record.data.0.id', $question->id)
+            ->where('record.data.0.category.name', $first->name)
+            ->missing('record.data.0.links')->missing('record.data.0.extra_data')
+            ->has('record.data.0.answers', 1)
+            ->where('record.data.0.answers.0.description', 'Abra os documentos da conta.')
+            ->missing('record.data.0.answers.0.extra_data')
+            ->where('categories', fn ($items): bool => collect($items)->pluck('value')->contains($second->id))
+            ->missing('query.filter'));
+
+        $this->get(route('portal.faqs', ['category' => $first->id, 'filter' => 'trashed']))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->where('record.meta.total', 2));
+        $this->getJson(route('portal.faqs', ['search' => ['invalid'], 'category' => 'bad']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['search', 'category']);
     }
 }

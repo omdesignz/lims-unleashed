@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Exports\ProficiencyTestResultsTemplateExport;
 use App\Jobs\CheckProficiencyTestDeadlines;
+use App\Models\ISOActivityLog;
 use App\Models\ProficiencyTest;
 use App\Models\Role;
 use App\Models\User;
@@ -14,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
+use Maatwebsite\Excel\Facades\Excel;
 use Tests\TestCase;
 
 class ProficiencyManagementTest extends TestCase
@@ -247,6 +250,22 @@ class ProficiencyManagementTest extends TestCase
         );
     }
 
+    public function test_template_uses_names_when_codes_are_blank_and_keeps_zero_values(): void
+    {
+        $programme = $this->programme($this->labIdFor($this->verifiedAdmin()), 'Exportar');
+        $programme->participants = [['code' => '', 'name' => 'Alfa'], ['code' => '', 'name' => 'Beta']];
+        $programme->parameters = [['code' => '', 'name' => 'X'], ['code' => '', 'name' => 'Y']];
+        $programme->participant_results = [
+            ['code' => '', 'name' => 'Beta', 'results' => [
+                ['parameter_code' => '', 'parameter' => 'Y', 'value' => 0, 'z_score' => 0],
+                ['parameter_code' => '', 'parameter' => 'X', 'value' => '2.5'],
+            ]],
+        ];
+        $rows = (new ProficiencyTestResultsTemplateExport($programme))->collection();
+        $this->assertSame(['', '', '2.5', 0], $rows->pluck('value')->all());
+        $this->assertSame(0, $rows->last()['z_score']);
+    }
+
     public function test_admin_can_download_and_import_results_spreadsheet(): void
     {
         Notification::fake();
@@ -301,6 +320,169 @@ class ProficiencyManagementTest extends TestCase
         @unlink($path);
     }
 
+    public function test_invalid_or_stale_result_grids_do_not_erase_previous_evidence(): void
+    {
+        Notification::fake();
+        $operator = $this->verifiedAdmin();
+        $round = $this->programme($this->labIdFor($operator), 'Ronda A');
+        $round->update(['notes' => 'Primeira versão', 'participants' => [['code' => 'A']], 'parameters' => [['code' => 'X']]]);
+        $url = route('proficiency_tests.results.update', $round);
+        $version = $round->refresh()->revision();
+        $row = ['code' => 'A', 'results' => [['parameter_code' => 'X', 'value' => 0, 'z_score' => 0]]];
+        $this->actingAs($operator);
+        foreach ([
+            ['participants' => [['name' => 'Alpha'], ['code' => 'alpha']]],
+            ['parameters' => [[]]],
+            ['participant_results' => [$row, $row]],
+            ['participant_results' => [['code' => 'B', 'results' => []]]],
+            ['participant_results' => [['code' => 'A', 'results' => [['parameter_code' => 'Y']]]]],
+            ['participant_results' => [['code' => 'A', 'results' => [['parameter_code' => 'X', 'value' => []]]]]],
+            ['participant_results' => [['code' => 'A', 'results' => [['parameter_code' => 'X', 'outcome' => 'invalid']]]]],
+            ['participant_results' => 'not a list'],
+            ['results' => 'bad json'],
+        ] as $invalid) {
+            $this->putJson($url, $invalid)->assertUnprocessable();
+            $this->assertSame($version, $round->refresh()->revision());
+        }
+        $this->put($url, ['notes' => 'Sem versão'], ['X-Inertia' => 'true'])->assertSessionHasErrors('revision');
+        $this->put($url, ['revision' => $version, 'participant_results' => [$row], 'z_score' => 0])->assertSessionHasNoErrors();
+        $this->assertSame('Primeira versão', $round->refresh()->notes);
+        $this->assertSame(0, $round->participant_results[0]['results'][0]['value']);
+        $this->assertSame(1, $round->performance_summary['satisfactory']);
+        $this->put($url, ['revision' => $version, 'participant_results' => []])->assertSessionHasErrors('revision');
+        $this->put($url, ['notes' => null])->assertSessionHasNoErrors();
+        $this->assertNull($round->refresh()->notes);
+        $this->assertSame(1, $round->resultCount());
+        $logs = ISOActivityLog::withoutGlobalScopes()->where('subject_type', $round->getMorphClass())
+            ->where('subject_id', $round->id)->orderBy('id')->get();
+        $this->assertCount(2, $logs);
+        $this->assertSame('Primeira versão', $logs->first()->properties['old']['notes']);
+        $this->assertSame($operator->id, $logs->last()->causer_id);
+        $this->assertSame('results', $logs->last()->event);
+        activity()->disableLogging();
+        $this->put($url, ['notes' => 'Sem evidência'])->assertSessionHasErrors('history');
+        $this->deleteJson(route('proficiency_tests.destroy'), ['recordIds' => [$round->id]])->assertMethodNotAllowed();
+        $this->post(route('proficiency_tests.destroy'), ['recordIds' => [$round->id]])->assertSessionHasErrors('history');
+        $this->assertFalse($round->refresh()->trashed());
+        $this->assertNull($round->notes);
+        activity()->enableLogging();
+    }
+
+    public function test_partial_import_preserves_other_results_and_legacy_codes_and_rejects_ambiguous_rows(): void
+    {
+        Notification::fake();
+        $operator = $this->verifiedAdmin();
+        $round = $this->programme($this->labIdFor($operator), 'Ronda B');
+        $round->update([
+            'participants' => [['code' => '01', 'name' => 'Alfa'], ['code' => 'B', 'name' => 'Beta']],
+            'parameters' => [['code' => 'X'], ['code' => 'Y']],
+            'participant_results' => [
+                ['code' => '01', 'results' => [['parameter_code' => 'X', 'value' => '1', 'notes' => 'Conservar'], ['parameter_code' => 'Y', 'value' => 0]]],
+                ['code' => 'B', 'results' => [['parameter_code' => 'X', 'value' => '2']]],
+            ],
+        ]);
+        $version = $round->refresh()->revision();
+        $url = route('proficiency_tests.results.import', $round);
+        $csv = fn (string $text): UploadedFile => UploadedFile::fake()->createWithContent('ronda.csv', "participant_code,parameter_code,value,z_score\n".$text);
+        $this->actingAs($operator);
+        foreach (['', '01,,5,0', '01,X,5,texto', "01,X,5,0\n01,X,7,2"] as $invalid) {
+            $this->post($url, ['file' => $csv($invalid)])->assertSessionHasErrors('file');
+            $this->assertSame($version, $round->refresh()->revision());
+        }
+        Notification::assertNothingSent();
+        $this->post($url, ['revision' => $version, 'file' => $csv('01,X,3,0')])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertCount(2, $round->refresh()->participants);
+        $this->assertSame(3, $round->resultCount());
+        $this->assertSame('01', $round->participants[0]['code']);
+        $this->assertSame('Alfa', $round->participants[0]['name']);
+        $this->assertSame('3', $round->participant_results[0]['results'][0]['value']);
+        $this->assertSame('Conservar', $round->participant_results[0]['results'][0]['notes']);
+        $this->assertSame(0, $round->participant_results[0]['results'][1]['value']);
+        $this->assertSame('2', $round->participant_results[1]['results'][0]['value']);
+        $this->post($url, ['revision' => $version, 'file' => $csv('01,X,4,0')])->assertSessionHasErrors('revision');
+        $this->assertSame('3', $round->refresh()->participant_results[0]['results'][0]['value']);
+    }
+
+    public function test_an_exported_workbook_round_trip_keeps_sparse_results_zero_and_leading_zeroes(): void
+    {
+        Notification::fake();
+        $admin = $this->verifiedAdmin();
+        $round = $this->programme($this->labIdFor($admin), 'Ronda parcial');
+        $round->update([
+            'participants' => [['code' => '0001'], ['code' => '0002']],
+            'parameters' => [['code' => '010', 'unit' => 'm', 'assigned_value' => 4], ['code' => '020']],
+            'participant_results' => [[
+                'code' => '0001',
+                'results' => [[
+                    'parameter_code' => '010', 'value' => 0, 'z_score' => 0,
+                    'unit' => null, 'assigned_value' => null, 'notes' => 'Confirmado',
+                ]],
+            ]],
+        ]);
+        $binary = Excel::raw(new ProficiencyTestResultsTemplateExport($round), \Maatwebsite\Excel\Excel::XLSX);
+        $this->actingAs($admin)->post(route('proficiency_tests.results.import', $round), [
+            'file' => UploadedFile::fake()->createWithContent('programa.xlsx', $binary),
+            'revision' => $round->refresh()->revision(),
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame(1, $round->refresh()->resultCount());
+        $this->assertSame(['0001', '0002'], array_column($round->participants, 'code'));
+        $this->assertSame(['010', '020'], array_column($round->parameters, 'code'));
+        $result = $round->participant_results[0]['results'][0];
+        $this->assertSame('010', $result['parameter_code']);
+        $this->assertSame('0', $result['value']);
+        $this->assertSame('0', $result['z_score']);
+        $this->assertNull($result['assigned_value']);
+        $this->assertNull($result['unit']);
+        $this->assertSame('Confirmado', $result['notes']);
+    }
+
+    public function test_spreadsheet_rows_cannot_silently_change_identities_or_import_empty_results(): void
+    {
+        Notification::fake();
+        $admin = $this->verifiedAdmin();
+        $round = $this->programme($this->labIdFor($admin), 'Ronda com códigos');
+        $version = $round->refresh()->revision();
+        $url = route('proficiency_tests.results.import', $round);
+        $this->actingAs($admin);
+        foreach ([
+            "participant_code,participant_name,parameter_code,value\n01,Alfa,X,1\n01,Beta,Y,2",
+            "participant_code,parameter_code,parameter_name,value\n01,X,Altura,1\n02,X,Largura,2",
+            "participant_code,parameter_code,outcome\n01,X,pending",
+            "participant_code,parameter_code,valeu\n01,X,1",
+        ] as $csv) {
+            $this->post($url, ['file' => UploadedFile::fake()->createWithContent('programa.csv', $csv)])
+                ->assertSessionHasErrors('file');
+            $this->assertSame($version, $round->refresh()->revision());
+        }
+        Notification::assertNothingSent();
+    }
+
+    public function test_deadline_reminders_respect_submission_priority_including_the_whole_local_day(): void
+    {
+        Notification::fake();
+        $this->travelTo(now()->setTime(23, 59, 59));
+        $admin = $this->verifiedAdmin();
+        $lab = $this->labIdFor($admin);
+
+        foreach ([-1 => 'overdue', 0 => 'due_soon', 14 => 'due_soon', 15 => 'on_track'] as $days => $expected) {
+            $round = $this->programme($lab, 'Prazo '.$days);
+            $round->update([
+                'scheduled_at' => today()->addDays($days === 15 ? -1 : 30),
+                'submission_deadline_at' => today()->addDays($days),
+            ]);
+            $this->assertSame($expected, $round->refresh()->deadlineState());
+        }
+        $closed = $this->programme($lab, 'Concluída', 'closed');
+        $this->assertSame('closed', $closed->deadlineState());
+        app(CheckProficiencyTestDeadlines::class)->handle(app(ProficiencyTestNotifier::class));
+        Notification::assertSentToTimes($admin, OperationalNotification::class, 3);
+        foreach ([-1, 0, 14] as $days) {
+            Notification::assertSentTo($admin, OperationalNotification::class,
+                fn (OperationalNotification $notification): bool => $notification->payload['context']['document_number'] === 'Prazo '.$days
+                    && str_contains($notification->payload['context']['detail'], $days < 0 ? 'ultrapassou' : 'até '.today()->addDays($days)->format('d/m/Y')));
+        }
+    }
+
     public function test_proficiency_deadline_job_sends_due_soon_and_overdue_reminders(): void
     {
         Notification::fake();
@@ -348,6 +530,35 @@ class ProficiencyManagementTest extends TestCase
             fn (OperationalNotification $notification): bool => $notification->payload['key'] === 'quality.proficiency_test.updated'
                 && $notification->payload['context']['document_number'] === $overdue->round_reference
         );
+    }
+
+    public function test_programme_links_open_the_requested_editor_and_selection_totals_span_all_pages(): void
+    {
+        $admin = $this->verifiedAdmin();
+        $lab = $this->labIdFor($admin);
+        $first = $this->programme($lab, 'Ronda 0');
+        foreach (range(1, 11) as $number) {
+            $this->programme($lab, 'Ronda '.$number);
+        }
+        $this->programme($lab, 'Final', 'closed');
+        $this->actingAs($admin)
+            ->get(route('proficiency_tests.index'))
+            ->assertInertia(fn (Assert $page) => $page->has('record.data', 10)
+                ->where('record.meta.total', 13)->where('charts.status.series.0', 12)
+                ->where('summary.attention', 12)->where('summary.closed', 1)->where('editor', null));
+
+        $this->get(route('proficiency_tests.index', ['search' => '0']))
+            ->assertInertia(fn (Assert $page) => $page->has('record.data', 2)
+                ->where('charts.status.series.0', 2)->where('summary.closed', 0)->where('summary.attention', 2));
+        $this->get(route('proficiency_tests.index', ['status' => 'closed']))
+            ->assertInertia(fn (Assert $page) => $page->has('record.data', 1)
+                ->where('charts.status.series.0', 0)->where('charts.status.series.4', 1)
+                ->where('summary.closed', 1)->where('summary.attention', 0));
+        $this->get(route('proficiency_tests.create'))
+            ->assertInertia(fn (Assert $page) => $page->where('editor.id', null));
+        $this->get(route('proficiency_tests.edit', $first))
+            ->assertInertia(fn (Assert $page) => $page->where('editor.id', $first->id)
+                ->where('editor.revision', $first->refresh()->revision())->has('record.data', 10));
     }
 
     public function test_proficiency_listing_charts_and_record_routes_are_lab_private(): void

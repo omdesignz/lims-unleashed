@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Portal;
 
+use App\Models\CustomerRequest;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,21 +16,14 @@ class StorePortalCustomerRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'invitation' => ['required', 'uuid'],
+            'invitation' => ['nullable', 'required_without:destination_lab_id', 'uuid'],
+            'destination_lab_id' => ['nullable', 'required_without:invitation', 'integer', 'min:1'],
             'lab_id' => ['prohibited'],
             'customer_id' => ['prohibited'],
             'warehouse_id' => ['prohibited'],
             'status' => ['prohibited'],
             'answered' => ['prohibited'],
-            'request_type' => ['required', Rule::in([
-                'general_support',
-                'complaint',
-                'analysis_request',
-                'collection_request',
-                'document_request',
-                'billing_support',
-                'certificate_support',
-            ])],
+            'request_type' => ['required', 'string', Rule::in(array_column(CustomerRequest::PORTAL_SERVICES, 'type'))],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:5000'],
             'email' => ['required', 'email', 'max:255'],

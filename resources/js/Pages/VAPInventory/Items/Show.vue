@@ -52,9 +52,9 @@
                     <tr v-for="inv in inventory" :key="inv?.id">
                       <td>
                         <span class="font-medium">{{ inv?.warehouse?.name || 'Armazém' }}</span>
-                        <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ inv?.warehouse?.location?.name || 'Sem localização' }}<template v-if="inv?.warehouse?.is_refrigerated"> · refrigerado</template></span>
+                        <span class="block text-xs text-[var(--pl-muted)]">{{ inv?.warehouse?.location?.name || 'Sem localização' }}<template v-if="inv?.warehouse?.is_refrigerated"> · refrigerado</template></span>
                       </td>
-                      <td class="text-right"><span class="pl-num font-medium">{{ inv.qty_available }}</span> <span class="text-[12.5px] text-[var(--pl-muted)]">{{ unitCode }}</span></td>
+                      <td class="text-right"><span class="pl-num font-medium">{{ inv.qty_available }}</span> <span class="text-xs text-[var(--pl-muted)]">{{ unitCode }}</span></td>
                       <td class="pl-num text-right">{{ inv.min_stock_level }}</td>
                       <td class="pl-num text-right">{{ inv.reorder_point }}</td>
                       <td><StatusChip :tone="stockTone(inv)">{{ stockStatusLabels[stockStatus(inv)] }}</StatusChip></td>
@@ -87,7 +87,7 @@
                   </thead>
                   <tbody>
                     <tr v-for="transaction in recentTransactions" :key="transaction.id">
-                      <td class="pl-num whitespace-nowrap">{{ formatDateTime(transaction.created_at) }}</td>
+                      <td class="pl-num whitespace-nowrap">{{ formatDate(transaction.created_at, true) }}</td>
                       <td><StatusChip :tone="transactionTone(transaction)">{{ transaction.type?.name || 'Movimento' }}</StatusChip></td>
                       <td class="pl-num whitespace-nowrap text-right font-medium" :class="transaction.is_addition ? 'text-[var(--pl-ok)]' : 'text-[var(--pl-bad)]'">
                         {{ transaction.is_addition ? '+' : '−' }}{{ transaction.qty }}
@@ -117,7 +117,7 @@
                       <StatusChip :tone="activity.reversed ? 'neutral' : 'run'">{{ activityLabels[activity.type] || 'Registo' }}</StatusChip>
                       <span class="min-w-0">{{ activity.description }}</span>
                     </span>
-                    <span class="pl-num text-[12.5px] text-[var(--pl-muted)]">{{ formatTimeAgo(activity.timestamp) }}</span>
+                    <span class="pl-num text-xs text-[var(--pl-muted)]">{{ formatTimeAgo(activity.timestamp) }}</span>
                   </div>
                 </template>
                 <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
@@ -139,8 +139,8 @@
                 <template v-if="documents.length">
                   <div v-for="document in documents" :key="document.id || document.name" class="pl-row">
                     <span class="min-w-0">
-                      <span class="block truncate font-medium">{{ document.name }}<span v-if="document.archived" class="text-[12.5px] font-normal text-[var(--pl-muted)]"> · Arquivado</span></span>
-                      <span class="pl-num block text-[12.5px] text-[var(--pl-muted)]">{{ (document.extension || document.name.split('.').pop() || 'ficheiro').toUpperCase() }} · {{ readableFileSize(document.size) }}</span>
+                      <span class="block truncate font-medium">{{ document.name }}<span v-if="document.archived" class="text-xs font-normal text-[var(--pl-muted)]"> · Arquivado</span></span>
+                      <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ (document.extension || document.name.split('.').pop() || 'ficheiro').toUpperCase() }} · {{ readableFileSize(document.size) }}</span>
                     </span>
                     <span class="flex items-center gap-1">
                       <button type="button" class="ds-table-action" title="Descarregar" @click="downloadAttachment(document)">
@@ -168,7 +168,7 @@
         </TabGroup>
       </div>
 
-      <aside class="grid min-w-0 content-start gap-7">
+      <aside class="grid min-w-0 content-start gap-6">
         <section class="pl-panel" aria-labelledby="item-identity-title">
           <div class="pl-panel-head">
             <h2 id="item-identity-title" class="pl-k">Identificação</h2>
@@ -284,6 +284,7 @@
   </div>
 </template>
 <script setup>
+import { daysUntil, formatDate } from '@/Utils/presentation.mjs'
 import { useRecordArchive } from '@/Composables/useRecordArchive'
 import { ref, computed } from 'vue'
 import { Link } from '@inertiajs/vue3'
@@ -475,25 +476,6 @@ const recentActivity = computed(() => {
   return activities.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).slice(0, 8)
 })
 
-const formatDate = (dateString) => {
-  if (!dateString) return ''
-  return new Date(dateString).toLocaleDateString('pt-PT', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric'
-  })
-}
-
-const formatDateTime = (dateString) => {
-  if (!dateString) return ''
-  return new Date(dateString).toLocaleString('pt-PT', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-}
-
 const { processing: documentProcessing, message: documentMessage, failed: documentFailed, submit: submitDocumentArchive } = useRecordArchive({
   destroyUrl: ids => route('vap-inventory.items.attachments.delete', { model_id: props.item.id, id: ids[0] }),
   restoreUrl: ids => route('vap-inventory.items.attachments.restore', { model_id: props.item.id, id: ids[0] }),
@@ -521,16 +503,6 @@ const statusTone = (status) => {
   }
 
   return 'neutral'
-}
-
-/** Whole calendar days from today to a date-only value; null when absent. */
-const daysUntil = (value) => {
-  if (!value) return null
-  const target = new Date(`${String(value).slice(0, 10)}T00:00:00`)
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-
-  return Math.round((target - today) / 86400000)
 }
 
 // The item payload does not carry the model's expiry/calibration accessors; the

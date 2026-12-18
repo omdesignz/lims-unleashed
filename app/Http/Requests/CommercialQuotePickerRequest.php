@@ -4,14 +4,10 @@ namespace App\Http\Requests;
 
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CommercialQuotePickerRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         $labId = app(SampleLaboratoryAccess::class)->activeLabId();
@@ -23,15 +19,20 @@ class CommercialQuotePickerRequest extends FormRequest
         ]) ?? false;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
+    /** @return array<string, list<string>> */
     public function rules(): array
     {
-        return [$this->routeIs('labcodes.getWarehouseUninvoicedProducts') ? 'warehouse_id' : 'code_id' => ['required', 'integer', 'min:1'],
-            'use_matrix_price' => ['sometimes', 'boolean']];
+        if ($this->routeIs('labcodes.getCode')) {
+            return [
+                'q' => ['nullable', 'string', 'max:200'],
+                'warehouse_id' => ['sometimes', 'integer', 'min:1'],
+            ];
+        }
+
+        return [
+            $this->routeIs('labcodes.getWarehouseUninvoicedProducts') ? 'warehouse_id' : 'code_id' => ['required', 'integer', 'min:1'],
+            'use_matrix_price' => ['sometimes', 'boolean'],
+        ];
     }
 
     protected function prepareForValidation(): void

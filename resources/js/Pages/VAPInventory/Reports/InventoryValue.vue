@@ -11,7 +11,7 @@
     </PageHeader>
 
     <form class="pl-filter" role="search" aria-label="Filtrar posições valorizadas" @submit.prevent>
-      <label for="inventory-value-search" class="pl-filter-prompt">Filtro://</label>
+      <label for="inventory-value-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput id="inventory-value-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="nome ou código do item" />
       <div class="w-52">
         <BaseSelect v-model="filters.category_id" aria-label="Categoria">
@@ -43,7 +43,7 @@
         <dt>{{ card.label }}</dt>
         <dd>
           <span class="pl-num font-medium">{{ card.value }}</span>
-          <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ card.detail }}</span>
+          <span class="block text-xs text-[var(--pl-muted)]">{{ card.detail }}</span>
         </dd>
       </div>
     </dl>
@@ -101,17 +101,17 @@
             <tr v-for="position in inventoryRows" :key="position.id">
               <td>
                 <Link :href="route('vap-inventory.items.show', position.item_id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ position.item?.name || 'Item sem identificação' }}</Link>
-                <span class="pl-num block text-[12px] text-[var(--pl-muted)]">{{ position.item?.code || 'Sem código' }}</span>
+                <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ position.item?.code || 'Sem código' }}</span>
               </td>
               <td>{{ position.item?.category?.name || 'Sem categoria' }}</td>
               <td>
                 {{ position.warehouse?.name || 'N/D' }}
-                <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ position.warehouse?.location?.name || 'Sem localização' }}</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ position.warehouse?.location?.name || 'Sem localização' }}</span>
               </td>
               <td class="pl-num text-right">{{ position.qty_available }} {{ position.item?.unit?.code || 'sem unidade' }}</td>
               <td class="text-right">
                 <span class="pl-num block font-medium">{{ positionValue(position) }}</span>
-                <span class="block text-[12px] text-[var(--pl-muted)]">{{ unitCost(position) === null ? 'Custo não definido' : `${formatCurrency(unitCost(position))} / ${position.item?.unit?.code || 'unidade'}` }}</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ unitCost(position) === null ? 'Custo não definido' : `${formatCurrency(unitCost(position))} / ${position.item?.unit?.code || 'unidade'}` }}</span>
               </td>
               <td class="text-right">
                 <Link :href="route('vap-inventory.items.show', position.item_id)" class="ds-table-action" :aria-label="`Abrir item ${position.item?.name || position.item_id}`">
@@ -141,7 +141,7 @@
           <div class="pl-panel-head">
             <h2 id="value-basis" class="pl-k">Base de cálculo</h2>
           </div>
-          <p class="px-4 py-3 text-[13px] leading-6 text-[var(--pl-muted)]">
+          <p class="px-4 py-3 text-sm leading-6 text-[var(--pl-muted)]">
             O valor estimado usa o custo padrão de cada item ou, na sua ausência, o último preço de compra. Itens sem custo registado contribuem com zero; confirme-os antes do fecho contabilístico.
           </p>
         </section>
@@ -153,13 +153,13 @@
           <ol v-if="summaryByCategory.length">
             <li v-for="(category, index) in summaryByCategory.slice(0, 6)" :key="category.category_name || index" class="pl-row">
               <span class="flex min-w-0 items-center gap-3">
-                <span class="pl-num pl-faint w-5 shrink-0 text-[12px]">{{ String(index + 1).padStart(2, '0') }}</span>
+                <span class="pl-num pl-faint w-5 shrink-0 text-xs">{{ String(index + 1).padStart(2, '0') }}</span>
                 <span class="min-w-0">
                   <span class="block truncate font-medium">{{ category.category_name || 'Sem categoria' }}</span>
-                  <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ category.unique_items }} itens</span>
+                  <span class="block text-xs text-[var(--pl-muted)]">{{ category.unique_items }} itens</span>
                 </span>
               </span>
-              <span class="pl-num text-[12.5px]">{{ formatCurrency(category.total_value) }}</span>
+              <span class="pl-num text-xs">{{ formatCurrency(category.total_value) }}</span>
             </li>
           </ol>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem dados por categoria.</p>
@@ -173,9 +173,9 @@
             <li v-for="item in topValuableItems.slice(0, 6)" :key="item.item_id" class="pl-row">
               <span class="min-w-0">
                 <span class="block truncate font-medium">{{ item.item?.name || `Item #${item.item_id}` }}</span>
-                <span class="pl-num block text-[12px] text-[var(--pl-muted)]">{{ item.item?.code || 'Sem código' }}</span>
+                <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ item.item?.code || 'Sem código' }}</span>
               </span>
-              <span class="pl-num text-[12.5px]">{{ formatCurrency(item.total_value) }}</span>
+              <span class="pl-num text-xs">{{ formatCurrency(item.total_value) }}</span>
             </li>
           </ol>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem posições valorizadas.</p>
@@ -236,9 +236,10 @@
 </template>
 
 <script setup>
+import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import Pagination from '@/Components/pagination.vue'

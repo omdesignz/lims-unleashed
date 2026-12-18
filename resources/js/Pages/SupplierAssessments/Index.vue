@@ -1,5 +1,7 @@
 <script setup>
-import ComboboxEnhanced from "@/Components/combobox-enhanced.vue";
+import { laboratoryDate } from '@/Utils/presentation.mjs'
+import Combobox from "@/Components/combobox.vue";
+import { supplierDecisions, supplierRisks } from "@/Utils/qualityPresentation";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import ConfirmDialog from "@/Components/confirm-dialog.vue";
 import { usePermission } from "@/Composables/usePermissions";
@@ -47,7 +49,7 @@ function initialFormData() {
   return {
     inventory_item_supplier_id: "",
     department_id: "",
-    assessment_date: new Date().toISOString().slice(0, 10),
+    assessment_date: laboratoryDate(new Date()),
     next_review_at: "",
     status: "approved",
     risk_level: "medium",
@@ -145,10 +147,6 @@ function formatDate(value) {
   return value ? new Intl.DateTimeFormat("pt-PT").format(new Date(value)) : "—";
 }
 
-function statusLabel(value) {
-  return ({ approved: "Aprovado", conditional: "Condicional", suspended: "Suspenso", rejected: "Rejeitado" })[value] ?? value;
-}
-
 function statusTone(value) {
   return ({
     approved: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300",
@@ -156,10 +154,6 @@ function statusTone(value) {
     suspended: "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300",
     rejected: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300",
   })[value] ?? "bg-[var(--ds-panel-muted)] text-[var(--ds-text-muted)]";
-}
-
-function riskLabel(value) {
-  return ({ low: "Risco baixo", medium: "Risco médio", high: "Risco elevado", critical: "Risco crítico" })[value] ?? value;
 }
 
 function riskTone(value) {
@@ -193,11 +187,11 @@ function riskTone(value) {
         <div class="space-y-6 px-5 py-5 sm:px-6">
           <div class="grid gap-4 sm:grid-cols-2">
             <div class="sm:col-span-2">
-              <ComboboxEnhanced v-model="selectedSupplier" title-label="Fornecedor" placeholder="Seleccione um fornecedor" :options="supplierOptions" />
+              <Combobox v-model="selectedSupplier" title-label="Fornecedor" placeholder="Seleccione um fornecedor" :options="supplierOptions" />
               <p v-if="form.errors.inventory_item_supplier_id" class="ds-field-error mt-2">{{ form.errors.inventory_item_supplier_id }}</p>
             </div>
             <div class="sm:col-span-2">
-              <ComboboxEnhanced v-model="selectedDepartment" title-label="Departamento" placeholder="Seleccione um departamento" :options="departmentOptions" />
+              <Combobox v-model="selectedDepartment" title-label="Departamento" placeholder="Seleccione um departamento" :options="departmentOptions" />
               <p v-if="form.errors.department_id" class="ds-field-error mt-2">{{ form.errors.department_id }}</p>
             </div>
             <div><label for="assessment_date" class="ds-field-label mb-2 block">Data da avaliação</label><DateTimePicker id="assessment_date" v-model="form.assessment_date" type="date" class="ds-field" /></div>
@@ -247,9 +241,9 @@ function riskTone(value) {
             <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="statusTone(assessment.status)">{{ statusLabel(assessment.status) }}</span>
-                  <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="riskTone(assessment.risk_level)">{{ riskLabel(assessment.risk_level) }}</span>
-                  <span v-if="assessment.approved_supplier" class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Lista aprovada</span>
+                  <span class="rounded-full px-2 py-1 text-xs font-semibold" :class="statusTone(assessment.status)">{{ supplierDecisions[assessment.status] ?? 'Por confirmar' }}</span>
+                  <span class="rounded-full px-2 py-1 text-xs font-semibold" :class="riskTone(assessment.risk_level)">{{ supplierRisks[assessment.risk_level] ?? 'Por confirmar' }}</span>
+                  <span v-if="assessment.approved_supplier" class="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Lista aprovada</span>
                 </div>
                 <h3 class="mt-2 text-base font-semibold text-[var(--ds-text)]">{{ assessment.supplier?.name || "Fornecedor" }}</h3>
                 <p class="mt-2 text-sm leading-6 text-[var(--ds-text-muted)]">{{ assessment.gaps || assessment.notes || "Sem observações adicionais." }}</p>

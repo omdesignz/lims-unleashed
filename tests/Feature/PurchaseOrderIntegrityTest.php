@@ -226,6 +226,167 @@ class PurchaseOrderIntegrityTest extends TestCase
         $this->assertNull($line->fresh()->deleted_at);
     }
 
+    public function test_legacy_order_routes_use_the_same_register_form_and_controlled_line_updates(): void
+    {
+        $fixture = $this->createFixture();
+        $this->actingAs($fixture['user'])->get(route('iorders.create'))
+            ->assertInertia(fn (Assert $page) => $page->component('VAPInventory/Orders/Create'));
+        $this->post(route('iorders.store'), [
+            'date' => today()->toDateString(),
+            'supplier_id' => ['value' => $fixture['supplier']->id],
+            'items' => [[
+                'item_id' => ['value' => $fixture['item']->id],
+                'warehouse_id' => ['value' => $fixture['warehouse']->id],
+                'qty' => '1.1250',
+            ]],
+        ])->assertSessionHasNoErrors()->assertSessionHas('success');
+
+        $order = InventoryOrder::where('supplier_id', $fixture['supplier']->id)->sole();
+        $line = $order->items()->sole();
+        $this->get(route('iorders.index', ['search' => strtolower($fixture['supplier']->name)]))
+            ->assertInertia(fn (Assert $page) => $page->component('VAPInventory/Orders/Index')
+                ->where('orders.data.0.reference', $order->reference)
+                ->where('orders.data.0.items_count', 1)
+                ->where('orders.data.0.supplier.name', $fixture['supplier']->name));
+        $this->get(route('iorders.edit', $order))->assertInertia(fn (Assert $page) => $page
+            ->component('VAPInventory/Orders/Edit')->where('order.items.0.id', $line->id));
+        $this->put(route('iorders.update', $order), $this->orderPayload($fixture, $line->id))
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->get(route('iorders.show', $order))->assertInertia(fn (Assert $page) => $page
+            ->component('VAPInventory/Orders/Show')->where('order.items.0.id', $line->id));
+        $this->assertSame('3.0000', $line->fresh()->qty);
+        $this->assertSame('37.0368', $order->fresh()->total_amount);
+    }
+
+    public function test_archiving_and_restoring_preserve_current_order_lines_and_do_not_revive_removed_ones(): void
+    {
+        $fixture = $this->createFixture();
+        $order = $this->createOrder($fixture);
+        $removed = $this->createLine($fixture, $order);
+        $line = $this->createLine($fixture, $order);
+        $removed->delete();
+
+        $this->actingAs($fixture['user'])
+            ->get(route('iorders.destroy', ['recordIds' => [$order->id]]))->assertRedirect();
+        $this->assertFalse($order->fresh()->trashed());
+        $this->delete(route('vap-inventory.orders.destroy', $order))->assertSessionHas('success');
+        $this->assertTrue($order->fresh()->trashed());
+        $this->get(route('vap-inventory.orders.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('orders.total', 0)->where('stats.open_items', 0));
+        $this->get(route('vap-inventory.orders.index', ['archived' => 1]))->assertInertia(fn (Assert $page) => $page
+            ->where('archived', true)->where('orders.data.0.id', $order->id)->where('orders.data.0.items_count', 1));
+
+        $this->get(route('iorders.restore', ['recordIds' => [$order->id]]))->assertRedirect();
+        $this->assertTrue($order->fresh()->trashed());
+        $this->patch(route('vap-inventory.orders.restore', $order))->assertSessionHas('success');
+        $this->assertFalse($order->fresh()->trashed());
+        $this->assertSame($line->id, $order->items()->sole()->id);
+
+        $line->update(['received_qty' => '0.0001']);
+        $this->delete(route('vap-inventory.orders.destroy', $order))->assertSessionHasErrors('order');
+        $this->assertFalse($order->fresh()->trashed());
+    }
+
+    public function test_order_totals_keep_currencies_separate_and_exclude_cancelled_orders(): void
+    {
+        $fixture = $this->createFixture();
+        $this->createOrder($fixture)->update(['currency' => 'AOA', 'total_amount' => 100]);
+        $this->createOrder($fixture)->update(['currency' => 'USD', 'total_amount' => 2]);
+        $this->createOrder($fixture)->update(['currency' => 'USD', 'total_amount' => 500, 'status' => 'CANCELLED']);
+        $this->actingAs($fixture['user'])->get(route('vap-inventory.orders.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('stats.total_value', null)->where('stats.by_currency.AOA', '100.0000')
+                ->where('stats.by_currency.USD', '2.0000'));
+    }
+
+    public function test_order_input_rejects_malformed_lines_manual_receipts_and_storage_overflow(): void
+    {
+        $fixture = $this->createFixture();
+        $payload = $this->orderPayload($fixture);
+        $this->actingAs($fixture['user'])
+            ->post(route('vap-inventory.orders.store'), ['order_items' => [null], 'status' => []] + $payload)
+            ->assertSessionHasErrors(['order_items.0', 'status']);
+
+        $payload['order_items'][0]['status'] = 'RECEIVED';
+        $this->post(route('vap-inventory.orders.store'), ['status' => 'RECEIVED'] + $payload)
+            ->assertSessionHasErrors(['order_items.0.status', 'status']);
+
+        $payload['order_items'][0]['status'] = 'PENDING';
+        $payload['order_items'][0]['qty'] = '99999999999999.9999';
+        $payload['order_items'][0]['unit_price'] = '51.0000';
+        $payload['order_items'][] = $payload['order_items'][0];
+        $this->post(route('vap-inventory.orders.store'), $payload)
+            ->assertSessionHasErrors('order_items.1.unit_price');
+        $this->assertDatabaseMissing('i_orders', ['supplier_id' => $fixture['supplier']->id]);
+    }
+
+    public function test_order_number_and_receipt_balances_are_not_rewritten_by_the_authoring_form(): void
+    {
+        $fixture = $this->createFixture();
+        $payload = $this->orderPayload($fixture);
+        unset($payload['order_items'][0]['status']);
+        $payload['status'] = 'pending';
+        $payload['order_items'][0]['received_qty'] = 2;
+
+        $this->actingAs($fixture['user'])->post(route('vap-inventory.orders.store'), $payload)
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
+        $order = InventoryOrder::where('supplier_id', $fixture['supplier']->id)->sole();
+        $line = $order->items()->sole();
+        $this->assertSame('PENDING', $line->status->value);
+        $this->assertSame('0.0000', $line->received_qty);
+        $this->assertNotEmpty($order->reference);
+        $payload['order_items'][0]['id'] = $line->id;
+        $this->put(route('vap-inventory.orders.update', $order), ['reference' => 'changed'] + $payload)
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertSame($order->reference, $order->fresh()->reference);
+        $line->update(['received_qty' => '0.0001']);
+        $this->put(route('vap-inventory.orders.update', $order), ['obs' => 'unexpected change'] + $payload)
+            ->assertSessionHasErrors('order_items');
+        $this->assertNull($order->fresh()->obs);
+        $this->assertSame('0.0001', $line->fresh()->received_qty);
+    }
+
+    public function test_an_order_line_veto_rolls_back_the_header_and_previous_price_update(): void
+    {
+        $fixture = $this->createFixture();
+        $payload = $this->orderPayload($fixture);
+        $payload['order_items'][] = ['qty' => 7] + $payload['order_items'][0];
+        $price = $fixture['item']->fresh()->last_purchase_price;
+        $dispatcher = InventoryOrderDetail::getEventDispatcher();
+        InventoryOrderDetail::setEventDispatcher(clone $dispatcher);
+        InventoryOrderDetail::creating(fn (InventoryOrderDetail $detail): ?bool => (int) $detail->qty === 7 ? false : null);
+
+        try {
+            $this->actingAs($fixture['user'])->post(route('vap-inventory.orders.store'), $payload)
+                ->assertSessionHasErrors('order_items.1.item_id')->assertSessionMissing('success');
+        } finally {
+            InventoryOrderDetail::setEventDispatcher($dispatcher);
+        }
+
+        $this->assertDatabaseMissing('i_orders', ['supplier_id' => $fixture['supplier']->id]);
+        $this->assertDatabaseMissing('i_order_details', ['item_id' => $fixture['item']->id]);
+        $this->assertSame($price, $fixture['item']->fresh()->last_purchase_price);
+    }
+
+    public function test_order_authoring_requires_the_matching_lab_permission_and_disallows_impersonation(): void
+    {
+        $fixture = $this->createFixture();
+        $order = $this->createOrder($fixture);
+        $fixture['user']->removeRole('admin');
+
+        $this->actingAs($fixture['user'])
+            ->get(route('vap-inventory.orders.create'))->assertForbidden();
+        $this->get(route('vap-inventory.orders.edit', $order))->assertForbidden();
+        $this->post(route('vap-inventory.orders.store'), $this->orderPayload($fixture))->assertForbidden();
+        $this->put(route('vap-inventory.orders.update', $order), $this->orderPayload($fixture))->assertForbidden();
+
+        $fixture['user']->givePermissionTo(Permission::findOrCreate('add_iorders', 'web'));
+        $this->get(route('vap-inventory.orders.create'))->assertOk();
+        $this->withSession(['impersonate' => $fixture['user']->id])
+            ->post(route('vap-inventory.orders.store'), $this->orderPayload($fixture))->assertForbidden();
+        $this->assertSame(1, InventoryOrder::where('supplier_id', $fixture['supplier']->id)->count());
+    }
+
     public function test_store_rejects_price_precision_beyond_storage_scale(): void
     {
         $fixture = $this->createFixture();

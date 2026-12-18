@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToFinancialLaboratory;
 use App\Models\Concerns\HasDocumentRevisions;
 use App\Services\FinancialDocumentAssembly;
+use App\Support\DocumentAmount;
 use App\Traits\HasScopedSequence;
 use Illuminate\Database\Eloquent\Casts\AsCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use LogicException;
 
 class CreditNote extends Model
 {
@@ -142,28 +145,33 @@ class CreditNote extends Model
         return $this->belongsTo(DiscountCategory::class, 'discount_type');
     }
 
-    public static function boot()
+    protected static function booted(): void
     {
-        parent::boot();
-
-        static::creating(function ($note) {
-
+        static::creating(function (self $note): void {
             $note->note_no = 'NC '.$note->note_month.'/'.$note->seq;
         });
 
-        static::created(function ($note) {
-
-            // dd($note);
-            Artisan::call('app:sign-credit-note-with-hash', ['credit_note' => $note->id]);
-
-            if (! is_null($note->invoice_id)) {
-                $invoice = Invoice::findOrFail($note->invoice_id);
-
-                // Subtract Credit Note Total from invoice Due Amount
-                DB::transaction(fn () => app(FinancialDocumentAssembly::class)->withInvoiceState($invoice, ['amount_due'], fn (): bool => $invoice->update([
-                    'amount_due' => $invoice->amount_due - $note->total,
-                ])));
+        static::created(function (self $note): void {
+            if (Artisan::call('app:sign-credit-note-with-hash', ['credit_note' => $note->id]) !== 0 || blank($note->fresh()->unique_hash)) {
+                throw new LogicException('Credit note signature was not persisted.');
             }
+            if ($note->invoice_id === null) {
+                return;
+            }
+
+            DB::transaction(function () use ($note): void {
+                $invoice = Invoice::where('lab_id', $note->lab_id)->lockForUpdate()->findOrFail($note->invoice_id);
+                $remaining = DocumentAmount::scaled((string) $invoice->amount_due) - DocumentAmount::scaled((string) $note->total);
+                if ($remaining < 0) {
+                    throw ValidationException::withMessages(['items' => 'O crédito excede o saldo em dívida.']);
+                }
+                $balance = DocumentAmount::decimal($remaining);
+                $changed = app(FinancialDocumentAssembly::class)->withInvoiceState($invoice, ['amount_due'],
+                    fn (): bool => $invoice->update(['amount_due' => $balance]));
+                if (! $changed || $invoice->fresh()->amount_due !== $balance) {
+                    throw new LogicException('Credited balance was not persisted.');
+                }
+            });
         });
     }
 }

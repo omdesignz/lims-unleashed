@@ -9,6 +9,7 @@ use App\Models\VAPLab;
 use App\Models\VAPNonConformity;
 use App\Models\VAPNonConformityAction;
 use App\Notifications\OperationalNotification;
+use App\Services\LaboratoryApprovalChain;
 use App\Support\NotificationTemplateService;
 use App\Support\QualityModuleNotifier;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -85,6 +86,39 @@ class NonConformityLifecycleTest extends TestCase
         $this->assertSame(['resolve', 'verify', 'close'], array_column($record->workflow_history, 'action'));
         $this->assertSame([$this->operator->id], array_values(array_unique(array_column($record->workflow_history, 'actor_id'))));
         $this->assertSame('Deviation', $record->workflow_history[0]['snapshot']['dossier']['title']);
+    }
+
+    public function test_a_two_step_laboratory_closes_the_dossier_when_effectiveness_is_verified(): void
+    {
+        $this->lab->forceFill(['non_conformity_closure_steps' => 2])->save();
+        app(LaboratoryApprovalChain::class)->forget($this->lab->id);
+
+        $this->transition('resolve')->assertRedirect();
+        $this->transition('verify')->assertRedirect();
+
+        $record = $this->record->fresh();
+        $this->assertSame('closed', $record->status);
+        $this->assertNotNull($record->verified_at);
+        $this->assertNotNull($record->closed_at);
+        $this->assertSame('Documented verify', $record->verification_evidence);
+        $this->assertSame(['resolve', 'verify'], array_column($record->workflow_history, 'action'));
+        $this->assertSame('closed', $record->workflow_history[1]['to']);
+        $this->transition('close')->assertUnprocessable();
+
+        $this->get(route('vap_non_conformities.show', $this->record))
+            ->assertInertia(fn (Assert $page) => $page->where('closureSteps', 2));
+    }
+
+    public function test_a_dossier_verified_before_the_laboratory_moved_to_two_steps_is_still_closed_on_its_own(): void
+    {
+        $this->transition('resolve')->assertRedirect();
+        $this->transition('verify')->assertRedirect();
+        $this->lab->forceFill(['non_conformity_closure_steps' => 2])->save();
+        app(LaboratoryApprovalChain::class)->forget($this->lab->id);
+
+        $this->assertSame('resolved', $this->record->fresh()->status);
+        $this->transition('close')->assertRedirect();
+        $this->assertSame('closed', $this->record->fresh()->status);
     }
 
     public function test_blank_evidence_is_rejected_but_zero_is_valid_and_terminal_status_cannot_be_authored(): void

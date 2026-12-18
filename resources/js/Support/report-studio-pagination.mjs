@@ -19,9 +19,10 @@ const headingSelector = 'h1,h2,h3,h4,h5,h6,.doc-section-title'
  * order, measured from the top of the body.
  *
  * @param {Element} root
+ * @param {number} scale display scale of the measured sheet
  * @returns {Array<{top: number, bottom: number, heading: boolean}>}
  */
-export function collectFlowBlocks(root) {
+export function collectFlowBlocks(root, scale = 1) {
   if (!root) {
     return []
   }
@@ -38,8 +39,8 @@ export function collectFlowBlocks(root) {
 
     if (element.matches(atomicSelector) || element.children.length === 0) {
       blocks.push({
-        top: rect.top - origin,
-        bottom: rect.bottom - origin,
+        top: (rect.top - origin) / scale,
+        bottom: (rect.bottom - origin) / scale,
         heading: element.matches(headingSelector),
       })
 

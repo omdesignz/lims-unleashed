@@ -1,8 +1,8 @@
 <template>
   <div class="pl-records">
     <!-- FILTER ROW -->
-    <div class="pl-filter" role="search">
-      <label :for="searchId" class="pl-filter-prompt">Filtro://</label>
+    <div class="pl-filter relative" role="search">
+      <label :for="searchId" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput
         :id="searchId"
         v-model="filters.globalFilter"
@@ -10,7 +10,6 @@
         data-bare
         :placeholder="$t('gestlab.general.search_input_placeholder')"
         class="pl-filter-input"
-        @input="updateQuery"
       />
 
       <button
@@ -34,23 +33,22 @@
       <div class="w-32">
         <BaseSelect
           v-model="perPage"
-          @change="changePerPage"
+          @change="loadRecords(false)"
           class="ds-field py-0"
           aria-label="Registos por página"
         >
-          <option value="10" :selected="props.pagination.per_page == 10">10 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
-          <option value="25" :selected="props.pagination.per_page == 25">25 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
-          <option value="50" :selected="props.pagination.per_page == 50">50 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
-          <option value="100" :selected="props.pagination.per_page == 100">100 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
+          <option value="10">10 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
+          <option value="25">25 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
+          <option value="50">50 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
+          <option value="100">100 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
         </BaseSelect>
       </div>
 
-      <span class="pl-k pl-muted ml-auto" role="status">{{ resultSummary }}</span>
 
       <button
-        v-if="props.createAction && hasPermission('add_' + props.model)"
+        v-if="canCreate"
         type="button"
-        class="ds-button ds-button-primary"
+        class="ds-button ds-button-primary sm:ml-auto"
         @click="$emit('create-record')"
       >
         <PlusIcon class="h-4 w-4" aria-hidden="true" />
@@ -58,220 +56,158 @@
       </button>
     </div>
 
-        <!-- Active Filters -->
-        <div v-if="activeFilterChips.length" class="flex flex-wrap items-center gap-2 border border-b-0 border-[var(--pl-line)] px-4 py-2.5">
-          <span v-for="column in activeFilterChips" :key="column.field" class="ds-chip max-w-none">
-            {{ $t(column.label) }}: {{ formatFilterValue(column, filters[column.filter_field]) }}
-            <button type="button" :aria-label="`${$t('gestlab.general.buttons.clear')} ${$t(column.label)}`" @click="removeFilter(column.filter_field)">
-              <XMarkIcon class="h-3 w-3" aria-hidden="true" />
-            </button>
-          </span>
+    <!-- Active Filters -->
+    <div v-if="activeFilterChips.length" class="flex flex-wrap items-center gap-2 border border-b-0 border-[var(--pl-line)] px-4 py-2">
+      <span v-for="column in activeFilterChips" :key="column.field" class="ds-chip max-w-none">
+        {{ $t(column.label) }}: {{ formatFilterValue(column, filters[column.filter_field]) }}
+        <button type="button" :aria-label="`${$t('gestlab.general.buttons.clear')} ${$t(column.label)}`" @click="removeFilter(column.filter_field)">
+          <XMarkIcon class="h-3 w-3" aria-hidden="true" />
+        </button>
+      </span>
 
-          <button type="button" class="ds-table-action" @click="clearActiveFilters">
+      <button type="button" class="ds-table-action" @click="clearActiveFilters">
+        {{ $t('gestlab.general.buttons.clear') }}
+      </button>
+    </div>
+
+    <transition
+      enter-active-class="transition-opacity duration-150 ease-out"
+      enter-from-class="opacity-0"
+      enter-to-class="opacity-100"
+      leave-active-class="transition-opacity duration-100 ease-out"
+      leave-from-class="opacity-100"
+      leave-to-class="opacity-0"
+    >
+      <div
+        v-show="showFilterPanel"
+        class="border border-b-0 border-[var(--pl-line)] bg-[var(--pl-layer)] p-4 sm:p-5"
+      >
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p class="ds-table-heading">
+              {{ $t('gestlab.filter.available_filters') }}
+            </p>
+            <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">
+              {{ visibleFilterableColumns.length }} {{ $t('gestlab.filter.filters') }}
+            </p>
+          </div>
+
+          <button
+            v-if="hasActiveFilters"
+            type="button"
+            class="ds-button ds-button-quiet"
+            @click="clearActiveFilters"
+          >
+            <XMarkIcon class="h-3.5 w-3.5" />
             {{ $t('gestlab.general.buttons.clear') }}
           </button>
         </div>
 
-        <transition
-          enter-active-class="transition-opacity duration-150 ease-out"
-          enter-from-class="opacity-0"
-          enter-to-class="opacity-100"
-          leave-active-class="transition-opacity duration-100 ease-out"
-          leave-from-class="opacity-100"
-          leave-to-class="opacity-0"
-        >
-          <div
-            v-show="showFilterPanel"
-            class="border border-b-0 border-[var(--pl-line)] bg-[var(--pl-layer)] p-4 sm:p-5"
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button
+            v-for="column in visibleFilterableColumns"
+            :key="column.field"
+            @click="toggleFilter(column.filter_field)"
+            type="button"
+            class="ds-chip"
+            :class="isFilterActive(column.filter_field) ? '' : 'ds-chip-neutral'"
+            :aria-pressed="isFilterActive(column.filter_field)"
           >
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p class="ds-table-heading">
-                  {{ $t('gestlab.filter.available_filters') }}
-                </p>
-                <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">
-                  {{ visibleFilterableColumns.length }} {{ $t('gestlab.filter.filters') }}
-                </p>
-              </div>
+            {{ $t(column.label) }}
+          </button>
 
-              <button
-                v-if="hasActiveFilters"
-                type="button"
-                class="ds-button ds-button-quiet"
-                @click="clearActiveFilters"
-              >
-                <XMarkIcon class="h-3.5 w-3.5" />
-                {{ $t('gestlab.general.buttons.clear') }}
-              </button>
-            </div>
+          <button
+            v-if="props.trashedFilter"
+            @click="toggleFilter('trashed')"
+            type="button"
+            class="ds-chip"
+            :class="isFilterActive('trashed') ? '' : 'ds-chip-neutral'"
+            :aria-pressed="isFilterActive('trashed')"
+          >
+            {{ $t('gestlab.general.labels.trashed') }}
+          </button>
+        </div>
 
-            <div class="mt-4 flex flex-wrap gap-2">
-              <button
-                v-for="column in visibleFilterableColumns"
-                :key="column.field"
-                @click="toggleFilter(column.filter_field)"
-                type="button"
-                class="ds-chip"
-                :class="isFilterActive(column.filter_field) ? '' : 'ds-chip-neutral'"
-                :aria-pressed="isFilterActive(column.filter_field)"
-              >
+        <div v-if="hasActiveFilters" class="mt-5 border-t border-[var(--ds-border)] pt-5">
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <!-- Dynamic Filters -->
+            <div
+              v-for="column in visibleFilterableColumns.filter(item => isFilterActive(item.filter_field))"
+              :key="column.field"
+              :class="[
+                'space-y-2',
+                column.type === 'remote_select_multiple' ? 'md:col-span-2 lg:col-span-3' : '',
+                column.type === 'date' ? 'md:col-span-2' : ''
+              ]"
+            >
+              <p v-if="column.type === 'date'" class="ds-field-label">{{ $t(column.label) }}</p>
+              <label v-else :for="column.field" class="ds-field-label block">
                 {{ $t(column.label) }}
-              </button>
+                <span v-if="column.required" class="text-red-500 ml-1">*</span>
+              </label>
 
-              <button
-                v-if="props.trashedFilter"
-                @click="toggleTrashedFilter"
-                type="button"
-                class="ds-chip"
-                :class="filters.trashed ? 'ds-chip-warning' : 'ds-chip-neutral'"
-                :aria-pressed="Boolean(filters.trashed)"
+              <!-- String Filter -->
+              <BaseInput
+                v-if="column.type === 'string'"
+                v-model="filters[column.filter_field]"
+                :id="column.field"
+                :name="column.field"
+                type="text"
+                :placeholder="$t('gestlab.general.search_input_placeholder')"
+                class="ds-field"
+              />
+
+              <DateRangePicker
+                v-if="column.type === 'date'"
+                v-model="filters[column.filter_field]"
+                :label="$t(column.label)"
+              />
+
+              <BaseSelect
+                v-if="column.type === 'boolean'"
+                :id="column.field"
+                v-model="filters[column.filter_field]"
               >
+                <option value="">Todos</option>
+                <option value="1">{{ column.booleanLabels?.[0] ?? "Activo" }}</option>
+                <option value="0">{{ column.booleanLabels?.[1] ?? "Inactivo" }}</option>
+              </BaseSelect>
+
+              <Combobox
+                v-if="['select', 'remote_select', 'remote_select_multiple'].includes(column.type)"
+                :id="column.field"
+                v-model="filters[column.filter_field]"
+                :input-label="$t(column.label)"
+                :multiple="column.type === 'remote_select_multiple'"
+                :options="column.type === 'select' ? column.options.map(option => ({ ...option, label: $t(option.label) })) : []"
+                :load-options="column.type === 'select' ? undefined : (query, setOptions) => fetchSelectOptions(query, setOptions, column)"
+              />
+            </div>
+
+            <!-- Trashed Filter -->
+            <div v-if="props.trashedFilter && isFilterActive('trashed')" class="space-y-2">
+              <label for="trashed" class="ds-field-label block">
                 {{ $t('gestlab.general.labels.trashed') }}
-              </button>
-            </div>
-
-            <div v-if="hasActiveFilters" class="mt-5 border-t border-[var(--ds-border)] pt-5">
-              <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                <!-- Dynamic Filters -->
-                <div
-                  v-for="column in visibleFilterableColumns"
-                  :key="column.field"
-                  v-show="isFilterActive(column.filter_field)"
-                  :class="[
-                    'space-y-2',
-                    column.type === 'remote_select_multiple' ? 'md:col-span-2 lg:col-span-3' : ''
-                  ]"
-                >
-                  <label :for="column.field" class="ds-field-label block">
-                    {{ $t(column.label) }}
-                    <span v-if="column.required" class="text-red-500 ml-0.5">*</span>
-                  </label>
-
-                  <!-- String Filter -->
-                  <BaseInput
-                    v-if="column.type === 'string'"
-                    v-model="filters[column.filter_field]"
-                    :id="column.field"
-                    :name="column.field"
-                    type="text"
-                    @input="updateQuery"
-                    :placeholder="$t('gestlab.general.search_input_placeholder')"
-                    class="ds-field"
-                  />
-
-                  <!-- Date Filter -->
-                  <DatePicker
-                    v-if="column.type === 'date'"
-                    v-model.range.string="filters[column.filter_field]"
-                    :select-attribute="selectDragAttribute"
-                    :drag-attribute="selectDragAttribute"
-                    @drag="dragValue = $event"
-                    :is-dark="$page.props.darkMode ?? false"
-                    :locale="$page.props.auth?.user?.language === 'en' ? 'en-US' : 'pt-PT'"
-                    color="primary"
-                    mode="date"
-                    @update:model-value="updateQuery"
-                    :masks="masks"
-                  >
-                    <template #default="{ togglePopover }">
-                      <div class="relative">
-                        <BaseInput
-                          :value="formatDateRange(column)"
-                          type="text"
-                          readonly
-                          @click="togglePopover"
-                          :placeholder="$t('gestlab.general.calendar_input_placeholder')"
-                          class="ds-field cursor-pointer pr-11"
-                        />
-                        <CalendarIcon class="absolute right-3 top-3 h-5 w-5 text-[rgb(var(--primary-800-rgb))] dark:text-[rgb(var(--primary-200-rgb))]" />
-                      </div>
-                    </template>
-                  </DatePicker>
-
-                  <!-- Boolean Filter -->
-                  <div v-if="column.type === 'boolean'" class="pt-1">
-                    <button
-                      @click="toggleBooleanFilter(column.filter_field)"
-                      :class="[
-                        'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--ds-focus)]',
-                        filters[column.filter_field]
-                          ? 'bg-[rgb(var(--primary-800-rgb))] dark:bg-[rgb(var(--primary-500-rgb))]'
-                          : 'bg-[var(--ds-border-strong)]'
-                      ]"
-                    >
-                      <span
-                        :class="[
-                          'inline-block h-5 w-5 transform rounded-full bg-white transition duration-200',
-                          filters[column.filter_field] ? 'translate-x-6' : 'translate-x-1'
-                        ]"
-                      />
-                      <span class="sr-only">{{ column.label }}</span>
-                    </button>
-                    <span class="ml-3 text-sm font-medium text-[var(--ds-text-muted)]">
-                      {{ filters[column.filter_field] ? 'Activo' : 'Inactivo' }}
-                    </span>
-                  </div>
-
-                  <!-- Local Select Filter -->
-                  <combobox
-                    v-if="column.type === 'select'"
-                    :name="column.field"
-                    :hasError="false"
-                    v-model="filters[column.filter_field]"
-                    :options="column.options"
-                    @update:model-value="updateQuery"
-                    class="w-full"
-                  />
-
-                  <!-- Remote Select Filter -->
-                  <combobox
-                    v-if="column.type === 'remote_select'"
-                    :name="column.field"
-                    :hasError="false"
-                    v-model="filters[column.filter_field]"
-                    :load-options="(query, setOptions) => fetchSelectOptions(query, setOptions, column)"
-                    @update:model-value="updateQuery"
-                    class="w-full"
-                  />
-
-                  <!-- Multiple Remote Select Filter -->
-                  <comboboxMultiple
-                    v-if="column.type === 'remote_select_multiple'"
-                    :name="column.field"
-                    v-model="filters[column.filter_field]"
-                    :multiple="true"
-                    :load-options="(query, setOptions) => fetchSelectOptions(query, setOptions, column)"
-                    @update:modelValue="updateQuery"
-                    class="w-full"
-                  />
-                </div>
-
-                <!-- Trashed Filter -->
-                <div v-if="props.trashedFilter && isFilterActive('trashed')" class="space-y-2">
-                  <label for="trashed" class="ds-field-label block">
-                    {{ $t('gestlab.general.labels.trashed') }}
-                  </label>
-                  <combobox
-                    name="trashed"
-                    :hasError="false"
-                    v-model="filters.trashed"
-                    :options="props.trashedOptions || []"
-                    @update:model-value="updateQuery"
-                    class="w-full"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- Custom Filters Slot -->
-            <div v-if="$slots['specific-filters']" class="mt-5">
-              <slot name="specific-filters" />
+              </label>
+              <BaseSelect id="trashed" v-model="filters.trashed">
+                <option value="">Apenas activos</option>
+                <option v-for="option in trashedOptions" :key="option.value" :value="option.value">
+                  {{ option.text || option.label }}
+                </option>
+              </BaseSelect>
             </div>
           </div>
-        </transition>
+        </div>
+
+        <!-- Custom Filters Slot -->
+        <div v-if="$slots['specific-filters']" class="mt-5">
+          <slot name="specific-filters" />
+        </div>
+      </div>
+    </transition>
 
     <!-- DATA TABLE CARD -->
-    <DataTableShell :show-summary="Boolean(props.actions?.length && (allSelected || selectedRows.length))">
+    <DataTableShell :show-summary="Boolean(bulkActions.length && selectedRows.length)">
       <!-- Table Header -->
       <template #summary>
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -282,8 +218,8 @@
               {{ selectedRows.length }} de {{ props.data.length }}
             </span>
           </h2>
-          <BulkActions 
-            :actions="props.actions"
+          <BulkActions
+            :actions="bulkActions"
             :processing="props.actionProcessing"
             @bulk-action="handleBulkAction"
             class="text-sm self-start sm:self-auto"
@@ -291,138 +227,90 @@
         </div>
       </template>
 
-      <!-- Table Content -->
-      <div class="md:hidden" v-if="props.data.length && visibleColumns.length">
-        <div class="divide-y divide-[var(--ds-border)]">
-          <article
-            v-for="row in props.data"
-            :key="row.id"
-            class="space-y-4 px-5 py-5 transition-colors duration-150"
-            :class="isRowSelected(row.id) ? 'bg-[rgb(var(--primary-50-rgb)/0.6)] dark:bg-[rgb(var(--primary-500-rgb)/0.12)]' : 'bg-[var(--ds-panel)]'"
+      <div v-if="props.data.length" class="sm:overflow-x-auto">
+        <div v-if="bulkActions.length || sortableColumns.length" class="pl-mobile-table-tools">
+          <label v-if="bulkActions.length" class="flex min-h-11 items-center gap-2 text-sm font-medium">
+            <CheckboxInput
+              :checked="allSelected"
+              :indeterminate="selectedRows.length > 0 && !allSelected"
+              @change="toggleSelectAll"
+            />
+            {{ $t('Select all') }}
+          </label>
+          <BaseSelect
+            v-if="sortableColumns.length"
+            aria-label="Ordenar por"
+            :model-value="currentSort()"
+            class="min-w-0 flex-1"
+            @update:model-value="setSort"
           >
-            <div class="flex items-start justify-between gap-3">
-              <label class="flex min-w-0 items-center gap-3">
-                <CheckboxInput
-                  type="checkbox"
-                  :value="row.id"
-                  :checked="isRowSelected(row.id)"
-                  class="ds-checkbox"
-                  @change="toggleSelectRow"
-                />
-                <div class="min-w-0">
-                  <p class="break-words text-sm font-semibold text-[var(--ds-text)]">
-                    {{ recordTitle(row, visibleColumns, props.rowTitleField) }}
-                  </p>
-                  <p class="text-xs font-medium text-[var(--ds-text-soft)]">ID {{ row.id }}</p>
-                </div>
-              </label>
-            </div>
-
-            <dl class="grid grid-cols-1 gap-3">
-              <div
-                v-for="column in visibleColumns"
-                :key="`${row.id}-${column.field}`"
-                class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2"
-              >
-                <dt class="ds-table-heading">
-                  {{ column.label }}
-                </dt>
-                <dd class="mt-1 break-words text-sm font-medium text-[var(--ds-text)]">
-                  <slot :name="`column-${column.field}`" :row="row">
-                    {{ row[column.field] }}
-                  </slot>
-                </dd>
-              </div>
-            </dl>
-          </article>
+            <option value="">Ordenação inicial</option>
+            <template v-for="column in sortableColumns" :key="column.field">
+              <option :value="column.sortKey || column.field">{{ $t(column.label) }} ↑</option>
+              <option :value="'-' + (column.sortKey || column.field)">{{ $t(column.label) }} ↓</option>
+            </template>
+          </BaseSelect>
         </div>
-      </div>
-
-      <div v-if="!props.data.length" class="p-10 text-center md:hidden">
-        <TableCellsIcon class="mx-auto h-11 w-11 text-[var(--ds-text-soft)]" />
-        <h3 class="mt-4 text-sm font-semibold text-[var(--ds-text)]">
-          {{ $t('gestlab.general.titles.no_records') }}
-        </h3>
-        <p class="mt-2 text-sm font-medium text-[var(--ds-text-muted)]">
-          {{ $t('gestlab.general.titles.start_creating') }}
-        </p>
-      </div>
-
-      <div class="hidden overflow-x-auto md:block">
-        <DataTable class="min-w-full divide-y divide-[var(--ds-border)]" v-if="props.data.length && visibleColumns.length">
+        <DataTable class="min-w-full divide-y divide-[var(--ds-border)]">
           <TableHeader
             :columns="visibleColumns"
-            :sortField="sortField"
-            :sortDirection="sortDirection"
-            :allSelected="allSelected"
+            :sort-field="sortField"
+            :sort-direction="sortDirection"
+            :selectable="Boolean(bulkActions.length)"
+            :all-selected="allSelected"
+            :partly-selected="selectedRows.length > 0 && !allSelected"
             @toggle-select-all="toggleSelectAll"
             @change-sort="changeSort"
           />
           <TableBody
             :rows="props.data"
             :columns="visibleColumns"
-            :selectedRows="selectedRows"
+            :selectable="Boolean(bulkActions.length)"
+            :selected-rows="selectedRows"
             @toggle-select-row="toggleSelectRow"
-            @single-action="handleSingleAction"
           >
-            <template v-for="column in visibleColumns" v-slot:[`column-${column.field}`]="{ row }">
-              <slot :name="`column-${column.field}`" :row="row">
-                {{ row[column.field] }}
-              </slot>
+            <template #selection-label="{ row }">{{ recordTitle(row, visibleColumns, props.rowTitleField) }}</template>
+            <template v-for="(_, name) in $slots" #[name]="slot">
+              <slot :name="name" v-bind="slot" />
             </template>
           </TableBody>
         </DataTable>
-        
-        <!-- Empty State -->
-        <div v-if="!props.data.length" class="p-12 text-center">
-          <TableCellsIcon class="mx-auto h-12 w-12 text-[var(--ds-text-soft)]" />
-          <h3 class="mt-4 text-sm font-semibold text-[var(--ds-text)]">
-            {{ $t('gestlab.general.titles.no_records') }}
-          </h3>
-          <p class="mt-2 text-sm font-medium text-[var(--ds-text-muted)]">
-            {{ $t('gestlab.general.titles.start_creating') }}
-          </p>
-          <button
-            v-if="props.createAction && hasPermission('add_' + props.model)"
-            @click="$emit('create-record')"
-            type="button"
-            class="ds-button ds-button-primary mt-6"
-          >
-            <SquaresPlusIcon class="h-5 w-5" />
-            {{ $t("gestlab.general.buttons.new_record") }}
-          </button>
-        </div>
+      </div>
+      <div v-else class="p-8 text-center" role="status">
+        <TableCellsIcon class="mx-auto h-8 w-8 text-[var(--ds-text-soft)]" aria-hidden="true" />
+        <p class="mt-3 text-base font-semibold">{{ $t('gestlab.general.titles.no_records') }}</p>
+        <button v-if="hasQuery" class="ds-button ds-button-secondary mt-4" type="button" @click="resetSearch">
+          Limpar pesquisa e filtros
+        </button>
+        <p v-else class="mt-2 text-sm text-[var(--pl-muted)]">
+          {{ canCreate ? $t('gestlab.general.titles.start_creating') : 'Não há registos para mostrar nesta vista.' }}
+        </p>
       </div>
 
-      <!-- Pagination -->
-      <div v-if="props.data.length" class="border-t border-[var(--ds-border)] px-6 py-5">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <Pagination
-            :links="props.pagination.links"
-            :from="props.pagination.from"
-            :to="props.pagination.to"
-            :total="props.pagination.total"
-            :current_page="props.pagination.current_page"
-            :last_page="props.pagination.last_page"
-          />
-        </div>
-      </div>
+      <template v-if="props.data.length || pagination.last_page > 1" #pagination>
+        <Pagination
+          :from="pagination.from"
+          :to="pagination.to"
+          :total="pagination.total"
+          :current_page="pagination.current_page"
+          :last_page="pagination.last_page"
+        />
+      </template>
     </DataTableShell>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, useId, watch } from 'vue';
+import { Search } from '@lucide/vue'
+import { ref, computed, onBeforeUnmount, useId, watch } from 'vue';
 import {
   X as XMarkIcon,
   Plus as PlusIcon,
-  Grid2x2Plus as SquaresPlusIcon,
-  Calendar as CalendarIcon,
   Funnel as FunnelIcon,
   Trash2 as TrashIcon,
   Table as TableCellsIcon,
 } from "@lucide/vue";
-import debounce from "lodash/debounce";
+import debounce from "lodash-es/debounce.js";
 import { usePage, router } from "@inertiajs/vue3";
 
 import ColumnVisibilityToggle from "@/Components/vap-table/column-visibility-toggle.vue";
@@ -434,10 +322,8 @@ import Pagination from "@/Components/pagination.vue";
 import { usePermission } from "@/Composables/usePermissions";
 import { loadSelectOptions } from "@/Utils/selectOptions";
 import { recordTitle } from "@/Utils/recordTitle";
-import { DatePicker } from 'v-calendar'
-import combobox from '@/Components/vap-table/combobox.vue';
-import comboboxMultiple from '@/Components/vap-table/combobox-multiple.vue';
-import 'v-calendar/dist/style.css';
+import DateRangePicker from "@/Components/base/DateRangePicker.vue";
+import Combobox from '@/Components/combobox.vue';
 
 const { hasPermission } = usePermission();
 
@@ -462,8 +348,6 @@ const props = defineProps({
     default: () => [],
   },
   actionProcessing: Boolean,
-  query: Object,
-  filters: Array,
   trashedFilter: Boolean,
   trashedOptions: Array,
   initialFilters: Object,
@@ -475,14 +359,9 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
-  slideOverEdit: Boolean,
   model: {
     type: String,
     default: "",
-  },
-  abilities: {
-    type: Array,
-    default: [],
   },
   createAction: {
     type: Boolean,
@@ -492,7 +371,9 @@ const props = defineProps({
 
 const emit = defineEmits(["execute-bulk-action", "slideover-on", "create-record", "update-selected-ids"]);
 
-const columns = ref([...(props.columns || [])]);
+const columns = ref(props.columns);
+const canCreate = computed(() => props.createAction && hasPermission('add_' + props.model));
+const bulkActions = computed(() => props.actions.filter(action => action.id != null));
 const filters = ref({
   ...(props.initialFilters || {}),
   globalFilter: props.initialGlobalFilter || props.initialFilters?.globalFilter || '',
@@ -502,46 +383,25 @@ const sortDirection = ref(props.initialSortDirection || 'asc');
 const includes = ref(props.initialIncludes || []);
 const selectedRows = ref([]);
 const activeFilters = ref([]);
-const dragValue = ref(null);
 const perPage = ref(props.pagination?.per_page || 10);
 const showFilterPanel = ref(false);
 
 const visibleColumns = computed(() => columns.value.filter(column => column.visible));
 const visibleFilterableColumns = computed(() => visibleColumns.value.filter(column => column.filterable));
 const allSelected = computed(() => props.data.length > 0 && props.data.every(row => isRowSelected(row.id)));
-const resultSummary = computed(() => {
-  const total = props.pagination?.total ?? props.data.length;
-  const from = props.pagination?.from ?? (total ? 1 : 0);
-  const to = props.pagination?.to ?? props.data.length;
-
-  return `${from}–${to} de ${total}`;
-});
+const sortableColumns = computed(() => visibleColumns.value.filter(column => column.sortable));
+const hasQuery = computed(() => Object.values(filters.value).some(hasFilterValue));
 const hasActiveFilters = computed(() => activeFilters.value.length > 0);
 const activeFilterCount = computed(() => activeFilters.value.length);
-const activeFilterChips = computed(() => visibleFilterableColumns.value.filter(column => {
-  return isFilterActive(column.filter_field) && hasFilterValue(filters.value[column.filter_field]);
-}));
+const activeFilterChips = computed(() => [
+  ...columns.value.filter(column => column.filterable),
+  { field: 'trashed', filter_field: 'trashed', label: 'gestlab.general.labels.trashed' },
+].filter(column => isFilterActive(column.filter_field) && hasFilterValue(filters.value[column.filter_field])));
 const selectedRecordIds = computed(() => selectedRows.value.map(selectedRow => {
   const row = props.data.find(item => rowKey(item.id) === selectedRow);
 
   return row?.id ?? selectedRow;
 }));
-
-const selectDragAttribute = {
-  highlight: {
-    color: 'primary',
-    fillMode: 'light',
-    contentClass: 'bg-primary-500 text-white',
-  },
-  contentStyle: {
-    color: 'black',
-  },
-};
-
-const masks = ref({
-  modelValue: "YYYY-MM-DD",
-  data: "YYYY-MM-DD",
-});
 
 // Helper functions
 const rowKey = id => String(id);
@@ -570,17 +430,14 @@ const currentSort = () => {
     : '';
 };
 
-const formatDateRange = (column) => {
-  const value = filters.value[column.filter_field];
-  if (!value || (!value.start && !value.end)) return '';
-  return `${value.start || ''} - ${value.end || ''}`;
-};
-
 const formatFilterValue = (column, value) => {
+  if (column.field === 'trashed') return props.trashedOptions?.find(option => option.value === value)?.text || value;
+  if (column.type === 'boolean') return String(value) === '1' ? (column.booleanLabels?.[0] ?? 'Activo') : (column.booleanLabels?.[1] ?? 'Inactivo');
   if (Array.isArray(value)) {
     return value.join(', ');
   }
   if (typeof value === 'object' && value !== null) {
+    if (value.label || value.text) return value.label || value.text;
     if (value.start || value.end) {
       return `${value.start || ''} - ${value.end || ''}`;
     }
@@ -604,35 +461,30 @@ const fetchSelectOptions = async (query, setOptions, column) => {
   );
 };
 
-const changeSort = (field) => {
-  if (sortField.value === field) {
-    if (sortDirection.value === 'asc') {
-      sortDirection.value = 'desc';
-    } else {
-      sortField.value = '';
-      sortDirection.value = 'asc';
-    }
-  } else {
-    sortField.value = field;
-    sortDirection.value = 'asc';
-  }
-  updateQuery();
+const setSort = (value) => {
+  sortDirection.value = value.startsWith('-') ? 'desc' : 'asc';
+  sortField.value = value.replace(/^-/, '');
 };
 
-const changePerPage = () => {
-  router.get(page.url, {
-    page: 1,
-    per_page: perPage.value,
-    filter: filters.value,
-    sort: currentSort(),
-    includes: includes.value,
-    globalFilter: filters.value.globalFilter || ''
-  }, {
-    preserveScroll: false,
-    preserveState: true,
-    replace: true
-  });
+const changeSort = (field) => {
+  if (sortField.value !== field) return setSort(field);
+  setSort(sortDirection.value === 'asc' ? '-' + field : '');
 };
+
+function loadRecords(preserveScroll = true) {
+  updateQuery.cancel();
+  const url = new URL(page.url, window.location.origin);
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^(filter|sort|includes|globalFilter|per_page|page)(\[|$)/.test(key)) url.searchParams.delete(key);
+  }
+  const filter = Object.fromEntries(Object.entries(filters.value).filter(([, value]) => hasFilterValue(value)));
+  router.get(url.pathname + url.search, {
+    page: 1, per_page: perPage.value, filter,
+    sort: currentSort(), includes: includes.value, globalFilter: filter.globalFilter || '',
+  }, { preserveScroll, preserveState: true, replace: true });
+}
+
+const updateQuery = debounce(loadRecords, 300);
 
 const toggleSelectAll = (event) => {
   if (event.target.checked) {
@@ -642,20 +494,6 @@ const toggleSelectAll = (event) => {
   }
   emitSelectedRows();
 };
-
-const updateQuery = debounce(() => {
-  router.get(page.url, {
-    filter: filters.value,
-    sort: currentSort(),
-    includes: includes.value,
-    globalFilter: filters.value.globalFilter || '',
-    per_page: perPage.value,
-  }, {
-    preserveState: true,
-    preserveScroll: true,
-    replace: true
-  });
-}, 300);
 
 const toggleFilter = (field) => {
   showFilterPanel.value = true;
@@ -690,22 +528,12 @@ const handleBulkAction = (action) => {
   });
 };
 
-const handleSingleAction = ({ action, id }) => {
-  emit("execute-bulk-action", {
-    action: action,
-    actionType: 'single',
-    id: id
-  });
-};
-
 const updateColumns = (updatedColumns) => {
   columns.value = updatedColumns;
-  updateQuery();
 };
 
 const removeFilter = (field) => {
   filters.value[field] = '';
-  updateQuery();
   if (field !== 'globalFilter') {
     activeFilters.value = activeFilters.value.filter(f => f !== field);
   }
@@ -717,23 +545,11 @@ const clearActiveFilters = () => {
   });
 
   activeFilters.value = [];
-  updateQuery();
 };
 
-const toggleBooleanFilter = (field) => {
-  filters.value[field] = !filters.value[field];
-  updateQuery();
-};
-
-const toggleTrashedFilter = () => {
-  showFilterPanel.value = true;
-  filters.value.trashed = !filters.value.trashed;
-  if (filters.value.trashed && !isFilterActive('trashed')) {
-    activeFilters.value.push('trashed');
-  } else if (!filters.value.trashed && isFilterActive('trashed')) {
-    activeFilters.value = activeFilters.value.filter(f => f !== 'trashed');
-  }
-  updateQuery();
+const resetSearch = () => {
+  filters.value = { globalFilter: '' };
+  activeFilters.value = [];
 };
 
 const hydrateActiveFiltersFromValues = () => {
@@ -751,9 +567,16 @@ const hydrateActiveFiltersFromValues = () => {
 // Watch for changes
 watch(
   [() => filters.value, () => sortField.value, () => sortDirection.value, () => includes.value],
-  updateQuery,
+  () => updateQuery(),
   { deep: true }
 );
+
+watch(() => props.data, () => {
+  if (selectedRows.value.length) {
+    selectedRows.value = [];
+    emitSelectedRows();
+  }
+});
 
 watch(
   () => props.pagination?.per_page,
@@ -762,64 +585,6 @@ watch(
   }
 );
 
-// Initialize filters from query
-onMounted(() => {
-  if (props.query) {
-    if (props.query.filter) {
-      filters.value = { ...filters.value, ...props.query.filter };
-    }
-    if (props.query.sort) {
-      const sort = props.query.sort;
-      if (sort.startsWith('-')) {
-        sortField.value = sort.substring(1);
-        sortDirection.value = 'desc';
-      } else {
-        sortField.value = sort;
-        sortDirection.value = 'asc';
-      }
-    }
-
-  }
-
-  hydrateActiveFiltersFromValues();
-});
+hydrateActiveFiltersFromValues();
+onBeforeUnmount(() => updateQuery.cancel());
 </script>
-
-<style scoped>
-/* Custom scrollbar for table */
-div.overflow-x-auto::-webkit-scrollbar {
-  height: 6px;
-}
-
-div.overflow-x-auto::-webkit-scrollbar-track {
-  background: var(--ds-panel-subtle);
-  border-radius: 3px;
-}
-
-div.overflow-x-auto::-webkit-scrollbar-thumb {
-  background: var(--ds-border-strong);
-  border-radius: 3px;
-}
-
-div.overflow-x-auto::-webkit-scrollbar-thumb:hover {
-  background: rgb(var(--primary-500-rgb));
-}
-
-/* Smooth transitions */
-button, input, select {
-  transition: all 0.2s ease-in-out;
-}
-
-/* Date picker popover styling */
-:deep(.vc-popover-content) {
-  border-radius: var(--ds-radius-card) !important;
-  border: 1px solid var(--ds-border) !important;
-  background: var(--ds-panel-raised) !important;
-  box-shadow: var(--ds-shadow-panel) !important;
-}
-
-:global(.dark) :deep(.vc-popover-content) {
-  border-color: var(--ds-border) !important;
-  background: var(--ds-panel-raised) !important;
-}
-</style>

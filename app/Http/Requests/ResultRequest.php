@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\Result;
 use App\Models\Sample;
 use App\Services\IssuedAnalyticalScope;
+use App\Services\LaboratoryApprovalChain;
 use App\Services\LaboratoryResultStageIntegrity;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
@@ -423,7 +424,7 @@ class ResultRequest extends FormRequest
                         ? $sample->results->firstWhere('parameter_id', (int) data_get($row, 'parameter_id'))
                         : $sample->results->firstWhere('id', (int) data_get($row, 'result_id'));
                     try {
-                        app(LaboratoryResultStageIntegrity::class)->ensure($result ?? new Result, $action, $row, $index);
+                        app(LaboratoryResultStageIntegrity::class)->ensure($result ?? new Result, $action, $row, $index, app(LaboratoryApprovalChain::class)->active());
                     } catch (ValidationException $exception) {
                         foreach ($exception->errors() as $field => $messages) {
                             foreach ($messages as $message) {

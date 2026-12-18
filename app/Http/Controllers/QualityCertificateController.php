@@ -6,7 +6,6 @@ use App\Actions\ValidateQualityCertificate;
 use App\Http\Requests\QualityCertificateRequest;
 use App\Http\Resources\QualityCertificateResource;
 use App\Models\QualityCertificate;
-use App\Models\QualityCertificateRevision;
 use App\Models\VAPProposal;
 use App\Models\VAPSampleEntry;
 use App\Settings\GeneralSettings;
@@ -28,15 +27,16 @@ class QualityCertificateController extends Controller
 
         $filters = request()->validate([
             'search' => ['nullable', 'string', 'max:100'],
-            'state' => ['nullable', 'in:pending,validated,archived'],
+            'state' => ['nullable', 'in:pending,validated,withdrawn,archived'],
         ]);
         $state = $filters['state'] ?? null;
         $search = $filters['search'] ?? null;
+        $withdrawn = fn ($query) => $query->whereHas('currentRevision', fn ($revision) => $revision->where('change_type', 'WITHDRAWN'));
 
         return Inertia::render('QualityCertificates/Index', [
             'record' => QualityCertificateResource::collection(
                 QualityCertificate::query()
-                    ->with('lab_code', 'customer', 'warehouse', 'product', 'validated_by_user')
+                    ->with('lab_code', 'customer', 'warehouse', 'product', 'validated_by_user', 'currentRevision:id,quality_certificate_id,change_type')
                     ->when($search, function ($query, $search) {
                         $query->where(fn ($query) => $query->whereLike('code', "%{$search}%")
                             ->orWhereRelation('lab_code', 'code', 'ilike', "%{$search}%")
@@ -46,7 +46,8 @@ class QualityCertificateController extends Controller
                             ->orWhereRelation('customer', 'name', 'ilike', "%{$search}%"));
                     })
                     ->when($state === 'pending', fn ($query) => $query->whereNull('validated_at'))
-                    ->when($state === 'validated', fn ($query) => $query->whereNotNull('validated_at'))
+                    ->when($state === 'validated', fn ($query) => $query->released())
+                    ->when($state === 'withdrawn', $withdrawn)
                     ->when($state === 'archived', fn ($query) => $query->onlyTrashed())
                     ->orderByRaw('validated_at IS NOT NULL')
                     ->latest()
@@ -56,7 +57,8 @@ class QualityCertificateController extends Controller
             'counts' => [
                 'all' => QualityCertificate::query()->count(),
                 'pending' => QualityCertificate::query()->whereNull('validated_at')->count(),
-                'validated' => QualityCertificate::query()->whereNotNull('validated_at')->count(),
+                'validated' => QualityCertificate::query()->released()->count(),
+                'withdrawn' => $withdrawn(QualityCertificate::query())->count(),
                 'archived' => QualityCertificate::onlyTrashed()->count(),
             ],
             'filters' => ['search' => $search, 'state' => $state],
@@ -73,7 +75,7 @@ class QualityCertificateController extends Controller
         $labId = (int) request()->attributes->get('proposal_laboratory_id');
         $certificate = QualityCertificate::query()
             ->with(['currentRevision' => function ($query) {
-                $query->select(['id', 'quality_certificate_id', 'version', 'revision_number']);
+                $query->select(['id', 'quality_certificate_id', 'version', 'revision_number', 'change_type']);
             }, 'customer', 'warehouse', 'product', 'lab_code', 'user', 'validated_by_user', 'validated_on_behalf_of_user'])
             ->findOrFail($id);
         $entry = VAPSampleEntry::query()
@@ -87,19 +89,10 @@ class QualityCertificateController extends Controller
             'release' => [
                 ...$validation->readiness($labId, $certificate),
                 'revision' => $certificate->currentRevision?->version,
+                'withdrawn' => $certificate->currentRevision?->change_type === 'WITHDRAWN',
                 'sample' => $entry ? ['code' => $entry->code, 'url' => route('vap_samples.show', $entry->id)] : null,
                 'proposal' => $proposal ? ['code' => $proposal->proposal_number, 'url' => route('vap-proposals.show', $proposal->id)] : null,
             ],
-        ]);
-    }
-
-    // View a specific revision (historical view)
-    public function showRevision(QualityCertificate $certificate, QualityCertificateRevision $revision)
-    {
-        return Inertia::render('QualityCertificates/Revisions/Show', [
-            'certificate' => $certificate,
-            'revision' => $revision,
-            'snapshot' => $revision->snapshot_data, // Historical data
         ]);
     }
 
@@ -235,7 +228,8 @@ class QualityCertificateController extends Controller
     {
         abort_if(! auth()->user()->can('view_quality_certificates') || ! auth()->user()->can('validate_quality_certificates'), 403, '');
 
-        $model = QualityCertificate::with('collection', 'lab_code', 'user', 'customer', 'warehouse')->findOrFail(request()->integer('id'));
+        $model = QualityCertificate::with('collection', 'lab_code', 'user', 'customer', 'warehouse', 'currentRevision')->findOrFail(request()->integer('id'));
+        abort_if($model->currentRevision?->change_type === 'WITHDRAWN', 409, 'Este boletim foi retirado.');
         $payload = app(ReportStudioPdfBuilder::class)->buildAnalysisReportPayload($model, app(GeneralSettings::class));
         $filename = $model->code.'.pdf';
         $renderedPdf = app(ReportStudioPdfRenderer::class)->renderDocument('analysis', $payload, $filename);
@@ -268,14 +262,21 @@ class QualityCertificateController extends Controller
         abort_if(! auth()->user()->can('validate_quality_certificates'), 403, '');
 
         $labId = (int) request()->attributes->get('proposal_laboratory_id');
-        $certificate = QualityCertificate::query()->with('customer', 'warehouse', 'product', 'lab_code')->findOrFail($id);
+        $certificate = QualityCertificate::query()
+            ->with('customer', 'warehouse', 'product', 'lab_code', 'validated_by_user')->findOrFail($id);
+        $release = $validation->readiness($labId, $certificate);
+        if ($certificate->validated_at) {
+            $release['ready'] = false;
+            $release['blocking_reason'] = 'Este boletim já foi validado. As correcções seguem o processo de revisão ISO.';
+        }
 
         return Inertia::modal('QualityCertificates/validation-modal', [
             'record' => QualityCertificateResource::make($certificate),
             'title' => 'Validação do Boletim de Resultados',
             'action' => 'approve',
             'url' => route('qualitycertificates.approve', $id),
-            'release' => $validation->readiness($labId, $certificate),
+            'release' => $release,
+            'validators' => $release['ready'] ? $validation->otherValidators($labId, (int) auth()->id()) : [],
             'results' => $validation->resultsForRelease($labId, $certificate),
         ], route('qualitycertificates.show', $id));
     }

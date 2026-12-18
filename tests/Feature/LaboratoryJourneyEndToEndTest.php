@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Actions\RegularizeMissingAnalyticalScope;
 use App\Actions\ValidateQualityCertificate;
 use App\Models\Analysis;
 use App\Models\AnalysisCategory;
+use App\Models\CounterAnalysis;
 use App\Models\Customer;
 use App\Models\Department;
+use App\Models\ISOActivityLog;
 use App\Models\Matrix;
 use App\Models\NormativeWorkProcedure;
 use App\Models\Parameter;
@@ -15,8 +18,10 @@ use App\Models\Product;
 use App\Models\Profile;
 use App\Models\Protocol;
 use App\Models\QualityCertificate;
+use App\Models\QualityCertificateRevision;
 use App\Models\Result;
 use App\Models\ResultCategory;
+use App\Models\Sample;
 use App\Models\Standard;
 use App\Models\Unit;
 use App\Models\User;
@@ -25,6 +30,7 @@ use App\Models\VAPProposal;
 use App\Models\VAPProposalTemplate;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
+use App\Settings\GeneralSettings;
 use App\Support\AnalysisReportService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -37,6 +43,7 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -117,6 +124,114 @@ class LaboratoryJourneyEndToEndTest extends TestCase
         $this->peer = User::factory()->create(['is_active' => true, 'name' => 'E2E peer']);
         $this->peer->givePermissionTo(array_map(fn (string $name) => Permission::findOrCreate($name, 'web'), array_merge(...array_values($roles))));
         DB::table('lab_user')->insert(['lab_id' => $this->peerLab->id, 'user_id' => $this->peer->id]);
+    }
+
+    public function test_certificate_revisions_keep_the_original_signature_and_make_restoration_a_new_version(): void
+    {
+        $certificate = $this->approvedCertificate();
+        $this->as('releaser')->post(route('qualitycertificates.approve', $certificate), ['signature' => self::SIGNATURE])->assertSessionHasNoErrors();
+        $certificate->refresh();
+        $author = $this->people['releaser'];
+        $signature = $certificate->only(['validated_by', 'validated_by_id', 'validated_at', 'collection_id', 'cl_id']);
+        $original = $certificate->obs;
+        $store = route('qualitycertificates.iso-revisions.store', $certificate);
+        $input = [
+            'approved_by_id' => $author->id, 'iso_section' => '7.8.8', 'risk_assessment' => 'LOW',
+            'change_reason' => 'Correcção da designação do local no boletim.', 'change_type' => 'CORRECTED',
+            'fields' => ['obs' => 'Versão A', 'extra_data' => '{"nota":"Interna"}'],
+            'context_lab_id' => $this->lab->id, 'expected_version' => $certificate->revisionKey(),
+        ];
+
+        $this->as('releaser')->get(route('qualitycertificates.iso-revisions.create', $certificate))->assertInertia(fn (Assert $page) => $page
+            ->where('revisionAccess.expected_version', $input['expected_version'])->has('approvers', 1)
+            ->where('approvers.0.id', $author->id)->missing('approvers.0.email'));
+        $this->post($store, $input)->assertSessionHasNoErrors()->assertRedirect(route('qualitycertificates.iso-revisions.index', $certificate));
+        $first = $certificate->revisions()->sole();
+        $this->assertSame('CORRECTED', $first->change_type);
+        $this->assertSame($original, $first->snapshot_data['before']['obs']);
+        $this->assertSame('Versão A', $first->snapshot_data['certificate']['obs']);
+        $this->assertNotEmpty($first->snapshot_data['relations']['results']);
+        $this->assertSame($author->id, $first->approved_by_id);
+        $this->assertCount(1, $first->activity_log_ids);
+        $this->assertDatabaseHas('activity_log', ['id' => $first->activity_log_ids[0], 'subject_type' => $first->getMorphClass(),
+            'subject_id' => $first->id, 'log_name' => QualityCertificateRevision::LOG, 'causer_id' => $author->id]);
+        $this->post($store, $input)->assertSessionHasErrors('expected_version');
+        $input['expected_version'] = $certificate->fresh()->revisionKey();
+        $this->post($store, $input)->assertSessionHasErrors('fields');
+        $input['fields'] = ['obs' => 'Versão B', 'extra_data' => '{"nota":"Conservar"}'];
+        $this->post($store, $input)->assertSessionHasNoErrors();
+        $second = $certificate->currentRevision()->sole();
+        $this->assertFalse($first->fresh()->is_current);
+
+        $this->getJson(route('qualitycertificates.iso-revisions.compare-two', [$certificate, $first, $second]))
+            ->assertOk()->assertJsonPath('differences.0.items.0.valueA', 'Versão A')->assertJsonPath('differences.0.items.0.valueB', 'Versão B');
+        $this->get(route('iso-revisions.export-comparison', [$certificate, $first, $second]))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get(route('qualitycertificates.iso-revisions.audit-trail', ['certificate' => $certificate, 'change_type' => 'revised']))
+            ->assertInertia(fn (Assert $page) => $page->has('logs.data', 2)->where('logs.data.0.event', 'revised')->where('logs.data.0.causer.id', $author->id));
+        $this->get(route('qualitycertificates.iso-revisions.index', $certificate))->assertInertia(fn (Assert $page) => $page
+            ->where('evidence.with_reason', 2)->missing('complianceStats')->where('certificate.current_revision.id', $second->id)
+            ->where('revisions.data.1.historical.obs', 'Versão A')->missing('revisions.data.1.historical.validated_by'));
+
+        $restore = [
+            'restore_reason' => 'Reposição das observações da primeira revisão.', 'confirmed' => true,
+            'approval_data' => ['approved_by_id' => $author->id, 'iso_section' => '7.8.8', 'change_category' => 'CORRECTION',
+                'restore_scope' => 'SELECTIVE', 'selected_fields' => ['obs']],
+            'context_lab_id' => $this->lab->id, 'expected_version' => $certificate->fresh()->revisionKey(),
+        ];
+        $this->post(route('qualitycertificates.iso-revisions.restore', [$certificate, $second]), $restore)->assertSessionHasErrors('restore_reason');
+        $this->post(route('qualitycertificates.iso-revisions.restore', [$certificate, $first]), $restore)->assertSessionHasNoErrors();
+        $third = $certificate->currentRevision()->sole();
+        $this->assertSame(3, $third->revision_number);
+        $this->assertSame($first->id, $third->compliance_metadata['restored_from_revision']);
+        $this->assertSame($second->id, $third->compliance_metadata['previous_revision_id']);
+        $this->assertEquals($signature, $certificate->refresh()->only(array_keys($signature)));
+        $this->assertSame('Versão A', $certificate->obs);
+        $this->assertSame('Conservar', json_decode($certificate->extra_data, true)['nota']);
+        $this->artisan('iso:audit', ['--certificate' => $certificate->id])->expectsOutputToContain('Revisões a investigar · 0')->assertSuccessful();
+        $snapshot = $first->snapshot_data;
+        $snapshot['certificate']['obs'] = 'Inconsistente';
+        DB::table('quality_certificate_revisions')->where('id', $first->id)->update(['snapshot_data' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
+        $restore['expected_version'] = $certificate->fresh()->revisionKey();
+        $this->post(route('qualitycertificates.iso-revisions.restore', [$certificate, $first]), $restore)->assertSessionHasErrors('restore_reason');
+        $this->assertSame('Versão A', $certificate->fresh()->obs);
+        $this->artisan('iso:audit', ['--certificate' => $certificate->id])->expectsOutputToContain('Revisões a investigar · 1')->assertFailed();
+        $this->assertSame('2.1', QualityCertificateRevision::calculateVersion(3, '2.0'));
+        $this->assertSame('2.0', QualityCertificateRevision::calculateVersion(11, '1.9'));
+    }
+
+    public function test_revision_updates_require_real_actor_and_preserve_the_last_report_if_history_cannot_be_written(): void
+    {
+        $certificate = $this->approvedCertificate();
+        $store = route('qualitycertificates.iso-revisions.store', $certificate);
+        $input = [
+            'approved_by_id' => $this->people['releaser']->id, 'iso_section' => '7.8.8', 'risk_assessment' => 'LOW',
+            'change_reason' => 'Rectificação da designação do local.', 'change_type' => 'CORRECTED',
+            'fields' => ['obs' => 'Primeira revisão.'],
+        ];
+        $this->as('commercial')->get(route('qualitycertificates.iso-revisions.index', $certificate))->assertForbidden();
+        $this->as('commercial')->post($store, $input)->assertForbidden();
+        $this->asPeer()->get(route('qualitycertificates.iso-revisions.index', $certificate))->assertNotFound();
+        $this->as('releaser')->post($store, ['approved_by_id' => $this->peer->id] + $input)->assertSessionHasErrors('approved_by_id');
+        $this->post($store, ['fields' => ['validated_by' => 'B', 'customer_id' => 1]] + $input)->assertSessionHasErrors('fields');
+        $this->post($store, ['fields' => ['extra_data' => '[]']] + $input)->assertSessionHasErrors('fields.extra_data');
+        $this->post($store, ['context_lab_id' => $this->peerLab->id] + $input)->assertSessionHasErrors('context_lab_id');
+        $this->post($store, ['change_type' => 'REISSUED'] + $input)->assertSessionHasErrors('change_type');
+        $this->post($store, $input)->assertSessionHasNoErrors();
+        $first = $certificate->revisions()->sole();
+        $input['fields'] = ['obs' => 'Segunda revisão.'];
+        activity()->disableLogging();
+        $this->post($store, $input)->assertSessionHasErrors('revision');
+        activity()->enableLogging();
+        ISOActivityLog::creating(function (ISOActivityLog $log): void {
+            if ($log->log_name === QualityCertificateRevision::LOG) {
+                $log->properties = collect(['change_reason' => 'Inconsistente']);
+            }
+        });
+        $this->post($store, $input)->assertSessionHasErrors('revision');
+        $this->assertTrue($first->fresh()->is_current);
+        $this->assertSame($first->id, $certificate->revisions()->sole()->id);
+        $this->assertSame('Primeira revisão.', $certificate->fresh()->obs);
+        $this->as('releaser')->withSession(['impersonate' => true])->post($store, $input)->assertForbidden();
     }
 
     public function test_two_laboratory_journey_from_private_proposal_to_controlled_certificate(): void
@@ -279,6 +394,93 @@ class LaboratoryJourneyEndToEndTest extends TestCase
         $this->assertCount(0, $certificate->fresh()->getMedia('validation_signature'));
     }
 
+    #[DataProvider('incompleteReleaseScopes')]
+    public function test_certificate_release_requires_the_complete_issued_scope(string $defect): void
+    {
+        $certificate = $this->approvedCertificate();
+        $results = Result::query()->where('code_id', $certificate->cl_id)->get();
+        $analysis = Analysis::query()->where('cl_id', $certificate->cl_id)->sole();
+        $entry = VAPSampleEntry::query()->where('collection_product_id', $certificate->collection_id)->sole();
+        match ($defect) {
+            'missing' => $results->last()->delete(),
+            'duplicate' => $results->last()->replicate()->saveQuietly(),
+            'extra' => $results->last()->replicate()->forceFill(['parameter_id' => Parameter::query()->create(['name' => 'Unrequested', 'code' => 'EXTRA-'.Str::random(8)])->id])->saveQuietly(),
+            'unfinished' => $analysis->forceFill(['status' => false, 'end_date' => null])->save(),
+            'wrong_lineage' => $results->last()->forceFill(['collection_id' => null])->saveQuietly(),
+            'wrong_root' => $results->last()->forceFill(['resultable_id' => 0])->saveQuietly(),
+            'wrong_profile' => $results->last()->forceFill(['profile_id' => null])->saveQuietly(),
+            'invalid_snapshot' => DB::table('sample_entries')->where('id', $entry->id)->update(['client_submitted_info' => json_encode(array_replace($entry->client_submitted_info, ['required_parameters' => [['profile_ids' => 'invalid']]]))]),
+            'missing_snapshot' => DB::table('sample_entries')->where('id', $entry->id)->update(['client_submitted_info' => json_encode(array_diff_key($entry->client_submitted_info, ['required_parameters' => true]))]),
+        };
+        $beforeAudit = DB::table('activity_log')->count();
+        $beforeFiles = Storage::disk('public')->allFiles();
+        $this->assertFalse(app(ValidateQualityCertificate::class)->readiness($this->lab->id, $certificate)['ready']);
+        $proposal = (new VAPProposal)->setRelation('sampleEntries', collect([$entry->fresh()]));
+        $this->assertCount(0, app(AnalysisReportService::class)->ensureForProposal($proposal, $this->people['releaser']->id));
+        $this->as('releaser')->post(route('qualitycertificates.approve', $certificate), ['signature' => self::SIGNATURE])
+            ->assertSessionHasErrors('signature');
+        $this->assertNull($certificate->fresh()->validated_at);
+        $this->assertCount(0, $certificate->fresh()->getMedia('validation_signature'));
+        $this->assertSame($beforeFiles, Storage::disk('public')->allFiles());
+        $this->assertSame($beforeAudit, DB::table('activity_log')->count());
+    }
+
+    #[DataProvider('invalidCertificateIdentities')]
+    public function test_release_rejects_mismatched_certificate_and_analysis_identity(string $defect): void
+    {
+        $certificate = $this->approvedCertificate();
+        $entry = $certificate->collection->sampleEntry;
+        $analysis = Analysis::query()->where('cl_id', $certificate->cl_id)->sole();
+        if (str_starts_with($defect, 'certificate ')) {
+            $field = substr($defect, strlen('certificate '));
+            $certificate->forceFill([$field => null])->saveQuietly();
+            $candidate = new QualityCertificate($certificate->only(['collection_id', 'cl_id', 'customer_id', 'warehouse_id', 'product_id']));
+            $this->assertFalse(app(ValidateQualityCertificate::class)->readiness($this->lab->id, $candidate)['ready']);
+        } elseif ($defect === 'code type') {
+            $certificate->lab_code->forceFill(['codeable_type' => 'counteranalysis'])->saveQuietly();
+        } elseif ($defect === 'code root') {
+            $certificate->lab_code->forceFill(['codeable_id' => 0])->saveQuietly();
+        } elseif ($defect === 'analysis product') {
+            $analysis->forceFill(['product_id' => null])->saveQuietly();
+        } elseif ($defect === 'analysis department') {
+            $analysis->forceFill(['department_id' => null])->saveQuietly();
+        } else {
+            $entry->collectionProduct->forceFill(['warehouse_id' => null])->saveQuietly();
+        }
+        $auditCount = DB::table('activity_log')->count();
+        $files = Storage::disk('public')->allFiles();
+        $this->assertFalse(app(ValidateQualityCertificate::class)->readiness($this->lab->id, $certificate)['ready']);
+        $this->as('releaser')->post(route('qualitycertificates.approve', $certificate), ['signature' => self::SIGNATURE])->assertSessionHasErrors('signature');
+        $this->assertNull($certificate->fresh()->validated_at);
+        $this->assertSame($files, Storage::disk('public')->allFiles());
+        $this->assertSame($auditCount, DB::table('activity_log')->count());
+    }
+
+    public static function invalidCertificateIdentities(): array
+    {
+        return array_map(fn (string $defect): array => [$defect], [
+            'certificate customer_id', 'certificate warehouse_id', 'certificate product_id',
+            'code type', 'code root', 'analysis product', 'analysis department', 'product warehouse',
+        ]);
+    }
+
+    public function test_complete_issued_scope_is_ready_and_reuses_its_draft_report(): void
+    {
+        $certificate = $this->approvedCertificate();
+        $entry = VAPSampleEntry::query()->where('collection_product_id', $certificate->collection_id)->sole();
+        $this->assertTrue(app(ValidateQualityCertificate::class)->readiness($this->lab->id, $certificate)['ready']);
+        $proposal = (new VAPProposal)->setRelation('sampleEntries', collect([$entry]));
+        $reports = app(AnalysisReportService::class)->ensureForProposal($proposal, $this->people['releaser']->id);
+        $this->assertSame([$certificate->id], $reports->pluck('id')->all());
+        $this->assertNull($certificate->fresh()->validated_at);
+    }
+
+    public static function incompleteReleaseScopes(): array
+    {
+        return array_combine(['missing', 'duplicate', 'extra', 'unfinished', 'wrong_profile', 'wrong_lineage', 'wrong_root', 'invalid_snapshot', 'missing_snapshot'],
+            array_map(fn (string $defect): array => [$defect], ['missing', 'duplicate', 'extra', 'unfinished', 'wrong_profile', 'wrong_lineage', 'wrong_root', 'invalid_snapshot', 'missing_snapshot']));
+    }
+
     public function test_direct_certificate_release_requires_current_owning_lab_membership(): void
     {
         $certificate = $this->approvedCertificate();
@@ -328,6 +530,15 @@ class LaboratoryJourneyEndToEndTest extends TestCase
         $outsider->givePermissionTo(Permission::findOrCreate('validate_quality_certificates', 'web'));
         DB::table('lab_user')->insert(['lab_id' => $this->peerLab->id, 'user_id' => $outsider->id]);
         $unauthorised = $this->people['approver'];
+        $unverified = User::factory()->unverified()->create(['is_active' => true]);
+        $unverified->givePermissionTo('validate_quality_certificates');
+        DB::table('lab_user')->insert(['lab_id' => $this->lab->id, 'user_id' => $unverified->id]);
+
+        $this->as('releaser')->get(route('qualitycertificates.getApprove', $certificate), ['X-Modal' => '1'])
+            ->assertInertia(fn (Assert $page) => $page->component('QualityCertificates/validation-modal')
+                ->where('release.ready', true)
+                ->where('validators', fn ($options): bool => collect($options)->contains(['value' => $absent->id, 'label' => $absent->name])
+                    && collect($options)->pluck('value')->intersect([$this->people['releaser']->id, $outsider->id, $unverified->id, $unauthorised->id])->isEmpty()));
 
         $attempt = fn (?int $userId, bool $onBehalf = true) => $this->as('releaser')->post(route('qualitycertificates.approve', $certificate),
             ['signature' => self::SIGNATURE, 'approve_on_behalf_of' => $onBehalf, 'signed_by_user_id' => $userId]);
@@ -336,10 +547,16 @@ class LaboratoryJourneyEndToEndTest extends TestCase
         $attempt($this->people['releaser']->id)->assertSessionHasErrors('signed_by_user_id');
         $attempt($outsider->id)->assertSessionHasErrors('signed_by_user_id');
         $attempt($unauthorised->id)->assertSessionHasErrors('signed_by_user_id');
+        $attempt($unverified->id)->assertSessionHasErrors('signed_by_user_id');
         $this->assertNull($certificate->fresh()->validated_at);
         $this->assertCount(0, $certificate->fresh()->getMedia('validation_signature'));
 
         $attempt($absent->id)->assertRedirect(route('qualitycertificates.show', $certificate))->assertSessionHasNoErrors();
+        $this->as('releaser')->get(route('qualitycertificates.getApprove', $certificate), ['X-Modal' => '1'])
+            ->assertInertia(fn (Assert $page) => $page->component('QualityCertificates/validation-modal')
+                ->where('release.ready', false)->has('validators', 0)
+                ->where('record.data.validated_by_user', $this->people['releaser']->name)
+                ->where('release.blocking_reason', 'Este boletim já foi validado. As correcções seguem o processo de revisão ISO.'));
         $certificate->refresh();
         $this->assertSame($this->people['releaser']->id, $certificate->validated_by_id);
         $this->assertTrue((bool) $certificate->validated_on_behalf_of);
@@ -374,6 +591,89 @@ class LaboratoryJourneyEndToEndTest extends TestCase
         $this->assertSame(0, Result::query()->where('sample_id', $analysis->sample_id)->whereNotNull('approved_date')->count());
     }
 
+    private function legacyScopeFixture(): array
+    {
+        [$entry, $analysis] = $this->registeredSample();
+        $info = $entry->client_submitted_info;
+        unset($info['required_parameters']);
+        DB::table('sample_entries')->where('id', $entry->id)->update(['client_submitted_info' => json_encode($info)]);
+        $this->people['approver']->givePermissionTo(Permission::findOrCreate('edit_analysis', 'web'));
+        $this->as('approver');
+
+        return [$entry->fresh(), $analysis];
+    }
+
+    public function test_missing_legacy_scope_has_an_explicit_review_page_and_controlled_recovery(): void
+    {
+        [$entry, $analysis] = $this->legacyScopeFixture();
+        $response = $this->get(route('analysis.edit', $analysis))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Analysis/ScopeBlocked')->where('can_regularize', true)->has('proposal.scope.required_parameters', 2));
+        $fingerprint = data_get($response->viewData('page'), 'props.proposal.fingerprint');
+        $this->post(route('analysis.regularize-scope', $analysis), ['source_reference' => 'Original order 42',
+            'reason' => 'Confirmed against the signed original order.', 'confirmation' => true, 'fingerprint' => $fingerprint])
+            ->assertRedirect(route('analysis.edit', $analysis))->assertSessionHasNoErrors();
+        $this->assertCount(2, $entry->fresh()->client_submitted_info['required_parameters']);
+        $audit = DB::table('activity_log')->where('log_name', 'analytical_scope_regularization')->where('subject_id', $entry->id)->sole();
+        $properties = json_decode($audit->properties, true);
+        $this->assertSame('Original order 42', $properties['source_reference']);
+        $this->assertArrayNotHasKey('required_parameters', $properties['old']);
+        $this->assertCount(2, $properties['new']['required_parameters']);
+        $this->assertSame($this->people['approver']->id, $properties['user_id']);
+        $this->get(route('analysis.edit', $analysis))->assertOk()->assertInertia(fn (Assert $page) => $page->component('Analysis/ResultsWorkflow'));
+        $this->expectException(LogicException::class);
+        $entry = $entry->fresh();
+        $info = $entry->client_submitted_info;
+        $info['required_parameters'] = [];
+        $entry->update(['client_submitted_info' => $info]);
+    }
+
+    #[DataProvider('legacyScopeRefusals')]
+    public function test_legacy_scope_recovery_refuses_unsafe_or_unconfirmed_changes(string $defect): void
+    {
+        [$entry, $analysis] = $this->legacyScopeFixture();
+        $proposal = app(RegularizeMissingAnalyticalScope::class)->preview($this->lab->id, $analysis);
+        $data = ['source_reference' => 'Original order 42', 'reason' => 'Confirmed against original order.', 'confirmation' => true, 'fingerprint' => $proposal['fingerprint']];
+        if ($defect === 'trashed result') {
+            $result = new Result;
+            $result->forceFill(['sample_id' => $analysis->sample_id, 'parameter_id' => $this->profile->parameters->first()->id])->saveQuietly();
+            $result->delete();
+        } elseif ($defect === 'released certificate') {
+            $certificate = app(AnalysisReportService::class)->ensureForCollectionProduct($entry->collectionProduct, $this->people['approver']->id);
+            $certificate->forceFill(['validated_at' => now()])->saveQuietly();
+            $certificate->delete();
+        } elseif ($defect === 'existing scope') {
+            DB::table('sample_entries')->where('id', $entry->id)->update(['client_submitted_info' => json_encode(array_replace($entry->client_submitted_info, $proposal['scope']))]);
+        } elseif ($defect === 'changed catalogue') {
+            $parameter = $this->profile->parameters->first();
+            $parameter->update(['name' => 'Changed after review']);
+        } elseif ($defect === 'changed lineage') {
+            $analysis->update(['product_id' => null]);
+        } elseif ($defect === 'foreign laboratory') {
+            $this->peer->givePermissionTo(Permission::findOrCreate('edit_analysis', 'web'));
+            $this->asPeer();
+        } elseif ($defect === 'unqualified') {
+            $this->people['approver']->personnelQualifications()->update(['is_active' => false]);
+        } elseif ($defect === 'unconfirmed') {
+            $data['confirmation'] = false;
+        }
+        $before = $entry->fresh()->client_submitted_info;
+        $response = $this->post(route('analysis.regularize-scope', $analysis), $data);
+        if ($defect === 'foreign laboratory') {
+            $response->assertNotFound();
+        } elseif ($defect === 'unqualified') {
+            $response->assertForbidden();
+        } else {
+            $response->assertSessionHasErrors($defect === 'unconfirmed' ? 'confirmation' : 'scope');
+        }
+        $this->assertSame($before, $entry->fresh()->client_submitted_info);
+        $this->assertSame(0, DB::table('activity_log')->where('log_name', 'analytical_scope_regularization')->where('subject_id', $entry->id)->count());
+    }
+
+    public static function legacyScopeRefusals(): array
+    {
+        return array_map(fn (string $defect): array => [$defect], ['trashed result', 'released certificate', 'existing scope', 'changed catalogue', 'changed lineage', 'foreign laboratory', 'unqualified', 'unconfirmed']);
+    }
+
     private function catalogue(): void
     {
         $category = AnalysisCategory::query()->create(['name' => 'Físico-química E2E '.Str::random(4), 'code' => 'FQ-'.Str::random(6), 'department_id' => $this->department->id]);
@@ -394,14 +694,114 @@ class LaboratoryJourneyEndToEndTest extends TestCase
         $this->product = Product::query()->create(['name' => 'Água de processo E2E', 'matrix_id' => $matrix->id]);
     }
 
+    #[DataProvider('incompleteInternalQualityScopes')]
+    public function test_internal_quality_control_rejects_incomplete_issued_scope(string $defect): void
+    {
+        $settings = app(GeneralSettings::class);
+        $originalMode = $settings->app_operation_mode;
+        try {
+            $settings->app_operation_mode = 'hybrid';
+            $settings->save();
+            $certificate = $this->approvedCertificate(true);
+            $entry = $certificate->collection->sampleEntry;
+            $analysis = Analysis::query()->where('cl_id', $certificate->cl_id)->sole();
+            if ($defect === 'missing parameter') {
+                $certificate->results->last()->delete();
+            } else {
+                $sample = Sample::query()->create(['cl_id' => $certificate->cl_id, 'sample_month' => now()->format('y/m')]);
+                $analysis->replicate()->forceFill(['sample_id' => $sample->id, 'status' => false, 'init_date' => null, 'end_date' => null])->save();
+            }
+            $before = $entry->fresh()->client_submitted_info;
+            $auditCount = DB::table('activity_log')->count();
+            $this->as('reception')->get(route('vap_samples.show', $entry))->assertOk()
+                ->assertInertia(fn (Assert $page) => $page->where('workflowSummary.quality_control_release.can_release', false));
+            $this->people['reception']->givePermissionTo(Permission::findOrCreate('edit_samples', 'web'));
+            $this->as('reception')->patch(route('vap_samples.samples.internal-quality-control-decision', $entry), [
+                'decision' => 'released', 'notes' => 'Attempt release with incomplete scope',
+            ])->assertSessionHasErrors('decision');
+            $this->assertSame($before, $entry->fresh()->client_submitted_info);
+            $this->assertSame($auditCount, DB::table('activity_log')->count());
+        } finally {
+            $settings->app_operation_mode = $originalMode;
+            $settings->save();
+        }
+    }
+
+    public static function incompleteInternalQualityScopes(): array
+    {
+        return [['missing parameter'], ['empty root']];
+    }
+
+    public function test_internal_quality_control_audit_veto_rolls_back_decision_and_history(): void
+    {
+        $entry = VAPSampleEntry::factory()->create(['lab_id' => $this->lab->id, 'sample_type' => 'MATERIA_PRIMA',
+            'client_submitted_info' => ['request_origin' => 'internal']]);
+        $this->people['reception']->givePermissionTo(Permission::findOrCreate('edit_samples', 'web'));
+        $before = $entry->client_submitted_info;
+        $auditCount = DB::table('activity_log')->count();
+        $dispatcher = ISOActivityLog::getEventDispatcher();
+        ISOActivityLog::setEventDispatcher(clone $dispatcher);
+        ISOActivityLog::creating(fn ($audit): ?bool => $audit->log_name === 'internal_quality_control' ? false : null);
+        try {
+            $this->withoutExceptionHandling()->as('reception')->patch(route('vap_samples.samples.internal-quality-control-decision', $entry), [
+                'decision' => 'quarantined', 'notes' => 'Should roll back when audit is vetoed',
+            ]);
+            $this->fail('A missing audit must abort the decision.');
+        } catch (LogicException $exception) {
+            $this->assertSame('A auditoria da decisão de CQ não foi guardada.', $exception->getMessage());
+        } finally {
+            ISOActivityLog::setEventDispatcher($dispatcher);
+        }
+        $this->assertSame($before, $entry->fresh()->client_submitted_info);
+        $this->assertSame($auditCount, DB::table('activity_log')->count());
+        Notification::assertNothingSent();
+    }
+
+    public function test_completed_counteranalysis_no_longer_blocks_internal_quality_control_release(): void
+    {
+        $settings = app(GeneralSettings::class);
+        $originalMode = $settings->app_operation_mode;
+        try {
+            $settings->app_operation_mode = 'hybrid';
+            $settings->save();
+            $certificate = $this->approvedCertificate(true);
+            $entry = $certificate->collection->sampleEntry;
+            $source = $certificate->results->first();
+            $counter = CounterAnalysis::query()->create([
+                'result_id' => $source->id, 'sample_id' => $source->sample_id,
+                'cl_id' => $source->cl_id, 'status' => false,
+            ]);
+            $this->as('reception')->get(route('vap_samples.show', $entry))->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('workflowSummary.quality_control_release.can_release', false)
+                    ->where('workflowSummary.quality_control_release.totals.counter_analysis_requested', 1));
+
+            $counter->update(['status' => true, 'end_date' => now()]);
+            $this->assertFalse((bool) $source->fresh()->requested_counter_analysis);
+            $this->as('reception')->get(route('vap_samples.show', $entry))->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('workflowSummary.quality_control_release.can_release', true)
+                    ->where('workflowSummary.quality_control_release.totals.counter_analysis_requested', 0));
+
+            $source->update(['requested_counter_analysis' => true]);
+            $this->as('reception')->get(route('vap_samples.show', $entry))->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('workflowSummary.quality_control_release.can_release', false)
+                    ->where('workflowSummary.quality_control_release.totals.counter_analysis_requested', 1));
+        } finally {
+            $settings->app_operation_mode = $originalMode;
+            $settings->save();
+        }
+    }
+
     /** @return array{0: VAPSampleEntry, 1: Analysis} */
-    private function registeredSample(): array
+    private function registeredSample(bool $internal = false): array
     {
         $this->as('reception')->post(route('vap_samples.samples.store'), [
-            'name' => 'Amostra directa E2E', 'sample_type' => 'AGUA', 'status' => 'POR_INICIAR',
+            'name' => 'Amostra directa E2E', 'sample_type' => $internal ? 'MATERIA_PRIMA' : 'AGUA', 'status' => 'POR_INICIAR',
             'customer_id' => $this->customer->id, 'warehouse_id' => $this->site->id, 'department_id' => $this->department->id,
             'lab_id' => $this->lab->id, 'received_at' => now()->toDateTimeString(),
-            'client_submitted_info' => ['request_origin' => 'client', 'collection_type' => 'direct', 'product_id' => $this->product->id,
+            'client_submitted_info' => ['request_origin' => $internal ? 'internal' : 'client', 'collection_type' => 'direct', 'product_id' => $this->product->id,
                 'matrix_id' => $this->product->matrix_id, 'requested_profile_ids' => [$this->profile->id]],
         ])->assertSessionHasNoErrors();
         $entry = VAPSampleEntry::query()->where('name', 'Amostra directa E2E')->latest('id')->firstOrFail();
@@ -409,9 +809,9 @@ class LaboratoryJourneyEndToEndTest extends TestCase
         return [$entry, Analysis::query()->whereIn('sample_id', data_get($entry->client_submitted_info, 'linked_sample_ids', []))->sole()];
     }
 
-    private function approvedCertificate(): QualityCertificate
+    private function approvedCertificate(bool $internal = false): QualityCertificate
     {
-        [$entry, $analysis] = $this->registeredSample();
+        [$entry, $analysis] = $this->registeredSample($internal);
         $stages = [['analyst', 'analyze', 'inserted_value'], ['verifier', 'verify', 'verified_value'], ['approver', 'approve', 'approved_value']];
         foreach ($stages as [$role, $action, $field]) {
             $this->as($role)->post(route('results.store'), ['action' => $action, 'sample_id' => $analysis->sample_id,

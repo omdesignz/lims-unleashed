@@ -1,6 +1,100 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
+import { parse } from 'vue/compiler-sfc'
+import { revisionValue } from '../../resources/js/Pages/QualityCertificates/ISORevisions/revisionPresentation.mjs'
+import { areaKeyForPath } from '../../resources/js/Support/navigationAreas.js'
+
+test('record searches drop old filters and pagination, retain category and only offer dates when supported', () => {
+  assert.match(recordsTableSource, /onCleanup\(\(\) => window.clearTimeout\(timer\)\)/)
+  assert.match(recordsTableSource, /"page", "search", "filter", "trashed"/)
+  assert.match(recordsTableSource, /url.searchParams.delete\(key\)/)
+  assert.match(recordsTableSource, /router.get\(url.pathname \+ url.search, data/)
+  assert.match(recordsTableSource, /v-if="dateFilter"/)
+  assert.ok(recordsTableSource.indexOf('@click="clearQueryFilters"') < recordsTableSource.indexOf('v-if="dateFilter"'))
+  assert.match(recordsTableSource, /if \(dateHint.value\) return/)
+  assert.match(occurrencesIndexSource, /<RecordsTable\s+date-filter/)
+  for (const register of [warehousesIndexSource, counterAnalysisIndexSource, programmedCollectionsIndexSource, tradeCertificateRegisterSource]) {
+    assert.match(register, /:create-action="false"/)
+    assert.doesNotMatch(register, /@create-record|date-filter/)
+  }
+  assert.match(warehousesIndexSource, /@saved="closeSite" @close="closeSite"/)
+  assert.match(customersEditSource, /<CustomerForm :form="form" editing/)
+})
+
+test('collapsible panels never let important layout utilities override Vue visibility', () => {
+  const root = new URL('../../resources/js/', import.meta.url)
+  const invalid = []
+  for (const file of readdirSync(root, { recursive: true }).filter(path => path.endsWith('.vue'))) {
+    const source = readFileSync(new URL(file, root), 'utf8')
+    if (!source.includes('v-show')) continue
+    const { descriptor } = parse(source, { filename: file })
+    function visit({ props = [], children = [], loc }) {
+      if (props.some(prop => prop.name === 'show')) {
+        const classes = props.find(prop => prop.name === 'class')?.value?.content ?? ''
+        if (/(?:^|\s|:)(?:grid|inline-grid|flex|inline-flex|block|inline-block|table)(?:$|\s)/.test(classes)) {
+          invalid.push([file, loc.start.line, classes])
+        }
+      }
+      for (const child of children) visit(child)
+    }
+    if (descriptor.template?.ast) visit(descriptor.template.ast)
+  }
+  assert.deepEqual(invalid, [])
+})
+
+test('all record summaries pair terms with values and the application shell owns its main landmark', () => {
+  const root = new URL('../../resources/js/', import.meta.url)
+  const invalid = []
+  for (const file of readdirSync(root, { recursive: true }).filter(path => path.endsWith('.vue'))) {
+    const source = readFileSync(new URL(file, root), 'utf8')
+    if (!/<(?:dl|dt|dd|main)\b/.test(source)) continue
+    if (!file.startsWith('Pages/Public/') && !file.includes('Layout') && !file.includes('AuthExperienceShell')) {
+      assert.doesNotMatch(source, /<main\b/, file)
+    }
+    const { descriptor, errors } = parse(source, { filename: file })
+    assert.deepEqual(errors, [], file)
+    function visit(element, parent, grandparent) {
+      const tag = element.tag
+      const grouped = parent === 'div' && grandparent === 'dl'
+      if (tag !== 'template') {
+        const pair = tag === 'dt' || tag === 'dd'
+        if (pair ? parent !== 'dl' && !grouped : grouped || (parent === 'dl' && tag !== 'div')) {
+          invalid.push([file, element.loc.start.line, tag, parent, grandparent])
+        }
+      }
+      for (const child of element.children ?? []) {
+        if (child.type !== 1) continue
+        if (tag === 'template') visit(child, parent, grandparent)
+        else visit(child, tag, parent)
+      }
+    }
+    if (descriptor.template?.ast) visit(descriptor.template.ast)
+  }
+  assert.deepEqual(invalid, [])
+})
+
+test('empty results and inventory grids respect the heading and keyboard navigation of the page', () => {
+  const read = path => readFileSync(new URL('../../resources/js/' + path + '.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(read('Components/empty-state'), /<h3/)
+  assert.doesNotMatch(read('Components/vap-table/table'), /<h3[^>]*>.*titles.no_records/)
+  assert.match(read('Components/charts/inventory-analytics'), /aria-labelledby="analytics-history" tabindex="0"/)
+  assert.match(read('Pages/VAPInventory/Reports/StockMovement'), /:tabindex="transactionRows.length \? 0 : undefined"/)
+  assert.match(read('Pages/VAPInventory/Reports/Consumption'), /Distribuição dos registos por utilizador/)
+})
+
+test('interactive labels and supporting text stay legible against selected rows and previews', () => {
+  const read = file => readFileSync(new URL('../../resources/js/' + file + '.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(read('Pages/Exports/Index'), /--ds-text-soft/)
+  assert.doesNotMatch(read('Pages/CreditNotes/Create'), /text-gray-400 mr-2">AOA/)
+  assert.doesNotMatch(read('Components/report-studio/studio-workbench'), /leading-5 opacity-7[05]/)
+  assert.match(appCss, /\.label-preview-empty \{ color: var\(--pl-muted\); background: var\(--pl-bg\)/)
+  assert.match(read('Pages/VAPLabels/Index'), /class="label-stage h-44 p-4">\s+<LabelPreview .*:title="label.name"/)
+  // A faint count on the selected (accent) segment fell to 1.2:1; it takes the segment's ink instead.
+  assert.match(read('Pages/VAPLabels/Index'), /<span v-if="option.count !== null" class="ml-2" :class="\{ 'text-\[var\(--pl-faint\)\]': filters.type !== option.value \}">/)
+  assert.doesNotMatch(read('Pages/VAPLabels/Index'), /class="ml-2 text-\[var\(--pl-faint\)\]"/)
+  assert.match(read('Pages/VAPNonConformities/Index'), /:aria-pressed="workspaceView === view.value"/)
+})
 
 const appCss = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8')
 const appBladeSource = readFileSync(new URL('../../resources/views/app.blade.php', import.meta.url), 'utf8')
@@ -8,6 +102,16 @@ const appBootstrapSource = readFileSync(new URL('../../resources/js/app.js', imp
 const publicLandingSource = readFileSync(new URL('../../resources/js/Pages/Public/Landing.vue', import.meta.url), 'utf8')
 const publicLandingHero = new URL('../../public/images/lims-laboratory-hero.webp', import.meta.url)
 const layoutSource = readFileSync(new URL('../../resources/js/Shared/Layouts/Layout.vue', import.meta.url), 'utf8')
+const navigationSource = readFileSync(new URL('../../resources/js/Support/navigationAreas.js', import.meta.url), 'utf8')
+test('recovery shares the access layout and links only to permitted replacement screens', () => {
+  const error = readFileSync(new URL('../../resources/js/Pages/Error.vue', import.meta.url), 'utf8')
+  assert.match(error, /<AuthExperienceShell[\s\S]*copy\.description/)
+  assert.match(error, /props\.status === 401.*portal\.login[\s\S]*if \(portal\.value\) return 'portal\.home'/)
+  assert.match(error, /view_itransactions[\s\S]*itransactions\.index/)
+  assert.match(error, /view_inventory[\s\S]*vap-inventory\.analytics\.index/)
+  assert.match(error, /history\.length > 1/)
+  assert.doesNotMatch(error, /v-html|props\.message|auth-sheet/)
+})
 const portalLayoutSource = readFileSync(new URL('../../resources/js/Shared/Layouts/PortalLayout.vue', import.meta.url), 'utf8')
 const portalDashboardSource = readFileSync(new URL('../../resources/js/Pages/ClientPortal/Dashboard.vue', import.meta.url), 'utf8')
 const portalServicesSource = readFileSync(new URL('../../resources/js/Pages/ClientPortal/Services/Index.vue', import.meta.url), 'utf8')
@@ -37,6 +141,9 @@ const confirmsPasswordSource = readFileSync(new URL('../../resources/js/Componen
 const signaturePadSource = readFileSync(new URL('../../resources/js/Components/signature-pad.vue', import.meta.url), 'utf8')
 const authExperienceShellSource = readFileSync(new URL('../../resources/js/Components/auth/AuthExperienceShell.vue', import.meta.url), 'utf8')
 const authRegisterSource = readFileSync(new URL('../../resources/js/Pages/Auth/Register.vue', import.meta.url), 'utf8')
+const passwordFormSource = readFileSync(new URL('../../resources/js/Components/auth/PasswordForm.vue', import.meta.url), 'utf8')
+const verificationFormSource = readFileSync(new URL('../../resources/js/Components/auth/VerificationForm.vue', import.meta.url), 'utf8')
+const twoFactorFormSource = readFileSync(new URL('../../resources/js/Components/auth/TwoFactorForm.vue', import.meta.url), 'utf8')
 const authForgotPasswordSource = readFileSync(new URL('../../resources/js/Pages/Auth/ForgotPassword.vue', import.meta.url), 'utf8')
 const authResetPasswordSource = readFileSync(new URL('../../resources/js/Pages/Auth/ResetPassword.vue', import.meta.url), 'utf8')
 const authVerifyEmailSource = readFileSync(new URL('../../resources/js/Pages/Auth/VerifyEmail.vue', import.meta.url), 'utf8')
@@ -65,8 +172,7 @@ const workbenchSource = readFileSync(new URL('../../resources/js/Pages/Laborator
 const metricsIndexSource = readFileSync(new URL('../../resources/js/Pages/Metrics/Index.vue', import.meta.url), 'utf8')
 const systemActivitySource = readFileSync(new URL('../../resources/js/Pages/SystemActivity/Index.vue', import.meta.url), 'utf8')
 const qmsIndexSource = readFileSync(new URL('../../resources/js/Pages/QMS/Index.vue', import.meta.url), 'utf8')
-const responsibilitiesIndexSource = readFileSync(new URL('../../resources/js/Pages/Responsibilities/Index.vue', import.meta.url), 'utf8')
-const uncertaintySourcesIndexSource = readFileSync(new URL('../../resources/js/Pages/UncertaintySources/Index.vue', import.meta.url), 'utf8')
+const qualityRegisterSource = readFileSync(new URL('../../resources/js/Pages/QMS/Register.vue', import.meta.url), 'utf8')
 const counterAnalysisIndexSource = readFileSync(new URL('../../resources/js/Pages/CounterAnalysis/Index.vue', import.meta.url), 'utf8')
 const environmentalConditionsIndexSource = readFileSync(new URL('../../resources/js/Pages/EnvironmentalConditions/Index.vue', import.meta.url), 'utf8')
 const inventoryIndexSource = readFileSync(new URL('../../resources/js/Pages/Inventory/Index.vue', import.meta.url), 'utf8')
@@ -221,7 +327,7 @@ const occurrenceFormSource = readFileSync(new URL('../../resources/js/Pages/Occu
 const occurrenceShowSource = readFileSync(new URL('../../resources/js/Pages/Occurrences/Show.vue', import.meta.url), 'utf8')
 const complaintsIndexSource = readFileSync(new URL('../../resources/js/Pages/Complaints/Index.vue', import.meta.url), 'utf8')
 const managementReviewsIndexSource = readFileSync(new URL('../../resources/js/Pages/ManagementReviews/Index.vue', import.meta.url), 'utf8')
-const applicationEventsIndexSource = readFileSync(new URL('../../resources/js/Pages/ApplicationEvents/Index.vue', import.meta.url), 'utf8')
+const applicationEventsIndexSource = readFileSync(new URL('../../resources/js/Pages/Admin/Notifications/Templates.vue', import.meta.url), 'utf8')
 const archivedDocumentsIndexSource = readFileSync(new URL('../../resources/js/Pages/ArchivedDocument/Index.vue', import.meta.url), 'utf8')
 const archivedDocumentsCreateSource = readFileSync(new URL('../../resources/js/Pages/ArchivedDocument/Create.vue', import.meta.url), 'utf8')
 const archivedDocumentsEditSource = readFileSync(new URL('../../resources/js/Pages/ArchivedDocument/Edit.vue', import.meta.url), 'utf8')
@@ -248,12 +354,8 @@ const vapTableHeaderSource = readFileSync(new URL('../../resources/js/Components
 const vapTableBodySource = readFileSync(new URL('../../resources/js/Components/vap-table/table-body.vue', import.meta.url), 'utf8')
 const dataTableShellSource = readFileSync(new URL('../../resources/js/Components/tables/DataTableShell.vue', import.meta.url), 'utf8')
 const dataTableSource = readFileSync(new URL('../../resources/js/Components/tables/DataTable.vue', import.meta.url), 'utf8')
-const comboboxSource = readFileSync(new URL('../../resources/js/Components/combobox-enhanced.vue', import.meta.url), 'utf8')
-const baseComboboxSource = readFileSync(new URL('../../resources/js/Components/combobox.vue', import.meta.url), 'utf8')
-const multipleComboboxSource = readFileSync(new URL('../../resources/js/Components/combobox-multiple.vue', import.meta.url), 'utf8')
-const tableMultipleComboboxSource = readFileSync(new URL('../../resources/js/Components/vap-table/combobox-multiple.vue', import.meta.url), 'utf8')
+const comboboxSource = readFileSync(new URL('../../resources/js/Components/combobox.vue', import.meta.url), 'utf8')
 const breadcrumbsSource = readFileSync(new URL('../../resources/js/Components/breadcrumbs.vue', import.meta.url), 'utf8')
-const datePickerSource = readFileSync(new URL('../../resources/js/Components/date-picker-enhanced.vue', import.meta.url), 'utf8')
 const inventoryAnalyticsSource = readFileSync(new URL('../../resources/js/Components/charts/inventory-analytics.vue', import.meta.url), 'utf8')
 const vapInventoryAnalyticsIndexSource = readFileSync(new URL('../../resources/js/Pages/VAPInventory/Analytics/Index.vue', import.meta.url), 'utf8')
 const vapInventoryItemsIndexSource = readFileSync(new URL('../../resources/js/Pages/VAPInventory/Items/Index.vue', import.meta.url), 'utf8')
@@ -304,9 +406,6 @@ const programmedCollectionsEditSource = readFileSync(new URL('../../resources/js
 const collectionAccessionFormSource = readFileSync(new URL('../../resources/js/Components/collections/CollectionAccessionForm.vue', import.meta.url), 'utf8')
 const supplierAssessmentsIndexSource = readFileSync(new URL('../../resources/js/Pages/SupplierAssessments/Index.vue', import.meta.url), 'utf8')
 const labelPrintSettingsSource = readFileSync(new URL('../../resources/js/Components/LabelPrintSettings.vue', import.meta.url), 'utf8')
-const backupStatusesSource = readFileSync(new URL('../../resources/js/Components/backup-statuses-list.vue', import.meta.url), 'utf8')
-const backupsSource = readFileSync(new URL('../../resources/js/Components/backups.vue', import.meta.url), 'utf8')
-const backupRowSource = readFileSync(new URL('../../resources/js/Components/backup-row.vue', import.meta.url), 'utf8')
 const backupsPageSource = readFileSync(new URL('../../resources/js/Pages/Backups/Index.vue', import.meta.url), 'utf8')
 const vapLabelsIndexSource = readFileSync(new URL('../../resources/js/Pages/VAPLabels/Index.vue', import.meta.url), 'utf8')
 const vapLabelsCreateSource = readFileSync(new URL('../../resources/js/Pages/VAPLabels/Create.vue', import.meta.url), 'utf8')
@@ -315,6 +414,7 @@ const vapLabelTemplatesIndexSource = readFileSync(new URL('../../resources/js/Pa
 const vapLabelTemplateFormSource = readFileSync(new URL('../../resources/js/Pages/VAPLabelTemplates/LabelTemplateForm.vue', import.meta.url), 'utf8')
 const vapProposalsIndexSource = readFileSync(new URL('../../resources/js/Pages/VAPProposals/Index.vue', import.meta.url), 'utf8')
 const vapProposalsCreateSource = readFileSync(new URL('../../resources/js/Pages/VAPProposals/Create.vue', import.meta.url), 'utf8')
+const proposalEditorSource = readFileSync(new URL('../../resources/js/Components/documents/ProposalEditor.vue', import.meta.url), 'utf8')
 const vapProposalsEditSource = readFileSync(new URL('../../resources/js/Pages/VAPProposals/Edit.vue', import.meta.url), 'utf8')
 const vapProposalsShowSource = readFileSync(new URL('../../resources/js/Pages/VAPProposals/Show.vue', import.meta.url), 'utf8')
 const vapProposalTemplatesIndexSource = readFileSync(new URL('../../resources/js/Pages/VAPProposalTemplates/Index.vue', import.meta.url), 'utf8')
@@ -346,14 +446,11 @@ const isoRevisionCreateSource = readFileSync(new URL('../../resources/js/Pages/Q
 const isoRevisionShowSource = readFileSync(new URL('../../resources/js/Pages/QualityCertificates/ISORevisions/Show.vue', import.meta.url), 'utf8')
 const isoRevisionCompareSource = readFileSync(new URL('../../resources/js/Pages/QualityCertificates/ISORevisions/Compare.vue', import.meta.url), 'utf8')
 const isoRevisionAuditTrailSource = readFileSync(new URL('../../resources/js/Pages/QualityCertificates/ISORevisions/AuditTrail.vue', import.meta.url), 'utf8')
-const isoRevisionManagerSource = readFileSync(new URL('../../resources/js/Pages/QualityCertificates/ISORevisions/ISORevisionManager.vue', import.meta.url), 'utf8')
-const isoRevisionCreateModalSource = readFileSync(new URL('../../resources/js/Pages/QualityCertificates/ISORevisions/Partials/CreateRevisionModal.vue', import.meta.url), 'utf8')
-const isoRevisionComparisonModalSource = readFileSync(new URL('../../resources/js/Pages/QualityCertificates/ISORevisions/Partials/ComparisonModal.vue', import.meta.url), 'utf8')
 const isoRevisionRestoreModalSource = readFileSync(new URL('../../resources/js/Pages/QualityCertificates/ISORevisions/Partials/RestoreRevisionModal.vue', import.meta.url), 'utf8')
 const progressTrackerSource = readFileSync(new URL('../../resources/js/Components/progress-tracker.vue', import.meta.url), 'utf8')
+const loginFormSource = readFileSync(new URL('../../resources/js/Components/auth/LoginForm.vue', import.meta.url), 'utf8')
 const staffLoginSource = readFileSync(new URL('../../resources/js/Pages/Auth/Login.vue', import.meta.url), 'utf8')
 const portalLoginSource = readFileSync(new URL('../../resources/js/Pages/PortalAuth/Login.vue', import.meta.url), 'utf8')
-const portalRegisterSource = readFileSync(new URL('../../resources/js/Pages/PortalAuth/Register.vue', import.meta.url), 'utf8')
 const portalForgotPasswordSource = readFileSync(new URL('../../resources/js/Pages/PortalAuth/ForgotPassword.vue', import.meta.url), 'utf8')
 const portalResetPasswordSource = readFileSync(new URL('../../resources/js/Pages/PortalAuth/ResetPassword.vue', import.meta.url), 'utf8')
 const portalVerifyEmailSource = readFileSync(new URL('../../resources/js/Pages/PortalAuth/VerifyEmail.vue', import.meta.url), 'utf8')
@@ -422,12 +519,12 @@ test('defines a semantic product design contract for shared application surfaces
     assert.match(appCss, new RegExp(className.replace('.', '\\.')))
   }
 
-  for (const token of ['--vap-navy: #061f46', '--vap-blue: #087cf0', '--vap-action: #0757b5', '--ds-stage', '--ds-nav-active']) {
+  for (const token of ['--vap-navy: var\\(--ink\\)', '--vap-blue: var\\(--action\\)', '--vap-action: var\\(--action\\)', '--ds-stage', '--ds-nav-active']) {
     assert.match(appCss, new RegExp(token))
   }
 
   // Plano: area bar, area column, page header, state cells, pager and the next-step bar.
-  for (const className of ['.pl-top', '.pl-area', '.pl-side', '.pl-side-link', '.pl-page-head', '.pl-cells', '.pl-pager', '.pl-nextbar', '.pl-band', '.pl-hero', '.ds-button-ghost']) {
+  for (const className of ['.pl-top', '.pl-area', '.pl-side', '.pl-side-link', '.pl-page-head', '.pl-cells', '.pl-pager', '.pl-nextbar', '.pl-bench-title', '.pl-today-head', '.ds-button-ghost']) {
     assert.match(appCss, new RegExp(className.replace('.', '\\.')))
   }
 
@@ -438,14 +535,16 @@ test('defines a semantic product design contract for shared application surfaces
   assert.match(appCss, /font-family: "TASA Orbiter"/)
   assert.match(appCss, /font-family: "Geist Mono"/)
   assert.match(appCss, /--pl-sans: 'TASA Orbiter'/)
-  assert.match(appCss, /--pl-bg: #ffffff;[\s\S]*--pl-fg: #061f46;[\s\S]*--pl-accent: #0757b5;/)
-  assert.match(appCss, /:root\[data-theme='dark'\],\n\.dark \{\n  --pl-bg: #070f1c;/)
+  assert.match(appCss, /--paper: #ffffff;[\s\S]*--ink: #061f46;[\s\S]*--action: #0757b5;/)
+  assert.match(appCss, /:root\[data-theme='dark'\],\n\.dark \{\n  --pl-bg: var\(--ink\);/)
   assert.match(appCss, /--ds-radius-card: 0;/)
   assert.match(appCss, /--shadow-md: none;/)
   assert.match(appCss, /\*,\n  \*::before,\n  \*::after \{\n    border-radius: 0 !important;/)
   assert.doesNotMatch(appCss, /fonts\.bunny\.net|fonts\.googleapis\.com|DM Sans|Manrope|IBM Plex|font-family: "Inter"|JetBrains Mono/)
   assert.match(appCss, /\.ds-button:active:not\(:disabled\) \{\s*scale: 0\.97;/)
   assert.doesNotMatch(appCss, /transition: all/)
+  const buttonStyle = appCss.split('\n.ds-button {')[1].split('}')[0]
+  assert.doesNotMatch(buttonStyle, /transition:[^;]*(?:background-color|(?:,|\s)color\s)/)
   assert.doesNotMatch(appCss, /#143d37|#d9b05f|#fffaf0|#ded3bf|#1f7a68/)
   assert.doesNotMatch(appCss, /radial-gradient\(circle/)
 })
@@ -468,13 +567,27 @@ test('shared form controls expose explicit selection and picker states', () => {
   assert.match(appCss, /background-image: url\("data:image\/svg\+xml/)
   assert.match(appCss, /input\[type="checkbox"\]:not\(\.peer\):not\(\.sr-only\):checked/)
 
-  assert.match(dateTimePickerSource, /DatePicker as VDatePicker/)
+  assert.match(dateTimePickerSource, /dialog\.value\.showModal\(\)/)
+  assert.match(dateTimePickerSource, /role="grid"[\s\S]*@keydown="navigate"/)
+  assert.match(dateTimePickerSource, /@keydown.alt.down.prevent="openCalendar"/)
+  assert.match(dateTimePickerSource, /PageUp: -1, PageDown: 1/)
   assert.match(dateTimePickerSource, /\['date', 'datetime-local', 'time'\]/)
-  assert.match(dateTimePickerSource, /:is24hr="true"/)
-  assert.match(dateTimePickerSource, /return props\.type === 'datetime-local' \? `\$\{date\}T\$\{time\}` : date/)
+  assert.match(dateTimePickerSource, /v-model="clock\[0\]".*minutes\.slice\(0, 24\)/)
+  assert.match(dateTimePickerSource, /length: 60[\s\S]*v-model="clock\[1\]".*:options="minutes"/)
+  assert.match(dateTimePickerSource, /@keydown.enter.prevent/)
+  assert.match(dateTimePickerSource, /@keydown.esc="resetDraft"/)
+  assert.match(dateTimePickerSource, /setCustomValidity\(invalid\.value\)/)
+  assert.match(dateTimePickerSource, /timeZone: laboratoryTimeZone/)
+  assert.match(dateTimePickerSource, /laboratoryDate\(props\.modelValue, withTime\.value\)/)
+  assert.match(dateTimePickerSource, /!laboratoryInstant\(value\)/)
   assert.match(inputSource, /const isDateTimeField = computed/)
+  assert.ok(inputSource.includes("['date', 'datetime-local'].includes(props.type)"))
+  assert.match(dateTimePickerSource, /<BaseInput\s+v-if="type === 'time'"[\s\S]*type="time"/)
+  assert.doesNotMatch(dateTimePickerSource, /date.setHours\(/)
   assert.match(inputSource, /<DateTimePicker/)
-  assert.match(appBootstrapSource, /\.component\("DateTimePicker", DateTimePicker\)/)
+  assert.match(appBootstrapSource, /\.component\("DateTimePicker", defineAsyncComponent\(\{\s*loader: \(\) => import\('\.\/Components\/base\/DateTimePicker\.vue'\),\s*delay: 0,\s*loadingComponent:/)
+  assert.match(appBootstrapSource, /class: 'ds-field-group', 'aria-busy': true/)
+  assert.doesNotMatch(inputSource, /defineAsyncComponent/)
 
   assert.match(componentSelectInputSource, /ds-combobox-control/)
   assert.match(componentSelectInputSource, /ds-floating-panel/)
@@ -484,12 +597,14 @@ test('shared form controls expose explicit selection and picker states', () => {
   assert.match(selectSource, /:multiple="multiple"/)
   assert.match(appBootstrapSource, /\.component\("BaseSelect", BaseSelect\)/)
 
-  for (const componentName of ['BaseInput', 'CheckboxInput', 'ColorInput', 'FileInput', 'RadioInput', 'RangeInput']) {
+  assert.match(appBootstrapSource, /\.component\("ColorInput", defineAsyncComponent\(\(\) => import\('\.\/Components\/base\/ColorInput\.vue'\)\)\)/)
+  for (const componentName of ['BaseInput', 'CheckboxInput', 'FileInput', 'RadioInput', 'RangeInput']) {
     assert.match(appBootstrapSource, new RegExp(`\\.component\\("${componentName}", ${componentName}\\)`))
   }
 
   const nativeInputPrimitivePaths = [
     '/Components/base/BaseInput.vue',
+    '/Components/base/ColorInput.vue',
     '/Components/base/BaseSelect.vue',
     '/Components/base/CheckboxInput.vue',
     '/Components/base/DateTimePicker.vue',
@@ -558,7 +673,7 @@ test('report studio editor chrome no longer uses the legacy warm workspace palet
   assert.doesNotMatch(editorTemplate, /(?:text|bg|border|ring|shadow)-\[?#(?:ded3bf|eadfca|25443c|29483f|15231f|475a53|6b7b74|f7f1e7|fffdf7|fffaf0|07110f|10231f|143d37|d9b05f)/)
   assert.match(reportStudioWorkbenchSource, /v-model="props\.form\.is_default" type="checkbox" class="ds-checkbox"/)
   assert.match(reportStudiosIndexSource, /focus-visible:ring-\[rgb\(var\(--primary-500-rgb\)\)\]/)
-  assert.match(reportStudiosIndexSource, /<nav class="grid grid-cols-2 px-3 sm:flex sm:px-6" aria-label="Áreas do estúdio documental">/)
+  assert.match(reportStudiosIndexSource, /<nav class="grid grid-cols-2 [^"]*sm:flex" aria-label="Áreas do estúdio documental">/)
 })
 
 test('shared shell and primitives consume semantic design classes', () => {
@@ -568,13 +683,15 @@ test('shared shell and primitives consume semantic design classes', () => {
   assert.match(layoutSource, /<main ref="stageContent" class="pl-main"/)
   assert.match(layoutSource, /<nav class="pl-bottom" aria-label="Áreas">/)
   assert.match(layoutSource, /const phoneAreas = computed\(\(\) => bottomBarAreas\(navAreas\.value, activeAreaKey\.value\)\)/)
-  assert.match(layoutSource, /const areaDefinitions = \[/)
-  assert.match(layoutSource, /key: 'commercial', label: 'Comercial'/)
-  assert.doesNotMatch(layoutSource, /key: 'customers'/)
-  assert.equal((layoutSource.match(/\{ key: '[a-z]+', label: '/g) ?? []).length, 8)
-  assert.match(layoutSource, /key: 'admin', label: 'Admin'/)
-  assert.match(layoutSource, /import \{ animate \} from 'motion-v'/)
-  assert.match(layoutSource, /prefersReducedMotion\(\)/)
+  assert.match(navigationSource, /const areaDefinitions = \[/)
+  assert.match(navigationSource, /key: 'commercial', label: 'Comercial'/)
+  assert.doesNotMatch(navigationSource, /key: 'customers'/)
+  assert.equal((navigationSource.match(/key: '[a-z]+', label: '/g) ?? []).length, 8)
+  assert.match(navigationSource, /key: 'admin', label: 'Admin'/)
+  assert.doesNotMatch(layoutSource, /motion-v|animate\(element|translateY\(4px\)/)
+  assert.match(layoutSource, /watch\(\(\) => page\.component/)
+  assert.match(layoutSource, /main\.focus\(\{ preventScroll: true \}\)/)
+  assert.match(appCss, /@media \(prefers-reduced-motion: reduce\) \{\s*:is\(\.ds-button, \.ds-icon-button\).*scale: none;/)
   assert.match(layoutSource, /class="ds-command-palette/)
   assert.match(layoutSource, /const openCommandPalette = \(\) =>/)
   assert.match(layoutSource, /const visitCommand = \(command\) =>/)
@@ -586,14 +703,20 @@ test('shared shell and primitives consume semantic design classes', () => {
   assert.match(layoutSource, /const filteredCommandGroups = computed/)
   assert.match(layoutSource, /window\.addEventListener\('keydown', handleCommandPaletteShortcut\)/)
   assert.match(layoutSource, /isThemeShortcut\(event\)/)
-  assert.match(layoutSource, /gestlab\.menu\.quality_compliance/)
-  assert.match(layoutSource, /gestlab\.menu\.lab_operations/)
+  assert.match(layoutSource, /gestlab\.menu\.qms.*route\('qms\.index'\).*view_activity_log/)
+  assert.match(layoutSource, /gestlab\.menu\.labs.*route\('vap-labs\.labs\.index'\).*view_departments/)
+  assert.match(layoutSource, /gestlab\.menu\.responsibility_matrix.*view_users/)
+  assert.match(layoutSource, /gestlab\.menu\.document_manager.*view_documents/)
+  assert.match(layoutSource, /navigationAreas\(navigation\.value/)
+  assert.doesNotMatch(layoutSource, /href: '#'/)
   assert.match(layoutSource, /gestlab\.menu\.inventory_analytics/)
   assert.doesNotMatch(layoutSource, /items\.slice\(0, 8\)|\.slice\(0, 8\)|brandingCssVariables/)
   assert.match(layoutSource, /const normalizeSearchValue = \(value\)/)
   assert.match(layoutSource, /\.normalize\('NFD'\)/)
   assert.doesNotMatch(layoutSource, /clockTime|operationalStatus|lims-status-strip/)
-  assert.match(layoutSource, /match: \['\/qualitycertificates', '\/import-certificates', '\/export-certificates', '\/report-studios'\]/)
+  for (const path of ['/qualitycertificates', '/import-certificates', '/export-certificates', '/report-studios']) {
+    assert.equal(areaKeyForPath(path), 'certificates', path)
+  }
   assert.doesNotMatch(layoutSource, /bg-gradient-to-b from-primary-500\/12 to-transparent/)
   assert.match(inputSource, /class="ds-field/)
   assert.match(inputSource, /aria-describedby/)
@@ -604,16 +727,19 @@ test('shared shell and primitives consume semantic design classes', () => {
   assert.match(textareaSource, /`field-\$\{generatedId\}`/)
   assert.match(moduleHeroSource, /<PageHeader :trail="eyebrow \? \[\{ title: eyebrow \}, \{ title \}\] : \[\]" :title="title" :lede="description">/)
   assert.match(sideNavSource, /defineEmits\(\['open-command-palette', 'navigate'\]\)/)
-  assert.match(sideNavSource, /import \{ AnimatePresence, motion \} from 'motion-v'/)
+  assert.doesNotMatch(sideNavSource, /motion-v|AnimatePresence|:exit=|:animate=/)
+  assert.match(sideNavSource, /:aria-controls="`\$\{groupId\}-\$\{section.key\}`"/)
+  assert.match(sideNavSource, /v-show="isOpen\(section\)" :id="`\$\{groupId\}-\$\{section.key\}`"/)
   assert.match(sideNavSource, /:aria-expanded="isOpen\(section\)"/)
   assert.match(sideNavSource, /:aria-current="activeHref === item\.href \? 'page' : undefined"/)
-  assert.match(sideNavSource, /:layout-id="planeId"/)
+  assert.match(appCss, /\.pl-side-link\[aria-current="page"\] \{[^}]*inset 3px 0 var\(--pl-accent-text\)[^}]*transition: none;/)
   assert.match(appSidebarSource, /class="pl-lab"/)
   assert.match(appSidebarSource, /labMarkStyle\(activeLab\)/)
   assert.match(appSidebarSource, /<side-nav :area="activeArea"/)
   assert.doesNotMatch(appSidebarSource, /app-rail|app-column|AnimatedIcon/)
   assert.match(areaBarSource, /class="pl-top"/)
-  assert.match(areaBarSource, /:layout-id="underlineId"/)
+  assert.match(areaBarSource, /:aria-current="area\.key === props\.activeAreaKey \? 'page' : undefined"/)
+  assert.match(appCss, /\.pl-area\[aria-current="page"\]::after \{[^}]*border-bottom: 2px solid var\(--pl-accent-text\)/)
   assert.match(areaBarSource, /emit\('open-command-palette'\)/)
   assert.match(areaBarSource, /<kbd class="pl-kbd">⇧D<\/kbd>/)
   assert.match(areaBarSource, /from '@lucide\/vue'/)
@@ -643,7 +769,9 @@ test('shared navigation uses the LIMS application contract', () => {
 })
 
 test('calendar and reduced-motion behavior are part of the visual contract', () => {
-  assert.match(appCss, /\.vc-container,[\s\S]*var\(--pl-layer\)/)
+  assert.match(appCss, /\.ds-calendar \[role="gridcell"\] button:hover:enabled \{ background: var\(--pl-layer\)/)
+  assert.match(appCss, /\.ds-calendar \[role="row"\].*repeat\(7/)
+  assert.match(dateTimePickerSource, /role="gridcell"[^>]*:aria-selected=/)
   assert.match(appCss, /@media \(prefers-reduced-motion: reduce\)/)
   assert.doesNotMatch(appCss, /\.form-select\s*\{\s*composes:/)
 })
@@ -657,15 +785,17 @@ test('high-frequency data controls use the shared visual language', () => {
 
   assert.match(comboboxSource, /class="ds-combobox-control/)
   assert.match(comboboxSource, /class="ds-floating-panel/)
-  assert.match(baseComboboxSource, /defineOptions\(\{ inheritAttrs: false \}\)/)
-  assert.match(baseComboboxSource, /v-bind="\$attrs" class="relative mt-0"/)
-  assert.match(multipleComboboxSource, /class="ds-chip"/)
-  assert.match(multipleComboboxSource, /class="ds-floating-panel/)
-  assert.match(tableMultipleComboboxSource, /class="ds-combobox-control/)
+  assert.match(comboboxSource, /defineOptions\(\{ inheritAttrs: false \}\)/)
+  assert.match(comboboxSource, /:class="\$attrs\.class"/)
+  assert.match(comboboxSource, /:id="\$attrs\.id"/)
+  assert.match(comboboxSource, /class="ds-chip"/)
+  assert.match(comboboxSource, /:multiple="props.multiple"/)
+  assert.match(comboboxSource, /:aria-label="'Remover ' \+ option\.label"/)
+  assert.match(readFileSync('resources/js/Components/vap-table/table.vue', 'utf8'), /<Combobox[^>]+:multiple="column\.type === 'remote_select_multiple'"/)
   assert.match(breadcrumbsSource, /gestlab\.general\.navigation\.breadcrumb/)
   assert.doesNotMatch(breadcrumbsSource, /<span class="sr-only">Home<\/span>/)
-  assert.match(datePickerSource, /'ds-field pl-10 pr-10'/)
-  assert.doesNotMatch(datePickerSource, /<style>/)
+  assert.match(dateTimePickerSource, /ds-field pl-10 pr-10/)
+  assert.doesNotMatch(dateTimePickerSource, /<style>/)
 })
 
 test('analytics charts share product surfaces and tolerate partial API payloads', () => {
@@ -860,7 +990,7 @@ test('VAP inventory need intake uses the Plano form template', () => {
   assert.match(vapInventoryNeedsCreateSource, /<NextStepBar>/)
   assert.equal((vapInventoryNeedsCreateSource.match(/type="submit"/g) || []).length, 1)
   assert.match(vapInventoryNeedsCreateSource, /class="ds-table-action ds-table-action-danger"/)
-  assert.match(vapInventoryNeedsCreateSource, /<comboboxEnhanced/)
+  assert.match(vapInventoryNeedsCreateSource, /<Combobox/)
   assert.match(vapInventoryNeedsCreateSource, /const itemOptions = computed/)
   assert.match(vapInventoryNeedsCreateSource, /const nextStepMessage = computed/)
   assert.match(vapInventoryNeedsCreateSource, /const estimatedValue = computed/)
@@ -984,7 +1114,7 @@ test('VAP inventory transfer dossier uses the Plano dossier template with receip
   assert.match(vapInventoryTransfersShowSource, /<div class="pl-dossier-grid">/)
   assert.match(vapInventoryTransfersShowSource, /<Journey :steps="journeySteps"/)
   assert.match(vapInventoryTransfersShowSource, /Linha transferida/)
-  assert.match(vapInventoryTransfersShowSource, /<aside class="grid min-w-0 gap-7">[\s\S]*?class="pl-facts"/)
+  assert.match(vapInventoryTransfersShowSource, /<aside class="grid min-w-0 gap-6">[\s\S]*?class="pl-facts"/)
   assert.equal((vapInventoryTransfersShowSource.match(/<NextStepBar>/g) || []).length, 1)
   assert.match(vapInventoryTransfersShowSource, /<button v-if="canReceive" type="button" class="ds-button ds-button-primary" @click="openReceiveModal">/)
   assert.match(vapInventoryTransfersShowSource, /<button v-if="canCancel"/)
@@ -1056,7 +1186,7 @@ test('VAP consumption report uses reagent-stewardship and traceability surfaces'
   assert.match(vapInventoryConsumptionReportSource, /const summaryCards = computed/)
   assert.match(vapInventoryConsumptionReportSource, /const activeFilterPills = computed/)
   assert.match(vapInventoryConsumptionReportSource, /router\.get\(route\('vap-inventory\.reports\.consumption'/)
-  assert.match(vapInventoryConsumptionReportSource, /<ComboboxEnhanced/)
+  assert.match(vapInventoryConsumptionReportSource, /<Combobox/)
   assert.match(vapInventoryConsumptionReportSource, /<PlanoChart kind="bar" :label="singleItem \? 'Quantidade consumida'/)
   assert.match(vapInventoryConsumptionReportSource, /<PlanoChart kind="donut" label="Registos de consumo por utilizador"/)
   assert.match(vapInventoryConsumptionReportSource, /<PlanoChart :kind="singleItem \? 'area' : 'column'"/)
@@ -1078,7 +1208,7 @@ test('VAP stock-movement report uses audit-trail and reconciliation surfaces', (
   assert.match(vapInventoryStockMovementReportSource, /const summaryCards = computed/)
   assert.match(vapInventoryStockMovementReportSource, /const activeFilterPills = computed/)
   assert.match(vapInventoryStockMovementReportSource, /router\.get\(route\('vap-inventory\.reports\.stock-movement'/)
-  assert.match(vapInventoryStockMovementReportSource, /<ComboboxEnhanced/)
+  assert.match(vapInventoryStockMovementReportSource, /<Combobox/)
   assert.match(vapInventoryStockMovementReportSource, /<PlanoChart kind="bar" label="Movimentos por tipo"/)
   assert.match(vapInventoryStockMovementReportSource, /<PlanoChart v-if="singleItem" kind="column" label="Entradas, saídas e saldo"/)
   assert.match(vapInventoryStockMovementReportSource, /<PlanoChart kind="line" :label="singleItem \? 'Quantidades movimentadas por dia'/)
@@ -1165,7 +1295,7 @@ test('VAP inventory reagent consumption form and dossier use the Plano templates
   assert.match(vapInventoryReagentConsumptionCreateSource, /router\.visit\(props\.backUrl \|\| route\('dashboard'\)\)/)
 
   assert.match(vapInventoryReagentConsumptionShowSource, /<div class="pl-dossier-grid">/)
-  assert.match(vapInventoryReagentConsumptionShowSource, /<aside class="grid min-w-0 gap-7">[\s\S]*?class="pl-facts"/)
+  assert.match(vapInventoryReagentConsumptionShowSource, /<aside class="grid min-w-0 gap-6">[\s\S]*?class="pl-facts"/)
   assert.match(vapInventoryReagentConsumptionShowSource, /<NextStepBar>[\s\S]*?class="ds-button ds-button-danger"[\s\S]*?@click="reversal\.open\(consumption\)"[\s\S]*?<\/NextStepBar>/)
   assert.match(vapInventoryReagentConsumptionShowSource, /v-if="consumption\.reversal" class="pl-banner pl-banner-ok/)
   assert.match(vapInventoryReagentConsumptionShowSource, /reverseUrl: id => route\('vap-inventory\.reagents\.consumption\.reverse', id\)/)
@@ -1189,7 +1319,7 @@ test('VAP nonconformity CAPA workflow uses quality dossier surfaces', () => {
 
   assert.match(vapNonConformitiesIndexSource, /<PageHeader :title="\$t\('gestlab\.general\.labels\.vap_non_conformities\.title'\)"/)
   assert.match(vapNonConformitiesIndexSource, /class="ds-command-surface p-5/)
-  assert.match(vapNonConformitiesIndexSource, /<section v-show="workspaceView === 'analytics'" class="grid gap-6 xl:grid-cols-3" aria-label="Análise CAPA">/)
+  assert.match(vapNonConformitiesIndexSource, /<section :hidden="workspaceView !== 'analytics'" class="grid gap-6 xl:grid-cols-3" aria-label="Análise CAPA">/)
   assert.match(vapNonConformitiesIndexSource, /class="ds-table-shell"/)
   assert.match(vapNonConformitiesIndexSource, /class="ds-table-summary px-5 py-4"/)
   assert.match(vapNonConformitiesIndexSource, /<PlanoChart kind="column" label="Não conformidades relatadas por mês"/)
@@ -1199,7 +1329,7 @@ test('VAP nonconformity CAPA workflow uses quality dossier surfaces', () => {
   assert.match(vapNonConformitiesIndexSource, /const summaryCards = computed/)
   assert.match(vapNonConformitiesIndexSource, /const activeFilterPills = computed/)
   assert.match(vapNonConformitiesIndexSource, /const workspaceView = ref\('register'\)/)
-  assert.match(vapNonConformitiesIndexSource, /v-show="workspaceView === 'analytics'"/)
+  assert.match(vapNonConformitiesIndexSource, /:hidden="workspaceView !== 'analytics'"/)
   assert.match(vapNonConformitiesIndexSource, /router\.get\(route\('vap_non_conformities\.index'/)
   assert.match(vapNonConformitiesIndexSource, /useRecordArchive/)
   assert.match(vapNonConformitiesIndexSource, /archive\.submit\('delete'/)
@@ -1240,44 +1370,47 @@ test('operational settings and backup monitoring use semantic product surfaces',
   assert.match(systemSettingsSource, /class="ds-panel overflow-hidden"/)
   assert.match(systemSettingsSource, /class="ds-settings-tab group/)
   assert.match(systemSettingsSource, /ds-settings-tab-active/)
-  assert.match(systemSettingsSource, /class="ds-command-surface sticky bottom-4/)
+  assert.match(systemSettingsSource, /class="pl-nextbar pl-nextbar-inline"/)
   assert.match(systemSettingsSource, /<SettingsField/)
   assert.match(systemSettingsSource, /form\.post\(route\('generalsettings\.update'\)/)
   assert.match(systemSettingsSource, /Assinatura e validação documental/)
-  assert.match(systemSettingsSource, /Emails e notificações geridos/)
+  assert.match(systemSettingsSource, /Correio electrónico e notificações/)
   assert.doesNotMatch(systemSettingsSource, /commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|from-blue-|from-gray-50|to-gray-100|border-gray-300|bg-slate|border-slate|text-slate|shadow-sm|#143d37|#d9b05f|#fffdf7|#ded3bf/)
 
-  assert.match(settingsFieldSource, /class="ds-field"/)
-  assert.match(settingsFieldSource, /class="ds-field-error"/)
-  assert.match(settingsFieldSource, /aria-invalid="Boolean\(error\)"/)
+  assert.match(settingsFieldSource, /<BaseInput [^>]*:label="label"/)
+  assert.match(settingsFieldSource, /<BaseTextarea [^>]*:label="label"/)
+  assert.equal((settingsFieldSource.match(/:error="error"/g) || []).length, 2)
+  assert.match(settingsFieldSource, /:autocomplete="monospace \? 'off' : undefined"/)
+  assert.match(settingsFieldSource, /<dt [^>]*>{{ label }}/)
+  const swatch = readFileSync('resources/js/Components/base/ColorInput.vue', 'utf8')
+  assert.match(swatch, /<input type="color" :value="colour"/)
+  assert.match(swatch, /emit\('update:modelValue', \$event.target.value\)/)
+  assert.doesNotMatch(swatch + systemSettingsSource, /vue3-colorpicker|ColorPicker/)
   assert.doesNotMatch(settingsFieldSource, /rounded-3xl|rounded-2xl|bg-slate|border-slate|text-slate|shadow-sm/)
 
   assert.match(labelPrintSettingsSource, /class="ds-panel/)
   assert.match(labelPrintSettingsSource, /class="ds-checkbox"/)
   assert.match(labelPrintSettingsSource, /class="ds-field"/)
 
-  assert.match(backupStatusesSource, /class="ds-table-shell"/)
-  assert.match(backupStatusesSource, /class="ds-table-summary/)
-  assert.match(backupStatusesSource, /onBeforeUnmount/)
-  assert.match(backupStatusesSource, /window\.clearInterval\(timeInterval\)/)
-  assert.doesNotMatch(backupStatusesSource, /onUnmounted/)
-  assert.doesNotMatch(backupStatusesSource, /from-primary-950/)
-
-  assert.match(backupsSource, /class="ds-table-shell"/)
-  assert.match(backupsSource, /class="ds-field min-w-52"/)
-  assert.doesNotMatch(backupsSource, /bg-gradient-to-r/)
-  assert.match(backupRowSource, /class="ds-table-row"/)
-  assert.match(backupRowSource, /gestlab\.general\.buttons\.download/)
-  assert.match(backupRowSource, /gestlab\.general\.buttons\.delete/)
-
-  assert.match(backupsPageSource, /class="ds-command-surface overflow-hidden"/)
-  assert.match(backupsPageSource, /v-model:active-disk="activeDisk"/)
-  assert.match(backupsPageSource, /onBeforeUnmount/)
-  assert.match(backupsPageSource, /window\.setInterval\(refreshBackupData, 30 \* 1000\)/)
-  assert.match(backupsPageSource, /Array\.isArray\(data\)/)
-  assert.match(backupsPageSource, /fetch\(url/)
-  assert.match(backupsPageSource, /createPartialBackup\('only-db'\)/)
-  assert.match(backupsPageSource, /createPartialBackup\('only-files'\)/)
+  assert.equal((backupsPageSource.match(/<DataTable aria-labelledby=/g) || []).length, 2)
+  assert.equal((backupsPageSource.match(/role="region" aria-labelledby="\w+" tabindex="0"/g) || []).length, 2)
+  assert.match(backupsPageSource, /usePoll\(30000, refresh\)/)
+  assert.match(backupsPageSource, /only: \['monitor', 'canManage'\]/)
+  assert.match(backupsPageSource, /onBefore: .*busy\.value.*decision\.value.*creating\.value/)
+  assert.match(backupsPageSource, /onHttpException: interrupted/)
+  assert.match(backupsPageSource, /onNetworkError: interrupted/)
+  assert.match(backupsPageSource, /target\.reachable[\s\S]*!target\.amount[\s\S]*!target\.healthy/)
+  assert.match(backupsPageSource, /v-if="canManage && monitor\.disks\.length"/)
+  assert.match(backupsPageSource, /<BaseSelect id="backup-disk"[\s\S]*:model-value="monitor\.disk"[\s\S]*@update:model-value="selectDisk"/)
+  assert.match(backupsPageSource, /route\('systembackups\.download', \{ disk: monitor\.disk, path: file\.path \}\)/)
+  assert.match(backupsPageSource, /'Descarregar ' \+ file\.path/)
+  assert.match(backupsPageSource, /'Eliminar ' \+ file\.path/)
+  assert.match(backupsPageSource, /if \(!await ask\([\s\S]*form\.delete\(route\('systembackups\.destroy'/)
+  assert.match(backupsPageSource, /form\.post\(route\('systembackups\.create'/)
+  assert.match(backupsPageSource, /id: 'only-db'/)
+  assert.match(backupsPageSource, /id: 'only-files'/)
+  assert.match(backupsPageSource, /timeZone: laboratoryTimeZone/)
+  assert.doesNotMatch(backupsPageSource, /gestlab\.general\.labels\.backups|setInterval|fetch\(|from-primary-950/)
   assert.doesNotMatch(backupsPageSource, /ModuleHero|commercialDocumentThemeClasses|setModalVisibility|axios|<svg|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|bg-white|bg-slate|border-slate|text-slate|shadow-sm|console\.log|alert\(|confirm\(/)
 })
 
@@ -1302,7 +1435,8 @@ test('VAP label editor puts the label at the centre with shared form primitives'
   assert.match(vapLabelsCreateSource, /<BaseTextarea/)
   assert.match(vapLabelsCreateSource, /class="pl-panel/)
   assert.match(vapLabelsCreateSource, /vap_labels\.editor\.traceability_title/)
-  assert.match(vapLabelsCreateSource, /<LabelPreview :label="form" :values="previewValues" :scale="stageScale"/)
+  assert.match(vapLabelsCreateSource, /const stageWidth = ref\(0\)/)
+  assert.match(vapLabelsCreateSource, /<LabelPreview v-if="stageWidth" :label="form" :values="previewValues" :scale="stageScale"/)
   assert.match(vapLabelsCreateSource, /only: \['sourcePreview'\]/)
   assert.doesNotMatch(vapLabelsCreateSource, /<style scoped>/)
   assert.doesNotMatch(vapLabelsCreateSource, /border-\[#ded3bf\]|bg-\[#fffdf7\]|text-\[#15231f\]/)
@@ -1361,6 +1495,8 @@ test('VAP label template index uses shared surfaces and safe destructive actions
 
 test('VAP proposal template library uses shared studio surfaces', () => {
   assert.match(vapProposalTemplatesIndexSource, /<ModuleHero/)
+  assert.doesNotMatch(selectSource, /label \? 'mt-2'/)
+  assert.match(vapProposalTemplatesIndexSource, /:aria-expanded="showFilters"/)
   assert.match(vapProposalTemplatesIndexSource, /<BaseInput/)
   assert.match(vapProposalTemplatesIndexSource, /<BaseSelect/)
   assert.match(vapProposalTemplatesIndexSource, /<confirm-dialog/)
@@ -1368,8 +1504,14 @@ test('VAP proposal template library uses shared studio surfaces', () => {
   assert.match(vapProposalTemplatesIndexSource, /class="ds-command-surface/)
   assert.match(vapProposalTemplatesIndexSource, /class="ds-table-shell"/)
   assert.match(vapProposalTemplatesIndexSource, /vap_proposal_templates\.list\.summary/)
-  assert.match(vapProposalTemplatesIndexSource, /return trans\(translationKeys\[category\] \|\| translationKeys\.general\)/)
-  assert.match(vapProposalTemplatesIndexSource, /router\.delete/)
+  const catalogue = readFileSync(new URL('../../resources/js/Components/proposal-template/catalogue.js', import.meta.url), 'utf8')
+  assert.match(vapProposalTemplatesIndexSource, /getCategoryLabel\(template\.category\)/)
+  assert.match(catalogue, /return trans\(translationKeys\[category\] \|\| translationKeys\.general\)/)
+  assert.match(vapProposalTemplatesIndexSource, /useRecordArchive\(\{/)
+  assert.match(vapProposalTemplatesIndexSource, /destroyUrl: \(\[id\]\) => route\('vap-proposals\.templates\.destroy', id\)/)
+  assert.match(vapProposalTemplatesIndexSource, /archive\.submit\('delete', \[selected\.id\]\)/)
+  assert.match(vapProposalTemplatesIndexSource, /acceptanceRate\(totals\.accepted, totals\.proposals\)/)
+  assert.doesNotMatch(vapProposalTemplatesIndexSource, /usage_report|\.data\.reduce\(/)
   assert.doesNotMatch(vapProposalTemplatesIndexSource, /<style scoped>/)
   assert.doesNotMatch(vapProposalTemplatesIndexSource, /v-motion|\$refs|ConfirmationModal/)
   assert.doesNotMatch(vapProposalTemplatesIndexSource, /commercialDocumentThemeClasses|categories\.\$\{key\}|border-\[#|bg-\[#|text-\[#|bg-gradient-to-r/)
@@ -1384,7 +1526,7 @@ test('VAP proposal workspace uses the operational LIMS design system', () => {
   assert.match(vapProposalsShowSource, /laboratoryDossier/)
   assert.match(vapProposalsShowSource, /props\.proposal\.unique_hash \? route\('vap-proposals\.public\.show'/)
 
-  for (const source of [vapProposalsIndexSource, vapProposalsCreateSource, vapProposalsEditSource, vapProposalsShowSource]) {
+  for (const source of [vapProposalsIndexSource, vapProposalsCreateSource, vapProposalsEditSource, proposalEditorSource, vapProposalsShowSource]) {
     assert.doesNotMatch(source, /commercialDocumentThemeClasses/)
   }
 
@@ -1396,7 +1538,8 @@ test('VAP proposal workspace uses the operational LIMS design system', () => {
 test('VAP proposal template routes keep application chrome on semantic surfaces', () => {
   assert.match(vapProposalTemplatesShowSource, /class="ds-panel overflow-hidden"/)
   assert.match(vapProposalTemplatesShowSource, /gestlab\.general\.buttons\.copied/)
-  assert.match(proposalTemplateStudioSource, /class="ds-panel overflow-hidden"/)
+  assert.match(proposalTemplateStudioSource, /class="ds-panel overflow-clip"/)
+  assert.match(proposalTemplateStudioSource, /\.proposal-sheet-tools\s*\{\s*position:\s*sticky;\s*top:\s*var\(--topbar-height\)/)
   assert.match(proposalTemplateStudioSource, /class="ds-button ds-button-primary"/)
 
   for (const source of [vapProposalTemplatesIndexSource, vapProposalTemplatesCreateSource, vapProposalTemplatesEditSource, vapProposalTemplatesShowSource]) {
@@ -1407,43 +1550,39 @@ test('VAP proposal template routes keep application chrome on semantic surfaces'
   assert.doesNotMatch(proposalTemplateStudioSource, /class="overflow-hidden rounded-\[2rem\]|class="rounded-\[30px\] border border-\[#ded2bb\]/)
 })
 
-test('VAP proposal create screen uses semantic commercial form surfaces', () => {
-  assert.match(vapProposalsCreateSource, /class="ds-panel overflow-hidden"/)
-  assert.match(vapProposalsCreateSource, /data-template="form"/)
-  assert.match(vapProposalsCreateSource, /<PageHeader/)
-  assert.match(vapProposalsCreateSource, /<NextStepBar>/)
-  assert.doesNotMatch(vapProposalsCreateSource, /saveDraft|quickItems|nextProposalNo \}\}/)
-  assert.match(vapProposalsCreateSource, /class="ds-field"/)
-  assert.match(vapProposalsCreateSource, /class="ds-checkbox"/)
-  assert.match(vapProposalsCreateSource, /class="ds-table-action/)
-  assert.match(vapProposalsCreateSource, /vap_proposals\.form\.save_error/)
-  assert.match(vapProposalsCreateSource, /import \{ trans \} from 'laravel-vue-i18n'/)
-  assert.match(vapProposalsCreateSource, /const proposalOptionFromApi =/)
-  assert.match(vapProposalsCreateSource, /results\.map\(result => proposalOptionFromApi\(result, 'Armazém'\)\)/)
-  assert.match(vapProposalsCreateSource, /\.\.\.proposalOptionFromApi\(result, 'Matriz'\)/)
-  assert.match(vapProposalsCreateSource, /\.\.\.proposalOptionFromApi\(result, 'Parâmetro'\)/)
-  assert.doesNotMatch(vapProposalsCreateSource, /proposal-editor-shell|<style scoped>|v-motion/)
-  assert.doesNotMatch(vapProposalsCreateSource, /border-\[#|bg-\[#|text-\[#|focus:ring-\[#|focus:border-\[#|bg-gradient-to-r/)
-  assert.doesNotMatch(vapProposalsCreateSource, /Resposta inválida|Não foi possível|Cópia|Clique novamente|Preencha os campos/)
-})
-
-test('VAP proposal edit screen keeps revision controls on semantic surfaces', () => {
-  assert.match(vapProposalsEditSource, /class="ds-panel overflow-hidden"/)
-  assert.match(vapProposalsEditSource, /data-template="form"/)
-  assert.match(vapProposalsEditSource, /<PageHeader/)
-  assert.match(vapProposalsEditSource, /<NextStepBar>/)
-  assert.doesNotMatch(vapProposalsEditSource, /saveDraft|quickItems|nextProposalNo \}\}/)
-  assert.match(vapProposalsEditSource, /class="ds-field"/)
-  assert.match(vapProposalsEditSource, /class="ds-checkbox"/)
-  assert.match(vapProposalsEditSource, /class="ds-table-action/)
-  assert.match(vapProposalsEditSource, /vap_proposals\.form\.update_error/)
-  assert.match(vapProposalsEditSource, /import \{ trans \} from 'laravel-vue-i18n'/)
-  assert.match(vapProposalsEditSource, /const proposalOptionFromApi =/)
-  assert.match(vapProposalsEditSource, /\.\.\.proposalOptionFromApi\(result, 'Matriz'\)/)
-  assert.match(vapProposalsEditSource, /\.\.\.proposalOptionFromApi\(result, 'Parâmetro'\)/)
-  assert.doesNotMatch(vapProposalsEditSource, /proposal-editor-shell|<style scoped>|v-motion/)
-  assert.doesNotMatch(vapProposalsEditSource, /border-\[#|bg-\[#|text-\[#|focus:ring-\[#|focus:border-\[#|bg-gradient-to-r/)
-  assert.doesNotMatch(vapProposalsEditSource, /Resposta inválida|Não foi possível|Cópia|Clique novamente|A proposta deve|Preencha os campos/)
+test('both proposal routes render the same semantic editor and preserve separate server actions', () => {
+  for (const page of [vapProposalsCreateSource, vapProposalsEditSource]) {
+    assert.match(page, /import ProposalEditor from '@\/Components\/documents\/ProposalEditor\.vue'/)
+    assert.match(page, /<ProposalEditor v-bind="\$props" \/>/)
+    assert.match(page, /defineProps\(\['proposalDate', 'templates', 'units', 'standards'/)
+  }
+  assert.match(vapProposalsCreateSource, /'customers', 'departments', 'selectedTemplateId'/)
+  assert.match(vapProposalsEditSource, /'proposal', 'revision'/)
+  for (const id of ['warehouses', 'lab-codes', 'matrixes', 'parameters', 'lab-code-parameters']) {
+    assert.ok(proposalEditorSource.includes("'vap-proposals.options." + id + "'"))
+  }
+  assert.match(proposalEditorSource, /useCustomerSiteOptions\(form, 'customer_id', 'warehouse_id'/)
+  assert.match(proposalEditorSource, /loadSelectOptions\(route\(source\), query, set/)
+  assert.match(proposalEditorSource, /form\.transform\(proposalPayload\)/)
+  assert.match(proposalEditorSource, /proposalPreview\(form\.items\)/)
+  assert.match(proposalEditorSource, /form\.post\(route\('vap-proposals\.store'\)/)
+  assert.match(proposalEditorSource, /form\.put\(route\('vap-proposals\.update', record\.id\)/)
+  assert.match(proposalEditorSource, /v-model="form\.revision_reason"/)
+  assert.match(proposalEditorSource, /vap_proposals\.form\.update_error/)
+  assert.match(proposalEditorSource, /<DocumentPreview/)
+  assert.match(proposalEditorSource, /class="ds-panel overflow-hidden"/)
+  assert.match(proposalEditorSource, /data-template="form"/)
+  assert.match(proposalEditorSource, /<PageHeader/)
+  assert.match(proposalEditorSource, /<NextStepBar>/)
+  assert.doesNotMatch(proposalEditorSource, /saveDraft|quickItems|nextProposalNo \}\}/)
+  assert.match(proposalEditorSource, /class="ds-field"/)
+  assert.match(proposalEditorSource, /class="ds-checkbox"/)
+  assert.match(proposalEditorSource, /class="ds-table-action/)
+  assert.match(proposalEditorSource, /vap_proposals\.form\.save_error/)
+  assert.match(proposalEditorSource, /import \{ trans \} from 'laravel-vue-i18n'/)
+  assert.doesNotMatch(proposalEditorSource, /proposal-editor-shell|<style scoped>|v-motion/)
+  assert.doesNotMatch(proposalEditorSource, /border-\[#|bg-\[#|text-\[#|focus:ring-\[#|focus:border-\[#|bg-gradient-to-r/)
+  assert.doesNotMatch(proposalEditorSource, /Resposta inválida|Não foi possível|Cópia|Clique novamente|A proposta deve|Preencha os campos/)
 })
 
 test('commercial document indexes use shared hero surfaces and localized copy', () => {
@@ -1465,8 +1604,10 @@ test('commercial document indexes use shared hero surfaces and localized copy', 
     assert.doesNotMatch(source, /<br>/)
   }
 
-  assert.match(invoicesIndexSource, /combobox-enhanced/)
-  assert.match(invoicesIndexSource, /class="ds-field-label"/)
+  const payment = readFileSync(new URL('../../resources/js/Components/documents/InvoicePaymentDialog.vue', import.meta.url), 'utf8')
+  assert.match(invoicesIndexSource, /<InvoicePaymentDialog v-if="paymentRecord"/)
+  assert.match(payment, /Components\/combobox\.vue/)
+  assert.match(payment, /<Combobox [^>]*title-label="Forma de pagamento"/)
   assert.match(invoicesIndexSource, /class="ds-table-action"/)
   assert.match(invoicesIndexSource, /const invoiceFilterOptions =/)
   assert.match(invoicesIndexSource, /id: 'unpaid'/)
@@ -1478,21 +1619,47 @@ test('commercial document indexes use shared hero surfaces and localized copy', 
 })
 
 test('commercial document create screens use the compact LIMS form language', () => {
+  assert.match(invoicesCreateSource, /<CommercialDocumentForm invoice :categories="categories"/)
+  assert.match(quotesCreateSource, /<CommercialDocumentForm :copy="copy"/)
+  const sharedForm = readFileSync(new URL('../../resources/js/Components/documents/CommercialDocumentForm.vue', import.meta.url), 'utf8')
+  const picker = readFileSync('resources/js/Components/documents/OpenInvoicePicker.vue', 'utf8')
   const commercialCreateScreens = [
-    invoicesCreateSource,
-    quotesCreateSource,
+    sharedForm,
     creditNotesCreateSource,
     receiptsCreateSource,
   ]
 
   for (const source of commercialCreateScreens) {
     assert.match(source, /class="pl-page commercial-document-page commercial-document-create space-y-5"/)
-    assert.match(source, /<PageHeader :trail="\[\{ title: '[^']+', url: route\('\w+\.index'\) \}, \{ title: 'Novo documento' \}\]"/)
+    if (source === sharedForm) assert.match(source, /<PageHeader :trail=.*route\(section \+ '\.index'\).+:title="title"/)
+    else assert.match(source, /<PageHeader :trail="\[\{ title: '[^']+', url: route\('\w+\.index'\) \}, \{ title: 'Novo documento' \}\]"/)
     assert.match(source, /class="ds-panel commercial-document-section/)
-    assert.match(source, /class="commercial-document-command/)
+    if (source === sharedForm) {
+      assert.match(source, /<aside [^>]+aria-labelledby="amount-heading"/)
+      assert.match(source, /<button type="submit"[^>]+:disabled="!!missing \|\| busy \|\| \(saved && !form.isDirty\)"/)
+    } else if (source === receiptsCreateSource) {
+      assert.match(source, /<aside [^>]+aria-labelledby="receipt-summary"/)
+      assert.match(source, /<button type="submit"[^>]+:disabled="!!missing \|\| form.processing"/)
+      assert.match(source, /receiptPreview\(form.items\)/)
+      assert.match(picker, /:load-options="loadInvoices"/)
+      assert.match(source, /receiptPayload/)
+      assert.doesNotMatch(source, /getInvoiceData|parseFloat|toFixed|form.put\(/)
+    } else {
+      assert.match(source, /<aside [^>]+aria-labelledby="credit-summary"/)
+      assert.match(source, /<button type="submit"[^>]+:disabled="!!missing \|\| form.processing"/)
+      assert.match(source, /creditPreview\(invoice.value, form\)/)
+      assert.match(source, /creditPayload/)
+      assert.match(source, /invoice.can_cancel/)
+      assert.doesNotMatch(source, /getInvoiceData|parseFloat|toFixed|form.put\(/)
+    }
     assert.match(source, /class="ds-field/)
     assert.match(source, /class="ds-button ds-button-primary/)
-    assert.match(source, /useCommercialDocumentOptions/)
+    if (source === sharedForm) assert.match(source, /useCommercialDocumentOptions/)
+    else {
+      assert.match(source, /<OpenInvoicePicker .*:form="form"/)
+      assert.match(picker, /useCustomerSiteOptions\(form\)/)
+      assert.match(picker, /'receipts.create' : 'creditnotes.create'/)
+    }
     // Options come from the shared loader; only approved quote lines are prepared from source results.
     assert.doesNotMatch(source, /results\.map\((?!prepareQuoteLine\))/)
     assert.doesNotMatch(source, /bg-white rounded-xl shadow-sm|rounded-2xl|space-y-8/)
@@ -1500,6 +1667,7 @@ test('commercial document create screens use the compact LIMS form language', ()
 
   assert.match(commercialDocumentSurfaceSource, /background: var\(--ds-panel-raised\)/)
   assert.match(commercialDocumentSurfaceSource, /border-radius: 0;/)
+  assert.doesNotMatch(commercialDocumentSurfaceSource, /transition-property:[^;]*\bcolor\b/)
   assert.doesNotMatch(commercialDocumentSurfaceSource, /border-radius: 0\.\d/)
   assert.doesNotMatch(commercialDocumentSurfaceSource, /#fffdf7|#ded3bf|0 18px 55px|border-radius: 1rem/)
   assert.match(commercialDocumentOptionsSource, /Array\.isArray\(payload\?\.data\)/)
@@ -1508,8 +1676,11 @@ test('commercial document create screens use the compact LIMS form language', ()
 
 test('commercial document edit screens avoid legacy motion and native field styling', () => {
   const financialObservationSource = readFileSync(new URL('../../resources/js/Components/documents/FinancialObservationForm.vue', import.meta.url), 'utf8')
+  const quoteEditor = readFileSync(new URL('../../resources/js/Components/documents/CommercialDocumentForm.vue', import.meta.url), 'utf8')
+  assert.match(quotesEditSource, /<CommercialDocumentForm v-else :key="record.id" :record="record"/)
+  assert.doesNotMatch(quotesEditSource, /fetch|useForm|v-model/)
   const commercialEditScreens = [
-    quotesEditSource,
+    quoteEditor,
     financialObservationSource,
   ]
 
@@ -1520,13 +1691,16 @@ test('commercial document edit screens avoid legacy motion and native field styl
 
   for (const source of commercialEditScreens) {
     assert.match(source, /class="ds-field/)
-    assert.match(source, /class="ds-field-label"/)
+    assert.match(source, /class="ds-field-label"|<BaseInput [^>]+label=/)
     assert.match(source, /class="ds-button ds-button-primary/)
     assert.doesNotMatch(source, /v-motion|focus:ring-ft-orange|focus:border-ft-orange|focus:border-indigo|focus:ring-orange|focus:ring-blue/)
     assert.doesNotMatch(source, /Registrar Item|>Registrar<|observações sobre o artigo|Itens associados à factura:/)
     assert.doesNotMatch(source, /class="block w-full rounded-md border-0 py-1\.5|class="block w-full border-0/)
   }
-  assert.match(quotesEditSource, /class="ds-table-action/)
+  assert.match(quoteEditor, /<PageHeader/)
+  assert.match(quoteEditor, /:aria-label="'Remover artigo '/)
+  assert.match(quoteEditor, /Adicionar artigo/)
+  assert.match(quoteEditor, /:aria-label="'Corrigir metadados do artigo '/)
 })
 
 test('quality certificate release workflow uses controlled dossier surfaces', () => {
@@ -1545,6 +1719,9 @@ test('quality certificate release workflow uses controlled dossier surfaces', ()
   // The queue: state cells, bounded search, archive behind a confirmation with real verbs.
   assert.match(qualityCertificatesIndexSource, /<PageHeader/)
   assert.match(qualityCertificatesIndexSource, /<StateCells/)
+  assert.match(qualityCertificatesIndexSource, /v-else-if="certificate.withdrawn"/)
+  assert.match(qualityCertificatesShowSource, /v-if="!release.withdrawn"/)
+  assert.equal(qualityCertificatesShowSource.match(/v-if="pdfUrl" :href="pdfUrl"/g)?.length, 2)
   assert.match(qualityCertificatesIndexSource, /<confirm-dialog/)
   assert.match(qualityCertificatesIndexSource, /method: restoring \? "patch" : "delete"/)
   assert.doesNotMatch(qualityCertificatesIndexSource, /qualitycertificates\.create/)
@@ -1571,6 +1748,13 @@ test('quality certificate release workflow uses controlled dossier surfaces', ()
   assert.match(validationModalSource, /role="switch"/)
   assert.match(validationModalSource, /approve_on_behalf_of/)
   assert.match(validationModalSource, /signed_by_user_id/)
+  assert.match(validationModalSource, /form\.signed_by_user_id = \$event\?\.value \?\? null/)
+  assert.match(validationModalSource, /:options="validators"/)
+  assert.doesNotMatch(validationModalSource, /users\/getUser|formatDate\(/)
+  assert.match(validationModalSource, /<DialogTitle as="h2"/)
+  assert.match(validationModalSource, /release\.blocking_reason/)
+  assert.match(validationModalSource, /v-if="validated" :href="route\('qualitycertificates\.iso-revisions.index'/)
+  assert.match(validationModalSource, /v-if="ready"\s+type="submit"/)
   assert.match(validationModalSource, /:disabled="form\.processing \|\| !ready/)
 })
 
@@ -1584,8 +1768,6 @@ test('quality certificate ISO revision workflow uses controlled audit surfaces',
   ]
   const revisionWorkflowSources = [
     ...revisionPageSources,
-    isoRevisionCreateModalSource,
-    isoRevisionComparisonModalSource,
     isoRevisionRestoreModalSource,
   ]
 
@@ -1598,14 +1780,19 @@ test('quality certificate ISO revision workflow uses controlled audit surfaces',
     assert.doesNotMatch(source, /ModuleHero|ModuleCard|commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|from-blue-|from-purple-|from-gray-50|to-gray-100|border-gray-300|bg-white|bg-slate|border-slate|text-slate|shadow-sm|#143d37|#d9b05f|#fffdf7|#ded3bf|v-motion|<style|confirm\(|alert\(|axios|console\.error|console\.log|window\.open/)
   }
 
-  assert.doesNotMatch(isoRevisionManagerSource, /ModuleHero|ModuleCard|commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|v-motion|<style/)
 
   assert.match(isoRevisionIndexSource, /const activeRevision = computed/)
+  assert.equal(isoRevisionIndexSource.match(/v-model="selectedRevisions"/g)?.length, 1)
+  assert.equal(isoRevisionIndexSource.match(/:disabled="selectedRevisions.length >= 2 && !selectedRevisions.includes\(revision.id\)"/g)?.length, 1)
+  assert.doesNotMatch(isoRevisionIndexSource, /pointer-events-none|toggleRevision/)
+  assert.match(isoRevisionCreateSource, /<label :for="'include-field-' \+ field.name"/)
+  assert.match(isoRevisionCreateSource, /<CheckboxInput\s+:id="'include-field-' \+ field.name"/)
+  assert.equal(isoRevisionCreateSource.match(/:aria-label="'Novo valor de ' \+ field.label"/g)?.length, 1)
   assert.match(isoRevisionIndexSource, /const revisionMetrics = computed/)
   assert.match(isoRevisionIndexSource, /RestoreRevisionModal/)
   assert.match(isoRevisionIndexSource, /qualitycertificates\.iso-revisions\.compare-two/)
 
-  assert.match(isoRevisionCreateSource, /const fieldDefinitions = computed/)
+  assert.match(isoRevisionCreateSource, /const fieldDefinitions = \[/)
   assert.match(isoRevisionCreateSource, /const workflowSteps = computed/)
   assert.match(isoRevisionCreateSource, /qualitycertificates\.iso-revisions\.store/)
 
@@ -1617,15 +1804,23 @@ test('quality certificate ISO revision workflow uses controlled audit surfaces',
   assert.match(isoRevisionCompareSource, /const flattenedDifferences = computed/)
   assert.match(isoRevisionCompareSource, /iso-revisions\.export-comparison/)
 
-  assert.match(isoRevisionAuditTrailSource, /const filteredLogs = computed/)
+  assert.match(isoRevisionAuditTrailSource, /form\.transform[\s\S]*\.get\(url/)
+  assert.match(isoRevisionAuditTrailSource, /v-for="log in logs.data"/)
+  for (const source of [isoRevisionAuditTrailSource, isoRevisionIndexSource]) {
+    assert.doesNotMatch(source, /complianceRate|compliance_rate|Conformidade documental/)
+    assert.match(source, /:current_page="(logs|revisions)\.current_page"/)
+  }
+  for (const source of [isoRevisionRestoreModalSource, isoRevisionCreateSource]) {
+    assert.match(source, /approved_by_id: actor.id/)
+    assert.match(source, /\.\.\.props.revisionAccess/)
+    assert.doesNotMatch(source, /v-model="form\.approved_by_id"|validated_by:/)
+  }
+  for (const path of ['ISORevisionManager', 'Partials/ComparisonModal', 'Partials/CreateRevisionModal']) {
+    assert.equal(existsSync(new URL('../../resources/js/Pages/QualityCertificates/ISORevisions/' + path + '.vue', import.meta.url)), false)
+  }
   assert.match(isoRevisionAuditTrailSource, /const auditMetrics = computed/)
-  assert.match(isoRevisionAuditTrailSource, /<Pagination :links="logs\.links"/)
+  assert.match(isoRevisionAuditTrailSource, /<Pagination[^>]+:links="logs\.links"/)
 
-  assert.match(isoRevisionManagerSource, /import RevisionIndex from "\.\/Index\.vue"/)
-  assert.match(isoRevisionManagerSource, /<RevisionIndex/)
-  assert.match(isoRevisionCreateModalSource, /qualitycertificates\.iso-revisions\.store/)
-  assert.match(isoRevisionComparisonModalSource, /router\.visit/)
-  assert.match(isoRevisionComparisonModalSource, /qualitycertificates\.iso-revisions\.compare-two/)
   assert.match(isoRevisionRestoreModalSource, /const restorableFields/)
   assert.match(isoRevisionRestoreModalSource, /value="CORRECTION"/)
   assert.match(isoRevisionRestoreModalSource, /value="REGULATORY"/)
@@ -1653,34 +1848,32 @@ test('validation and process progress components follow the shared contract', ()
 test('authentication keeps the login action above marketing content on mobile', () => {
   assert.match(staffLoginSource, /<AuthExperienceShell/)
   assert.match(staffLoginSource, /eyebrow="Área interna"/)
-  assert.match(staffLoginSource, /class="ds-field"/)
-  assert.match(staffLoginSource, /ds-button ds-button-primary/)
   assert.match(staffLoginSource, /brandLoginHeadline/)
-  assert.match(staffLoginSource, /route\('passkeys\.login'\)/)
-  assert.doesNotMatch(staffLoginSource, legacyWarmPalettePattern)
+  assert.match(staffLoginSource, /<LoginForm :status="status"/)
+  assert.match(staffLoginSource, /route\('auth.redirect', provider.service\)/)
   assert.doesNotMatch(staffLoginSource, /<style scoped>|rounded-\[2rem\]/)
-
   assert.match(portalLoginSource, /<AuthExperienceShell/)
   assert.match(portalLoginSource, /mode="portal"/)
-  assert.match(portalLoginSource, /class="mt-7 space-y-5"/)
-  assert.match(portalLoginSource, /class="ds-field"/)
-  assert.match(portalLoginSource, /ds-button ds-button-primary/)
-  assert.match(portalLoginSource, /startAuthentication/)
+  assert.match(portalLoginSource, /<LoginForm portal :status="status"/)
   assert.match(portalLoginSource, /Portal do cliente/)
-  assert.doesNotMatch(portalLoginSource, /gestlab\.pages\.portal_login|commercialDocumentThemeClasses/)
-  assert.doesNotMatch(portalLoginSource, /bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|bg-slate|border-slate|text-slate|shadow-sm/)
-  assert.doesNotMatch(portalLoginSource, legacyWarmPalettePattern)
-
+  assert.match(loginFormSource, /class="space-y-5"/)
+  assert.match(loginFormSource, /class="ds-field"/)
+  assert.match(loginFormSource, /ds-button ds-button-primary/)
+  assert.match(loginFormSource, /startAuthentication/)
+  assert.match(loginFormSource, /route\('passkeys\.login'\)/)
+  assert.match(loginFormSource, /route\('login\.store'\)/)
+  assert.match(loginFormSource, /passkeyResponse.value = JSON.stringify\(assertion\)\s*await nextTick\(\)\s*passkeyLoginForm.value\?\.submit/)
+  assert.match(loginFormSource, /role="alert"/)
+  for (const source of [staffLoginSource, portalLoginSource, loginFormSource, authExperienceShellSource]) {
+    assert.doesNotMatch(source, legacyWarmPalettePattern)
+    assert.doesNotMatch(source, /gestlab\.pages\.portal_login|commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|bg-slate|border-slate|text-slate|shadow-sm/)
+  }
   assert.match(authExperienceShellSource, /class="auth-canvas min-h-dvh"/)
-  assert.match(authExperienceShellSource, /<div class="auth-sheet">/)
-  assert.match(authExperienceShellSource, /<section class="auth-form">[\s\S]*<ol class="auth-trace"/)
-  assert.match(authExperienceShellSource, /<MotionConfig reduced-motion="user">/)
-  assert.match(authExperienceShellSource, /<span v-if="accent" class="auth-title-accent">/)
-  assert.doesNotMatch(authExperienceShellSource, /buildBrandingCssVariables/)
-  assert.match(authExperienceShellSource, /brandInitials/)
-  assert.match(staffLoginSource, /accent="Entrar\."/)
-  assert.doesNotMatch(authExperienceShellSource, legacyWarmPalettePattern)
-  assert.doesNotMatch(authExperienceShellSource, /rounded-\[2rem\]|radial-gradient/)
+  assert.match(authExperienceShellSource, /<section class="auth-form"[\s\S]*<slot \/>[\s\S]*<aside class="auth-visual"/)
+  assert.match(authExperienceShellSource, /branding.portal_enabled !== false/)
+  assert.match(authExperienceShellSource, /class="auth-title" id="auth-title"/)
+  assert.match(authExperienceShellSource, /:aria-label="brandLabName \+ ' · Página inicial'"/)
+  assert.doesNotMatch(authExperienceShellSource, /buildBrandingCssVariables|motion\.li|RevealGroup|radial-gradient/)
 })
 
 test('portal and dashboard shortcuts share the LIMS product surfaces', () => {
@@ -1703,11 +1896,13 @@ test('portal and dashboard shortcuts share the LIMS product surfaces', () => {
 })
 
 test('laboratory workbench shows only the active laboratory operation', () => {
-  assert.match(workbenchSource, /<h1 id="today-title" class="pl-d0">Hoje<\/h1>/)
-  assert.match(workbenchSource, /Só \{\{ lab\.name \}\}/)
+  assert.match(workbenchSource, /<h1 id="today-title" class="pl-d1">Hoje<\/h1>/)
+  assert.match(workbenchSource, /<strong>\{\{ lab\.name \}\}/)
   assert.match(workbenchSource, /Na sua bancada/)
   assert.match(workbenchSource, /Encontrar materiais na rede/)
-  assert.match(workbenchSource, /nenhum dado de outros laboratórios é mostrado/)
+  assert.match(workbenchSource, /<PendingLaboratory v-if="!lab"/)
+  assert.match(readFileSync(new URL('../../resources/js/Components/PendingLaboratory.vue', import.meta.url), 'utf8'), /nenhum dado de outros laboratórios é mostrado/)
+  assert.match(layoutSource, /route\('analytics\.board'\), show: Boolean\(activeLab\.value\)/)
   assert.doesNotMatch(workbenchSource, /dashboard\.export|Recebível em aberto|Fornecedores sob observação/)
 })
 
@@ -1720,11 +1915,22 @@ test('shared customer dossier labels laboratory data without implying unavailabl
 test('laboratory metrics use a period-filtered throughput control surface', () => {
   assert.match(metricsIndexSource, /<PageHeader title="Indicadores laboratoriais"/)
   assert.match(metricsIndexSource, /class="ds-panel overflow-hidden"/)
-  assert.match(metricsIndexSource, /<date-picker/)
+  assert.match(metricsIndexSource, /<DateRangePicker v-model="query.date"/)
+  const dateRange = readFileSync(new URL('../../resources/js/Components/base/DateRangePicker.vue', import.meta.url), 'utf8')
+  assert.match(dateRange, /:max="modelValue\?\.end"/)
+  assert.match(dateRange, /:min="modelValue\?\.start"/)
   assert.match(metricsIndexSource, /route\('metrics\.index'\)/)
   assert.match(metricsIndexSource, /route\('analysis\.index'\)/)
   assert.match(metricsIndexSource, /const completionRate = computed/)
-  assert.match(metricsIndexSource, /currency: 'AOA'/)
+  assert.match(metricsIndexSource, /formatCurrency\(total_invoice_amount\)/)
+  assert.match(readFileSync(new URL('../../resources/js/Utils/presentation.mjs', import.meta.url), 'utf8'), /currency: 'AOA'/)
+  assert.match(metricsIndexSource, /v-if="total_invoice_amount != null"/)
+  assert.match(metricsIndexSource, /formatQuantity\(measured_records\)/)
+  assert.match(metricsIndexSource, /v-if="hasPermission\('view_analysis'\)"/)
+  assert.match(metricsIndexSource, /@click="query.date = monthRange\(item.month\)"/)
+  assert.match(metricsIndexSource, /Últimos 30 dias/)
+  assert.match(metricsIndexSource, /label: 'Canceladas'/)
+  assert.match(readFileSync(new URL('../../resources/js/Pages/Analytics/Board.vue', import.meta.url), 'utf8'), /v-if="datasetByKey.samples" :href="route\('metrics.index'\)"/)
   assert.match(metricsIndexSource, /Math\.max\(0, total\.value - finalized\.value - pending\.value\)/)
   assert.doesNotMatch(metricsIndexSource, /commercialDocumentThemeClasses|ModuleHero|ModuleCard|href="#"|<svg|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|from-blue-|from-purple-|bg-blue-900|border-gray-300|bg-white|bg-slate|border-slate|text-slate|shadow-(sm|lg|xl|2xl)|v-motion|<style|console\.log|alert\(|confirm\(/)
 })
@@ -1764,7 +1970,17 @@ test('customer portal overview and document libraries use compact traceable appl
   assert.match(portalDashboardSource, /const metricCards = computed/)
   assert.match(portalDashboardSource, /Pedidos recentes/)
   assert.match(portalDashboardSource, /Documentos da conta/)
-  assert.match(portalServicesSource, /function serviceIcon/)
+  assert.match(portalServicesSource, /:is="icons\[service\.icon\]"/)
+  for (const source of [portalDashboardSource, portalServicesSource]) {
+    assert.match(source, /route\('portal\.requests\.index', \{ service: service\.type, new: 1 \}\)/)
+    assert.doesNotMatch(source, /title: service\.title/)
+  }
+  assert.match(portalServicesSource, /aria-label="Escolher serviço"/)
+  assert.match(portalServicesSource, /Histórico de pedidos/)
+  assert.doesNotMatch(portalRequestsSource, /request_type: props\.query\?\.request_type \|\| props\.prefill/)
+  assert.match(portalRequestsSource, /service_catalog\.find\(service => service\.type === type\)\?\.label/)
+  assert.match(appCss, /@layer base \{\s+\.dark :where\(\.text-gray-900[\s\S]*color: var\(--pl-fg\) !important/)
+  assert.match(appCss, /text-blue-900[\s\S]*color: var\(--pl-accent-text\) !important/)
   assert.match(portalProfileSource, /Contacto e local/)
   assert.match(portalCollectionsSource, /const metrics = computed/)
   assert.match(portalCollectionsSource, /trackingClass/)
@@ -1914,8 +2130,9 @@ test('sample intake console uses accessioning and destruction-control surfaces',
   assert.match(vapSamplesIndexSource, /const flash = computed\(\(\) => page\.props\.flash \|\| \{\}\)/)
   assert.match(vapSamplesIndexSource, /const form = useForm\(/)
   assert.match(vapSamplesIndexSource, /const discardForm = useForm\(/)
-  assert.match(vapSamplesIndexSource, /@submit\.prevent="editingSample\.id \? updateSample\(\) : submitSample\(\)"/)
-  assert.match(vapSamplesIndexSource, /@submit\.prevent="submitDiscard"/)
+  assert.match(vapSamplesIndexSource, /@submit\.prevent="manualBatchMode \? addCurrentSampleToManualQueue\(\) : submitSample\(\)"/)
+  assert.match(vapSamplesIndexSource, /@submit\.prevent="confirmingDiscard = true"/)
+  assert.match(vapSamplesIndexSource, /<ConfirmDialog v-if="confirmingDiscard && selectedSample"[\s\S]*?@confirmed="submitDiscard"/)
   assert.doesNotMatch(vapSamplesIndexSource, /ModuleHero|ModuleCard|bg-gradient-to|rounded-3xl|rounded-2xl|from-blue-|from-gray-50|to-gray-100|border-gray-300|bg-slate|border-slate|text-slate|shadow-sm|#143d37|#d9b05f|#fffdf7|#ded3bf/)
 })
 
@@ -1975,8 +2192,12 @@ test('analysis queue and result bench use controlled worklist surfaces', () => {
     assert.doesNotMatch(source, /alert\(|confirm\(|console\.|<style|bg-gradient-to|rounded-\[/)
   }
 
-  assert.match(analysisIndexSource, /const queueMetrics = computed/)
-  assert.match(analysisIndexSource, /const resultActions = \[/)
+  assert.match(analysisIndexSource, /aria-label="Etapas de análise"/)
+  assert.match(analysisIndexSource, /:aria-current="stage === item.value/)
+  assert.match(analysisIndexSource, /:create-action="false"/)
+  assert.match(analysisIndexSource, /\.\.\.props.query, \.\.\.filters, page: 1/)
+  assert.doesNotMatch(analysisIndexSource, /queueMetrics|Novo Registo|overflow-x-auto/)
+  assert.match(analysisIndexSource, /const resultActions = computed\(\(\) => \[/)
   assert.match(analysisIndexSource, /<VapTable/)
   assert.match(analysisIndexSource, /function requestConfirmation/)
   assert.match(analysisIndexSource, /function openAnalysis/)
@@ -2204,10 +2425,11 @@ test('quality governance registers use compact traceable tables', () => {
 test('application event automation uses an explicit event-template mapping table', () => {
   assert.match(applicationEventsIndexSource, /ds-/)
   assert.doesNotMatch(applicationEventsIndexSource, /ModuleHero|ModuleCard|commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|from-blue-|from-purple-|from-gray-50|to-gray-100|border-gray-300|bg-white|bg-slate|border-slate|text-slate|shadow-sm|#143d37|#d9b05f|#fffdf7|#ded3bf|v-motion|<style|confirm\(|alert\(|axios|console\.error|console\.log|window\.open|TransitionRoot|btn-primary|table-auto/)
-  assert.match(applicationEventsIndexSource, /route\("app-events\.sync"/)
-  assert.match(applicationEventsIndexSource, /route\("app-events\.associate"/)
-  assert.match(applicationEventsIndexSource, /selectedTemplates/)
-  assert.match(applicationEventsIndexSource, /Mapa evento-modelo/)
+  assert.match(applicationEventsIndexSource, /route\('admin\.notification-templates\.update', \{ key: selectedTemplate\.value\.key/)
+  assert.match(applicationEventsIndexSource, /route\('admin\.notification-templates\.destroy'/)
+  assert.match(applicationEventsIndexSource, /:aria-pressed="selectedKey === template.key"/)
+  assert.match(applicationEventsIndexSource, /:disabled="busy \|\| !canEdit"/)
+  assert.match(applicationEventsIndexSource, /v-model="form.email_template"/)
 })
 
 test('archived document workflow uses a shared evidence-retention form and register', () => {
@@ -2238,6 +2460,12 @@ test('contract guide workflow uses one traceable shipping and product form', () 
   assert.match(contractGuidesEditSource, /<ContractGuideForm :form="form"/)
   assert.match(contractGuideFormSource, /Produtos transportados/)
   assert.match(contractGuideFormSource, /Rastreabilidade mínima/)
+  assert.match(contractGuideFormSource, /:key="form\.customer_id\?\.value"/)
+  assert.match(contractGuideFormSource, /loadSelectOptions\(route\("warehouses\.getWarehouse"\), query, set, siteOption/)
+  assert.doesNotMatch(contractGuideFormSource, /fetch\(|loadRemoteOptions/)
+  for (const name of ['Cliente', 'Local do cliente', 'Produto', 'País de origem']) {
+    assert.ok(contractGuideFormSource.includes(`aria-label="${name}"`))
+  }
   assert.match(contractGuideFormSource, /type="date"/)
   assert.doesNotMatch(contractGuideFormSource, /confirm-dialog|console\.log|<svg/)
 })
@@ -2270,7 +2498,12 @@ test('customer portfolio uses a traceability-first directory, dossier, and share
   assert.match(customersEditSource, /form\.put\(route\("customers\.update"/)
   assert.match(customerFormSource, /loadSelectOptions/)
   assert.match(customerFormSource, /class="ds-field min-h-36 resize-y"/)
-  assert.match(customerSiteEditorSource, /route\("customers\.changePrimaryWarehouse"/)
+  assert.match(customersEditSource, /route\("customers\.changePrimaryWarehouse"/)
+  assert.match(customersEditSource, /sites.value.find\(site => site.is_primary\)/)
+  assert.match(customersEditSource, /<ConfirmDialog v-if="archive"/)
+  assert.match(customerSiteEditorSource, /:before-close="beforeClose"/)
+  assert.match(customerSiteEditorSource, /preserveState: true/)
+  assert.equal(customerSiteEditorSource.match(/<BaseInput v-model="form.\w+" label="[^"]+".*?:error="form.errors.\w+"/g)?.length, 14)
   assert.match(customerSiteEditorSource, /Correio electrónico de facturação/)
   assert.match(customersShowSource, /Execução laboratorial recente/)
   assert.match(customersShowSource, /Âmbito deste dossier/)
@@ -2301,6 +2534,10 @@ test('customer site registry uses controlled operational directory and dossier s
   assert.match(warehousesIndexSource, /show-customer-selector/)
   assert.match(warehousesIndexSource, /hasPermission\('add_warehouses'\)/)
   assert.match(warehousesIndexSource, /function executeBulkAction/)
+  assert.match(warehousesIndexSource, /:archive-handler="executeBulkAction"/)
+  assert.match(warehousesIndexSource, /action.submit\(restore \? 'patch' : 'delete'/)
+  assert.match(warehousesIndexSource, /'warehouses.restore' : 'warehouses.destroy'/)
+  assert.doesNotMatch(warehousesIndexSource, /router.get|warehouses.delete/)
   assert.match(warehousesShowSource, /Amostras recentes/)
   assert.match(warehousesShowSource, /Âmbito deste local/)
   assert.match(warehousesShowSource, /Sem amostras deste laboratório neste local/)
@@ -2308,7 +2545,7 @@ test('customer site registry uses controlled operational directory and dossier s
   assert.match(warehousesShowSource, /function sendPasswordResetEmail/)
   assert.match(warehousesShowSource, /passwordStrengthScore\.value === 4/)
   assert.doesNotMatch(warehousesShowSource, /props\.stats|props\.charts|Saúde da conta|Resumo financeiro/)
-  assert.match(customerSiteEditorSource, /async function loadCustomers/)
+  assert.match(customerSiteEditorSource, /loadSelectOptions\(route\("customers.getCustomer"\)/)
   assert.match(customerSiteEditorSource, /emit\("saved"\)/)
 })
 
@@ -2418,6 +2655,11 @@ test('profile catalog uses a controlled analytical composition workflow and doss
   assert.match(profileFormSource, /standards\/getStandard/)
   assert.match(profileFormSource, /resultcategories\/getResultCategory/)
   assert.match(profileFormSource, /formulas\/getFormula/)
+  for (const field of ['min-ref-value','max-ref-value','ref-val-origin','optimal-analysis-time','formula-id','standard-id']) {
+    assert.ok(profileFormSource.includes(':for="`profile-' + field + '-'))
+    assert.ok(profileFormSource.includes(':id="`profile-' + field + '-'))
+  }
+  assert.doesNotMatch(profileFormSource, /<label class="ds-field-label">/)
   assert.match(profileFormDataSource, /dilutions: normalizeTextCollection\(parameter\.dilutions\)/)
 
   assert.match(profilesShowSource, /Composição analítica/)
@@ -2538,7 +2780,14 @@ test('environmental monitoring uses controlled readings, limits, and pagination'
   assert.match(environmentalConditionsIndexSource, /const measurementFields =/)
   assert.match(environmentalConditionsIndexSource, /const limitFields =/)
   assert.match(environmentalConditionsIndexSource, /class="ds-field"/)
-  assert.match(environmentalConditionsIndexSource, /<Pagination/)
+  assert.match(environmentalConditionsIndexSource, /<Pagination[^>]*preserve-state/)
+  assert.match(environmentalConditionsIndexSource, /v-model="form.reason"/)
+  assert.match(environmentalConditionsIndexSource, /v-model="archive.reason"/)
+  assert.match(environmentalConditionsIndexSource, /Histórico de alterações/)
+  assert.match(environmentalConditionsIndexSource, /Sem avaliação completa/)
+  assert.match(environmentalConditionsIndexSource, /revision: record\?\.revision/)
+  assert.match(environmentalConditionsIndexSource, /canArchive && !row.deleted_at/)
+  assert.match(environmentalConditionsIndexSource, /context_lab_id: props.contextLabId/)
   assert.match(environmentalConditionsIndexSource, /<ConfirmDialog/)
   assert.match(environmentalConditionsIndexSource, /hasPermission\("edit_temperatures"\)/)
   assert.doesNotMatch(environmentalConditionsIndexSource, /commercialDocumentThemeClasses|ModuleHero|ModuleCard|window\.confirm|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|from-blue-|from-purple-|bg-blue-900|border-gray-300|bg-white|bg-slate|border-slate|text-slate|shadow-(xl|2xl)|console\.log|alert\(|confirm\(/)
@@ -2582,6 +2831,9 @@ test('inventory delivery create and edit routes share one traceable dispatch for
   assert.match(inventoryDeliveriesEditSource, /form\.put\(route\("ideliveries\.update"/)
   assert.match(inventoryDeliveryFormSource, /class="ds-table-shell overflow-hidden"/)
   assert.match(inventoryDeliveryFormSource, /const validQuantityCount = computed/)
+  assert.match(inventoryDeliveryFormSource, /lg:col-span-12">\s+<div class="grid gap-4 sm:grid-cols-2">[\s\S]*?delivery-expected-date-[\s\S]*?delivery-actual-date-/)
+  const maintenance = readFileSync(new URL('../../resources/js/Pages/VAPMaintenance/Tasks/Index.vue', import.meta.url), 'utf8')
+  assert.match(maintenance, /flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">\s+<dt [^>]+>Vencimento/)
   assert.doesNotMatch(inventoryDeliveryFormSource, /const totalQuantity = computed/)
   assert.match(inventoryDeliveryFormSource, /:load-options="loadCustomers"/)
   assert.match(inventoryDeliveryFormSource, /:load-options="loadItems"/)
@@ -2662,7 +2914,10 @@ test('phytosanitary products use the governed reference catalog manager', () => 
   assert.match(phytosanitaryProductsIndexSource, /permission-key="phytosanitary_products"/)
   assert.match(phytosanitaryProductsIndexSource, /:supports-name="true"/)
   assert.match(phytosanitaryProductsIndexSource, /:supports-code="false"/)
-  assert.match(phytosanitaryProductsIndexSource, /openCreate/)
+  assert.match(phytosanitaryProductsIndexSource, /defineProps\(catalogProps\)/)
+  const catalogProps = readFileSync(new URL('../../resources/js/Components/catalogs/catalogProps.js', import.meta.url), 'utf8')
+  assert.match(catalogProps, /openCreate: \{ type: Boolean/)
+  assert.match(catalogProps, /initialRecord: \{ type: Object/)
   assert.doesNotMatch(phytosanitaryProductsIndexSource, /commercialDocumentThemeClasses|TransitionRoot|showDeleteConfirmationSlideover|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|bg-blue-900|border-gray-300|bg-white|bg-slate|border-slate|text-slate|shadow-(xl|2xl)|console\.log|alert\(|confirm\(/)
 })
 
@@ -2679,6 +2934,11 @@ test('proficiency workflows use compact LIMS monitoring and evidence surfaces', 
   }
 
   assert.match(proficiencyTestsIndexSource, /class="ds-modal-panel/)
+  assert.match(proficiencyTestsIndexSource, /<ProficiencyRoster/)
+  assert.match(proficiencyTestsIndexSource, /form\.transform\(roundPayload\)/)
+  assert.match(proficiencyTestsIndexSource, /<DialogTitle/)
+  assert.match(proficiencyTestsIndexSource, /onCleanup\(\(\) => window\.clearTimeout/)
+  assert.doesNotMatch(proficiencyTestsIndexSource, /<label class="ds-field-label">/)
   assert.match(proficiencyTestsIndexSource, /class="ds-table-row"/)
   assert.match(proficiencyTestsIndexSource, /form\.post\(route\('proficiency_tests\.store'/)
   assert.match(proficiencyTestsIndexSource, /:aria-pressed="filters\.filter === 'trashed'"/)
@@ -2686,9 +2946,16 @@ test('proficiency workflows use compact LIMS monitoring and evidence surfaces', 
   assert.match(proficiencyTestsIndexSource, /router\.post\(item\.links\.delete_path, \{ recordIds: \[item\.id\] \}/)
   assert.match(proficiencyTestsIndexSource, /router\.post\(item\.links\.restore_path, \{ recordIds: \[item\.id\] \}/)
   assert.match(proficiencyTestsShowSource, /class="ds-table-shell mt-4 overflow-x-auto"/)
-  assert.match(proficiencyTestsShowSource, /<fieldset :disabled="!canEdit"/)
+  assert.match(proficiencyTestsShowSource, /<fieldset :disabled="!canEdit \|\| busy"/)
   assert.match(proficiencyTestsShowSource, /form\.put\(route\('proficiency_tests\.results\.update'/)
   assert.match(proficiencyTestsShowSource, /importForm\.post\(route\('proficiency_tests\.results\.import'/)
+  assert.match(proficiencyTestsShowSource, /<ProficiencyRoster/)
+  assert.match(proficiencyTestsShowSource, /form\.transform\(roundPayload\)/)
+  assert.match(proficiencyTestsShowSource, /label="z-score global"/)
+  assert.match(proficiencyTestsShowSource, /onSuccess: refresh/)
+  assert.match(proficiencyTestsShowSource, /form\.isDirty \|\| form\.conflict/)
+  assert.doesNotMatch(proficiencyTestsShowSource, /ensureResultRows|ensureParticipantSeed/)
+  assert.ok(proficiencyTestsShowSource.indexOf('<ProficiencyRoster') < proficiencyTestsShowSource.indexOf('<PlanoChart'))
 })
 
 test('report studio and document manager use focused specialist workspaces', () => {
@@ -2706,7 +2973,7 @@ test('report studio and document manager use focused specialist workspaces', () 
   assert.match(reportStudiosIndexSource, /const filteredTemplates = computed/)
   assert.match(reportStudiosIndexSource, /v-if="studioWorkspaceView === 'library'"/)
   assert.match(reportStudiosIndexSource, /aria-label="Áreas do estúdio documental"/)
-  assert.match(reportStudiosIndexSource, /form\.delete\(route\('report-studios\.destroy'/)
+  assert.match(reportStudiosIndexSource, /archiveForm\.delete\(route\('report-studios\.destroy'/)
   assert.match(fileManagerIndexSource, /<div class="pl-page" data-template="page">/)
   assert.match(fileManagerIndexSource, /<PageHeader[\s\S]*?\{ title: 'Admin' \}, \{ title: 'Gestor documental' \}/)
   assert.match(fileManagerIndexSource, /data-testid="document-manager-overview"/)
@@ -2746,6 +3013,13 @@ test('trade certificate indexes share one controlled border-workflow register', 
   assert.match(tradeCertificateRegisterSource, /restoreUrl: \(\) => route\(`\$\{config\.value\.routePrefix\}\.restore`\)/)
   assert.match(tradeCertificateRegisterSource, /:archive-handler="archiveRecord"/)
   assert.match(tradeCertificateRegisterSource, /<ArchiveMutationFeedback/)
+  assert.match(tradeCertificateRegisterSource, /#cell-cert_no/)
+  assert.match(tradeCertificateRegisterSource, /#cell-country_origin/)
+  assert.match(tradeCertificateRegisterSource, /#cell-importer/)
+  assert.match(tradeCertificateRegisterSource, /#cell-exporter/)
+  assert.match(tradeCertificateRegisterSource, /#cell-date=.*formatDate\(value\)/)
+  assert.match(tradeCertificateRegisterSource, /props\.query\.filter === "trashed"/)
+  assert.doesNotMatch(tradeCertificateRegisterSource, /Certificado controlado|Activos nesta página/)
 })
 
 test('trade certificate details share one governed lifecycle surface', () => {
@@ -2846,19 +3120,28 @@ test('QMS compliance pages use application UI surfaces instead of legacy cards',
   assert.match(qmsIndexSource, /class="ds-button ds-button-primary/)
   assert.doesNotMatch(qmsIndexSource, /bg-gradient-to|rounded-3xl|rounded-\[2rem\]|bg-white\/10/)
 
-  assert.match(responsibilitiesIndexSource, /<PageHeader title="Matriz de responsabilidades"/)
-  assert.match(responsibilitiesIndexSource, /class="ds-card space-y-4 p-5/)
-  assert.match(responsibilitiesIndexSource, /class="ds-field"/)
-  assert.match(responsibilitiesIndexSource, /class="ds-checkbox"/)
-  assert.match(responsibilitiesIndexSource, /class="ds-button ds-button-danger/)
-  assert.doesNotMatch(responsibilitiesIndexSource, /commercialDocumentThemeClasses|rounded-3xl|rounded-2xl|bg-white p-6|bg-cyan-700/)
+  assert.match(qualityRegisterSource, /<PageHeader :title="title"/)
+  assert.match(qualityRegisterSource, /Matriz de responsabilidades/)
+  assert.match(qualityRegisterSource, /Registo de fontes de incerteza/)
+  assert.match(qualityRegisterSource, /class="ds-card"/)
+  assert.match(qualityRegisterSource, /class="ds-checkbox"/)
+  assert.match(qualityRegisterSource, /<ConfirmDialog v-if="archiving" title="Arquivar registo\?"/)
+  assert.match(qualityRegisterSource, /<template v-if="discard">/)
+  assert.match(qualityRegisterSource, /:inert="discard"/)
+  assert.match(qualityRegisterSource, /aria-describedby="discard-question"/)
+  assert.match(qualityRegisterSource, /class="ds-button ds-button-danger"/)
+  assert.match(qualityRegisterSource, /:disabled="form.processing/)
+  assert.match(qualityRegisterSource, /v-if="canManage"/)
+  assert.match(qualityRegisterSource, /context_lab_id: record.lab_id, revision: record.revision/)
+  assert.match(qualityRegisterSource, /context_lab_id: editingLab/)
+  assert.match(qualityRegisterSource, /label="Em vigor até" type="date" :min="form.effective_from"/)
+  assert.match(qualityRegisterSource, /:error="form.errors.source_type"/)
+  assert.match(qualityRegisterSource, /form.hasErrors.*role="alert"/)
+  assert.doesNotMatch(qualityRegisterSource, /commercialDocumentThemeClasses|rounded-3xl|rounded-2xl|bg-white p-6|bg-cyan-700|gradient/)
+  for (const control of qualityRegisterSource.match(/<Base(?:Select|Input|Textarea)\b[^>]+>/g)) {
+    assert.match(control, /\b(?:aria-)?label=/)
+  }
 
-  assert.match(uncertaintySourcesIndexSource, /<PageHeader title="Registo de fontes de incerteza"/)
-  assert.match(uncertaintySourcesIndexSource, /class="ds-card space-y-4 p-5/)
-  assert.match(uncertaintySourcesIndexSource, /class="ds-field"/)
-  assert.match(uncertaintySourcesIndexSource, /class="ds-checkbox"/)
-  assert.match(uncertaintySourcesIndexSource, /class="ds-button ds-button-danger/)
-  assert.doesNotMatch(uncertaintySourcesIndexSource, /commercialDocumentThemeClasses|rounded-3xl|rounded-2xl|bg-white p-6|bg-cyan-700/)
 })
 
 test('inventory balance and movement pages use controlled LIMS register patterns', () => {
@@ -2940,12 +3223,12 @@ test('personal notifications use a compact operational inbox', () => {
 test('Fortify authentication flows share a focused application shell', () => {
   const authenticationSources = [
     authExperienceShellSource,
-    authRegisterSource,
-    authForgotPasswordSource,
-    authResetPasswordSource,
-    authVerifyEmailSource,
-    authConfirmPasswordSource,
-    authTwoFactorChallengeSource,
+    authRegisterSource + passwordFormSource,
+    authForgotPasswordSource + passwordFormSource,
+    authResetPasswordSource + passwordFormSource,
+    authVerifyEmailSource + verificationFormSource,
+    authConfirmPasswordSource + passwordFormSource,
+    authTwoFactorChallengeSource + twoFactorFormSource,
   ]
 
   for (const source of authenticationSources) {
@@ -2954,33 +3237,62 @@ test('Fortify authentication flows share a focused application shell', () => {
   }
 
   assert.match(authExperienceShellSource, /brandLabName/)
-  assert.match(authRegisterSource, /form\.post\('\/register'/)
-  assert.match(authForgotPasswordSource, /form\.post\('\/forgot-password'/)
-  assert.match(authResetPasswordSource, /form\.post\('\/reset-password'/)
-  assert.match(authVerifyEmailSource, /form\.post\('\/email\/verification-notification'/)
-  assert.match(authConfirmPasswordSource, /form\.post\('\/user\/confirm-password'/)
-  assert.match(authTwoFactorChallengeSource, /form\.post\('\/two-factor-challenge'/)
-  assert.match(authTwoFactorChallengeSource, /autocomplete="one-time-code"/)
+  assert.match(authRegisterSource, /<PasswordForm purpose="register" :commitment="commitment"/)
+  assert.match(passwordFormSource, /endpoint: 'register\.store'/)
+  assert.match(passwordFormSource, /const action = route\(endpoint\)/)
+  assert.match(passwordFormSource, /name="terms" required/)
+  assert.match(passwordFormSource, /\{\{ commitment \}\}/)
+  for (const file of ['Register', 'Login2']) {
+    assert.equal(existsSync(new URL(`../../resources/js/Pages/PortalAuth/${file}.vue`, import.meta.url)), false)
+  }
+  assert.match(authForgotPasswordSource, /<PasswordForm purpose="request" :status="status"/)
+  assert.match(passwordFormSource, /endpoint: props\.portal \? 'portal\.password\.email' : 'password\.email'/)
+  assert.match(passwordFormSource, /form\.post\(action,/)
+  assert.match(passwordFormSource, /async function changeEmail\(\) \{\s+form\.email = ''\s+sent\.value = false/)
+  assert.match(passwordFormSource, /form\.password !== form\.password_confirmation/)
+  assert.match(passwordFormSource, /#recovery-status, #recovery-error/)
+  assert.match(passwordFormSource, /token: props.token, email: props.email/)
+  assert.doesNotMatch(passwordFormSource, /route\(\).params/)
+  assert.match(authResetPasswordSource, /<PasswordForm purpose="reset" :token="token" :email="email"/)
+  assert.match(passwordFormSource, /endpoint: props\.portal \? 'portal\.password\.update' : 'password\.update'/)
+  assert.match(authVerifyEmailSource, /<VerificationForm :status="status"/)
+  assert.match(verificationFormSource, /route\('verification\.send'\)/)
+  assert.match(verificationFormSource, /status === 'verification-link-sent'/)
+  assert.match(verificationFormSource, /route\('logout'\)/)
+  assert.match(authConfirmPasswordSource, /<PasswordForm purpose="confirm"/)
+  assert.match(passwordFormSource, /endpoint: props\.portal \? 'portal\.password\.confirm\.store' : 'password\.confirm\.store'/)
+  assert.match(authTwoFactorChallengeSource, /<TwoFactorForm \/>/)
+  assert.match(twoFactorFormSource, /route\('two-factor\.login\.store'\)/)
+  assert.match(twoFactorFormSource, /form\.reset\(\)\.clearErrors\(\)/)
+  assert.match(twoFactorFormSource, /autocomplete="one-time-code"/)
 })
 
 test('portal authentication flows preserve the portal guard and shared auth language', () => {
-  const portalAuthenticationSources = [portalLoginSource, portalRegisterSource, portalForgotPasswordSource, portalResetPasswordSource, portalVerifyEmailSource, portalConfirmPasswordSource, portalTwoFactorChallengeSource]
+  const portalAuthenticationSources = [portalLoginSource + loginFormSource, portalForgotPasswordSource + passwordFormSource, portalResetPasswordSource + passwordFormSource, portalVerifyEmailSource + verificationFormSource, portalConfirmPasswordSource + passwordFormSource, portalTwoFactorChallengeSource + twoFactorFormSource]
 
   for (const source of portalAuthenticationSources) {
-    assert.match(source, /<AuthExperienceShell[\s\S]*mode="portal"/)
+    if (/<(Password|Verification|TwoFactor)Form /.test(source)) {
+      assert.match(source, /<(Password|Verification|TwoFactor)Form portal /)
+      assert.match(source, /<AuthExperienceShell[\s\S]*:mode="portal \? 'portal' : 'staff'"/)
+    } else {
+      assert.match(source, /<AuthExperienceShell[\s\S]*mode="portal"/)
+    }
     assert.match(source, /ds-/)
     assert.doesNotMatch(source, /commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|from-blue-|from-purple-|bg-slate|border-slate|text-slate|shadow-sm|#143d37|#d9b05f|v-motion|<style|confirm\(|alert\(|axios|console\.error|console\.log/)
   }
 
-  assert.match(portalForgotPasswordSource, /route\('portal\.password\.email'/)
-  assert.match(portalLoginSource, /route\('portal\.login\.store'/)
-  assert.match(portalLoginSource, /route\('portal\.passkeys\.login'/)
-  assert.match(portalResetPasswordSource, /route\('portal\.password\.update'/)
-  assert.match(portalVerifyEmailSource, /route\('portal\.verification\.send'/)
-  assert.match(portalVerifyEmailSource, /route\('portal\.logout'/)
+  assert.match(portalForgotPasswordSource + passwordFormSource, /props\.portal \? 'portal\.password\.email'/)
+  assert.match(loginFormSource, /route\('portal\.login\.store'/)
+  assert.match(loginFormSource, /route\('portal\.passkeys\.login'/)
+  assert.match(portalResetPasswordSource + passwordFormSource, /props\.portal \? 'portal\.password\.update'/)
+  assert.match(verificationFormSource, /route\('portal\.verification\.send'/)
+  assert.match(verificationFormSource, /route\('portal\.logout'/)
+  assert.match(portalVerifyEmailSource, /<VerificationForm portal :status="status"/)
+  assert.match(verificationFormSource, /:href="portal \? route\('portal\.logout'\) : route\('logout'\)"/)
   assert.doesNotMatch(portalVerifyEmailSource, /route\('logout'/)
-  assert.match(portalConfirmPasswordSource, /route\('portal\.password\.confirm\.store'/)
-  assert.match(portalTwoFactorChallengeSource, /route\('portal\.two-factor\.login\.store'/)
+  assert.match(portalConfirmPasswordSource + passwordFormSource, /props\.portal \? 'portal\.password\.confirm\.store'/)
+  assert.match(portalTwoFactorChallengeSource, /<TwoFactorForm portal \/>/)
+  assert.match(twoFactorFormSource, /route\('portal\.two-factor\.login\.store'/)
 })
 
 test('staff messaging uses a searchable communication register and sectioned forms', () => {
@@ -3050,7 +3362,7 @@ test('boards use a compact operational work-management surface', () => {
   assert.match(cardListItemSource, /members\.slice\(0, 4\)/)
   assert.match(cardListItemSource, /UserGroupIcon/)
   assert.doesNotMatch(cardListSource, /rotate/)
-  assert.match(cardListItemModalSource, /<combobox/)
+  assert.match(cardListItemModalSource, /<Combobox/)
   assert.match(cardListItemModalSource, /class="ds-checkbox"/)
   assert.match(cardListItemModalSource, /router\.delete\(route\('cards\.destroy'/)
   assert.match(cardListItemModalSource, /<confirm-dialog/)
@@ -3111,7 +3423,7 @@ test('VAP laboratory directory uses organizational registry and dossier surfaces
   assert.match(vapLabSources[1], /<LabForm/)
   assert.match(vapLabSources[2], /<LabForm/)
   assert.match(vapLabSources[3], /lab\.technical_head/)
-  assert.match(vapLabSources[4], /<comboboxEnhanced/)
+  assert.match(vapLabSources[4], /<Combobox/)
   assert.match(vapLabSources[4], /router\.visit\(route\('vap-labs\.labs\.index'/)
 })
 
@@ -3169,18 +3481,41 @@ test('account settings use the Tailwind Plus divided settings-screen structure',
   assert.doesNotMatch(appBladeSource, /family=manrope/)
 })
 
+test('each app header reserves the logo space before the image loads', () => {
+  const brand = readFileSync(new URL('../../resources/js/Components/brand/BrandMark.vue', import.meta.url), 'utf8')
+  for (const source of [authExperienceShellSource, publicLandingSource, areaBarSource, portalLayoutSource]) {
+    assert.match(source, /<BrandMark\b[^>]+:src=/)
+    assert.doesNotMatch(source, /\/brand\/svg\/VAP_(Small|Master)/)
+  }
+  assert.match(brand, /<img v-if="src" :src="src" alt=""/)
+  assert.equal(brand.match(/<img [^>]*alt=""/g)?.length, 3)
+  assert.match(publicLandingSource, /:aria-label="brandName \+ ' · Página inicial'"/)
+  assert.match(areaBarSource, /class="pl-brand" :aria-label="[^"]*appName/)
+  assert.match(portalLayoutSource, /<BrandMark [^>]*\/>[\s\S]*sr-only sm:not-sr-only[\s\S]*{{ brandAppName }}/)
+  assert.match(brand, /aspect-ratio:\s*910\s*\/\s*385/)
+  assert.match(brand, /object-fit:\s*contain/)
+  assert.match(appCss, /\.auth-brand \.brand-mark[^{]*\{\s*max-width: 48px;/)
+  assert.match(publicLandingSource, /\.landing-logo \.brand-mark[^{]*\{\s*max-width: 48px;/)
+})
+
 test('public landing presents the LIMS as a professional laboratory control surface', () => {
   assert.equal(existsSync(publicLandingHero), true)
-  assert.match(publicLandingSource, /<picture class="[^"]*absolute[^"]*inset-0[^"]*">/)
+  assert.match(publicLandingSource, /<picture class="landing-photo">/)
   assert.match(publicLandingSource, /\/images\/lims-laboratory-hero\.webp/)
-  assert.match(publicLandingSource, /O LIMS para operações laboratoriais rastreáveis/)
+  assert.match(publicLandingSource, /Da recepção da amostra ao certificado/)
   assert.match(publicLandingSource, /class="[^"]*operations-readout[^"]*"/)
-  assert.match(publicLandingSource, /id="workflow"/)
-  assert.match(publicLandingSource, /id="control"/)
-  assert.match(publicLandingSource, /id="quality"/)
-  assert.match(publicLandingSource, /id="documents"/)
+  assert.match(publicLandingSource, /id: 'workflow'/)
+  assert.match(publicLandingSource, /id: 'control'/)
+  assert.match(publicLandingSource, /id: 'quality'/)
+  assert.match(publicLandingSource, /id: 'documents'/)
   assert.match(publicLandingSource, /mobileNavigationOpen/)
   assert.match(publicLandingSource, /publicMetrics/)
+  assert.match(publicLandingSource, /<dl v-if="metrics" class="operations-readout"/)
+  assert.match(publicLandingSource, /const branding = computed\(\(\) => page.props.settings\)/)
+  assert.match(publicLandingSource, /metric.count == null .*number.format\(metric.count\)/)
+  assert.match(publicLandingSource, /:id="item.id"/)
+  assert.match(publicLandingSource, /aria-controls="landing-navigation"/)
+  assert.doesNotMatch(publicLandingSource, /gradient\(|Pronto|em tempo real|3 pendentes|liveWorkflow/)
   assert.match(publicLandingSource, /@lucide\/vue/)
   assert.match(publicLandingSource, /@media \(prefers-reduced-motion: reduce\)/)
   assert.doesNotMatch(publicLandingSource, /rounded-\[3rem\]|rounded-\[2\.5rem\]|blur-3xl|laboratory-grid|mask-line|chartPoints/)
@@ -3192,7 +3527,7 @@ test('application UI consistently inherits the laboratory workspace typeface', (
   assert.doesNotMatch(appBladeSource, /family=manrope/)
   assert.match(publicLandingSource, /font-family: var\(--font-sans\)/)
   assert.doesNotMatch(publicLandingSource, /fonts\.bunny\.net\/css\?family=manrope|font-family: "Manrope"/)
-  assert.match(appCss, /\.vc-container,[\s\S]*font-family: var\(--pl-sans\)/)
+  assert.match(appCss, /\.ds-calendar \{[^}]*font: 500 var\(--type-body\)\/1\.4 var\(--pl-sans\)/)
 })
 
 test('white-label fallbacks remain neutral across the application and generated documents', () => {
@@ -3229,4 +3564,67 @@ test('every page with a page header names its browser tab', () => {
   assert.match(layoutSource, /<div class="lims-app-shell pl-shell"[^>]*>\s*<!--[^>]*-->\s*<Head v-if="headerTitle" :title="headerTitle" \/>/)
   // Leaving a page clears the title it gave, so the next page never inherits it.
   assert.match(layoutSource, /if \(pageHeaders\.value === 0\) headerTitle\.value = ''/)
+})
+
+test('all Vue templates compile and every expression resolves in the component or the app', async () => {
+  const { parse, compileScript, compileTemplate } = await import('@vue/compiler-sfc')
+  const root = new URL('../../resources/js/', import.meta.url)
+  const globals = new Set(['route', '$t', '$tChoice', '$page', '$slots', '$attrs', '$emit', '$refs', '$el', '$root', '$props', '$options', '$nextTick'])
+  const problems = []
+  for (const filename of readdirSync(root, { recursive: true }).filter(path => path.endsWith('.vue'))) {
+    const source = readFileSync(new URL(filename, root), 'utf8')
+    const { descriptor, errors } = parse(source, { filename })
+    assert.doesNotMatch(source.replace("riskTokens.push('linear-gradient();')", ''), /(?:radial|linear|conic)-gradient\(|bg-(?:gradient|linear)-to-/, filename)
+    assert.doesNotMatch(descriptor.template?.content ?? '', /text-\[[.\d]+(?:px|rem)\]|(?:text|bg|border)-\[#[\da-f]+\]/i, filename)
+    assert.deepEqual(errors, [], filename)
+    if (!descriptor.template) continue
+    const bindings = descriptor.script || descriptor.scriptSetup ? compileScript(descriptor, { id: filename }).bindings : {}
+    const template = compileTemplate({
+      id: filename, filename, source: descriptor.template.content, isProd: true, compilerOptions: { bindingMetadata: bindings },
+    })
+    assert.deepEqual(template.errors, [], filename)
+    const names = new Set(Array.from(template.code.matchAll(/\b_ctx\.([\w$]+)/g), match => match[1]))
+    for (const name of names) {
+      if (!globals.has(name)) problems.push(filename + ' uses an undefined ' + name)
+    }
+  }
+  assert.deepEqual(problems, [])
+})
+
+test('all default colours and traditional utility names derive from five colours and two explicit scales', () => {
+  assert.deepEqual([...new Set(appCss.match(/#[\da-f]{6}\b/gi))].sort(), ['#061f46', '#0757b5', '#176b43', '#b42332', '#ffffff'])
+  assert.deepEqual([...appCss.matchAll(/--type-\w+: ([.\d]+)rem;/g)].map(match => Number(match[1]) * 16), [12, 14, 16, 20, 24, 32, 48])
+  assert.doesNotMatch(appCss, /\bfont(?:-size)?:\s*(?:\d{3}\s+)?[\d.]+px\b/)
+  assert.deepEqual([...appCss.matchAll(/--space-\d+: ([.\d]+)rem;/g)].map(match => Number(match[1]) * 16), [4, 8, 12, 16, 20, 24, 32, 40, 48, 64])
+  assert.doesNotMatch(appCss, /(?:radial|linear|conic)-gradient\(|\brgb\(\d+ /)
+  const utilities = readFileSync(new URL('../../tailwind.config.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(utilities, /#[\da-f]{6}\b/i)
+  for (const token of ['paper', 'ink', 'action', 'success', 'critical']) assert.ok(utilities.includes('var(--' + token + ')'))
+  assert.doesNotMatch(readFileSync(new URL('../../resources/views/PDFs/sample_labels.blade.php', import.meta.url), 'utf8'), /gradient\(/)
+})
+
+test('both renderer selectors announce their selection and keep the paired text and background tokens', () => {
+  const studio = readFileSync(new URL('../../resources/js/Components/report-studio/studio-workbench.vue', import.meta.url), 'utf8')
+  assert.equal(studio.match(/class="studio-renderer-card"\s+:aria-pressed="props\.form\.renderer === option\.value"/g)?.length, 2)
+  assert.match(studio, /\.studio-renderer-card--active \{\s+background: var\(--pl-accent\);[\s\S]*color: var\(--pl-accent-ink\)/)
+  assert.match(studio, /\.studio-output-eyebrow \{\s+color: var\(--pl-accent-text\)/)
+})
+
+test('revision history preserves zero values, local time and explicit operational states', () => {
+  assert.equal(revisionValue('approved_value', 0), '0')
+  assert.equal(revisionValue('status', false), 'Não')
+  assert.equal(revisionValue('obs', null), '—')
+  assert.equal(revisionValue('change_type', 'WITHDRAWN'), 'Retirada')
+  assert.equal(revisionValue('change_type', 'correction'), 'Correcção')
+  assert.equal(revisionValue('change_type', 'REISSUED'), 'Reemissão')
+  assert.equal(revisionValue('risk_assessment', 'CRITICAL'), 'Crítico')
+  assert.equal(revisionValue('changed_fields', ['obs', 'extra_data']), 'Observações, Dados adicionais')
+  assert.match(revisionValue('timestamp', '2026-12-15T23:15:00Z'), /00:15/)
+  assert.equal(revisionValue('metadata', { obs: 'Viana' }), '{"obs":"Viana"}')
+})
+
+test('the shared decision dialog occupies the same viewport as its focus boundary', () => {
+  const source = readFileSync(new URL('../../resources/js/Components/confirm-dialog.vue', import.meta.url), 'utf8')
+  assert.match(source, /<Dialog as="div" class="fixed inset-0 z-50" @close="cancelDialog"/)
+  assert.match(source, /absolute inset-0 z-10 overflow-y-auto/)
 })

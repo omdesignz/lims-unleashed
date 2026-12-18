@@ -15,7 +15,7 @@
     </PageHeader>
 
     <form class="pl-filter" role="search" aria-label="Filtrar existências baixas" @submit.prevent>
-      <span class="pl-filter-prompt">Filtro://</span>
+      <span class="pl-filter-prompt">Armazém</span>
       <div class="w-52">
         <BaseSelect v-model="filters.warehouse_id" aria-label="Armazém">
           <option value="">Todos os armazéns</option>
@@ -54,7 +54,7 @@
         <dt>{{ card.label }}</dt>
         <dd>
           <span class="pl-num font-medium" :class="{ 'text-[var(--pl-bad)]': card.bad && Number(card.value) > 0 }">{{ card.value }}</span>
-          <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ card.detail }}</span>
+          <span class="block text-xs text-[var(--pl-muted)]">{{ card.detail }}</span>
         </dd>
       </div>
     </dl>
@@ -109,12 +109,12 @@
             <tr v-for="item in inventoryRows" :key="item.id">
               <td>
                 <Link :href="route('vap-inventory.items.show', item.item_id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ item.item?.name || 'Item sem identificação' }}</Link>
-                <span class="pl-num block text-[12px] text-[var(--pl-muted)]">{{ item.item?.internal_code || item.item?.code || 'Sem código' }}</span>
-                <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ item.item?.category?.name || 'Sem categoria' }}</span>
+                <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ item.item?.internal_code || item.item?.code || 'Sem código' }}</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ item.item?.category?.name || 'Sem categoria' }}</span>
               </td>
               <td>
                 {{ item.warehouse?.name || 'N/D' }}
-                <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ item.warehouse?.location?.name || 'Sem localização' }}</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ item.warehouse?.location?.name || 'Sem localização' }}</span>
               </td>
               <td class="min-w-64">
                 <dl class="grid grid-cols-3 gap-3">
@@ -126,7 +126,7 @@
               </td>
               <td>
                 <StatusChip :tone="statusTone(item)">{{ statusText(item) }}</StatusChip>
-                <span v-if="item.item?.needs_calibration" class="block pt-1 text-[12px] text-[var(--pl-muted)]">Calibração necessária</span>
+                <span v-if="item.item?.needs_calibration" class="block pt-1 text-xs text-[var(--pl-muted)]">Calibração necessária</span>
               </td>
               <td class="text-right">
                 <div class="flex justify-end gap-1">
@@ -179,10 +179,10 @@
             <li v-for="item in topRecommendedOrders" :key="item.id" class="pl-row">
               <span class="min-w-0">
                 <span class="block truncate font-medium">{{ item.name }}</span>
-                <span class="pl-num block text-[12px] text-[var(--pl-muted)]">{{ item.code || 'Sem código' }}</span>
-                <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ item.supplier?.name || 'Fornecedor por definir' }} · {{ formatMoney(item.recommended_qty * item.unit_price) }}</span>
+                <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ item.code || 'Sem código' }}</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ item.supplier?.name || 'Fornecedor por definir' }} · {{ formatMoney(item.recommended_qty * item.unit_price) }}</span>
               </span>
-              <span class="pl-num text-[12.5px]">+{{ item.recommended_qty }}</span>
+              <span class="pl-num text-xs">+{{ item.recommended_qty }}</span>
             </li>
           </ul>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem recomendações.</p>
@@ -195,7 +195,7 @@
 <script setup>
 import { computed, reactive, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import Pagination from '@/Components/pagination.vue'
 import InventoryReportExportButton from '@/Components/vap-inventory/InventoryReportExportButton.vue'

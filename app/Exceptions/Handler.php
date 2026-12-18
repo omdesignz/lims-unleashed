@@ -9,30 +9,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-use Psr\Log\LogLevel;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use Tighten\Ziggy\Ziggy;
 
 class Handler extends ExceptionHandler
 {
-    /**
-     * A list of exception types with their corresponding custom log levels.
-     *
-     * @var array<class-string<Throwable>, LogLevel::*>
-     */
-    protected $levels = [
-        //
-    ];
-
-    /**
-     * A list of the exception types that are not reported.
-     *
-     * @var array<int, class-string<Throwable>>
-     */
-    protected $dontReport = [
-        //
-    ];
-
     /**
      * A list of the inputs that are never flashed to the session on validation exceptions.
      *
@@ -43,40 +25,46 @@ class Handler extends ExceptionHandler
         'password',
         'password_confirmation',
         'app_private_key',
+        'app_public_key',
     ];
 
-    /**
-     * Register the exception handling callbacks for the application.
-     */
-    public function register(): void
-    {
-        $this->reportable(function (Throwable $e) {
-            //
-        });
-    }
-
-    public function render($request, Throwable $e)
+    /** @param Request $request */
+    public function render($request, Throwable $e): Response
     {
         $response = parent::render($request, $e);
+        $status = $response->getStatusCode();
+        $headers = array_intersect_key($response->headers->all(), array_flip(['allow', 'retry-after', 'www-authenticate']));
 
         if ($this->shouldReturnJsonResponse($request)) {
-            return $this->normalizeJsonErrorResponse($request, $e, $response);
+            if ($status >= 500) {
+                return response()->json(['message' => 'Ocorreu um erro interno ao processar o pedido.'], $status, $headers);
+            }
+            if ($response instanceof JsonResponse) {
+                return $response;
+            }
+            if ($e instanceof ValidationException) {
+                return response()->json([
+                    'message' => 'Os dados enviados não são válidos.',
+                    'errors' => $e->errors(),
+                ], $e->status);
+            }
+
+            return response()->json(['message' => $e->getMessage() ?: 'Não foi possível concluir o pedido.'],
+                $e instanceof AuthenticationException ? 401 : $status, $headers);
         }
 
-        //  dd($e->getMessage());
-
-        if ($this->shouldRenderCustomErrorPage() && in_array($response->status(), [400, 401, 403, 404, 405, 429, 500, 503])) {
+        if (in_array($status, [400, 401, 402, 403, 404, 405, 410, 429, 500, 503], true)) {
             $this->shareInertiaPropsWhenMiddlewareDidNotRun($request);
+            $page = inertia()->render('Error', [
+                'status' => $status,
+                'copy' => __('errors.'.$status),
+            ])->toResponse($request);
+            $page->headers->add($headers);
 
-            return inertia()->render('Error', [
-                'status' => $response->status(),
-                'message' => $e->getMessage(),
-            ])
-                ->toResponse($request)
-                ->setStatusCode($response->status());
+            return $page->setStatusCode($status);
         }
 
-        if ($response->status() === 419) {
+        if ($status === 419) {
             return back()->with([
                 'toast' => [
                     'title' => 'Sessão expirada',
@@ -100,14 +88,16 @@ class Handler extends ExceptionHandler
             return;
         }
 
+        $middleware = app(HandleInertiaRequests::class);
+        Inertia::version(fn (): ?string => $middleware->version($request));
         if (! $request->hasSession()) {
-            Inertia::share('ziggy', fn (): array => [...(new Ziggy)->toArray(), 'location' => $request->url()]);
+            Inertia::shareOnce('ziggy', fn (): array => (new Ziggy)->toArray());
 
             return;
         }
 
         try {
-            Inertia::share(app(HandleInertiaRequests::class)->share($request));
+            Inertia::share($middleware->share($request));
         } catch (Throwable $exception) {
             report($exception);
         }
@@ -143,81 +133,15 @@ class Handler extends ExceptionHandler
         $accept = (string) $request->headers->get('accept');
         $wantsJson = str_contains($accept, 'application/json') || str_contains($accept, 'text/json');
 
-        if ($this->isBrowserDocumentRequest($routeName, $path, $accept) || $this->isBrowserModalRequest($routeName, $path, $accept)) {
+        $acceptsDocument = $accept === '' || str_contains($accept, 'text/html') || str_contains($accept, '*/*');
+        if (! $wantsJson && $acceptsDocument && preg_match('#(pdf|excel|xlsx|csv|export|download|print|modal)#i', $routeName.' '.$path)) {
             return false;
         }
 
-        if (
-            str_contains($routeName, '.get')
+        return str_contains($routeName, '.get')
             || str_starts_with($routeName, 'passkeys.')
             || str_starts_with($routeName, 'security.passkeys.')
             || preg_match('#(^|/)(get[A-Z][^/]*|authentication-options)(/|$)#', $path) === 1
-            || ($wantsJson && ! str_contains($accept, 'text/html'))
-        ) {
-            return true;
-        }
-
-        return false;
-    }
-
-    protected function isBrowserDocumentRequest(string $routeName, string $path, string $accept): bool
-    {
-        if (str_contains($accept, 'application/json') || str_contains($accept, 'text/json')) {
-            return false;
-        }
-
-        if ($accept !== '' && ! str_contains($accept, 'text/html') && ! str_contains($accept, '*/*')) {
-            return false;
-        }
-
-        return preg_match('#(pdf|excel|xlsx|csv|export|download|print)#i', $routeName.' '.$path) === 1;
-    }
-
-    protected function isBrowserModalRequest(string $routeName, string $path, string $accept): bool
-    {
-        if (str_contains($accept, 'application/json') || str_contains($accept, 'text/json')) {
-            return false;
-        }
-
-        if ($accept !== '' && ! str_contains($accept, 'text/html') && ! str_contains($accept, '*/*')) {
-            return false;
-        }
-
-        return preg_match('#modal#i', $routeName.' '.$path) === 1;
-    }
-
-    protected function normalizeJsonErrorResponse(Request $request, Throwable $e, $response): JsonResponse
-    {
-        if ($response instanceof JsonResponse) {
-            return $response;
-        }
-
-        $status = method_exists($response, 'status') ? $response->status() : 500;
-
-        if ($e instanceof AuthenticationException) {
-            $status = 401;
-        }
-
-        if ($e instanceof ValidationException) {
-            return response()->json([
-                'message' => 'Os dados enviados não são válidos.',
-                'errors' => $e->errors(),
-            ], $e->status);
-        }
-
-        return response()->json([
-            'message' => $status >= 500
-                ? 'Ocorreu um erro interno ao processar o pedido.'
-                : ($e->getMessage() ?: 'Não foi possível concluir o pedido.'),
-        ], $status);
-    }
-
-    protected function shouldRenderCustomErrorPage()
-    {
-        if (! app()->environment(['local', 'testing'])) {
-            return true;
-        }
-
-        return true;
+            || ($wantsJson && ! str_contains($accept, 'text/html'));
     }
 }
