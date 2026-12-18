@@ -21,10 +21,17 @@ return [
     ],
 
     /*
-     * Related model counts are included using the relationship name suffixed with this string.
+     * Related model aggregates are included using the relationship name suffixed with these strings.
      * For example: GET /users?include=postsCount
      */
-    'count_suffix' => 'Count',
+    'suffixes' => [
+        'count' => 'Count',
+        'exists' => 'Exists',
+        'min' => 'Min',
+        'max' => 'Max',
+        'sum' => 'Sum',
+        'avg' => 'Avg',
+    ],
 
     /*
      * By default the package will throw an `InvalidFilterQuery` exception when a filter in the
@@ -37,13 +44,4 @@ return [
      * URL is not allowed in the `allowedSorts()` method.
      */
     'disable_invalid_sort_query_exception' => false,
-
-    /*
-     * By default the package inspects query string of request using $request->query().
-     * You can change this behavior to inspect the request body using $request->input()
-     * by setting this value to `body`.
-     *
-     * Possible values: `query_string`, `body`
-     */
-    'request_data_source' => 'query_string',
 ];

@@ -19,8 +19,8 @@ class CustomerCategoryController extends Controller
         abort_if(! auth()->user()->can('view_customer_categories'), 403, '');
 
         $records = QueryBuilder::for(CustomerCategory::class)
-            ->allowedFilters(CustomerCategory::getAllowedFilters())
-            ->allowedSorts(CustomerCategory::getAllowedSorts())
+            ->allowedFilters(...CustomerCategory::getAllowedFilters())
+            ->allowedSorts(...CustomerCategory::getAllowedSorts())
             ->paginate(request()->query('per_page', 10));
 
         return Inertia::render('CustomerCategories/Index', [

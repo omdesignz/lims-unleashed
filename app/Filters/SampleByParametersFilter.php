@@ -14,13 +14,13 @@ class SampleByParametersFilter implements Filter
         $this->parameterIDs = $parameterIDs;
     }
 
-    public function __invoke(Builder $query, $value, string $property)
+    public function __invoke(Builder $query, mixed $value, string $property): void
     {
 
-        if (!empty($value)) {
+        if (! empty($value)) {
             $query->where(function (Builder $query) use ($value) {
                 foreach ($this->parameterIDs as $field) {
-                    $query->orWhere($field, 'like', '%' . $value . '%');
+                    $query->orWhere($field, 'like', '%'.$value.'%');
                 }
             });
         }

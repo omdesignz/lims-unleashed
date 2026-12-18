@@ -47,8 +47,8 @@ class SampleController extends Controller
             ->with('collection.collection.sampleEntry')
             ->byParameters($parameterIds)
             ->bySearch($input['globalFilter'] ?? '')
-            ->allowedFilters(Sample::getAllowedFilters())
-            ->allowedSorts(Sample::getAllowedSorts())
+            ->allowedFilters(...Sample::getAllowedFilters())
+            ->allowedSorts(...Sample::getAllowedSorts())
             ->latest('samples.id')
             ->paginate($perPage)
             ->withQueryString();

@@ -34,8 +34,8 @@ class ProposalController extends Controller
     {
         $sort = $request->string('sort')->value();
         $records = QueryBuilder::for($this->records())
-            ->allowedFilters(Proposal::getAllowedFilters())
-            ->allowedSorts(Proposal::getAllowedSorts())
+            ->allowedFilters(...Proposal::getAllowedFilters())
+            ->allowedSorts(...Proposal::getAllowedSorts())
             ->orderByDesc('id')
             ->paginate(max(1, min(100, $request->integer('per_page', 10))))
             ->withQueryString();

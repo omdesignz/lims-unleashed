@@ -19,8 +19,8 @@ class InventoryTransactionTypeController extends Controller
         abort_if(! auth()->user()->can('view_itransaction_types'), 403, '');
 
         $records = QueryBuilder::for(InventoryTransactionType::class)
-            ->allowedFilters(InventoryTransactionType::getAllowedFilters())
-            ->allowedSorts(InventoryTransactionType::getAllowedSorts())
+            ->allowedFilters(...InventoryTransactionType::getAllowedFilters())
+            ->allowedSorts(...InventoryTransactionType::getAllowedSorts())
             ->paginate(request()->query('per_page', 10));
 
         return Inertia::render('InventoryTransactionTypes/Index', [

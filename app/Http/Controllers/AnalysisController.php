@@ -93,8 +93,8 @@ class AnalysisController extends Controller
             ->when($department !== null, fn (Builder $query): Builder => $query->where('department_id', $department));
 
         $records = QueryBuilder::for($baseQuery)
-            ->allowedFilters(Analysis::getAllowedFilters())
-            ->allowedSorts(Analysis::getAllowedSorts())
+            ->allowedFilters(...Analysis::getAllowedFilters())
+            ->allowedSorts(...Analysis::getAllowedSorts())
             ->orderBy('analysis.id')
             ->paginate($filters['per_page'] ?? 10)
             ->withQueryString();

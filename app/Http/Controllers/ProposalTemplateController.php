@@ -20,8 +20,8 @@ class ProposalTemplateController extends Controller
         $records = QueryBuilder::for(ProposalTemplate::class)
             ->with('user:id,name')
             ->withExists('proposals')
-            ->allowedFilters(ProposalTemplate::getAllowedFilters())
-            ->allowedSorts(ProposalTemplate::getAllowedSorts())
+            ->allowedFilters(...ProposalTemplate::getAllowedFilters())
+            ->allowedSorts(...ProposalTemplate::getAllowedSorts())
             ->paginate(request()->query('per_page', 10));
 
         return Inertia::render('ProposalTemplates/Index', [
