@@ -15,7 +15,6 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
-use NumberToWords\NumberToWords;
 use PDF;
 
 class ContractGuideController extends Controller
@@ -327,10 +326,6 @@ class ContractGuideController extends Controller
 
         abort_if(! auth()->user()->can('view_contract_guides'), 403, '');
 
-        $ntw = new NumberToWords;
-        $nTrans = $ntw->getNumberTransformer('pt_BR');
-        $cTrans = $ntw->getCurrencyTransformer('pt_BR');
-
         $app_name = app(GeneralSettings::class)->app_name;
         $app_validation_number = app(GeneralSettings::class)->app_agt_validation_number;
         // $model = ContractGuide::with('items.exemption', 'items.unit', 'items.itemable', 'customer', 'warehouse', 'invoice_category', 'user')->find(request()->id);
@@ -340,7 +335,6 @@ class ContractGuideController extends Controller
         $pdf = PDF::loadView('PDFs.contractguide', [
             'model' => $model,
             'settings' => app(GeneralSettings::class),
-            'nTrans' => $nTrans,
         ], [], [
             'margin_left' => 15,
             'margin_right' => 15,
