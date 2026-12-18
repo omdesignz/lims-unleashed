@@ -80,27 +80,42 @@ try {
         }
     }
 
+    // A worker runs its filters one after another; workers run side by side.
+    $filters = array_map(CiTestPlan::filters(...), $slots);
+    $phpunit = static fn (int $slot, int $part): Process => new Process([
+        ...$php, 'vendor/bin/phpunit', '--do-not-cache-result', '--filter', $filters[$slot][$part],
+        '--fail-on-skipped', '--fail-on-risky', '--fail-on-incomplete', '--fail-on-empty-test-suite', '--fail-on-warning',
+        '--log-junit', $reports."/$slot-$part.xml",
+    ], $root, $environments[$slot], timeout: null);
+    $parts = [];
     foreach ($slots as $slot => $tests) {
-        $filter = '~^(?:'.implode('|', array_map(static fn (string $name): string => preg_quote($name, '~'), $tests)).')$~D';
-        $process = new Process([
-            ...$php, 'vendor/bin/phpunit', '--do-not-cache-result', '--filter', $filter,
-            '--fail-on-skipped', '--fail-on-risky', '--fail-on-incomplete', '--fail-on-empty-test-suite', '--fail-on-warning',
-            '--log-junit', $reports."/$slot.xml",
-        ], $root, $environments[$slot], timeout: null);
-        $process->start();
-        $processes[$slot] = $process;
+        $parts[$slot] = 0;
+        $processes[$slot] = $phpunit($slot, 0);
+        $processes[$slot]->start();
     }
     $failed = false;
-    foreach ($processes as $slot => $process) {
-        $exit = $process->wait();
-        echo "Worker $slot · exit $exit\n", $process->getOutput(), $process->getErrorOutput();
-        $failed = $failed || $exit !== 0;
+    while ($running = array_filter($parts, static fn (?int $part): bool => $part !== null)) {
+        foreach ($running as $slot => $part) {
+            if ($processes[$slot]->isRunning()) {
+                continue;
+            }
+            $exit = $processes[$slot]->getExitCode();
+            printf("Worker %d · part %d of %d · exit %d\n%s%s", $slot, $part + 1, count($filters[$slot]), $exit, $processes[$slot]->getOutput(), $processes[$slot]->getErrorOutput());
+            $failed = $failed || $exit !== 0;
+            $parts[$slot] = isset($filters[$slot][$part + 1]) ? $part + 1 : null;
+            if ($parts[$slot] !== null) {
+                $processes[$slot] = $phpunit($slot, $parts[$slot]);
+                $processes[$slot]->start();
+            }
+        }
+        usleep(200_000);
     }
     if ($failed) {
         throw new RuntimeException('PHP checks failed.');
     }
     foreach ($slots as $slot => $tests) {
-        $count = CiTestPlan::verify($tests, simplexml_load_file($reports."/$slot.xml"));
+        $partReports = array_map(static fn (int $part): SimpleXMLElement => simplexml_load_file($reports."/$slot-$part.xml"), array_keys($filters[$slot]));
+        $count = CiTestPlan::verify($tests, ...$partReports);
         echo "Worker $slot verified all $count cases.\n";
     }
 } finally {

@@ -100,16 +100,71 @@ final class CiTestPlan
         return $signature;
     }
 
+    /**
+     * PHPUnit selects tests only by one --filter pattern, and a pattern past
+     * PCRE's compiled size limit (about 33 KB of names) silently matches
+     * nothing. Pack a worker's tests into the fewest patterns within budget,
+     * in plan order, and prove each one compiles.
+     *
+     * @param  list<string>  $tests
+     * @return list<string>
+     */
+    public static function filters(array $tests, int $maxBytes = 16384): array
+    {
+        $pattern = static fn (array $names): string => '~^(?:'.implode('|', $names).')$~D';
+        $filters = [];
+        $names = [];
+        foreach ($tests as $test) {
+            $name = preg_quote($test, '~');
+            if ($names !== [] && strlen($pattern([...$names, $name])) > $maxBytes) {
+                $filters[] = $pattern($names);
+                $names = [];
+            }
+            $names[] = $name;
+        }
+        if ($names !== []) {
+            $filters[] = $pattern($names);
+        }
+
+        foreach ($filters as $filter) {
+            if (($reason = self::compileError($filter)) !== null) {
+                throw new RuntimeException('A PHPUnit filter does not compile ('.strlen($filter).' bytes): '.$reason);
+            }
+        }
+
+        return $filters;
+    }
+
+    /** PCRE reports a pattern it refuses as a PHP warning; return its text, or null when the pattern compiles. */
+    public static function compileError(string $pattern): ?string
+    {
+        $warning = null;
+        set_error_handler(static function (int $severity, string $message) use (&$warning): bool {
+            $warning = $message;
+
+            return true;
+        });
+        try {
+            $compiled = preg_match($pattern, '') !== false;
+        } finally {
+            restore_error_handler();
+        }
+
+        return $compiled ? null : ($warning ?? preg_last_error_msg());
+    }
+
     /** @param list<string> $expected */
-    public static function verify(array $expected, SimpleXMLElement $report): int
+    public static function verify(array $expected, SimpleXMLElement ...$reports): int
     {
         $actual = [];
-        foreach ($report->xpath('//testcase') as $case) {
-            $name = $case['class'].'::'.$case['name'];
-            if (isset($case->skipped) || isset($case->failure) || isset($case->error)) {
-                throw new RuntimeException("Unsuccessful test: {$name}");
+        foreach ($reports as $report) {
+            foreach ($report->xpath('//testcase') as $case) {
+                $name = $case['class'].'::'.$case['name'];
+                if (isset($case->skipped) || isset($case->failure) || isset($case->error)) {
+                    throw new RuntimeException("Unsuccessful test: {$name}");
+                }
+                $actual[] = $name;
             }
-            $actual[] = $name;
         }
         sort($actual);
         sort($expected);

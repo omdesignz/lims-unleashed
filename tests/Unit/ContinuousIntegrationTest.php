@@ -128,6 +128,55 @@ class ContinuousIntegrationTest extends TestCase
         $this->assertSame(2, $verified);
     }
 
+    public function test_a_worker_too_large_for_one_filter_runs_every_test_across_compiling_filters(): void
+    {
+        // 700 names of this length pass 90 KB as one pattern, past PCRE's limit.
+        $tests = array_map(static fn (int $i): string => sprintf('Tests\Feature\Example%03dTest::test_a_laboratory_case with data set "ação (%d/2)"', $i, $i), range(1, 700));
+        $whole = '~^(?:'.implode('|', array_map(static fn (string $test): string => preg_quote($test, '~'), $tests)).')$~D';
+        $this->assertStringContainsString('too large', (string) CiTestPlan::compileError($whole), 'The fixture must reproduce a pattern PCRE refuses.');
+
+        $filters = CiTestPlan::filters($tests);
+
+        $this->assertGreaterThan(1, count($filters));
+        $owners = [];
+        foreach ($tests as $test) {
+            $matching = array_keys(array_filter($filters, static fn (string $filter): bool => preg_match($filter, $test) === 1));
+            $this->assertCount(1, $matching, "Exactly one filter must select {$test}");
+            $owners[] = $matching[0];
+        }
+        $ordered = $owners;
+        sort($ordered);
+        $this->assertSame($ordered, $owners, 'Filters keep the plan order.');
+        foreach ($filters as $filter) {
+            $this->assertLessThanOrEqual(16384, strlen($filter));
+            $this->assertSame(0, preg_match($filter, 'Tests\Feature\Example001Test::test_a_laboratory_case'), 'A filter matches whole names only.');
+        }
+    }
+
+    public function test_a_ci_sized_worker_keeps_a_single_filter(): void
+    {
+        $tests = array_map(static fn (int $i): string => "Tests\\Feature\\Example{$i}Test::test_case", range(1, 69));
+
+        $this->assertCount(1, CiTestPlan::filters($tests));
+    }
+
+    public function test_a_name_that_cannot_compile_on_its_own_is_refused_instead_of_running_nothing(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('regular expression is too large');
+
+        CiTestPlan::filters([str_repeat('Tests\Feature\ExampleTest::test_', 2000)], 1024);
+    }
+
+    public function test_reports_from_several_parts_are_reconciled_together(): void
+    {
+        $report = static fn (string $name): SimpleXMLElement => new SimpleXMLElement('<testsuite><testcase class="Example" name="'.$name.'"/></testsuite>');
+
+        $this->assertSame(2, CiTestPlan::verify(['Example::a', 'Example::b'], $report('b'), $report('a')));
+        $this->expectException(RuntimeException::class);
+        CiTestPlan::verify(['Example::a', 'Example::b'], $report('a'));
+    }
+
     #[DataProvider('invalidReports')]
     public function test_false_green_reports_are_rejected(string $cases): void
     {
