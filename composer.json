@@ -37,7 +37,7 @@
         "spatie/laravel-medialibrary": "^11.23.15",
         "spatie/laravel-passkeys": "^1.7",
         "spatie/laravel-pdf": "^2.6",
-        "spatie/laravel-permission": "^6.9",
+        "spatie/laravel-permission": "^8.0",
         "spatie/laravel-query-builder": "^7.0",
         "spatie/laravel-settings": "^3.3",
         "tightenco/ziggy": "^2.2"
