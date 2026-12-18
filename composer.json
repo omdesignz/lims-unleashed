@@ -17,7 +17,6 @@
         "kalnoy/nestedset": "^7.0",
         "kwn/number-to-words": "^2.6",
         "laravel-notification-channels/microsoft-teams": "^2.2",
-        "laravel-notification-channels/telegram": "^7.0",
         "laravel-notification-channels/twilio": "^4.2",
         "laravel/fortify": "^1.21",
         "laravel/framework": "^13.0",
