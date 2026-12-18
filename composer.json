@@ -15,7 +15,6 @@
         "inertiajs/inertia-laravel": "^3.0",
         "jenssegers/agent": "^2.6",
         "kalnoy/nestedset": "^7.0",
-        "kwn/number-to-words": "^2.6",
         "laravel-notification-channels/microsoft-teams": "^2.2",
         "laravel-notification-channels/twilio": "^4.2",
         "laravel/fortify": "^1.21",

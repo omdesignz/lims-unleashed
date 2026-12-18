@@ -48,7 +48,6 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Jenssegers\Agent\Agent;
-use NumberToWords\NumberToWords;
 use PDF;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -1200,10 +1199,6 @@ class PortalController extends Controller
     public function getContractGuidePDF()
     {
 
-        $ntw = new NumberToWords;
-        $nTrans = $ntw->getNumberTransformer('pt_BR');
-        $cTrans = $ntw->getCurrencyTransformer('pt_BR');
-
         $app_name = app(GeneralSettings::class)->app_name;
         $app_validation_number = app(GeneralSettings::class)->app_agt_validation_number;
         // $model = ContractGuide::with('items.exemption', 'items.unit', 'items.itemable', 'customer', 'warehouse', 'invoice_category', 'user')->find(request()->id);
@@ -1216,7 +1211,6 @@ class PortalController extends Controller
         $pdf = PDF::loadView('PDFs.contractguide', [
             'model' => $model,
             'settings' => app(GeneralSettings::class),
-            'nTrans' => $nTrans,
         ], [], [
             'margin_left' => 15,
             'margin_right' => 15,
