@@ -2,12 +2,15 @@
 
 namespace App\Actions;
 
+use App\Models\CollectionProduct;
 use App\Models\QualityCertificate;
 use App\Models\Result;
 use App\Models\User;
+use App\Services\IssuedScopeCompleteness;
 use App\Services\LaboratoryResultSignatures;
 use App\Services\LaboratoryWorkflowMutationAccess;
 use App\Services\LaboratoryWorkflowOwnership;
+use App\Support\ReportDecisionRule;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,6 +34,7 @@ class ValidateQualityCertificate
         private readonly LaboratoryWorkflowOwnership $ownership,
         private readonly LaboratoryResultSignatures $signatures,
         private readonly LaboratoryWorkflowMutationAccess $access,
+        private readonly IssuedScopeCompleteness $scopeCompleteness,
     ) {}
 
     public function execute(int $labId, int $userId, int $certificateId, ?string $signature, ?int $onBehalfOfId = null): QualityCertificate
@@ -44,8 +48,9 @@ class ValidateQualityCertificate
 
                 $certificate = QualityCertificate::query()
                     ->whereIn('collection_id', $this->ownership->collectionProductsForLaboratory($labId)->select('collection_product.id'))
-                    ->lockForUpdate()
                     ->findOrFail($certificateId);
+                CollectionProduct::query()->lockForUpdate()->findOrFail($certificate->collection_id);
+                $certificate = QualityCertificate::query()->lockForUpdate()->findOrFail($certificateId);
 
                 if ($certificate->validated_at !== null) {
                     if ((int) $certificate->validated_by_id === $validator->id) {
@@ -55,10 +60,12 @@ class ValidateQualityCertificate
                     throw ValidationException::withMessages(['signature' => 'Este boletim já foi validado. Correcções seguem o fluxo de revisão ISO.']);
                 }
 
-                $results = $this->resultsBehind($labId, $certificate)->lockForUpdate()->get(['id', 'approved_date']);
-
-                if ($results->isEmpty() || $results->contains(fn (Result $result): bool => blank($result->approved_date))) {
+                if (! $this->scopeCompleteness->forCertificate($labId, $certificate, true)) {
                     throw ValidationException::withMessages(['signature' => 'O boletim só pode ser validado quando todos os resultados estiverem aprovados.']);
+                }
+
+                if ($issue = ReportDecisionRule::releaseIssue($certificate->fresh(['collection.sampleEntry', 'results']))) {
+                    throw ValidationException::withMessages(['signature' => $issue]);
                 }
 
                 $signed = $this->signatures->prepare($validator, $signature);
@@ -101,7 +108,7 @@ class ValidateQualityCertificate
      * Where the results behind a certificate stand, so the dossier shows the same rule
      * the validation enforces.
      *
-     * @return array{results: int, inserted: int, verified: int, approved: int, ready: bool}
+     * @return array{results: int, inserted: int, verified: int, approved: int, ready: bool, blocking_reason: ?string}
      */
     public function readiness(int $labId, QualityCertificate $certificate): array
     {
@@ -119,7 +126,11 @@ class ValidateQualityCertificate
             'approved' => (int) $counts->approved,
         ];
 
-        return [...$totals, 'ready' => $totals['results'] > 0 && $totals['approved'] === $totals['results']];
+        $complete = $this->scopeCompleteness->forCertificate($labId, $certificate);
+        $issue = $complete ? ReportDecisionRule::releaseIssue($certificate->load(['collection.sampleEntry', 'results']))
+            : 'O âmbito emitido deve estar completo, com todos os resultados verificados e aprovados.';
+
+        return [...$totals, 'ready' => $complete && $issue === null, 'blocking_reason' => $issue];
     }
 
     /**
@@ -148,13 +159,22 @@ class ValidateQualityCertificate
             ->all();
     }
 
+    /** @return list<array{value:int,label:string}> */
+    public function otherValidators(int $labId, int $signerId): array
+    {
+        return $this->ownership->eligibleUsers($labId)
+            ->whereKeyNot($signerId)
+            ->with(['roles.permissions', 'permissions'])
+            ->orderBy('name')->orderBy('id')->get(['id', 'name'])
+            ->filter(fn (User $user): bool => $user->can('validate_quality_certificates'))
+            ->map(fn (User $user): array => ['value' => $user->id, 'label' => $user->name])
+            ->values()->all();
+    }
+
     private function absentValidator(int $labId, User $validator, int $onBehalfOfId): User
     {
-        $absent = User::query()
-            ->whereKey($onBehalfOfId)
-            ->where('is_active', true)
-            ->whereIn('id', DB::table('lab_user')->where('lab_id', $labId)->select('user_id'))
-            ->first();
+        $member = DB::table('lab_user')->where('lab_id', $labId)->where('user_id', $onBehalfOfId)->lockForUpdate()->first();
+        $absent = $member ? $this->ownership->eligibleUsers($labId)->lockForUpdate()->find($onBehalfOfId) : null;
 
         if ($absent === null || $absent->is($validator) || ! $absent->can('validate_quality_certificates')) {
             throw ValidationException::withMessages(['signed_by_user_id' => 'Só pode assinar em nome de outro validador activo deste laboratório.']);

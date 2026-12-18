@@ -167,7 +167,7 @@ function printConsumption() {
     </PageHeader>
 
     <div class="pl-dossier-grid">
-      <div class="grid min-w-0 gap-7">
+      <div class="grid min-w-0 gap-6">
         <p v-if="consumption.reversal" class="pl-banner pl-banner-ok text-sm">
           <ArrowUturnLeftIcon aria-hidden="true" />
           <span>
@@ -192,14 +192,14 @@ function printConsumption() {
           <div class="pl-panel-head"><h2 id="consumption-movements-title" class="pl-k">Movimentos</h2><span class="pl-k pl-faint">{{ movements.length }} registos</span></div>
           <ol>
             <li v-for="movement in movements" :key="movement.label" class="pl-row">
-              <span>{{ movement.label }}<span class="block text-[12.5px] text-[var(--pl-muted)]">{{ movement.caption }}</span></span>
+              <span>{{ movement.label }}<span class="block text-xs text-[var(--pl-muted)]">{{ movement.caption }}</span></span>
               <span class="pl-num text-[var(--pl-muted)]">{{ movement.timestamp }}</span>
             </li>
           </ol>
         </section>
       </div>
 
-      <aside class="grid min-w-0 gap-7">
+      <aside class="grid min-w-0 gap-6">
         <section class="pl-panel" aria-labelledby="consumption-stock-title">
           <div class="pl-panel-head"><h2 id="consumption-stock-title" class="pl-k">Existências</h2><span class="pl-k pl-faint">{{ consumption.warehouse?.name || 'Armazém N/A' }}</span></div>
           <dl class="pl-facts">

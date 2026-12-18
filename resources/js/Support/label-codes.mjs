@@ -1,3 +1,4 @@
+import { laboratoryDate } from '../Utils/presentation.mjs'
 import { create as createQrCode } from 'qrcode'
 
 /**
@@ -145,7 +146,7 @@ export function labelExampleValues() {
     serial_number: 'SN-0042',
     expiry_date: '2026-12-31',
     received_at: '2026-10-05 09:30',
-    date: new Date().toISOString().slice(0, 10),
+    date: laboratoryDate(new Date()),
     qr_content: 'AM-2026-0042',
     barcode_content: 'AM-2026-0042',
   }

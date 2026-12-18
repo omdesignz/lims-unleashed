@@ -113,6 +113,18 @@ class SharedDocumentDeliveryBoundaryTest extends IsolatedPostgresTestCase
         return $renderer;
     }
 
+    public function test_withdrawn_report_cannot_be_rendered_by_a_previously_queued_delivery(): void
+    {
+        [$lab, $user, $document] = $this->fixture('quality_certificate');
+        $delivery = $this->delivery($lab, $user, 'quality_certificate', $document);
+        $document->revisions()->create(['revision_number' => 1, 'version' => '1.0', 'change_type' => 'WITHDRAWN', 'is_current' => true]);
+        $renderer = Mockery::mock(ShareableDocumentRegistry::class);
+        $renderer->shouldNotReceive('render');
+        $this->expectException(AuthorizationException::class);
+        $this->expectExceptionMessage('Um boletim retirado não pode ser enviado.');
+        (new SendSharedDocumentEmail($delivery))->handle($renderer, Mockery::mock(NotificationTemplateService::class));
+    }
+
     #[DataProvider('types')]
     public function test_queue_preparation_binds_owned_source_and_preserves_arbitrary_valid_recipients(string $type): void
     {

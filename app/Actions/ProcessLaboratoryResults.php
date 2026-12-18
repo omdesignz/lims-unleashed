@@ -20,6 +20,7 @@ use App\Models\Sample;
 use App\Models\User;
 use App\Models\VAPSampleEntry;
 use App\Services\IssuedAnalyticalScope;
+use App\Services\LaboratoryApprovalChain;
 use App\Services\LaboratoryResultSignatures;
 use App\Services\LaboratoryResultStageIntegrity;
 use App\Services\LaboratoryWorkflowMutationAccess;
@@ -47,6 +48,7 @@ class ProcessLaboratoryResults
         private readonly LaboratoryResultSignatures $signatures,
         private readonly IssuedAnalyticalScope $issuedScope,
         private readonly LaboratoryResultStageIntegrity $stages,
+        private readonly LaboratoryApprovalChain $approvalChains,
     ) {}
 
     /** @param array<int, array<string, mixed>> $rows */
@@ -203,7 +205,8 @@ class ProcessLaboratoryResults
         if ($rows === []) {
             throw ValidationException::withMessages(['results' => 'O lote de resultados é obrigatório.']);
         }
-        $prepared = collect($rows)->map(function (mixed $row, int $index) use ($existingResults, $root, $product, $stage, $parameters, &$seenParameters, &$seenResults): array {
+        $chain = $this->approvalChains->forLab($labId);
+        $prepared = collect($rows)->map(function (mixed $row, int $index) use ($existingResults, $root, $product, $stage, $parameters, $chain, &$seenParameters, &$seenResults): array {
             if (! is_array($row)) {
                 throw ValidationException::withMessages(["results.$index" => 'Resultado inválido.']);
             }
@@ -243,7 +246,7 @@ class ProcessLaboratoryResults
             if ($result->exists && $result->resultable_id && ((int) $result->resultable_id !== (int) $root->id || $result->resultable_type !== $root->getMorphClass())) {
                 throw ValidationException::withMessages(['results' => 'A origem do resultado é inválida.']);
             }
-            $this->stages->ensure($result, $stage, $row, $index);
+            $this->stages->ensure($result, $stage, $row, $index, $chain);
             $equipmentIds = array_unique(array_filter([
                 data_get($row, 'equipment_id.value', data_get($row, 'equipment_id')),
                 data_get($row, 'extra_data.equipment.equipment_id'), data_get($result->extra_data, 'equipment.equipment_id'),

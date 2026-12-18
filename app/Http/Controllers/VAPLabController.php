@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Department;
 use App\Models\User;
 use App\Models\VAPLab;
+use App\Services\LabNetworkAccess;
+use App\Support\LaboratoryApprovalFlows;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -116,8 +118,15 @@ class VAPLabController extends Controller
 
         $lab->load(['supervisor', 'technicalHead', 'department', 'parentLab', 'subLabs']);
 
+        $user = request()->user();
+
         return Inertia::render('VAPLabs/Show', [
             'lab' => $lab,
+            'approvalFlows' => [
+                'flows' => app(LaboratoryApprovalFlows::class)->forPage($lab),
+                'can_manage' => ! $lab->trashed() && $user->can('edit_settings')
+                    && ($user->hasRole('admin') || app(LabNetworkAccess::class)->memberships($user)->contains('id', $lab->id)),
+            ],
             'stats' => [
                 'total_equipment' => 0,
                 'active_tests' => 0,

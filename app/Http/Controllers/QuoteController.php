@@ -17,8 +17,10 @@ use App\Support\ReportStudioPdfBuilder;
 use App\Support\ReportStudioPdfRenderer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class QuoteController extends Controller
 {
@@ -83,11 +85,17 @@ class QuoteController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create()
+    public function create(Request $request): Response
     {
-        abort_if(! auth()->user()->can('add_quotes'), 403, '');
+        abort_unless($request->user()->can('add_quotes'), 403);
+        if (! $request->has('copy')) {
+            return Inertia::render('Quotes/Create');
+        }
 
-        return Inertia::render('Quotes/Create');
+        abort_unless($request->user()->can('view_quotes'), 403);
+        $source = Quote::with('customer', 'warehouse', 'items.unit')->findOrFail($request->integer('copy'));
+
+        return Inertia::render('Quotes/Create', ['copy' => QuoteAuthoringResource::make($source)->draft($request)]);
     }
 
     /**
@@ -95,7 +103,7 @@ class QuoteController extends Controller
      */
     public function store(QuoteRequest $request, SaveQuote $action): RedirectResponse
     {
-        $record = $action->execute($request->user()->id, (int) $request->attributes->get('proposal_laboratory_id'), $request->validated());
+        $record = $action->execute($request->user()->id, (int) $request->attributes->get('proposal_laboratory_id'), $request->safe());
 
         $response = $request->user()->fresh()->can('view_quotes') ? to_route('quotes.show', $record->id) : to_route('quotes.create');
 
@@ -105,8 +113,9 @@ class QuoteController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show($id)
+    public function show(int $id): Response
     {
+        abort_unless(auth()->user()->can('view_quotes'), 403);
         $record = Quote::with('items.itemable.code', 'customer', 'warehouse', 'user', 'discount_category')
             ->withCount('activities as revision_count')
             ->withMax('activities as last_revision_at', 'created_at')
@@ -120,20 +129,16 @@ class QuoteController extends Controller
     /**
      * Show the form for editing the specified resource.
      */
-    public function edit($id)
+    public function edit(int $id): Response
     {
-        abort_if(! auth()->user()->can('edit_quotes'), 403, '');
+        abort_unless(auth()->user()->can('edit_quotes'), 403);
 
-        // Find the record
-        $record = Quote::with('items.itemable.code', 'customer', 'warehouse', 'user', 'discount_category')->findOrFail($id);
+        $record = Quote::query()->findOrFail($id);
+        $resource = $record->invoice_id !== null || $record->converted_to_invoice
+            ? FinancialObservationResource::make($record)
+            : QuoteAuthoringResource::make($record->load('customer', 'warehouse', 'items.itemable.code', 'items.unit'));
 
-        if ($record->invoice_id !== null || $record->converted_to_invoice) {
-            return Inertia::render('Quotes/Edit', ['record' => FinancialObservationResource::make($record)->resolve(request())]);
-        }
-
-        return Inertia::render('Quotes/Edit', [
-            'record' => QuoteAuthoringResource::make($record->load('items.unit'))->resolve(request()),
-        ]);
+        return Inertia::render('Quotes/Edit', ['record' => $resource->resolve(request())]);
     }
 
     /**
@@ -141,7 +146,7 @@ class QuoteController extends Controller
      */
     public function update(QuoteRequest $request, int $id, SaveQuote $action): RedirectResponse
     {
-        $record = $action->execute($request->user()->id, (int) $request->attributes->get('proposal_laboratory_id'), $request->validated(), $id);
+        $record = $action->execute($request->user()->id, (int) $request->attributes->get('proposal_laboratory_id'), $request->safe(), $id);
 
         return to_route('quotes.edit', $record->id)->with('toast', ['title' => trans('gestlab.toasts.notification'), 'message' => trans('gestlab.toasts.record_successfully_updated')]);
     }
@@ -187,7 +192,11 @@ class QuoteController extends Controller
             (int) $request->attributes->get('proposal_laboratory_id'), 'quote',
             $request->integer('quote_id'), $request->validated());
 
-        return redirect()->route('invoices.show', $invoice->id)->with([
+        $response = $request->user()->can('view_invoices')
+            ? to_route('invoices.show', $invoice->id)
+            : to_route('quotes.show', $request->integer('quote_id'));
+
+        return $response->with([
             'toast' => ['title' => trans('gestlab.toasts.notification'), 'message' => trans('gestlab.toasts.record_successfully_created')],
         ]);
     }
@@ -266,20 +275,5 @@ class QuoteController extends Controller
                 'X-Report-Studio-Renderer' => $renderedPdf['renderer'],
             ]);
         }
-    }
-
-    public function getConvertToInvoiceModal()
-    {
-        abort_unless(auth()->user()->can('view_quotes') && auth()->user()->can('add_invoices'), 403);
-
-        return Inertia::modal('Quotes/convert-to-invoice-modal', [
-            'record' => QuoteResource::make(
-                Quote::with('customer', 'warehouse')
-                    ->findOrFail(request()->integer('id'))
-            ),
-            'title' => 'Conversão de Proposta Para Factura',
-            'action' => 'convert',
-            'url' => route('quotes.convertToInvoice', request()->integer('id')),
-        ], route('quotes.show', request()->integer('id')));
     }
 }

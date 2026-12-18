@@ -1,10 +1,10 @@
 <template>
   <nav class="min-w-0" aria-label="Pasta actual">
-    <ol class="flex min-w-0 flex-wrap items-center gap-1.5 text-[13px]">
+    <ol class="flex min-w-0 flex-wrap items-center gap-2 text-sm">
       <li>
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 text-[var(--pl-muted)] hover:text-[var(--pl-fg)]"
+          class="inline-flex items-center gap-2 text-[var(--pl-muted)] hover:text-[var(--pl-fg)]"
           :class="{ 'font-medium text-[var(--pl-fg)]': !fileStore.currentFolder }"
           :aria-current="!fileStore.currentFolder ? 'page' : undefined"
           @click="navigateToFolder(null)"
@@ -13,7 +13,7 @@
           <span class="pl-k">Raiz</span>
         </button>
       </li>
-      <li v-for="(folder, index) in fileStore.breadcrumbs" :key="folder.id" class="flex min-w-0 items-center gap-1.5">
+      <li v-for="(folder, index) in fileStore.breadcrumbs" :key="folder.id" class="flex min-w-0 items-center gap-2">
         <span class="text-[var(--pl-faint)]" aria-hidden="true">/</span>
         <button
           type="button"
@@ -26,7 +26,7 @@
           {{ folder.name }}
         </button>
       </li>
-      <li v-if="fileStore.isLoading && fileStore.currentFolder" class="flex items-center gap-1.5 text-[var(--pl-faint)]" role="status">
+      <li v-if="fileStore.isLoading && fileStore.currentFolder" class="flex items-center gap-2 text-[var(--pl-faint)]" role="status">
         <span aria-hidden="true">/</span>
         A carregar…
       </li>

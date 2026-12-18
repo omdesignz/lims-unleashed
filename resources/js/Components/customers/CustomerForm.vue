@@ -9,6 +9,7 @@ import {
 
 defineProps({
   form: { type: Object, required: true },
+  editing: Boolean,
 });
 
 function loadCategories(query, setOptions) {
@@ -79,9 +80,9 @@ function loadCategories(query, setOptions) {
       </div>
     </section>
 
-    <section class="bg-[var(--ds-panel-subtle)] px-5 py-4 sm:px-6">
+    <section v-if="!editing" class="bg-[var(--ds-panel-subtle)] px-5 py-4 sm:px-6">
       <div class="flex items-start gap-3 text-xs font-semibold text-[var(--ds-text-muted)]">
-        <TagIcon class="mt-0.5 h-4 w-4 shrink-0" /> Os contactos, locais de recolha, NIF e endereços de facturação são geridos depois de criar a conta. </div>
+        <TagIcon class="mt-1 h-4 w-4 shrink-0" /> Os contactos, locais de recolha, NIF e endereços de facturação são geridos depois de criar a conta. </div>
     </section>
   </div>
 </template>

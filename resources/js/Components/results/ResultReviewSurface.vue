@@ -1,4 +1,6 @@
 <script setup>
+import StatusChip from "@/Components/plano/StatusChip.vue";
+import { equipmentOfResult, equipmentState } from "@/Support/resultEquipment";
 import { ResultsDataService } from "@/Services/ResultsDataService.js";
 import { computed, onMounted, ref, watch } from "vue";
 import {
@@ -46,6 +48,22 @@ const errorMessage = ref("");
 const isApproval = computed(() => props.mode === "approve");
 const valueField = computed(() => (isApproval.value ? "approved_value" : "verified_value"));
 const sourceField = computed(() => (isApproval.value ? "verified_value" : "inserted_value"));
+
+/**
+ * An approval starts from the verified value. Where the laboratory approves
+ * without verification, it starts from the value as entered.
+ */
+function wasVerified(result) {
+  return Boolean(result.verified_date) || (result.verified_value !== null && result.verified_value !== undefined && result.verified_value !== "");
+}
+
+function sourceOf(result) {
+  return isApproval.value && !wasVerified(result) ? result.inserted_value : result[sourceField.value];
+}
+
+function sourceLabel(result) {
+  return isApproval.value && wasVerified(result) ? "Verificado" : "Inserido";
+}
 const notesField = computed(() => (isApproval.value ? "approval_notes" : "verification_notes"));
 const decisionField = computed(() => "verification_status");
 
@@ -131,8 +149,8 @@ function initializeReview() {
 
   results.forEach((result, index) => {
     result._uniqueId = getResultUniqueId(result, index);
-    result.original_value ??= result[sourceField.value] ?? "";
-    result[valueField.value] ??= result[sourceField.value] ?? "";
+    result.original_value ??= sourceOf(result) ?? "";
+    result[valueField.value] ??= sourceOf(result) ?? "";
     result[decisionField.value] ??= "pending";
     result.uncertainty_value ??= null;
     result.method_deviation ??= null;
@@ -148,11 +166,11 @@ function isEditing(result) {
 
 function currentValue(result) {
   const resultId = getResultUniqueId(result);
-  return editedValues.value[resultId]?.value ?? result[valueField.value] ?? result[sourceField.value] ?? "";
+  return editedValues.value[resultId]?.value ?? result[valueField.value] ?? sourceOf(result) ?? "";
 }
 
 function sourceValue(result) {
-  return result[sourceField.value] ?? result.inserted_value ?? "";
+  return sourceOf(result) ?? result.inserted_value ?? "";
 }
 
 function displayValue(result) {
@@ -192,7 +210,7 @@ function openEdit(result) {
   const resultId = getResultUniqueId(result);
   editingResults.value[resultId] = true;
   editedValues.value[resultId] = {
-    value: result[valueField.value] ?? result[sourceField.value] ?? "",
+    value: result[valueField.value] ?? sourceOf(result) ?? "",
     uncertainty: result.uncertainty_value ?? "",
     minRef: result.min_ref_value ?? "",
     maxRef: result.max_ref_value ?? "",
@@ -430,7 +448,7 @@ function submitReview() {
 
             <div v-if="!isEditing(result)" class="mt-4 grid gap-px overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-border)] sm:grid-cols-2 lg:grid-cols-4">
               <div class="bg-[var(--ds-panel-raised)] p-3">
-                <p class="ds-table-heading">{{ isApproval ? "Verificado" : "Inserido" }}</p>
+                <p class="ds-table-heading">{{ sourceLabel(result) }}</p>
                 <p class="mt-2 text-sm font-bold text-[var(--ds-text-muted)]">{{ formatSourceValue(result) }}</p>
               </div>
               <div class="bg-[var(--ds-panel-raised)] p-3">
@@ -448,6 +466,14 @@ function submitReview() {
                 </p>
               </div>
             </div>
+            <p v-if="!isEditing(result)" class="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--pl-muted)]">
+              <span class="pl-k">Equipamento</span>
+              <template v-if="equipmentOfResult(result)">
+                <span class="font-semibold text-[var(--pl-fg)]">{{ equipmentOfResult(result).label }}</span>
+                <StatusChip v-if="equipmentState(equipmentOfResult(result))" :tone="equipmentState(equipmentOfResult(result)).tone">{{ equipmentState(equipmentOfResult(result)).label }} no registo</StatusChip>
+              </template>
+              <span v-else>Não registado</span>
+            </p>
             <p
               v-if="!isEditing(result) && result.method_deviation"
               class="mt-2 text-xs font-semibold text-[var(--ds-text-muted)]"
@@ -498,7 +524,7 @@ function submitReview() {
                     <ScaleIcon class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" />
                     <BaseInput
                       :value="editedValues[getResultUniqueId(result)]?.uncertainty"
-                      class="ds-field pl-9"
+                      class="ds-field pl-10"
                       inputmode="decimal"
                       @input="handleInputChange(getResultUniqueId(result), 'uncertainty', $event.target.value)"
                     />

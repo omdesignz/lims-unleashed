@@ -325,13 +325,13 @@
                 <span>
                   <span class="block text-sm font-black text-[var(--ds-text)]">{{ template.name }}</span>
                   <span class="mt-1 block text-xs font-semibold leading-5 text-[var(--ds-text-muted)]">{{ template.description }}</span>
-                  <span class="mt-2 inline-flex rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-2 py-1 text-[0.62rem] font-black uppercase tracking-[0.12em] text-[var(--ds-text-muted)]">
+                  <span class="mt-2 inline-flex rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-2 py-1 text-xs font-black uppercase tracking-[0.12em] text-[var(--ds-text-muted)]">
                     {{ template.category }}
                   </span>
                 </span>
                 <span
                   v-if="template.is_featured"
-                  class="rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[0.62rem] font-black uppercase tracking-[0.12em] text-amber-800 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-200"
+                  class="rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-black uppercase tracking-[0.12em] text-amber-800 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-200"
                 >
                   {{ $t('gestlab.general.labels.vap_labels.featured') }}
                 </span>
@@ -401,7 +401,7 @@
 import { computed, ref } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
 import { trans } from 'laravel-vue-i18n'
-import { useToast } from 'vue-toastification'
+import toast from '@/Stores/toast'
 import {
   ArrowRight as ArrowRightIcon,
   Copy as DocumentDuplicateIcon,
@@ -449,7 +449,6 @@ const props = defineProps({
   },
 })
 
-const toast = useToast()
 const confirmationAction = ref(null)
 const pendingTemplate = ref(null)
 const activeDetailTab = ref('preview')
@@ -553,8 +552,8 @@ const confirmationVariant = computed(() => confirmationAction.value === 'delete'
 
 const featureBadgeClass = (hasFeature) => {
   return hasFeature
-    ? 'inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-black text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-200'
-    : 'inline-flex items-center rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-2.5 py-0.5 text-xs font-black text-[var(--ds-text-muted)]'
+    ? 'inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-black text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-200'
+    : 'inline-flex items-center rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-2 py-1 text-xs font-black text-[var(--ds-text-muted)]'
 }
 
 const formatDate = (dateString) => {

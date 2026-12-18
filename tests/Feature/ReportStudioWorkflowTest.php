@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Requests\MediaStudioUploadRequest;
+use App\Models\CreditNote;
 use App\Models\GestlabMedia;
 use App\Models\Invoice;
 use App\Models\LabCode;
@@ -12,7 +14,9 @@ use App\Models\ReportStudioTemplate;
 use App\Models\Result;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\VAPProposalTemplate;
 use App\Settings\GeneralSettings;
+use App\Support\ChromePdfSupport;
 use App\Support\ReportStudioAssetLibrary;
 use App\Support\ReportStudioCssEscaper;
 use App\Support\ReportStudioDefaultTemplates;
@@ -22,9 +26,12 @@ use HeadlessChromium\BrowserFactory;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
+use RuntimeException;
 use Tests\TestCase;
 
 class ReportStudioWorkflowTest extends TestCase
@@ -689,6 +696,58 @@ CSS,
         $this->assertStringNotContainsString('#2563eb', $bodyHtml);
     }
 
+    public function test_document_previews_use_the_same_surfaces_and_preserve_explicit_zero_and_older_margins(): void
+    {
+        $builder = app(ReportStudioPdfBuilder::class);
+        $settings = app(GeneralSettings::class);
+        $documents = [
+            'analysis' => ['buildAnalysisStudioPreviewPayload', 24, 58],
+            'executive' => ['buildExecutiveReportPayload', 20, 42],
+            'proposal' => ['buildProposalStudioPreviewPayload', 22, 56],
+            'export_certificate' => ['buildExportCertificatePreviewPayload', 20, 52],
+            'import_certificate' => ['buildImportCertificatePreviewPayload', 20, 52],
+            'quote' => ['buildQuotePreviewPayload', 22, 56],
+            'invoice' => ['buildInvoicePreviewPayload', 22, 56],
+            'receipt' => ['buildReceiptPreviewPayload', 22, 56],
+            'credit_note' => ['buildCreditNotePreviewPayload', 22, 56],
+            'custom' => ['buildCustomStudioPreviewPayload', 20, 40],
+        ];
+        $this->assertEqualsCanonicalizing(ReportStudioDefaultTemplates::supportedTypes(), array_keys($documents));
+        foreach ($documents as $type => [$method, $bottom, $first]) {
+            $studio = ReportStudioDefaultTemplates::make($type);
+            $studio->layout_schema = [
+                'first_page_header_html' => 'Primeira folha',
+                'default_header_html' => 'Continuação',
+                'footer_html' => 'Rodapé de controlo',
+                'body_html' => '<p>Exemplo de '.$type.'</p>',
+            ];
+            $studio->export_settings = [
+                'margin_right' => 0, 'orientation' => 'L', 'paper_size' => 'custom',
+                'custom_page_width' => 250, 'custom_page_height' => 160,
+            ];
+            $payload = $type === 'executive'
+                ? $builder->buildExecutiveReportPayload([], $settings, $studio)
+                : $builder->{$method}($studio, $settings);
+            $data = $payload['data'];
+            $this->assertSame('PDFs.studios.document', $payload['view'], $type);
+            $this->assertStringContainsString('Primeira folha', $data['firstPageHeader'], $type);
+            $this->assertStringContainsString('Continuação', $data['defaultHeader'], $type);
+            $this->assertStringContainsString('Rodapé de controlo', $data['footerHtml'], $type);
+            $this->assertStringContainsString('Exemplo de '.$type, $data['bodyHtml'], $type);
+            $this->assertSame('custom', $data['format'], $type);
+            $this->assertSame('L', $data['orientation'], $type);
+            $this->assertSame(250, $data['customPageWidth'], $type);
+            $this->assertSame(160, $data['customPageHeight'], $type);
+            $this->assertSame([
+                'top' => $type === 'custom' ? 16 : 20,
+                'bottom' => $bottom,
+                'left' => $type === 'custom' ? 15 : 14,
+                'right' => 0,
+                'first_top' => $first,
+            ], $data['margins'], $type);
+        }
+    }
+
     public function test_builder_uses_backend_default_studio_when_no_database_template_exists(): void
     {
         ReportStudioTemplate::query()->delete();
@@ -707,7 +766,8 @@ CSS,
         $this->assertStringContainsString('Resumo executivo', (string) data_get($payload, 'data.firstPageHeader'));
         $this->assertStringContainsString('doc-control-title', (string) data_get($payload, 'data.firstPageHeader'));
         $this->assertStringContainsString('class="doc-letterhead-qr"', (string) data_get($payload, 'data.firstPageHeader'));
-        $this->assertStringContainsString('alt="Verificação"', (string) data_get($payload, 'data.firstPageHeader'));
+        $this->assertStringContainsString('alt="Código QR para verificar o documento"', (string) data_get($payload, 'data.firstPageHeader'));
+        $this->assertStringContainsString('class="doc-qr-caption">Verificação</div>', (string) data_get($payload, 'data.firstPageHeader'));
         $this->assertStringNotContainsString('{{', (string) data_get($payload, 'data.firstPageHeader'));
         $this->assertStringContainsString('Leitura executiva para decisão técnica.', (string) data_get($payload, 'data.bodyHtml'));
         $this->assertNull(ReportStudioTemplate::resolveDefaultFor('executive'));
@@ -976,6 +1036,74 @@ CSS,
         $this->assertStringNotContainsString('border-bottom:1px solid #cbd5e1', $bodyHtml);
         $this->assertStringNotContainsString('{items_table}', $bodyHtml);
         $this->assertStringNotContainsString('{summary_table}', $bodyHtml);
+    }
+
+    public function test_commercial_reprints_preserve_recorded_dates_and_credit_line_names_and_do_not_invent_expiry_dates(): void
+    {
+        $builder = app(ReportStudioPdfBuilder::class);
+        $settings = app(GeneralSettings::class);
+        $date = '2003-02-18';
+        $documents = [
+            'quote' => $this->commercialQuote()->forceFill(['date' => $date, 'due_date' => null]),
+            'invoice' => new Invoice(['inv_no' => 'FT 2003/16', 'date' => $date, 'due_date' => '2003-03-18', 'paid_date' => '2003-02-26', 'total' => 75]),
+            'receipt' => new Receipt(['rec_no' => 'RG 2003/2', 'date' => $date]),
+            'credit_note' => new CreditNote(['note_no' => 'NC 2003/8', 'date' => $date, 'sub_total' => '50.00', 'total' => '57.00']),
+        ];
+        foreach ($documents as $type => $document) {
+            $document->setRelation('user', null)->setRelation('customer', null)->setRelation('warehouse', null)
+                ->setRelation('type', null)->setRelation('items', collect());
+            if ($type === 'credit_note') {
+                $document->setRelation('items', collect([(object) ['item_description' => 'Controlo instrumental', 'qty' => '2.00', 'total' => '50.00', 'tax_amount' => '7.00']]));
+            }
+            $studio = new ReportStudioTemplate([
+                'name' => 'Documento', 'studio_type' => $type, 'renderer' => 'internal', 'status' => 'active',
+                'layout_schema' => [
+                    'first_page_header_html' => '<div>{issue_date}</div>',
+                    'body_html' => '<section>{document_number} | {issue_date} | '.match ($type) {
+                        'quote' => '{expiry_date}',
+                        'invoice' => '{due_date} | {paid_date}',
+                        'credit_note' => '{items_table}{summary_table}',
+                        default => '{items_table}',
+                    }.'</section>',
+                    'canvas_blocks' => [],
+                ],
+            ]);
+            $payload = match ($type) {
+                'quote' => $builder->buildQuotePayload($document, $settings, $studio),
+                'invoice' => $builder->buildInvoicePayload($document, $settings, $studio),
+                'receipt' => $builder->buildReceiptPayload($document, $settings, $studio),
+                'credit_note' => $builder->buildCreditNotePayload($document, $settings, $studio),
+            };
+            $body = (string) data_get($payload, 'data.bodyHtml');
+            $this->assertStringContainsString('18/02/2003', $body, $type);
+            $this->assertStringContainsString('18/02/2003', (string) data_get($payload, 'data.firstPageHeader'), $type);
+            if ($type === 'quote') {
+                $this->assertStringContainsString('18/02/2003 | —', $body);
+            } elseif ($type === 'invoice') {
+                $this->assertStringContainsString('18/03/2003 | 26/02/2003', $body);
+            } elseif ($type === 'credit_note') {
+                foreach (['Controlo instrumental', '2.00', 'IVA', '7,00', '57,00'] as $value) {
+                    $this->assertStringContainsString($value, $body);
+                }
+            }
+        }
+    }
+
+    public function test_development_receipts_do_not_claim_a_fiscal_signature_or_software_validation(): void
+    {
+        $settings = app(GeneralSettings::class);
+        $settings->app_agt_validation_number = 'AGT-DEMONSTRATION';
+        $receipt = new Receipt(['rec_no' => 'RG 0000/2', 'date' => '2025-12-21', 'unique_hash' => 'DEV-internal-reference']);
+        $receipt->setRelation('items', collect())->setRelation('customer', null)->setRelation('warehouse', null)
+            ->setRelation('user', null)->setRelation('type', null);
+        $studio = new ReportStudioTemplate([
+            'name' => 'Recibo', 'studio_type' => 'receipt', 'renderer' => 'internal', 'status' => 'active',
+            'layout_schema' => ['body_html' => '<section>{record_signature_status} {agt_validation_number} {record_verification_evidence}</section>'],
+        ]);
+        $body = app(ReportStudioPdfBuilder::class)->buildReceiptPayload($receipt, $settings, $studio)['data']['bodyHtml'];
+        $this->assertStringContainsString('Demonstração sem assinatura fiscal', $body);
+        $this->assertStringNotContainsString('Processado por programa validado', $body);
+        $this->assertStringNotContainsString('AGT-DEMONSTRATION', $body);
     }
 
     public function test_commercial_payloads_include_signed_record_verification_evidence(): void
@@ -1995,6 +2123,24 @@ CSS,
         ]);
     }
 
+    public function test_report_studio_rejects_repeated_block_identifiers_across_surfaces(): void
+    {
+        $this->actingAs($this->verifiedAdmin())->postJson(route('report-studios.store'), [
+            'name' => 'Repeated layer', 'studio_type' => 'executive', 'renderer' => 'internal',
+            'status' => 'draft', 'is_default' => false,
+            'layout_schema' => [
+                'body_html' => '<h1>Resumo executivo</h1>',
+                'canvas_blocks' => [
+                    ['id' => 'label', 'surface' => 'content', 'block_kind' => 'rich_text', 'content_html' => '<p>A</p>'],
+                    ['id' => 'label', 'surface' => 'footer_html', 'block_kind' => 'rich_text', 'content_html' => '<p>B</p>'],
+                ],
+            ],
+            'export_settings' => ['paper_size' => 'A4'],
+        ])->assertUnprocessable()->assertJsonValidationErrors([
+            'layout_schema.canvas_blocks.0.id', 'layout_schema.canvas_blocks.1.id',
+        ]);
+    }
+
     public function test_report_studio_requires_page_number_for_specific_content_canvas_blocks(): void
     {
         $response = $this->actingAs($this->verifiedAdmin())
@@ -2469,6 +2615,66 @@ CSS,
         }
     }
 
+    public function test_charts_in_flow_precede_their_selected_page_without_moving_legacy_charts(): void
+    {
+        $chart = ['surface' => 'content', 'block_kind' => 'chart_snapshot', 'chart_values' => [1, 2], 'width' => 80, 'x' => 60, 'y' => 12];
+        $studio = new ReportStudioTemplate([
+            'studio_type' => 'executive', 'renderer' => 'internal',
+            'layout_schema' => [
+                'body_html' => '<p>Identificação</p><pagebreak /><p>Fim do documento</p>',
+                'canvas_blocks' => [
+                    [...$chart, 'chart_title' => 'Primeiro gráfico'],
+                    [...$chart, 'chart_title' => 'Evolução', 'flow_with_text' => true, 'page_scope' => 'specific', 'page_number' => 2],
+                    [...$chart, 'chart_title' => 'Oculto', 'flow_with_text' => true, 'is_hidden' => true],
+                ],
+            ],
+        ]);
+        $html = app(ReportStudioPdfBuilder::class)->buildExecutiveReportPayload([], app(GeneralSettings::class), $studio)['data']['bodyHtml'];
+        $this->assertStringContainsString('position:absolute; left: 60%; top: 12%; width: 80%', $html);
+        $this->assertStringContainsString('margin-left: 20%; width: 80%', $html);
+        $this->assertMatchesRegularExpression('/Identificação.*Primeiro gráfico.*pagebreak.*Evolução.*Fim do documento/s', $html);
+        $this->assertSame(2, substr_count($html, 'data-canvas-block-kind="chart_snapshot"'));
+        $this->assertStringNotContainsString('Oculto', $html);
+    }
+
+    public function test_chart_blocks_keep_zero_signed_data_and_labels_at_the_same_index_in_pdf_output(): void
+    {
+        $blocks = [
+            ['chart_type' => 'bar', 'chart_values' => [-2, 0, 2], 'chart_labels' => ['A', 'Zero', 'C']],
+            ['chart_type' => 'line', 'chart_values' => "-2; 0\n2", 'chart_labels' => 'A; Zero; C'],
+            ['chart_type' => 'doughnut', 'chart_values' => [0, 0], 'chart_labels' => ['A', 'B']],
+            ['chart_type' => 'doughnut', 'chart_values' => range(1, 12), 'chart_labels' => ['Um']],
+            ['chart_type' => 'bar', 'chart_values' => '0,0123; 0; 1,25'],
+            ['chart_type' => 'line', 'chart_values' => [2, null, 7], 'chart_labels' => ['A', 'B', 'C']],
+            ['chart_type' => 'bar', 'chart_values' => '{executive_chart_values}', 'chart_labels' => '{executive_chart_labels}'],
+        ];
+        $studio = new ReportStudioTemplate([
+            'studio_type' => 'executive', 'renderer' => 'internal',
+            'layout_schema' => [
+                'body_html' => '<p>Dados do período</p>',
+                'canvas_blocks' => array_map(fn (array $block): array => [
+                    'surface' => 'content', 'block_kind' => 'chart_snapshot', ...$block,
+                ], $blocks),
+            ],
+        ]);
+        $payload = app(ReportStudioPdfBuilder::class)->buildExecutiveReportPayload([
+            'charts' => ['throughput' => ['labels' => ['Início', 'Meio', 'Fim'], 'series' => [5, 0, 7]]],
+        ], app(GeneralSettings::class), $studio);
+        preg_match_all('/<svg [^>]*data-chart-type=.*?<\/svg>/s', $payload['data']['bodyHtml'], $matches);
+        $this->assertCount(6, $matches[0]);
+        [$bar, $line, $empty, $ring, $precise, $series] = $matches[0];
+        $this->assertMatchesRegularExpression('/<rect [^>]*y="136.0" [^>]*height="66.0"/', $bar);
+        $this->assertMatchesRegularExpression('/<rect [^>]*height="0.0".*?>0<\/text>.*?>Zero<\/text>/s', $bar);
+        $this->assertMatchesRegularExpression('/<rect [^>]*y="70.0" [^>]*height="66.0"/', $bar);
+        $this->assertStringContainsString('points="58.0,202.0 293.0,136.0 528.0,70.0"', $line);
+        $this->assertStringContainsString('>0</text>', $empty);
+        $this->assertStringNotContainsString('stroke-dasharray', $empty);
+        $this->assertStringContainsString('>S12</text>', $ring);
+        $this->assertMatchesRegularExpression('/viewBox="0 0 560 (3[7-9]\d|[4-9]\d\d)"/', $ring);
+        $this->assertStringContainsString('>0.0123</text>', $precise);
+        $this->assertMatchesRegularExpression('/>5<\/text>.*?>Início<\/text>.*?>0<\/text>.*?>Meio<\/text>.*?>7<\/text>.*?>Fim<\/text>/s', $series);
+    }
+
     public function test_generated_chart_blocks_use_readable_ink_on_dark_backgrounds(): void
     {
         $template = new ReportStudioTemplate([
@@ -2611,12 +2817,29 @@ CSS,
         $this->assertSame('uploaded_stamp', $media->studio_asset_kind);
         $this->assertSame('Carimbos carregados', $media->studio_asset_source);
 
-        $asset = collect(app(ReportStudioAssetLibrary::class)->assets())
+        $asset = collect(app(ReportStudioAssetLibrary::class)->editorProps()['studioAssets'])
             ->firstWhere('id', 'gallery-'.$media->id);
 
         $this->assertIsArray($asset);
         $this->assertSame('uploaded_stamp', $asset['kind']);
         $this->assertSame('Carimbos carregados', $asset['source']);
+        $this->assertArrayNotHasKey('pdf_url', $asset);
+        $this->assertSame(route('media.studio', $media), $asset['studio_url']);
+        $this->assertSame(5120, app(ReportStudioAssetLibrary::class)->editorProps()['studioUpload']['maxKilobytes']);
+
+        Storage::disk('local')->put($media->path, '<svg/>');
+        $this->getJson($asset['studio_url'])->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('asset.pdf_url', 'data:image/svg+xml;base64,'.base64_encode('<svg/>'))
+            ->assertJsonPath('asset.kind', 'uploaded_stamp');
+        Storage::disk('local')->put($media->path, str_repeat('x', 5120 * 1024 + 1));
+        $this->getJson($asset['studio_url'])->assertStatus(413);
+        Storage::disk('local')->delete($media->path);
+        $this->getJson($asset['studio_url'])->assertNotFound();
+        Storage::disk('local')->put($media->path, '<svg/>');
+        $media->delete();
+        $this->getJson($asset['studio_url'])->assertNotFound();
+        $this->assertNotContains($asset['id'], array_column(app(ReportStudioAssetLibrary::class)->editorProps()['studioAssets'], 'id'));
 
         Storage::disk('local')->assertExists($media->path);
         Storage::disk('public')->assertMissing($media->path);
@@ -2652,7 +2875,62 @@ CSS,
         Storage::disk('local')->assertExists($media->getPathRelativeToRoot());
         Storage::disk('public')->assertMissing($media->getPathRelativeToRoot());
         $this->actingAs($this->verifiedAdmin());
-        $this->assertNull(collect(app(ReportStudioAssetLibrary::class)->assets())->firstWhere('id', 'signature-'.$user->id));
+        $this->assertNull(collect(app(ReportStudioAssetLibrary::class)->editorProps()['studioAssets'])->firstWhere('id', 'signature-'.$user->id));
+    }
+
+    /** @return array<string, array{string, class-string, array<string, string>}> */
+    public static function templateEditors(): array
+    {
+        return [
+            'report' => ['report-studios.store', ReportStudioTemplate::class, ['studio_type' => 'executive', 'renderer' => 'internal', 'status' => 'draft']],
+            'proposal' => ['vap-proposals.templates.store', VAPProposalTemplate::class, ['content' => '<p>Proposta</p>']],
+        ];
+    }
+
+    /** @param array<string, string> $fields */
+    #[DataProvider('templateEditors')]
+    public function test_template_editor_saves_embedded_gallery_images(string $route, string $model, array $fields): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+        $this->actingAs($this->verifiedAdmin());
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg">'.str_repeat(' ', 3072).'<circle r="9"/></svg>';
+        $asset = $this->postJson(route('media.store'), [
+            'file' => UploadedFile::fake()->createWithContent('selo.svg', $svg),
+        ])->assertOk()->json('asset.pdf_url');
+        $this->assertSame('data:image/svg+xml;base64,'.base64_encode($svg), $asset);
+        $images = array_fill_keys(['image_url', 'background_image', 'signature_image', 'chart_image_url'], $asset);
+        $payload = $fields + ['name' => 'Fundo institucional', 'layout_schema' => [
+            'background_image_path' => $asset, 'canvas_blocks' => [['block_kind' => 'image', ...$images]],
+        ]];
+        $this->post(route($route), $payload)->assertSessionHasNoErrors()->assertRedirect();
+        $schema = $model::query()->where('name', $payload['name'])->firstOrFail()->layout_schema;
+        $this->assertSame($asset, $schema['background_image_path']);
+        foreach ($images as $field => $value) {
+            $this->assertSame($value, $schema['canvas_blocks'][0][$field]);
+        }
+    }
+
+    /** @param array<string, string> $fields */
+    #[DataProvider('templateEditors')]
+    public function test_template_editor_enforces_image_limits_and_valid_chart_values(string $route, string $model, array $fields): void
+    {
+        $block = [
+            'image_url' => 'https://example.test/'.str_repeat('a', 2048),
+            'background_image' => 'data:image/webp;base64,bad===',
+            'signature_image' => 'data:text/plain;base64,aGVsbG8=',
+            'chart_image_url' => 'data:image/png;base64,'.base64_encode(str_repeat('a', MediaStudioUploadRequest::MAX_KILOBYTES * 1024 + 1)),
+            'image_position' => '100.01% 50%',
+            'chart_colors' => [['color' => '#ff0000']],
+            'chart_values' => [true],
+        ];
+        $this->actingAs($this->verifiedAdmin())->postJson(route($route), $fields + [
+            'name' => 'Invalid embedded media', 'layout_schema' => ['canvas_blocks' => [$block]],
+        ])->assertUnprocessable()->assertJsonValidationErrors(array_map(
+            fn (string $field): string => 'layout_schema.canvas_blocks.0.'.$field,
+            ['image_url', 'background_image', 'signature_image', 'chart_image_url', 'image_position', 'chart_colors.0', 'chart_values.0']
+        ));
+        $this->assertFalse($model::query()->where('name', 'Invalid embedded media')->exists());
     }
 
     public function test_canvas_media_asset_metadata_is_persisted_and_rendered(): void
@@ -2680,6 +2958,8 @@ CSS,
                             'image_alt' => 'Selo de aprovação',
                             'image_fit' => 'contain',
                             'image_position' => '37% 68%',
+                            'background_image' => 'https://cdn.example.test/marca-de-agua.png',
+                            'background_image_position' => '23% 69%',
                             'x' => 8,
                             'y' => 14,
                             'width' => 42,
@@ -2701,6 +2981,7 @@ CSS,
         $this->assertSame('image/png', data_get($template->layout_schema, 'canvas_blocks.0.asset_mime_type'));
         $this->assertSame(32768, data_get($template->layout_schema, 'canvas_blocks.0.asset_size'));
         $this->assertSame('37% 68%', data_get($template->layout_schema, 'canvas_blocks.0.image_position'));
+        $this->assertSame('23% 69%', data_get($template->layout_schema, 'canvas_blocks.0.background_image_position'));
 
         $payload = app(ReportStudioPdfBuilder::class)->buildExecutiveReportPayload([
             'kpis' => [],
@@ -2713,6 +2994,7 @@ CSS,
         $this->assertStringContainsString('overflow: hidden;', $bodyHtml);
         $this->assertStringContainsString('min-height:inherit;', $bodyHtml);
         $this->assertStringContainsString('object-position:37% 68%', $bodyHtml);
+        $this->assertStringContainsString('background-position: 23% 69%;', $bodyHtml);
     }
 
     public function test_pdf_builder_sanitizes_canvas_block_visual_css_values(): void
@@ -3188,9 +3470,7 @@ CSS,
 
     public function test_chrome_renderer_requires_optional_server_driver_when_saving(): void
     {
-        if (class_exists(BrowserFactory::class)) {
-            $this->markTestSkipped('The optional chrome-php/chrome driver is installed in this environment.');
-        }
+        $this->app->instance(ChromePdfSupport::class, new ChromePdfSupport(false, null));
 
         $this->actingAs($this->verifiedAdmin())
             ->post(route('report-studios.store'), [
@@ -3216,9 +3496,7 @@ CSS,
 
     public function test_admin_can_save_chrome_renderer_when_optional_driver_is_installed(): void
     {
-        if (! class_exists(BrowserFactory::class)) {
-            $this->markTestSkipped('The optional chrome-php/chrome driver is not installed in this environment.');
-        }
+        $this->assertTrue(class_exists(BrowserFactory::class));
 
         $user = $this->verifiedAdmin();
 
@@ -3250,9 +3528,7 @@ CSS,
 
     public function test_chrome_renderer_requires_executable_configured_binary(): void
     {
-        if (! class_exists(BrowserFactory::class)) {
-            $this->markTestSkipped('The optional chrome-php/chrome driver is not installed in this environment.');
-        }
+        $this->assertTrue(class_exists(BrowserFactory::class));
 
         $originalChromeBinary = config('laravel-pdf.chrome.chrome_binary');
 
@@ -3288,9 +3564,9 @@ CSS,
     {
         $chromeBinary = (string) config('laravel-pdf.chrome.chrome_binary');
 
-        if (! class_exists(BrowserFactory::class) || $chromeBinary === '' || ! is_executable($chromeBinary)) {
-            $this->markTestSkipped('The configured Chrome PDF binary is not available in this environment.');
-        }
+        $this->assertTrue(class_exists(BrowserFactory::class));
+        $this->assertFileExists($chromeBinary, 'Set LARAVEL_PDF_CHROME_BINARY to the installed Chrome executable.');
+        $this->assertTrue(is_executable($chromeBinary));
 
         $user = $this->verifiedAdmin();
 
@@ -3344,9 +3620,8 @@ CSS,
 
     public function test_chrome_preview_fails_with_clear_client_error_when_driver_is_missing(): void
     {
-        if (class_exists(BrowserFactory::class)) {
-            $this->markTestSkipped('The optional chrome-php/chrome driver is installed in this environment.');
-        }
+        Config::set('app.debug', false);
+        $this->app->instance(ChromePdfSupport::class, new ChromePdfSupport(false, null));
 
         $user = $this->verifiedAdmin();
 
@@ -3376,7 +3651,36 @@ CSS,
         $this->actingAs($user)
             ->get(route('report-studios.preview-pdf', $template))
             ->assertStatus(422)
-            ->assertSee('chrome-php/chrome');
+            ->assertSee('chrome-php/chrome')
+            ->assertSee(route('report-studios.index'))
+            ->assertDontSee('composer require')
+            ->assertDontSee('LARAVEL_PDF_CHROME_BINARY');
+
+        $this->getJson(route('report-studios.preview-pdf', $template))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'chrome-php/chrome'))
+            ->assertJsonMissingPath('trace');
+    }
+
+    public function test_pdf_failure_is_reported_without_exposing_internal_renderer_details(): void
+    {
+        Config::set('app.debug', true);
+        Exceptions::fake();
+        $user = $this->verifiedAdmin();
+        $template = ReportStudioTemplate::factory()->create([
+            'studio_type' => 'executive', 'renderer' => 'mpdf', 'status' => 'active', 'created_by_id' => $user->id,
+        ]);
+        $error = new RuntimeException('Private renderer arguments /tmp/sensitive-report.pdf');
+        $this->mock(ReportStudioPdfRenderer::class)->shouldReceive('renderPreview')->twice()->andThrow($error);
+        $route = route('report-studios.preview-pdf', $template);
+        $this->actingAs($user)->get($route)->assertUnprocessable()
+            ->assertSee('Não foi possível gerar o PDF')
+            ->assertDontSee('sensitive-report.pdf');
+        $this->getJson($route)->assertUnprocessable()
+            ->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'Não foi possível gerar o PDF'))
+            ->assertDontSee('sensitive-report.pdf')
+            ->assertJsonMissingPath('trace');
+        Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception === $error);
     }
 
     public function test_admin_can_preview_executive_report_studio_as_pdf(): void

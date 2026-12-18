@@ -2,7 +2,11 @@
 
 namespace App\Support;
 
+use App\Enums\ResultApprovalChain;
 use App\Models\QualityCertificate;
+use App\Models\Result;
+use App\Models\User;
+use App\Services\LaboratoryApprovalChain;
 use App\Settings\GeneralSettings;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
@@ -109,7 +113,7 @@ class TestReportContent
             ],
             'decision_rule' => null,
             'observations' => null,
-            'authoriser' => ['name' => 'Direcção técnica', 'role' => 'Responsável pela autorização do relatório', 'date' => $today->format('d/m/Y'), 'signature' => null, 'caption' => null],
+            'signatories' => $this->previewSignatories($today->format('d/m/Y')),
         ], $settings);
     }
 
@@ -120,7 +124,8 @@ class TestReportContent
     private function placeholders(array $report, GeneralSettings $settings): array
     {
         $results = collect($report['results']);
-        $assessments = $results->map(fn (array $result): ?bool => $this->conforms($result));
+        $decisionRule = ReportDecisionRule::resolve($report['decision_rule']);
+        $assessments = $results->map(fn (array $result): ?bool => ReportDecisionRule::assess($result, $decisionRule));
         $hasCustomerInformation = collect($report['item'])->contains(fn (array $row): bool => filled($row['value'] ?? null) && ($row['flag'] ?? null) === self::CUSTOMER_FLAG);
         $accreditation = ControlledDocument::accreditation($settings);
         // Accreditation is marked only when the laboratory has a certificate and
@@ -151,7 +156,7 @@ class TestReportContent
         $resultsSection = ControlledDocument::section(++$section, 'Resultados', $resultsTable.$this->resultNotes($results, $assessments, $markScope));
         $deviations = $this->deviations($results);
         $deviationsSection = $deviations === '' ? '' : ControlledDocument::section(++$section, 'Desvios ao método', $deviations);
-        $conformity = $this->conformityStatement($assessments, $results, $report['decision_rule']);
+        $conformity = $decisionRule === ReportDecisionRule::RESULTS_ONLY ? '' : $this->conformityStatement($assessments, $results, $decisionRule);
         $conformitySection = $conformity === '' ? '' : ControlledDocument::section(++$section, 'Declaração de conformidade', '<p class="doc-text">'.$conformity.'</p>');
         $observations = filled($report['observations'])
             ? ControlledDocument::section(++$section, 'Observações', '<p class="doc-text">'.nl2br(e((string) $report['observations']), false).'</p>')
@@ -159,7 +164,7 @@ class TestReportContent
         $statements = $this->statements($report['sampling']['by_laboratory'], $hasCustomerInformation, $markScope ? $this->accreditationStatement($accreditation, $results) : null);
         $statementsSection = ControlledDocument::section(++$section, 'Declarações', ControlledDocument::statements($statements), keepTogether: true);
         $authorisation = ControlledDocument::section(++$section, 'Autorização', $report['authorised']
-            ? ControlledDocument::authorisation([$report['authoriser']])
+            ? ControlledDocument::authorisation($report['signatories'])
             : '<p class="doc-text">Relatório por autorizar.</p>', keepTogether: true);
         $end = ControlledDocument::endMark('relatório de ensaio');
 
@@ -180,7 +185,7 @@ class TestReportContent
             '{authorisation_block}' => $authorisation,
             '{end_of_report}' => $end,
             '{uncertainty_statement}' => $this->uncertaintyNote($results) ?? '',
-            '{decision_rule}' => $conformity === '' ? '' : 'Regra de decisão: '.($report['decision_rule'] ?: self::SIMPLE_ACCEPTANCE_RULE).'.',
+            '{decision_rule}' => $conformity === '' ? '' : 'Regra de decisão: '.e(ReportDecisionRule::label($decisionRule)).'.',
             '{conclusion}' => strip_tags($conformity),
         ];
     }
@@ -263,7 +268,7 @@ class TestReportContent
                 'method' => $this->method($result),
                 'value' => $this->resultValue($result),
                 'unit' => $result->unit_label ?: $result->unit?->name,
-                'uncertainty' => $result->uncertainty_value ?: data_get($result->calculation_metadata, 'uncertainty'),
+                'uncertainty' => $result->uncertainty_value ?? data_get($result->calculation_metadata, 'uncertainty'),
                 'coverage_factor' => $result->uncertainty_coverage_factor,
                 'minimum' => $result->min_ref_value,
                 'maximum' => $result->max_ref_value,
@@ -274,13 +279,17 @@ class TestReportContent
             ])->all(),
             'decision_rule' => data_get($clientInformation, 'decision_rule'),
             'observations' => $certificate->obs,
-            'authoriser' => [
-                'name' => $authoriserName,
-                'role' => 'Responsável pela autorização do relatório',
-                'caption' => filled($onBehalfOf) && $onBehalfOf !== $authoriserName ? 'Em nome de '.$onBehalfOf : null,
-                'date' => $authorisedAt ? 'Autorizado em '.$this->date($authorisedAt) : null,
-                'signature' => $this->signatureImage($certificate),
-            ],
+            'signatories' => $this->signatories(
+                app(LaboratoryApprovalChain::class)->forLab($entry?->lab_id === null ? null : (int) $entry->lab_id),
+                $results,
+                [
+                    'name' => $authoriserName,
+                    'role' => 'Responsável pela autorização do relatório',
+                    'caption' => filled($onBehalfOf) && $onBehalfOf !== $authoriserName ? 'Em nome de '.$onBehalfOf : null,
+                    'date' => $authorisedAt ? 'Autorizado em '.$this->date($authorisedAt) : null,
+                    'signature' => $this->signatureImage($certificate),
+                ],
+            ),
         ];
     }
 
@@ -382,7 +391,9 @@ class TestReportContent
         $assessed = $assessments->filter(fn (?bool $assessment): bool => $assessment !== null);
 
         if ($assessed->isEmpty()) {
-            return '';
+            return $decisionRule === ReportDecisionRule::UNSUPPORTED
+                ? 'Apreciação de conformidade pendente: a regra registada requer avaliação técnica.'
+                : '';
         }
 
         $failed = $assessed->filter(fn (bool $assessment): bool => ! $assessment)->keys()
@@ -390,10 +401,14 @@ class TestReportContent
         $scope = $assessed->count() === $results->count()
             ? 'Todos os parâmetros ensaiados foram comparados'
             : $assessed->count().' de '.$results->count().' parâmetros ensaiados foram comparados';
-        $verdict = $failed->isEmpty()
-            ? 'Os resultados apreciados cumprem os limites indicados.'
-            : 'Não cumprem os limites indicados: '.e($failed->implode(', ')).'. Os restantes resultados apreciados cumprem.';
-        $rule = e(rtrim($decisionRule ?: self::SIMPLE_ACCEPTANCE_RULE, '. '));
+        $verdict = $decisionRule === ReportDecisionRule::GUARD_BAND
+            ? ($failed->isEmpty()
+                ? 'Os resultados apreciados satisfazem o critério de aceitação da regra de decisão.'
+                : 'Não satisfazem o critério de aceitação da regra de decisão: '.e($failed->implode(', ')).'. Os restantes resultados apreciados satisfazem o critério.')
+            : ($failed->isEmpty()
+                ? 'Os resultados apreciados cumprem os limites indicados.'
+                : 'Não cumprem os limites indicados: '.e($failed->implode(', ')).'. Os restantes resultados apreciados cumprem.');
+        $rule = e(rtrim(ReportDecisionRule::label($decisionRule), '. '));
 
         return $scope.' com os limites indicados na tabela de resultados. '.$verdict.' Regra de decisão aplicada: '.$rule.'.';
     }
@@ -413,39 +428,6 @@ class TestReportContent
                 : null,
             'Este relatório só pode ser reproduzido na íntegra. A reprodução parcial requer autorização escrita do laboratório.',
         ]));
-    }
-
-    /**
-     * Whether a result meets its limits: null when it has none or cannot be
-     * compared as a number.
-     *
-     * @param  array<string, mixed>  $result
-     */
-    private function conforms(array $result): ?bool
-    {
-        $minimum = $this->number($result['minimum'] ?? null);
-        $maximum = $this->number($result['maximum'] ?? null);
-
-        if ($minimum === null && $maximum === null) {
-            return null;
-        }
-
-        $raw = trim((string) ($result['value'] ?? ''));
-
-        // "< 10" states an upper bound only: it can meet a maximum, never prove a minimum.
-        if (preg_match('/^<\s*(.+)$/u', $raw, $matches) === 1) {
-            $bound = $this->number($matches[1]);
-
-            return $bound !== null && $minimum === null && $maximum !== null && $bound <= $maximum ? true : null;
-        }
-
-        $value = $this->number($raw);
-
-        if ($value === null) {
-            return null;
-        }
-
-        return ($minimum === null || $value >= $minimum) && ($maximum === null || $value <= $maximum);
     }
 
     /** A result as markup: powers of ten are set as superscripts. */
@@ -677,6 +659,99 @@ class TestReportContent
         } catch (Throwable) {
             return (string) $value;
         }
+    }
+
+    /**
+     * One signature for each approval in the laboratory's chain: who verified
+     * and who approved the results, as recorded when they signed, then who
+     * authorised the report.
+     *
+     * @param  Collection<int, Result>  $results
+     * @param  array<string, mixed>  $authoriser
+     * @return list<array<string, mixed>>
+     */
+    private function signatories(ResultApprovalChain $chain, Collection $results, array $authoriser): array
+    {
+        return array_map(fn (string $signature): array => match ($signature) {
+            'verified' => $this->stageSignatory($results, 'verified', 'verification_signature', 'Verificação dos resultados', 'Verificado em'),
+            'approved' => $this->stageSignatory($results, 'approved', 'approval_signature', 'Aprovação dos resultados', 'Aprovado em'),
+            default => $authoriser,
+        }, $chain->signatures());
+    }
+
+    /**
+     * The person who signed a result stage last; anyone else who signed that
+     * stage for this report is named beside them.
+     *
+     * @param  Collection<int, Result>  $results
+     * @return array<string, mixed>
+     */
+    private function stageSignatory(Collection $results, string $prefix, string $collection, string $role, string $datePrefix): array
+    {
+        $signed = $results
+            ->filter(fn (Result $result): bool => filled($result->{$prefix.'_date'}) && filled($this->stageActor($result, $prefix)))
+            ->sortBy(fn (Result $result): string => (string) $result->{$prefix.'_date'})
+            ->values();
+        $last = $signed->last();
+
+        if (! $last) {
+            return ['name' => null];
+        }
+
+        $name = $this->stageActor($last, $prefix);
+        $others = $signed->map(fn (Result $result): ?string => $this->stageActor($result, $prefix))->filter()->unique()->reject(fn (string $other): bool => $other === $name)->values();
+
+        return [
+            'name' => $name,
+            'role' => $role,
+            'caption' => $others->isNotEmpty() ? 'Com '.$others->join(', ', ' e ') : null,
+            'date' => $datePrefix.' '.$this->date($last->{$prefix.'_date'}),
+            'signature' => $this->resultSignature($last, $collection),
+        ];
+    }
+
+    private function stageActor(Result $result, string $prefix): ?string
+    {
+        $recorded = $result->getAttributes()[$prefix.'_by'] ?? null;
+        if (filled($recorded)) {
+            return (string) $recorded;
+        }
+
+        $actorId = $result->getAttributes()[$prefix.'_by_id'] ?? null;
+
+        return $actorId ? User::withTrashed()->find($actorId)?->name : null;
+    }
+
+    private function resultSignature(Result $result, string $collection): ?string
+    {
+        try {
+            $path = (string) $result->getFirstMediaPath($collection);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $path !== '' && is_file($path) ? ControlledDocument::imageDataUri($path) : null;
+    }
+
+    /**
+     * The signature block of the sample report follows the active laboratory's
+     * chain, so a template is designed against the signatures it will carry.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function previewSignatories(string $date): array
+    {
+        try {
+            $chain = app(LaboratoryApprovalChain::class)->active();
+        } catch (Throwable) {
+            $chain = ResultApprovalChain::THREE_LEVELS;
+        }
+
+        return array_map(fn (string $signature): array => match ($signature) {
+            'verified' => ['name' => 'Responsável pela verificação', 'role' => 'Verificação dos resultados', 'date' => 'Verificado em '.$date, 'signature' => null, 'caption' => null],
+            'approved' => ['name' => 'Responsável pela aprovação', 'role' => 'Aprovação dos resultados', 'date' => 'Aprovado em '.$date, 'signature' => null, 'caption' => null],
+            default => ['name' => 'Direcção técnica', 'role' => 'Responsável pela autorização do relatório', 'date' => $date, 'signature' => null, 'caption' => null],
+        }, $chain->signatures());
     }
 
     private function signatureImage(QualityCertificate $certificate): ?string

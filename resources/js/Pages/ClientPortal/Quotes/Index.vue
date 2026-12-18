@@ -1,4 +1,5 @@
 <script setup>
+import { formatDate } from "@/Utils/presentation.mjs";
 import PortalDocumentLibrary from "@/Components/portal/PortalDocumentLibrary.vue";
 import PortalLayout from "@/Shared/Layouts/PortalLayout.vue";
 import { FileCheck as DocumentCheckIcon } from "@lucide/vue";
@@ -29,9 +30,6 @@ function mapQuote(quote) {
   };
 }
 
-function formatDate(value) {
-  return value ? new Intl.DateTimeFormat("pt-PT", { dateStyle: "medium" }).format(new Date(value)) : null;
-}
 </script>
 
 <template>

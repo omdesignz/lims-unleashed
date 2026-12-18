@@ -14,6 +14,7 @@ use App\Models\InventoryUnit;
 use App\Models\Permission;
 use App\Models\User;
 use App\Models\VAPLab;
+use App\Services\LaboratoryApprovalChain;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -65,6 +66,78 @@ class InventoryNeedWorkflowIntegrityTest extends TestCase
         $this->assertNull($first->fresh()->quantity_approved);
         $this->assertNull($second->fresh()->quantity_approved);
         Notification::assertNothingSent();
+    }
+
+    public function test_with_two_approvals_a_review_comes_first_and_someone_else_gives_the_final_approval(): void
+    {
+        [$reviewer, $need] = $this->fixture();
+        $need->lab->forceFill(['inventory_need_approvals' => 2])->save();
+        app(LaboratoryApprovalChain::class)->forget($need->lab_id);
+        $line = $need->items()->firstOrFail();
+
+        $this->get(route('vap-inventory.needs.show', $need))
+            ->assertInertia(fn (Assert $page) => $page->where('canApprove', true)->where('approvalFlow.decision', 'review'));
+        $this->post(route('vap-inventory.needs.approve', $need), [
+            'approval_notes' => 'Quantidade ajustada ao consumo.',
+            'items' => [['id' => $line->id, 'quantity_approved' => '0.4000']],
+        ])->assertSessionHasNoErrors();
+
+        $need->refresh();
+        $this->assertSame('reviewed', $need->status);
+        $this->assertSame($reviewer->id, (int) $need->reviewed_by_id);
+        $this->assertNotNull($need->reviewed_at);
+        $this->assertSame('Quantidade ajustada ao consumo.', $need->review_notes);
+        $this->assertNull($need->approved_at);
+        $this->assertSame('requested', $line->fresh()->status);
+
+        // The reviewer cannot also give the final approval.
+        $this->get(route('vap-inventory.needs.show', $need))
+            ->assertInertia(fn (Assert $page) => $page->where('canApprove', false)->where('approvalFlow.awaits_other_approver', true));
+        $this->post(route('vap-inventory.needs.approve', $need), [
+            'items' => [['id' => $line->id, 'quantity_approved' => '0.4000']],
+        ])->assertSessionHasErrors('need');
+
+        $approver = $this->colleague($need);
+        $this->actingAs($approver)->post(route('vap-inventory.needs.approve', $need), [
+            'items' => [['id' => $line->id, 'quantity_approved' => '0.5000']],
+        ])->assertSessionHasErrors('items');
+        $this->actingAs($approver)->post(route('vap-inventory.needs.approve', $need), [
+            'items' => [['id' => $line->id, 'quantity_approved' => '0.3000']],
+        ])->assertSessionHasNoErrors();
+
+        $need->refresh();
+        $this->assertSame('approved', $need->status);
+        $this->assertSame($approver->id, (int) $need->approved_by_id);
+        $this->assertSame($reviewer->id, (int) $need->reviewed_by_id);
+        $this->assertSame('0.3000', (string) $line->fresh()->quantity_approved);
+        $this->assertSame('approved', $line->fresh()->status);
+    }
+
+    public function test_a_reviewed_need_can_still_be_rejected(): void
+    {
+        [, $need] = $this->fixture();
+        $need->lab->forceFill(['inventory_need_approvals' => 2])->save();
+        app(LaboratoryApprovalChain::class)->forget($need->lab_id);
+        $line = $need->items()->firstOrFail();
+        $this->post(route('vap-inventory.needs.approve', $need), ['items' => [['id' => $line->id, 'quantity_approved' => '0.5000']]]);
+        $this->assertSame('reviewed', $need->fresh()->status);
+
+        $this->actingAs($this->colleague($need))
+            ->post(route('vap-inventory.needs.reject', $need), ['approval_notes' => 'Orçamento esgotado.'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('rejected', $need->fresh()->status);
+    }
+
+    public function test_with_one_approval_a_need_is_approved_in_one_step(): void
+    {
+        [, $need] = $this->fixture();
+        $line = $need->items()->firstOrFail();
+
+        $this->post(route('vap-inventory.needs.approve', $need), ['items' => [['id' => $line->id, 'quantity_approved' => '0.5000']]])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('approved', $need->fresh()->status);
+        $this->assertNull($need->fresh()->reviewed_at);
     }
 
     public function test_conversion_rejects_unapproved_lines_instead_of_ordering_the_requested_quantity(): void
@@ -215,6 +288,17 @@ class InventoryNeedWorkflowIntegrityTest extends TestCase
         Notification::fake();
 
         return [$user, $need->refresh(), $supplier];
+    }
+
+    private function colleague(InventoryNeed $need): User
+    {
+        $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+        foreach (['view_iorders', 'edit_iorders'] as $permission) {
+            $user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        }
+        DB::table('lab_user')->insert(['lab_id' => $need->lab_id, 'user_id' => $user->id]);
+
+        return $user;
     }
 
     private function conversion(InventoryItemSupplier $supplier): array

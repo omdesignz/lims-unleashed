@@ -346,6 +346,58 @@ class FinancialLaboratoryOwnershipTest extends TestCase
         $this->getJson(route('systemactivity.show', $localActivity->id))->assertNotFound();
     }
 
+    public function test_receipt_picker_offers_only_open_invoices_at_the_selected_lab_customer_and_site(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab, ['add_receipts']);
+        $local = $this->invoice($lab, $user, '90.01');
+        $this->invoice($lab, $user, '0.00', $local->warehouse);
+        $cancelled = $this->invoice($lab, $user, '1.00', $local->warehouse);
+        $cancelled->forceFill(['status_code' => Invoice::STATUS_CODE_CANCELED])->saveQuietly();
+        $other = $this->invoice($lab, $user);
+        $this->invoice(VAPLab::factory()->create(), $user, '60.00', $local->warehouse);
+        $site = Warehouse::create(['name' => 'Outro local', 'customer_id' => $local->customer_id]);
+        $this->invoice($lab, $user, '20.00', $site);
+
+        $criteria = ['customer_id' => $local->customer_id, 'warehouse_id' => $local->warehouse_id];
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
+        $this->getJson(route('invoices.getInvoice', ['q' => 'finance']))->assertForbidden();
+        $this->getJson(route('receipts.create'))->assertUnprocessable()->assertJsonValidationErrors(['customer_id', 'warehouse_id']);
+        $this->getJson(route('receipts.create', $criteria + ['q' => 'finance']))
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $local->id)->assertJsonPath('0.amount_due', '90.01')
+            ->assertJsonMissingPath('0.unique_hash')->assertJsonMissingPath('0.obs');
+        $this->getJson(route('receipts.create', ['customer_id' => $other->customer_id] + $criteria))->assertOk()->assertJsonCount(0);
+        $this->getJson(route('receipts.create', $criteria + ['q' => 'not found']))->assertJsonCount(0);
+        $this->getJson(route('customers.getCustomer', ['q' => 'shared FINANCE']))->assertOk()
+            ->assertJsonFragment(['id' => $local->customer_id]);
+        $this->getJson(route('customers.getCustomer', ['q' => ['bad']]))->assertJsonValidationErrors('q');
+    }
+
+    public function test_receipt_input_is_checked_before_allocating_and_never_changes_a_different_lab(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab, ['add_receipts']);
+        $invoice = $this->invoice($lab, $user);
+        $payment = PaymentCategory::create(['name' => 'Transferência '.Str::uuid()]);
+        $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
+        $url = route('receipts.store');
+        $data = ['customer_id' => $invoice->customer_id, 'warehouse_id' => $invoice->warehouse_id];
+        $item = ['invoice_id' => $invoice->id, 'paid_amount' => '0.09', 'payment_id' => $payment->id];
+
+        $this->postJson($url, $data + ['formatted_items' => ['bad']])->assertJsonValidationErrors('items.0');
+        $this->postJson($url, $data + ['formatted_items' => [$item, ['invoice_id' => (string) $invoice->id] + $item]])
+            ->assertJsonValidationErrors('items.1.invoice_id');
+        $this->postJson($url, $data + ['formatted_items' => [['paid_amount' => '100.01'] + $item]])
+            ->assertJsonValidationErrors('items.0.paid_amount');
+        $this->postJson($url, $data + ['formatted_items' => [$item], 'context_lab_id' => -1])->assertJsonValidationErrors('context_lab_id');
+        $this->postJson($url, $data + ['formatted_items' => [$item]], ['X-Inertia' => 'true'])->assertJsonValidationErrors('context_lab_id');
+        $payment->delete();
+        $this->postJson($url, $data + ['formatted_items' => [$item]])->assertJsonValidationErrors('items.0.payment_id');
+        $this->withSession(['impersonate' => $user->id])->postJson($url, $data + ['formatted_items' => [$item]])->assertForbidden();
+        $this->assertSame('100.00', $invoice->fresh()->amount_due);
+        $this->assertDatabaseMissing('receipts', ['lab_id' => $lab->id]);
+    }
+
     public function test_receipt_creation_permission_does_not_require_receipt_read_permission_to_persist_checked_audit(): void
     {
         $lab = VAPLab::factory()->create();

@@ -48,9 +48,9 @@ defineProps({ warehouse: Object, requestStats: Object });
       <aside class="ds-card overflow-hidden self-start">
         <header class="border-b border-[var(--ds-border)] px-5 py-4"><h2 class="text-sm font-bold text-[var(--ds-text)]">Acções da conta</h2></header>
         <nav class="divide-y divide-[var(--ds-border)]">
-          <Link :href="route('portal.requests.index')" class="block px-5 py-3.5 text-sm font-bold text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text)]">Ver pedidos</Link>
-          <Link :href="route('portal.services')" class="block px-5 py-3.5 text-sm font-bold text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text)]">Abrir catálogo de serviços</Link>
-          <Link :href="route('portal.security')" class="block px-5 py-3.5 text-sm font-bold text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text)]">Gerir seguranca</Link>
+          <Link :href="route('portal.requests.index')" class="block px-5 py-3 text-sm font-bold text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text)]">Ver pedidos</Link>
+          <Link :href="route('portal.services')" class="block px-5 py-3 text-sm font-bold text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text)]">Abrir catálogo de serviços</Link>
+          <Link :href="route('portal.security')" class="block px-5 py-3 text-sm font-bold text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text)]">Gerir seguranca</Link>
         </nav>
       </aside>
     </div>

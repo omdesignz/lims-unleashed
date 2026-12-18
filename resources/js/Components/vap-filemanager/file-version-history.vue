@@ -39,7 +39,7 @@
                       {{ version.id === file?.currentVersionId ? 'Versão actual' : 'Revisão anterior' }}
                     </StatusChip>
                   </div>
-                  <dl class="grid gap-x-6 gap-y-1 text-[12.5px] text-[var(--pl-muted)] sm:grid-cols-2">
+                  <dl class="grid gap-x-6 gap-y-1 text-xs text-[var(--pl-muted)] sm:grid-cols-2">
                     <div class="flex gap-1"><dt>Criada em:</dt><dd class="pl-num">{{ formatDate(version.createdAt) }}</dd></div>
                     <div class="flex gap-1"><dt>Por:</dt><dd>{{ version.createdBy }}</dd></div>
                   </dl>

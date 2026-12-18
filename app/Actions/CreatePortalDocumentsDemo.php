@@ -107,7 +107,9 @@ class CreatePortalDocumentsDemo
 
         return $this->create(QualityCertificate::class, [...$owner, 'collection_id' => $collection->id,
             'cl_id' => $code->id, 'product_id' => $product->id, 'code' => $number, 'obs' => $notice,
-            'validated_at' => $released ? now() : null]);
+            'validated_at' => $released ? now() : null,
+            'validated_by_id' => $released ? $owner['user_id'] : null,
+            'validated_by' => $released ? 'Responsável fictício — apenas demonstração' : null]);
     }
 
     /**

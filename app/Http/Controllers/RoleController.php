@@ -63,11 +63,7 @@ class RoleController extends Controller
         app(StaffAccountAccess::class)->authorizeSystem(request()->user(), 'add_roles');
         abort_if(! auth()->user()->can('add_roles'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('Roles/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**

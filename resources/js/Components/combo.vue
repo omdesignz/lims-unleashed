@@ -1,7 +1,7 @@
 <template>
   <Combobox :model-value="props.modelValue" multiple nullable @update:model-value="value => emit('update:modelValue', value)">
     <div class="ds-combobox-control relative p-2">
-      <div class="flex flex-auto flex-wrap gap-1.5">
+      <div class="flex flex-auto flex-wrap gap-2">
         <div
           v-for="option in selectedOptions"
           :key="option.value ?? option.id"
@@ -10,7 +10,7 @@
           {{ option.label ?? option.name }}
         </div>
         <ComboboxInput
-          class="min-w-32 flex-1 rounded-xl border-0 bg-transparent p-1.5 text-sm text-[var(--ds-text)] placeholder:text-[var(--ds-text-soft)] focus:ring-0"
+          class="min-w-32 flex-1 rounded-xl border-0 bg-transparent p-2 text-sm text-[var(--ds-text)] placeholder:text-[var(--ds-text-soft)] focus:ring-0"
           :placeholder="props.placeholder"
           @change="query = $event.target.value"
         />

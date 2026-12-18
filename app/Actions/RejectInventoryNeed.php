@@ -17,7 +17,7 @@ class RejectInventoryNeed
             abort_if(request()->hasSession() && request()->session()->has('impersonate'), 403);
             $this->access->operator($userId, $labId, 'edit_iorders');
             $need = InventoryNeed::forLaboratory($labId)->lockForUpdate()->findOrFail($needId);
-            if ($need->status !== 'submitted' || $need->inventory_order_id !== null) {
+            if (! in_array($need->status, ['submitted', 'reviewed'], true) || $need->inventory_order_id !== null) {
                 throw ValidationException::withMessages(['need' => 'Esta necessidade já não aguarda uma decisão. Actualize a página.']);
             }
             abort_unless($need->update([

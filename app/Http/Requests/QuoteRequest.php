@@ -10,14 +10,11 @@ use Illuminate\Validation\Validator;
 
 class QuoteRequest extends FormRequest
 {
+    private bool $billed = false;
+
     public function authorize(): bool
     {
         return $this->user()?->can($this->isMethod('post') ? 'add_quotes' : 'edit_quotes') ?? false;
-    }
-
-    public function rules(): array
-    {
-        return app(QuoteAuthoringData::class)->rules($this->billedSource());
     }
 
     protected function prepareForValidation(): void
@@ -25,23 +22,25 @@ class QuoteRequest extends FormRequest
         $this->replace(app(QuoteAuthoringData::class)->normalize($this->all()));
     }
 
-    private function billedSource(): bool
+    /** @return array<string, mixed> */
+    public function rules(QuoteAuthoringData $data): array
     {
-        if ($this->isMethod('post')) {
-            return false;
+        if (! $this->isMethod('post')) {
+            $record = Quote::query()->findOrFail($this->route('quote'), ['invoice_id', 'converted_to_invoice']);
+            $this->billed = $record->invoice_id !== null || $record->converted_to_invoice;
         }
-        $record = Quote::query()->findOrFail($this->route('quote'));
 
-        return $record->invoice_id !== null || (bool) $record->converted_to_invoice;
+        return $data->rules($this->billed) + [
+            'revision' => $this->isMethod('post') || $this->billed ? ['missing'] : ['sometimes', 'string', 'size:64'],
+        ];
     }
 
+    /** @return list<callable> */
     public function after(): array
     {
-        return [function (Validator $validator): void {
-            if ($this->billedSource()) {
-                app(TradeCertificateData::class)->rejectLockedFields($validator, $this->all());
-            }
-        }];
+        return $this->billed ? [
+            fn (Validator $validator) => app(TradeCertificateData::class)->rejectLockedFields($validator, $this->all()),
+        ] : [];
     }
 
     public function attributes(): array

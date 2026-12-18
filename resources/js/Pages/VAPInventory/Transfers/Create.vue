@@ -1,7 +1,8 @@
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import { computed, onMounted, ref, watch } from 'vue'
 import { Link, useForm } from '@inertiajs/vue3'
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 import { RefreshCw as ArrowPathIcon } from '@lucide/vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
@@ -40,7 +41,7 @@ const form = useForm({
   source_id: props.defaultSource || '',
   destination_id: '',
   qty: 1,
-  sent_date: new Date().toISOString().split('T')[0],
+  sent_date: laboratoryDate(new Date()),
   expected_date: '',
   obs: '',
 })
@@ -48,7 +49,7 @@ const form = useForm({
 const stockInfo = ref({ ...props.initialStockInfo })
 const loadingStock = ref(false)
 const stockRefreshError = ref('')
-const minDate = new Date().toISOString().split('T')[0]
+const minDate = laboratoryDate(new Date())
 
 const selectedItemOption = ref(itemOptionFor(props.defaultItem))
 const selectedSourceWarehouseOption = ref(warehouseOptionFor(props.defaultSource))
@@ -232,7 +233,7 @@ onMounted(() => {
       </header>
       <div class="pl-form-grid">
         <div class="ds-field-group pl-span-2">
-          <comboboxEnhanced
+          <Combobox
             v-model="selectedItemOption"
             title-label="Item"
             :has-error="Boolean(form.errors.item_id)"
@@ -243,10 +244,10 @@ onMounted(() => {
         </div>
 
         <div class="ds-field-group">
-          <comboboxEnhanced
+          <Combobox
             v-model="selectedSourceWarehouseOption"
             title-label="Armazém de origem"
-            :disabled="!form.item_id || loadingStock"
+            :disable-input="!form.item_id || loadingStock"
             :has-error="Boolean(form.errors.source_id)"
             :options="sourceWarehouseOptions"
             placeholder="Seleccionar origem"
@@ -255,10 +256,10 @@ onMounted(() => {
         </div>
 
         <div class="ds-field-group">
-          <comboboxEnhanced
+          <Combobox
             v-model="selectedDestinationWarehouseOption"
             title-label="Armazém de destino"
-            :disabled="!form.item_id"
+            :disable-input="!form.item_id"
             :has-error="Boolean(form.errors.destination_id)"
             :options="destinationWarehouseOptions"
             placeholder="Seleccionar destino"

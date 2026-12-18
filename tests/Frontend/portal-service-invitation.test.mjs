@@ -11,7 +11,7 @@ test('portal prefill handles wrapped resources and contact fields have linked la
   const body = portal.match(/function initialFormData\([^\n]+\) \{([\s\S]*?)\n\}/)[1]
   for (const wrap of [false, true]) {
     const account = { email: 'demo@example.test', primary_phone: '900000000' }
-    const props = { warehouse: wrap ? { data: account } : account, invitations: [{ token: 'invitation-token' }] }
+    const props = { warehouse: wrap ? { data: account } : account, established_laboratories: [], invitations: [{ token: 'invitation-token' }] }
     const data = new Function('props', 'type', 'buildDefaultDetails', body)(props, 'general_support', () => ({}))
     assert.equal(data.email, account.email)
     assert.equal(data.contact, account.primary_phone)
@@ -37,12 +37,38 @@ test('invitation issuance prevents duplicate sends and resets only on success', 
   assert.equal(calls[1], 'reset')
 })
 
-test('portal requires an invitation and mutations use non-GET methods', () => {
-  assert.match(portal, /if \(form.processing \|\| !form.invitation\) return/)
-  assert.match(portal, /:disabled="form.processing \|\| !form.invitation \|\| !invitations.length"/)
-  assert.match(portal, /Sem convites disponíveis/)
-  assert.match(portal, /portal.request.markAsDone[^\n]+method="post" as="button"/)
-  assert.match(portal, /portal.request.destroy[^\n]+method="delete" as="button"/)
+test('portal requires an established or invited destination and mutations use non-GET methods', () => {
+  assert.match(portal, /if \(form.processing \|\| !selectedDestination.value \|\| !hasDestinations.value\) return/)
+  assert.match(portal, /:disabled="form.processing \|\| !selectedDestination \|\| !hasDestinations"/)
+  assert.match(portal, /Esta conta ainda não tem laboratórios associados nem convites disponíveis/)
+  assert.match(portal, /<ConfirmDialog v-if="confirmation"/)
+  assert.match(portal, /@confirmed="confirmAction"/)
+  const body = portal.match(/function confirmAction\(\) \{([\s\S]*?)\n\}/)[1]
+  const calls = []
+  const actionForm = {
+    processing: false,
+    post: (url, options) => calls.push(['post', url, options]),
+    delete: (url, options) => calls.push(['delete', url, options]),
+  }
+  const confirmation = { value: null }
+  const confirm = new Function('confirmation', 'actionForm', 'route', body).bind(null, confirmation, actionForm, (name, id) => [name, id])
+  confirm()
+  confirmation.value = { id: 10, complete: true }
+  actionForm.processing = true
+  confirm()
+  assert.deepEqual(calls, [])
+  actionForm.processing = false
+  confirm()
+  assert.deepEqual(calls[0].slice(0, 2), ['post', ['portal.request.markAsDone', 10]])
+  calls[0][2].onSuccess()
+  assert.equal(confirmation.value, null)
+  confirmation.value = { id: 11, complete: false }
+  confirm()
+  assert.deepEqual(calls[1].slice(0, 2), ['delete', ['portal.request.destroy', 11]])
+  calls[1][2].onSuccess()
+  assert.equal(confirmation.value, null)
+  assert.match(portal, /props.status_counts.pending/)
+  assert.ok(portal.indexOf('Histórico de pedidos') < portal.indexOf('Serviços disponíveis'))
   assert.match(staff, /:action-methods="\{ delete: 'delete', restore: 'post' \}"/)
 })
 
@@ -58,3 +84,13 @@ for (const [name, source] of [['staff', staff], ['portal', portal], ['fields', f
     assert.match(source, /:aria-invalid=/)
   })
 }
+
+test('portal service details keep labels connected after service and batch changes', () => {
+  for (const [, key] of fields.matchAll(/<label for="(portal-request-[^"]+)"/g)) {
+    assert.equal(fields.split('id="' + key + '"').length, 2, key)
+  }
+  for (const [, tag] of fields.matchAll(/(<(?:BaseInput|BaseSelect|textarea) [^>]*v-model="(?:form\.details|item|sample)\.[^>]+>)/g)) {
+    assert.match(tag, /(?:\bid="portal-request-|aria-label=)/)
+  }
+  assert.match(fields, /:aria-label="`Nome da amostra · amostra \$\{index \+ 1\}`"/)
+})

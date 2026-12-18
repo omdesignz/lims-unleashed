@@ -6,18 +6,19 @@ use App\Models\ProficiencyTest;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithStyles;
+use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class ProficiencyTestResultsTemplateExport implements FromCollection, ShouldAutoSize, WithHeadings, WithStyles
+class ProficiencyTestResultsTemplateExport extends StringValueBinder implements FromCollection, ShouldAutoSize, WithCustomValueBinder, WithHeadings, WithStrictNullComparison, WithStyles
 {
-    /**
-     * @return Collection<int, array<string, mixed>>
-     */
     public function __construct(private readonly ProficiencyTest $test) {}
 
+    /** @return Collection<int, array<string, mixed>> */
     public function collection(): Collection
     {
         $participants = collect($this->test->participants ?: [[
@@ -34,17 +35,19 @@ class ProficiencyTestResultsTemplateExport implements FromCollection, ShouldAuto
             'standard_deviation' => null,
         ]]);
 
-        $existingResults = collect($this->test->participant_results ?? []);
+        $existingResults = collect($this->test->participant_results ?? [])
+            ->keyBy(fn (array $row) => ProficiencyTest::rowKey($row['code'] ?? null, $row['name'] ?? null));
 
         return $participants
             ->flatMap(function (array $participant) use ($parameters, $existingResults) {
-                $participantKey = $participant['code'] ?? $participant['name'] ?? null;
-                $existingParticipant = $existingResults->first(fn (array $row) => ($row['code'] ?? $row['name'] ?? null) === $participantKey) ?? [];
-                $participantResults = collect($existingParticipant['results'] ?? []);
+                $participantKey = ProficiencyTest::rowKey($participant['code'] ?? null, $participant['name'] ?? null);
+                $participantResults = collect($existingResults->get($participantKey)['results'] ?? [])
+                    ->keyBy(fn (array $row) => ProficiencyTest::rowKey($row['parameter_code'] ?? null, $row['parameter'] ?? null));
 
                 return $parameters->map(function (array $parameter) use ($participant, $participantResults) {
-                    $parameterKey = $parameter['code'] ?? $parameter['name'] ?? null;
-                    $existingResult = $participantResults->first(fn (array $row) => ($row['parameter_code'] ?? $row['parameter'] ?? null) === $parameterKey) ?? [];
+                    $parameterKey = ProficiencyTest::rowKey($parameter['code'] ?? null, $parameter['name'] ?? null);
+                    $existingResult = $participantResults->get($parameterKey, []);
+                    $defaults = $existingResult + $parameter;
 
                     return [
                         'participant_code' => $participant['code'] ?? '',
@@ -53,8 +56,8 @@ class ProficiencyTestResultsTemplateExport implements FromCollection, ShouldAuto
                         'participant_status' => $participant['status'] ?? 'pending',
                         'parameter_code' => $parameter['code'] ?? '',
                         'parameter_name' => $parameter['name'] ?? '',
-                        'unit' => $existingResult['unit'] ?? $parameter['unit'] ?? '',
-                        'assigned_value' => $existingResult['assigned_value'] ?? $parameter['assigned_value'] ?? '',
+                        'unit' => $defaults['unit'] ?? '',
+                        'assigned_value' => $defaults['assigned_value'] ?? '',
                         'standard_deviation' => $parameter['standard_deviation'] ?? '',
                         'value' => $existingResult['value'] ?? '',
                         'z_score' => $existingResult['z_score'] ?? '',
@@ -98,7 +101,7 @@ class ProficiencyTestResultsTemplateExport implements FromCollection, ShouldAuto
                 'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
                 'fill' => [
                     'fillType' => Fill::FILL_SOLID,
-                    'color' => ['argb' => 'FF0369A1'],
+                    'color' => ['argb' => 'FF0757B5'],
                 ],
             ],
         ];

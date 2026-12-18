@@ -79,7 +79,7 @@ function confirmAction() {
     <ArchiveMutationFeedback :processing="archive.processing.value" :message="archive.message.value" :failed="archive.failed.value" @refresh="router.reload()" />
     <vap-table
       :key="tableRevision" :model="props.model" :abilities="props.abilities" :data="props.record.data"
-      :columns="columns" :create-action="true" :query="props.query" :filters="filters"
+      :columns="columns" :create-action="true" :filters="filters"
       :initialFilters="props.initialFilters" :initialSortField="props.initialSortField"
       :initialSortDirection="props.initialSortDirection" :initialIncludes="props.initialIncludes"
       :trashedFilter="props.trashedFilter" :trashedOptions="props.trashedOptions"
@@ -87,7 +87,7 @@ function confirmAction() {
       @create-record="router.get(route('proposaltemplates.create'))" @update-selected-ids="selectedIDs = $event"
       @execute-bulk-action="requestArchive($event.action, selectedIDs)"
     >
-      <template #column-name="{ row }"><strong class="text-blue-900">{{ row.name }}</strong></template>
+      <template #column-name="{ row }"><strong>{{ row.name }}</strong></template>
       <template #column-actions="{ row }">
         <button v-if="row.deleted && hasPermission('restore_proposal_templates')" type="button" class="ds-table-action"
           :disabled="archive.processing.value" aria-label="Restaurar modelo de proposta" @click="requestArchive('restore', [row.id])">

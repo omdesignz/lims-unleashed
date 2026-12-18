@@ -5,14 +5,23 @@ import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
 
 const layout = readFileSync(new URL('../../resources/js/Shared/Layouts/PortalLayout.vue', import.meta.url), 'utf8')
 const dashboard = readFileSync(new URL('../../resources/js/Pages/ClientPortal/Dashboard.vue', import.meta.url), 'utf8')
+const faq = readFileSync(new URL('../../resources/js/Pages/ClientPortal/FAQs/Index.vue', import.meta.url), 'utf8')
 
 test('portal shell and overview compile after navigation repairs', () => {
-  for (const [filename, source] of [['PortalLayout.vue', layout], ['Dashboard.vue', dashboard]]) {
+  for (const [filename, source] of [['PortalLayout.vue', layout], ['Dashboard.vue', dashboard], ['FAQs/Index.vue', faq]]) {
     const { descriptor, errors } = parse(source, { filename })
     assert.deepEqual(errors, [])
     compileScript(descriptor, { id: filename })
     assert.deepEqual(compileTemplate({ source: descriptor.template.content, filename, id: filename }).errors, [])
   }
+})
+
+test('customer help uses the complete category list, named filters and a way out of empty searches', () => {
+  assert.match(faq, /<BaseSelect[^>]+label="Categoria"[^>]+\.\.\.categories/)
+  assert.match(faq, /<BaseInput[^>]+label="Pesquisar"/)
+  assert.match(faq, /faq\.category\.name/)
+  assert.match(faq, /route\('portal\.faqs'\).*Limpar filtros/)
+  assert.match(faq, /<h3>\s*<DisclosureButton/)
 })
 
 test('all document families are reachable from shared desktop and mobile navigation', () => {
@@ -35,7 +44,78 @@ test('portal account chrome unwraps resources and provides route-specific docume
 
 test('compact portal header retains accessible branding without forcing mobile overflow', () => {
   assert.match(layout, /h-16[^"\n]*gap-2 px-4 sm:gap-4/)
-  assert.match(layout, /max-w-16 object-contain sm:max-w-40/)
+  const mark = readFileSync(new URL('../../resources/js/Components/brand/BrandMark.vue', import.meta.url), 'utf8')
+  assert.match(layout, /<BrandMark[^>]*:src="brandLogoUrl"[^>]+max-w-16 sm:max-w-40 \[&_img\]:max-h-6/)
+  assert.match(mark, /\.brand-mark img \{[^}]*width: 100%;[^}]*object-fit: contain;/)
   assert.match(layout, /class="sr-only sm:not-sr-only"/)
   assert.match(layout, /flex min-w-0 items-center gap-2 sm:gap-3/)
+})
+
+test('the portal displays amounts in kwanzas, preserves cents and uses Luanda calendar dates', async () => {
+  const { formatCurrency, formatDate, formatQuantity, paymentStatuses, requestStatuses } = await import('../../resources/js/Utils/presentation.mjs')
+  assert.equal(formatCurrency('AOA 1,234.16').replaceAll(/\s/g, ' '), '1 234,16 Kz')
+  assert.equal(formatCurrency(0).replaceAll(/\s/g, ' '), '0,00 Kz')
+  assert.equal(formatCurrency(null), '—')
+  assert.equal(formatQuantity(null), '—')
+  assert.equal(formatQuantity('invalid'), '—')
+  assert.equal(formatQuantity('0.20'), '0,2')
+  assert.equal(formatQuantity('0'), '0')
+  assert.equal(formatQuantity('1.234567'), '1,234567')
+  assert.equal(formatCurrency('invalid'), '—')
+  assert.equal(formatDate('2026-12-15T23:05:00Z'), formatDate('2026-12-16'))
+  assert.match(formatDate('2026-12-15T23:05:00Z', true), /00:05/)
+  assert.equal(formatDate('invalid'), 'Data inválida')
+  assert.equal(formatDate(null), 'Sem data')
+  assert.equal(paymentStatuses.canceled.label, 'Anulada')
+  assert.equal(paymentStatuses.paid.label, 'Liquidada')
+  assert.equal(paymentStatuses.unpaid.label, 'Pagamento pendente')
+  assert.equal(requestStatuses.cancelled.label, 'Cancelado')
+  const invoice = readFileSync(new URL('../../resources/js/Pages/ClientPortal/Invoices/Index.vue', import.meta.url), 'utf8')
+  assert.match(invoice, /paymentStatuses\[invoice.payment_status\]/)
+  assert.doesNotMatch(invoice, /amountDue > 0/)
+})
+
+test('the portal offers contextual onboarding and actionable summaries with account-scoped navigation', () => {
+  assert.match(dashboard, /<details class="portal-guide group" :open="!requests.length"/)
+  assert.match(dashboard, /:aria-pressed="step === number"/)
+  assert.match(dashboard, /href="route\(selected.route\)"/)
+  assert.match(dashboard, /status_filter: 'open'/)
+  assert.match(dashboard, /:series="charts.request_trend.series"/)
+  assert.match(dashboard, /v-if="activityOpen"/)
+  assert.match(dashboard, /:href="item.href"/)
+  assert.match(layout, /href="#portal-main"/)
+  assert.match(layout, /<main id="portal-main" tabindex="-1"/)
+})
+
+test('Angolan forms and report dates share one calendar even at UTC month and year boundaries', async () => {
+  const { laboratoryInstant, laboratoryDate, daysUntil, formatDate } = await import('../../resources/js/Utils/presentation.mjs')
+  assert.equal(laboratoryDate('2026-12-31T22:59:59Z', true), '2026-12-31T23:59')
+  assert.equal(laboratoryDate('2026-12-31T23:00:00.000000Z', true), '2027-01-01T00:00')
+  assert.equal(laboratoryDate('2026-12-31T18:00:00-05:00'), '2027-01-01')
+  assert.equal(laboratoryDate('2024-02-29 23:59:59', true), '2024-02-29T23:59')
+  assert.equal(laboratoryDate('2024-02-29T23:00:00Z'), '2024-03-01')
+  assert.equal(laboratoryInstant('2026-03-29T02:30').toISOString(), '2026-03-29T01:30:00.000Z')
+  assert.equal(laboratoryDate('2026-03-29T02:30', true), '2026-03-29T02:30')
+  assert.equal(laboratoryDate('2027-01-01T00:00:00+0100', true), '2027-01-01T00:00')
+  assert.equal(formatDate('2027-01-01 00:00:00', true), formatDate('2026-12-31T23:00:00Z', true))
+  assert.equal(daysUntil('2027-01-01', '2026-12-31T23:10:00Z'), 0)
+  assert.equal(daysUntil('2026-12-31', '2026-12-31T23:10:00Z'), -1)
+  assert.equal(daysUntil('2027-01-01T23:00:00Z', '2026-12-31T23:10:00Z'), 1)
+  assert.equal(daysUntil(undefined), null)
+  for (const value of [null, '', '2026-02-29', '2026-04-31', '2026-13-01', '2026-03-29T24:00', '2027-01-01next', new Date(NaN)]) {
+    assert.equal(laboratoryInstant(value), null)
+    assert.equal(laboratoryDate(value), '')
+    assert.equal(daysUntil(value), null)
+  }
+})
+
+test('calendar keys keep end-of-month navigation in the requested month', async () => {
+  const { shiftCalendarDay } = await import('../../resources/js/Utils/presentation.mjs')
+  assert.equal(shiftCalendarDay('2026-01-31', 0, 1), '2026-02-28')
+  assert.equal(shiftCalendarDay('2024-03-31', 0, -1), '2024-02-29')
+  assert.equal(shiftCalendarDay('2024-02-29', 0, 12), '2025-02-28')
+  assert.equal(shiftCalendarDay('2026-12-29', 7), '2027-01-05')
+  assert.equal(shiftCalendarDay('2027-01-01', -1), '2026-12-31')
+  assert.equal(shiftCalendarDay('9999-12-31', 1), '9999-12-31')
+  assert.equal(shiftCalendarDay('0001-01-01', -1), '0001-01-01')
 })

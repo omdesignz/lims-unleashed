@@ -3,6 +3,7 @@
 use App\Providers\AppServiceProvider;
 use App\Providers\EventServiceProvider;
 use App\Providers\FortifyServiceProvider;
+use App\Providers\HorizonServiceProvider;
 use App\Providers\ModalServiceProvider;
 use App\Providers\RouteServiceProvider;
 use Illuminate\Auth\AuthServiceProvider;
@@ -44,6 +45,8 @@ return [
     */
 
     'name' => env('APP_NAME', 'VAP-LIMS'),
+
+    'public_activity' => env('LIMS_PUBLIC_ACTIVITY', false),
 
     /*
     |--------------------------------------------------------------------------
@@ -219,6 +222,7 @@ return [
          */
         AppServiceProvider::class,
         App\Providers\AuthServiceProvider::class,
+        HorizonServiceProvider::class,
         App\Providers\BroadcastServiceProvider::class,
         EventServiceProvider::class,
         RouteServiceProvider::class,

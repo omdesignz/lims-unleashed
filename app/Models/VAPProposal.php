@@ -4,7 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToProposalLaboratory;
 use App\Traits\HasScopedSequence;
-use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -121,14 +121,13 @@ class VAPProposal extends Model
 
     public function getDaysUntilExpiryAttribute(): ?int
     {
-        if (! $this->expiry_date) {
-            return null;
-        }
+        return $this->expiry_date ? (int) today()->diffInDays($this->expiry_date, false) : null;
+    }
 
-        $expiry = Carbon::parse($this->expiry_date);
-        $now = Carbon::now();
-
-        return $now->diffInDays($expiry, false);
+    public function isExpired(): bool
+    {
+        return $this->status === 'EXPIRED'
+            || ($this->expiry_date?->isBefore(today()) && ! in_array($this->status, ['ACCEPTED', 'REJECTED'], true));
     }
 
     public function getTaxAttribute(): float
@@ -232,13 +231,13 @@ class VAPProposal extends Model
         return $query->whereIn('status', ['PENDING', 'SENT', 'VIEWED', 'REVISED']);
     }
 
-    public function scopeExpired($query)
+    public function scopeExpired(EloquentBuilder $query): EloquentBuilder
     {
-        return $query->where('status', 'EXPIRED')
-            ->orWhere(function ($q) {
-                $q->where('expiry_date', '<', now())
-                    ->whereIn('status', ['PENDING', 'SENT', 'VIEWED']);
+        return $query->where(function (EloquentBuilder $query): void {
+            $query->where('status', 'EXPIRED')->orWhere(function (EloquentBuilder $query): void {
+                $query->active()->where('expiry_date', '<', today());
             });
+        });
     }
 
     public function scopeAccepted($query)

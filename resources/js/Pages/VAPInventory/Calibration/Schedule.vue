@@ -1,7 +1,9 @@
 <script setup>
+import { daysUntil, formatDate } from '@/Utils/presentation.mjs'
+import { Search } from '@lucide/vue'
 import { computed, reactive, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import Pagination from '@/Components/pagination.vue'
@@ -54,12 +56,8 @@ const lede = computed(() => {
 const hasActiveFilters = computed(() => Boolean(filters.status || filters.type_id || filters.category_id || filters.search))
 
 function daysToCalibration(item) {
-  if (Number.isFinite(Number(item.days_to_calibration))) return Number(item.days_to_calibration)
-  if (!item.next_calibration_date) return null
-  const next = new Date(`${String(item.next_calibration_date).slice(0, 10)}T00:00:00Z`)
-  const today = new Date()
-  const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
-  return Math.round((next.getTime() - todayUtc) / 86400000)
+  const days = item.days_to_calibration
+  return days != null && days !== '' && Number.isFinite(Number(days)) ? Number(days) : daysUntil(item.next_calibration_date)
 }
 
 function statusLabel(item) {
@@ -90,9 +88,10 @@ function statusInstruction(item) {
 function daysLabel(item) {
   const days = daysToCalibration(item)
   if (days === null) return 'Sem data'
+  if (days === -1) return 'Venceu ontem'
   if (days < 0) return `${formatNumber(Math.abs(days))} dias de atraso`
   if (days === 0) return 'Hoje'
-  return `${formatNumber(days)} dias`
+  return days === 1 ? 'Amanhã' : `${formatNumber(days)} dias`
 }
 
 function calibrationUtilization(item) {
@@ -116,11 +115,6 @@ function metrologyTextClass(status) {
   if (status === 'hold' || status === 'incomplete') return 'text-[var(--pl-bad)]'
   if (status === 'review_due') return 'text-[var(--pl-warn)]'
   return 'text-[var(--pl-muted)]'
-}
-
-function formatDate(value) {
-  if (!value) return ''
-  return new Intl.DateTimeFormat('pt-AO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value))
 }
 
 function formatNumber(value) {
@@ -166,7 +160,7 @@ watch(
     <StateCells v-model="filters.status" class="mb-10" :items="cells" label="Filtrar equipamentos por prazo de calibração" />
 
     <form class="pl-filter" role="search" @submit.prevent>
-      <label for="calibration-search" class="pl-filter-prompt">Filtro://</label>
+      <label for="calibration-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput id="calibration-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" placeholder="nome, código, série, marca ou modelo" />
       <div class="w-44">
         <BaseSelect v-model="filters.type_id" aria-label="Tipo de equipamento">
@@ -211,28 +205,28 @@ watch(
           <tr v-for="item in itemRows" :key="item.id">
             <td>
               <Link :href="route('vap-inventory.items.show', item.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ item.name }}</Link>
-              <span class="block pl-num text-[12.5px] text-[var(--pl-muted)]">{{ item.internal_code || item.code || 'Sem código' }}</span>
-              <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ item.category?.name || 'Sem categoria' }}<template v-if="item.type"> · {{ item.type.name }}</template></span>
-              <span v-if="item.model || item.brand" class="block text-[12px] text-[var(--pl-faint)]">{{ [item.brand, item.model].filter(Boolean).join(' · ') }}</span>
+              <span class="block pl-num text-xs text-[var(--pl-muted)]">{{ item.internal_code || item.code || 'Sem código' }}</span>
+              <span class="block text-xs text-[var(--pl-muted)]">{{ item.category?.name || 'Sem categoria' }}<template v-if="item.type"> · {{ item.type.name }}</template></span>
+              <span v-if="item.model || item.brand" class="block text-xs text-[var(--pl-faint)]">{{ [item.brand, item.model].filter(Boolean).join(' · ') }}</span>
             </td>
             <td>
               <span class="pl-num">{{ formatDate(item.next_calibration_date) }}</span>
-              <span class="block text-[12.5px]" :class="daysToCalibration(item) < 0 ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ daysLabel(item) }}</span>
+              <span class="block text-xs" :class="daysToCalibration(item) < 0 ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ daysLabel(item) }}</span>
               <div class="mt-2 grid min-w-40 gap-1">
-                <span class="flex justify-between gap-3 text-[12px] text-[var(--pl-muted)]"><span>Última {{ formatDate(item.last_calibration_date) || 'nunca' }}</span><span class="pl-num">{{ formatNumber(calibrationUtilization(item)) }}%</span></span>
+                <span class="flex justify-between gap-3 text-xs text-[var(--pl-muted)]"><span>Última {{ formatDate(item.last_calibration_date) || 'nunca' }}</span><span class="pl-num">{{ formatNumber(calibrationUtilization(item)) }}%</span></span>
                 <span class="pl-bar block" role="img" :aria-label="`Ciclo de calibração decorrido: ${formatNumber(calibrationUtilization(item))}%`"><i :class="{ 'pl-bar-late': daysToCalibration(item) < 0 }" :style="{ width: `${calibrationUtilization(item)}%` }" /></span>
               </div>
             </td>
             <td>
               <span class="pl-num">{{ item.serial_number || 'Sem série' }}</span>
-              <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ item.location || 'Sem localização' }}</span>
-              <span v-if="item.metrological_traceability_reference" class="block max-w-52 text-[12px] text-[var(--pl-faint)]">{{ item.metrological_traceability_reference }}</span>
-              <span v-if="item.metrological_uncertainty_value" class="block pl-num text-[12px] text-[var(--pl-faint)]">U={{ item.metrological_uncertainty_value }} {{ item.metrological_uncertainty_unit || '' }}</span>
+              <span class="block text-xs text-[var(--pl-muted)]">{{ item.location || 'Sem localização' }}</span>
+              <span v-if="item.metrological_traceability_reference" class="block max-w-52 text-xs text-[var(--pl-faint)]">{{ item.metrological_traceability_reference }}</span>
+              <span v-if="item.metrological_uncertainty_value" class="block pl-num text-xs text-[var(--pl-faint)]">U={{ item.metrological_uncertainty_value }} {{ item.metrological_uncertainty_unit || '' }}</span>
             </td>
             <td>
               <StatusChip :tone="statusTone(item)">{{ statusLabel(item) }}</StatusChip>
-              <span class="block max-w-44 pt-1 text-[12px] text-[var(--pl-muted)]">{{ statusInstruction(item) }}</span>
-              <span v-if="item.metrology_status" class="block pt-1 text-[12px]" :class="metrologyTextClass(item.metrology_status)">Aptidão: {{ metrologyLabel(item.metrology_status) }}</span>
+              <span class="block max-w-44 pt-1 text-xs text-[var(--pl-muted)]">{{ statusInstruction(item) }}</span>
+              <span v-if="item.metrology_status" class="block pt-1 text-xs" :class="metrologyTextClass(item.metrology_status)">Aptidão: {{ metrologyLabel(item.metrology_status) }}</span>
             </td>
             <td class="text-right">
               <div class="flex justify-end gap-1">

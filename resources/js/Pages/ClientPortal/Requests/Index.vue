@@ -1,28 +1,30 @@
 <script setup>
+import { formatDate, requestStatuses } from "@/Utils/presentation.mjs";
+import StatusChip from "@/Components/plano/StatusChip.vue";
 import Pagination from "@/Components/pagination.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import PortalRequestForm from "@/Components/portal/PortalRequestForm.vue";
+import ConfirmDialog from "@/Components/confirm-dialog.vue";
 import SlideOver from "@/Components/slide-over.vue";
 import PortalLayout from "@/Shared/Layouts/PortalLayout.vue";
-import { Link, router, useForm } from "@inertiajs/vue3";
+import { router, useForm } from "@inertiajs/vue3";
 import {
   Download as ArrowDownTrayIcon,
-  FlaskConical as BeakerIcon,
   CircleCheck as CheckCircleIcon,
-  Clock as ClockIcon,
   FileText as DocumentTextIcon,
   Search as MagnifyingGlassIcon,
   Plus as PlusIcon,
-  Rows3 as QueueListIcon,
   X as XMarkIcon,
 } from "@lucide/vue";
-import debounce from "lodash/debounce";
-import { computed, reactive, ref, watch } from "vue";
+import debounce from "lodash-es/debounce.js";
+import { computed, onUnmounted, reactive, ref, watch } from "vue";
 
 defineOptions({ layout: PortalLayout });
 
 const props = defineProps({
+  status_counts: { type: Object, required: true },
   invitations: { type: Array, default: () => [] },
+  established_laboratories: { type: Array, default: () => [] },
   record: { type: Object, default: () => ({ data: [], meta: {} }) },
   request_categories: { type: Array, default: () => [] },
   service_catalog: { type: Array, default: () => [] },
@@ -39,7 +41,7 @@ const isPanelOpen = ref(Boolean(props.prefill?.open_form));
 const filters = reactive({
   search: props.query?.search || "",
   status_filter: props.query?.status_filter || "",
-  request_type: props.query?.request_type || props.prefill?.request_type || "",
+  request_type: props.query?.request_type || "",
 });
 
 function buildDefaultDetails() {
@@ -70,11 +72,12 @@ function buildDefaultDetails() {
   };
 }
 
-function initialFormData(type = props.prefill?.request_type || props.service_catalog[0]?.type || "general_support") {
+function initialFormData(type = props.prefill?.request_type || "general_support") {
   const warehouse = props.warehouse?.data ?? props.warehouse;
   return {
     request_type: type,
-    invitation: props.invitations[0]?.token || "",
+    invitation: props.established_laboratories.length ? "" : props.invitations[0]?.token || "",
+    destination_lab_id: props.established_laboratories[0]?.id || null,
     title: props.prefill?.title || "",
     description: "",
     email: warehouse?.email || "",
@@ -87,33 +90,61 @@ function initialFormData(type = props.prefill?.request_type || props.service_cat
 }
 
 const form = useForm(initialFormData());
-const requests = computed(() => props.record?.data || []);
+const hasDestinations = computed(() => props.established_laboratories.length > 0 || props.invitations.length > 0);
+const selectedDestination = computed({
+  get: () => form.invitation ? `invitation:${form.invitation}` : form.destination_lab_id ? `lab:${form.destination_lab_id}` : "",
+  set: (value) => {
+    form.invitation = value.startsWith("invitation:") ? value.slice(11) : "";
+    form.destination_lab_id = value.startsWith("lab:") ? Number(value.slice(4)) : null;
+    form.clearErrors("invitation", "destination_lab_id");
+  },
+});
+const requests = computed(() => props.record.data.map(request => ({ ...request, lines: requestDetailLines(request) })));
 const selectedService = computed(() => props.service_catalog.find((service) => service.type === form.request_type));
 const totalRecords = computed(() => props.record?.meta?.total ?? requests.value.length);
 const metrics = computed(() => [
-  { label: "Pedidos", value: totalRecords.value, detail: "histórico da conta", icon: QueueListIcon },
-  { label: "Pendentes", value: requests.value.filter((request) => request.status === "pending").length, detail: "nesta página", icon: ClockIcon },
-  { label: "Em tratamento", value: requests.value.filter((request) => request.status === "in_progress").length, detail: "nesta página", icon: BeakerIcon },
-  { label: "Concluídas", value: requests.value.filter((request) => request.status === "completed").length, detail: "nesta página", icon: CheckCircleIcon },
+  { label: "Pedidos", value: totalRecords.value },
+  { label: "Pendentes", value: props.status_counts.pending },
+  { label: "Em tratamento", value: props.status_counts.in_progress },
+  { label: "Concluídos", value: props.status_counts.completed },
 ]);
+const confirmation = ref(null);
+const actionForm = useForm({});
+
+function confirmAction() {
+  const pending = confirmation.value;
+  if (!pending || actionForm.processing) return;
+  const options = { preserveScroll: true, onSuccess: () => { confirmation.value = null; } };
+  if (pending.complete) {
+    actionForm.post(route("portal.request.markAsDone", pending.id), options);
+  } else {
+    actionForm.delete(route("portal.request.destroy", pending.id), options);
+  }
+}
 
 const cleanFilters = computed(() => Object.fromEntries(
   Object.entries(filters).filter(([, value]) => value !== "" && value !== null && value !== undefined),
 ));
 const exportUrl = computed(() => route("portal.request.export", cleanFilters.value));
 
-watch(filters, debounce(() => {
+const applyFilters = debounce(() => {
   router.get(route("portal.requests.index"), cleanFilters.value, {
     preserveState: true,
     preserveScroll: true,
     replace: true,
   });
-}, 350), { deep: true });
+}, 350);
+watch(filters, applyFilters);
+onUnmounted(() => applyFilters.cancel());
 
 function openRequestPanel(type = form.request_type) {
-  form.request_type = type;
-
-  if (!form.title) {
+  applyFilters.cancel();
+  const priorTitle = selectedService.value?.title;
+  if (form.request_type !== type) {
+    form.request_type = type;
+    handleRequestTypeChange();
+  }
+  if (!form.title || form.title === priorTitle) {
     form.title = props.service_catalog.find((service) => service.type === type)?.title || "";
   }
 
@@ -124,6 +155,9 @@ function openRequestPanel(type = form.request_type) {
 function closeRequestPanel() {
   isPanelOpen.value = false;
   form.clearErrors();
+  if (props.prefill.open_form) {
+    router.replace({ url: route("portal.requests.index", cleanFilters.value), preserveState: true, preserveScroll: true });
+  }
 }
 
 function resetFilters() {
@@ -133,13 +167,16 @@ function resetFilters() {
 }
 
 function handleRequestTypeChange() {
+  if (!form.title || props.service_catalog.some(service => service.title === form.title)) {
+    form.title = selectedService.value?.title ?? "";
+  }
   const items = form.details.items?.length ? form.details.items : [{ name: "", quantity: 1, lot: "" }];
   const samples = form.details.samples?.length ? form.details.samples : [];
   form.details = { ...buildDefaultDetails(), items, samples };
 }
 
 function submitRequest() {
-  if (form.processing || !form.invitation) return;
+  if (form.processing || !selectedDestination.value || !hasDestinations.value) return;
   form.transform((data) => ({
     ...data,
     details: {
@@ -162,42 +199,12 @@ function isMeaningfulBatchSample(sample) {
   return Boolean(sample?.sample_name || sample?.product_name || sample?.matrix || sample?.lot || sample?.packaging || sample?.quantity || sample?.notes);
 }
 
-function statusLabel(status) {
-  return { pending: "Pendente", in_progress: "Em tratamento", completed: "Concluída", cancelled: "Cancelada" }[status] || "Pendente";
-}
-
-function statusClass(status) {
-  return {
-    pending: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20",
-    in_progress: "bg-cyan-50 text-cyan-700 ring-cyan-200 dark:bg-cyan-500/10 dark:text-cyan-200 dark:ring-cyan-400/20",
-    completed: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-400/20",
-    cancelled: "bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-200 dark:ring-rose-400/20",
-  }[status] || "bg-[var(--ds-panel-subtle)] text-[var(--ds-text-muted)] ring-[var(--ds-border)]";
-}
-
 function priorityLabel(priority) {
   return { low: "Baixa", normal: "Normal", high: "Alta" }[priority] || "Normal";
 }
 
 function typeLabel(type) {
-  return {
-    analysis_request: "Análises",
-    collection_request: "Colheita",
-    certificate_support: "Certificados",
-    document_request: "Documentos",
-    billing_support: "Facturação",
-    general_support: "Suporte geral",
-  }[type] || "Serviço";
-}
-
-function formatDate(value, includeTime = false) {
-  if (!value) {
-    return "Não definida";
-  }
-
-  return new Intl.DateTimeFormat("pt-PT", includeTime
-    ? { dateStyle: "medium", timeStyle: "short" }
-    : { dateStyle: "medium" }).format(new Date(value));
+  return props.service_catalog.find(service => service.type === type)?.label || "Serviço";
 }
 
 function responseTime(value) {
@@ -205,7 +212,8 @@ function responseTime(value) {
     return "Aguarda resposta";
   }
 
-  return value >= 24 ? `${Math.round(value / 24)} dia(s)` : `${value} hora(s)`;
+  return new Intl.NumberFormat("pt-AO", { style: "unit", unit: value >= 24 ? "day" : "hour", maximumFractionDigits: 1 })
+    .format(value >= 24 ? value / 24 : value);
 }
 
 function requestDetailLines(request) {
@@ -231,10 +239,10 @@ function requestDetailLines(request) {
 
 <template>
   <div class="space-y-6">
-    <PageHeader title="Pedidos do cliente" lede="Submeta necessidades estruturadas e acompanhe a triagem, execução e conclusão pela equipa do laboratório.">
+    <PageHeader title="Pedidos do cliente">
       <template #actions>
         <a :href="exportUrl" class="ds-button ds-button-secondary"><ArrowDownTrayIcon class="h-4 w-4" />Exportar CSV</a>
-        <button type="button" class="ds-button ds-button-primary" @click="openRequestPanel()"><PlusIcon class="h-4 w-4" />Nova pedido</button>
+        <button type="button" class="ds-button ds-button-primary" @click="openRequestPanel()"><PlusIcon class="h-4 w-4" />Novo pedido</button>
       </template>
     </PageHeader>
 
@@ -245,80 +253,111 @@ function requestDetailLines(request) {
       </div>
     </dl>
 
-    <div class="grid gap-6 xl:grid-cols-[18rem_minmax(0,1fr)]">
-      <aside class="space-y-6 self-start">
-        <section class="ds-card overflow-hidden">
-          <header class="border-b border-[var(--ds-border)] px-5 py-4"><h2 class="text-sm font-bold text-[var(--ds-text)]">Serviços disponíveis</h2><p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">Inicie o formulario com o contexto certo.</p></header>
-          <div class="divide-y divide-[var(--ds-border)]">
-            <button v-for="service in service_catalog" :key="service.type" type="button" class="group block w-full px-5 py-4 text-left hover:bg-[var(--ds-panel-subtle)]" @click="openRequestPanel(service.type)">
-              <span class="flex items-start justify-between gap-3"><span class="min-w-0"><span class="block text-sm font-bold text-[var(--ds-text)]">{{ service.title }}</span><span class="ds-copy mt-1 block text-xs">{{ service.description }}</span></span><PlusIcon class="mt-0.5 h-4 w-4 shrink-0 text-[var(--ds-text-soft)] group-hover:text-[rgb(var(--primary-700-rgb))]" /></span>
-            </button>
-          </div>
-        </section>
-
-        <section class="ds-card overflow-hidden">
-          <header class="flex items-start justify-between gap-3 border-b border-[var(--ds-border)] px-5 py-4"><div><h2 class="text-sm font-bold text-[var(--ds-text)]">Filtros</h2><p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">Refine o histórico.</p></div><button v-if="filters.search || filters.status_filter || filters.request_type" type="button" class="ds-icon-button" title="Limpar filtros" @click="resetFilters"><XMarkIcon class="h-4 w-4" /><span class="sr-only">Limpar filtros</span></button></header>
-          <div class="space-y-4 px-5 py-5">
-            <div class="ds-field-group"><label class="ds-field-label">Pesquisa</label><div class="relative"><MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[var(--ds-text-soft)]" /><BaseInput v-model="filters.search" type="search" class="ds-field pl-10" placeholder="Referência ou título" /></div></div>
-            <div class="ds-field-group"><label class="ds-field-label">Estado</label><BaseSelect v-model="filters.status_filter" class="ds-field"><option value="">Todos</option><option value="pending">Pendente</option><option value="in_progress">Em tratamento</option><option value="completed">Concluída</option><option value="cancelled">Cancelada</option></BaseSelect></div>
-            <div class="ds-field-group"><label class="ds-field-label">Tipo</label><BaseSelect v-model="filters.request_type" class="ds-field"><option value="">Todos</option><option v-for="service in service_catalog" :key="service.type" :value="service.type">{{ service.title }}</option></BaseSelect></div>
-          </div>
-        </section>
-      </aside>
-
+    <form role="search" aria-label="Filtrar pedidos" class="grid items-end gap-3 sm:grid-cols-4" @submit.prevent="applyFilters.flush()">
+      <div class="ds-field-group sm:col-span-2">
+        <label for="portal-requests-search" class="ds-field-label">Procurar</label>
+        <div class="relative">
+          <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[var(--pl-muted)]" aria-hidden="true" />
+          <BaseInput id="portal-requests-search" v-model="filters.search" type="search" class="ds-field pl-10" maxlength="255" placeholder="Referência, título ou descrição" />
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3 sm:col-span-2">
+        <div class="ds-field-group min-w-0">
+          <label for="portal-requests-status" class="ds-field-label">Estado</label>
+          <BaseSelect id="portal-requests-status" v-model="filters.status_filter" class="ds-field">
+            <option value="">Todos</option><option value="open">Em aberto</option>
+            <option v-for="(state, value) in requestStatuses" :key="value" :value="value">{{ state.label }}</option>
+          </BaseSelect>
+        </div>
+        <div class="ds-field-group min-w-0">
+          <label for="portal-requests-type" class="ds-field-label">Serviço</label>
+          <BaseSelect id="portal-requests-type" v-model="filters.request_type" class="ds-field">
+            <option value="">Todos</option>
+            <option v-for="service in service_catalog" :key="service.type" :value="service.type">{{ service.title }}</option>
+          </BaseSelect>
+        </div>
+      </div>
+    </form>
+    <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_16rem]">
       <section class="ds-card min-w-0 overflow-hidden">
-        <header class="border-b border-[var(--ds-border)] px-5 py-4 sm:flex sm:items-start sm:justify-between sm:gap-4 sm:px-6"><div><h2 class="text-base font-bold text-[var(--ds-text)]">Registo de pedidos</h2><p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">Estado, prioridade, contacto e dados técnicos de cada pedido.</p></div><span class="ds-chip mt-3 sm:mt-0">{{ totalRecords }} registo(s)</span></header>
+        <header class="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-[var(--pl-line)] px-4">
+          <h2 class="text-base font-bold">Histórico de pedidos</h2>
+          <button v-if="Object.keys(cleanFilters).length" type="button" class="pl-acc min-h-12" @click="resetFilters">Limpar filtros</button>
+        </header>
 
         <div v-if="requests.length" class="divide-y divide-[var(--ds-border)]">
-          <article v-for="request in requests" :key="request.id" class="px-5 py-5 sm:px-6">
+          <article v-for="request in requests" :key="request.id" class="p-4 sm:p-5">
             <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2"><span class="font-mono text-xs font-bold text-[var(--ds-text-muted)]">{{ request.reference || `REQ-${request.id}` }}</span><span :class="['ds-chip', statusClass(request.status)]">{{ statusLabel(request.status) }}</span><span class="ds-chip">{{ typeLabel(request.request_type) }}</span><span class="ds-chip">Prioridade {{ priorityLabel(request.priority) }}</span></div>
+                <div class="flex flex-wrap items-center gap-2"><span class="font-mono text-xs font-bold text-[var(--ds-text-muted)]">{{ request.reference || `REQ-${request.id}` }}</span><StatusChip :tone="requestStatuses[request.status]?.tone">{{ requestStatuses[request.status]?.label ?? "Por confirmar" }}</StatusChip><span class="ds-chip">{{ typeLabel(request.request_type) }}</span><span class="ds-chip">Prioridade {{ priorityLabel(request.priority) }}</span></div>
                 <h3 class="mt-3 break-words text-base font-bold text-[var(--ds-text)]">{{ request.title || "Pedido sem título" }}</h3>
                 <p v-if="request.lab_name" class="ds-copy mt-1 text-sm">Laboratório: {{ request.lab_name }}</p>
                 <p class="ds-copy mt-1 max-w-3xl text-sm">{{ request.description }}</p>
               </div>
               <div class="flex flex-wrap gap-2">
-                <Link v-if="request.status !== 'completed'" :href="route('portal.request.markAsDone', { id: request.id })" method="post" as="button" class="ds-button ds-button-secondary"><CheckCircleIcon class="h-4 w-4" />Concluir</Link>
-                <Link v-if="request.status !== 'cancelled'" :href="route('portal.request.destroy', { id: request.id })" method="delete" as="button" class="ds-button ds-button-secondary text-rose-700 dark:text-rose-200"><XMarkIcon class="h-4 w-4" />Cancelar</Link>
+                <button v-if="!['completed', 'cancelled'].includes(request.status)" type="button" class="ds-button ds-button-secondary"
+                  @click="confirmation = { ...request, complete: true }"><CheckCircleIcon class="size-4" aria-hidden="true" />Concluir</button>
+                <button v-if="request.status !== 'cancelled'" type="button" class="ds-button ds-button-secondary"
+                  @click="confirmation = { ...request, complete: false }"><XMarkIcon class="size-4" aria-hidden="true" />Cancelar pedido</button>
               </div>
             </div>
 
-            <dl class="mt-5 grid gap-x-6 gap-y-4 border-t border-[var(--ds-border)] pt-4 sm:grid-cols-2 xl:grid-cols-4">
-              <div><dt class="ds-field-label">Submetido</dt><dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ formatDate(request.submitted_at || request.created_at, true) }}</dd></div>
-              <div><dt class="ds-field-label">Data preferencial</dt><dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ formatDate(request.preferred_date) }}</dd></div>
-              <div><dt class="ds-field-label">Contacto</dt><dd class="mt-1.5 break-words text-sm font-bold text-[var(--ds-text)]">{{ request.contact || request.email || "Não indicado" }}</dd></div>
-              <div><dt class="ds-field-label">Tempo de resposta</dt><dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ responseTime(request.response_time) }}</dd></div>
+            <details class="mt-3"><summary class="cursor-pointer py-3 text-sm font-semibold text-[var(--pl-accent-text)]">Dados do pedido</summary>
+            <dl class="grid gap-4 sm:grid-cols-2">
+              <div><dt class="ds-field-label">Submetido</dt><dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ formatDate(request.submitted_at || request.created_at, true) }}</dd></div>
+              <div><dt class="ds-field-label">Data preferencial</dt><dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ formatDate(request.preferred_date) }}</dd></div>
+              <div><dt class="ds-field-label">Contacto</dt><dd class="mt-2 break-words text-sm font-bold text-[var(--ds-text)]">{{ request.contact || request.email || "Não indicado" }}</dd></div>
+              <div><dt class="ds-field-label">Tempo de resposta</dt><dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ responseTime(request.response_time) }}</dd></div>
             </dl>
 
-            <div v-if="requestDetailLines(request).length" class="mt-4 border-l-2 border-[rgb(var(--primary-300-rgb))] pl-4"><p class="ds-field-label">Dados técnicos</p><ul class="mt-2 grid gap-x-5 gap-y-1 text-sm font-semibold text-[var(--ds-text-muted)] sm:grid-cols-2"><li v-for="line in requestDetailLines(request)" :key="line">{{ line }}</li></ul></div>
+            <div v-if="request.lines.length" class="mt-4 border-l-2 border-[rgb(var(--primary-300-rgb))] pl-4"><p class="ds-field-label">Dados técnicos</p><ul class="mt-2 grid gap-x-5 gap-y-1 text-sm font-semibold text-[var(--ds-text-muted)] sm:grid-cols-2"><li v-for="line in request.lines" :key="line">{{ line }}</li></ul></div>
+            </details>
           </article>
         </div>
-        <div v-else class="ds-empty-state m-5 py-12 text-center sm:m-6"><DocumentTextIcon class="mx-auto h-9 w-9 text-[var(--ds-text-soft)]" /><h3 class="mt-3 text-sm font-bold text-[var(--ds-text)]">Sem pedidos encontrados</h3><p class="ds-copy mx-auto mt-1 max-w-md text-sm">Ajuste os filtros ou registe uma nova pedido.</p><button type="button" class="ds-button ds-button-primary mt-5" @click="openRequestPanel()"><PlusIcon class="h-4 w-4" />Nova pedido</button></div>
+        <div v-else class="ds-empty-state m-5 py-12 text-center sm:m-6"><DocumentTextIcon class="mx-auto h-9 w-9 text-[var(--ds-text-soft)]" /><h3 class="mt-3 text-sm font-bold text-[var(--ds-text)]">Sem pedidos encontrados</h3><p class="ds-copy mx-auto mt-1 max-w-md text-sm">Ajuste os filtros ou registe um novo pedido.</p><button type="button" class="ds-button ds-button-primary mt-5" @click="openRequestPanel()"><PlusIcon class="h-4 w-4" />Novo pedido</button></div>
         <Pagination v-if="record.meta" v-bind="record.meta" />
       </section>
+      <aside aria-labelledby="request-services">
+        <h2 id="request-services" class="pl-d3 border-b border-[var(--pl-line)] pb-3">Serviços disponíveis</h2>
+        <button v-for="service in service_catalog" :key="service.type" type="button"
+          class="portal-shortcut w-full justify-between text-left" @click="openRequestPanel(service.type)">
+          {{ service.title }}<PlusIcon aria-hidden="true" class="size-4 shrink-0" />
+        </button>
+      </aside>
     </div>
 
-    <SlideOver v-if="isPanelOpen" title="Nova pedido" :description="selectedService?.description || 'Descreva a necessidade para triagem pela equipa do laboratório.'" @close="closeRequestPanel">
+    <ConfirmDialog v-if="confirmation" :title="confirmation.complete ? 'Concluir este pedido?' : 'Cancelar este pedido?'"
+      :description="confirmation.complete ? 'O pedido ficará marcado como resolvido.' : 'O pedido será retirado do histórico activo.'"
+      :variant="confirmation.complete ? 'success' : 'danger'" :disabled="actionForm.processing" keep-open-on-confirm
+      :confirm="confirmation.complete ? 'Concluir pedido' : 'Cancelar pedido'" cancel="Voltar"
+      @confirmed="confirmAction" @canceled="confirmation = null; actionForm.clearErrors()">
+      <p class="mt-3 break-words text-sm font-semibold">{{ confirmation.reference }} · {{ confirmation.title }}</p>
+      <p v-if="actionForm.hasErrors" class="ds-field-error" role="alert">{{ Object.values(actionForm.errors)[0] }}</p>
+    </ConfirmDialog>
+
+    <SlideOver v-if="isPanelOpen" :disabled="form.processing" title="Novo pedido" :description="selectedService?.description || 'Descreva a necessidade para triagem pela equipa do laboratório.'" @close="closeRequestPanel">
       <template #content>
         <form id="portal-request-form" @submit.prevent="submitRequest">
           <div class="space-y-3 p-5 sm:p-6">
             <label for="portal-service-invitation" class="ds-field-group">
               <span class="ds-field-label">Laboratório destinatário</span>
-              <BaseSelect id="portal-service-invitation" v-model="form.invitation" class="ds-field" :disabled="!invitations.length" :aria-invalid="Boolean(form.errors.invitation)" aria-describedby="portal-invitation-help">
-                <option value="">Seleccione um convite</option>
-                <option v-for="invitation in invitations" :key="invitation.token" :value="invitation.token">{{ invitation.lab_name }} · válido até {{ formatDate(invitation.expires_at) }}</option>
+              <BaseSelect id="portal-service-invitation" v-model="selectedDestination" class="ds-field" :disabled="!hasDestinations" :aria-invalid="Boolean(form.errors.invitation || form.errors.destination_lab_id)" aria-describedby="portal-invitation-help">
+                <option value="">Seleccione um laboratório</option>
+                <optgroup v-if="established_laboratories.length" label="Laboratórios com histórico nesta conta">
+                  <option v-for="laboratory in established_laboratories" :key="laboratory.id" :value="`lab:${laboratory.id}`">{{ laboratory.name }}</option>
+                </optgroup>
+                <option v-for="invitation in invitations" :key="invitation.token" :value="`invitation:${invitation.token}`">Convite · {{ invitation.lab_name }} · válido até {{ formatDate(invitation.expires_at) }}</option>
               </BaseSelect>
             </label>
-            <p id="portal-invitation-help" class="ds-copy text-sm">{{ invitations.length ? "O pedido será partilhado apenas com o laboratório seleccionado. Cada convite permite um pedido." : "Sem convites disponíveis. Peça ao laboratório um convite para esta conta antes de submeter um pedido." }}</p>
-            <p v-if="form.errors.invitation" class="ds-field-error" role="alert">{{ form.errors.invitation }}</p>
+            <p id="portal-invitation-help" class="ds-copy text-sm">{{ hasDestinations ? "O pedido será partilhado apenas com o laboratório seleccionado. Pode contactar novamente os laboratórios com histórico nesta conta; para um novo laboratório, utilize um convite." : "Esta conta ainda não tem laboratórios associados nem convites disponíveis. Peça ao laboratório um convite para iniciar o contacto." }}</p>
+            <p v-if="form.errors.invitation || form.errors.destination_lab_id" class="ds-field-error" role="alert">{{ form.errors.invitation || form.errors.destination_lab_id }}</p>
           </div>
           <div v-if="form.errors.duplicate_submission" class="m-5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 sm:m-6 dark:border-rose-400/20 dark:bg-rose-500/10 dark:text-rose-200">{{ form.errors.duplicate_submission }}</div>
           <PortalRequestForm :form="form" :services="service_catalog" :categories="request_categories" :profiles="analysis_profiles" :products="products" :matrixes="matrixes" :packaging-categories="packaging_categories" :warehouse="props.warehouse?.data ?? props.warehouse" @request-type-change="handleRequestTypeChange" />
         </form>
       </template>
       <template #action_buttons>
-        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" class="ds-button ds-button-secondary" @click="closeRequestPanel">Cancelar</button><button type="submit" form="portal-request-form" class="ds-button ds-button-primary" :disabled="form.processing || !form.invitation || !invitations.length">{{ form.processing ? "A submeter..." : "Submeter pedido" }}</button></div>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" class="ds-button ds-button-secondary" :disabled="form.processing" @click="closeRequestPanel">Fechar</button><button type="submit" form="portal-request-form" class="ds-button ds-button-primary" :disabled="form.processing || !selectedDestination || !hasDestinations">{{ form.processing ? "A submeter..." : "Submeter pedido" }}</button></div>
       </template>
     </SlideOver>
   </div>

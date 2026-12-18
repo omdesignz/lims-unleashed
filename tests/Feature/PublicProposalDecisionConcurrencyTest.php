@@ -10,7 +10,6 @@ use App\Models\VAPLab;
 use App\Models\VAPProposal;
 use App\Models\VAPProposalTemplate;
 use App\Models\Warehouse;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -18,29 +17,19 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Permission\Models\Permission;
 use Symfony\Component\Process\Process;
-use Tests\TestCase;
+use Tests\IsolatedPostgresTestCase;
 
-class PublicProposalDecisionConcurrencyTest extends TestCase
+class PublicProposalDecisionConcurrencyTest extends IsolatedPostgresTestCase
 {
     #[DataProvider('writeBoundaries')]
     public function test_independent_workers_respect_current_decision_and_token_at_the_write_boundary(array $operations, string $revocation): void
     {
-        $connection = DB::connection();
-        $this->assertSame('pgsql', $connection->getDriverName());
-        $this->assertSame('lims_unleashed_test', $connection->getDatabaseName());
-        $this->assertSame(0, $connection->transactionLevel());
-        $originalConfig = config('database.connections.pgsql');
-        $schema = 'proposal_decision_'.bin2hex(random_bytes(8));
+        $schema = $this->schema;
         $barrier = sys_get_temp_dir().'/'.$schema;
         $processes = [];
         $authoring = in_array('send', $operations, true) || in_array('revise', $operations, true);
         mkdir($barrier, 0700);
-        DB::statement('CREATE SCHEMA "'.$schema.'"');
-
         try {
-            config(['database.connections.pgsql.search_path' => $schema]);
-            DB::purge('pgsql');
-            $this->assertSame(0, Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]), Artisan::output());
             $proposal = $this->proposal();
             if ($authoring) {
                 $owner = $proposal->user;
@@ -214,12 +203,6 @@ class PublicProposalDecisionConcurrencyTest extends TestCase
                     $process->stop();
                 }
             }
-            while (DB::connection()->transactionLevel() > 0) {
-                DB::rollBack();
-            }
-            DB::statement('DROP SCHEMA "'.$schema.'" CASCADE');
-            config(['database.connections.pgsql' => $originalConfig]);
-            DB::purge('pgsql');
             File::deleteDirectory($barrier);
         }
     }

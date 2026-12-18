@@ -1,5 +1,8 @@
+import { formatDate } from './presentation.mjs'
+
 export const sampleStatusLabels = { POR_INICIAR: 'Por iniciar', EN_PROGRESO: 'Em análise', EN_PAUSA: 'Em espera', COMPLETADO: 'Concluída', CANCELADO: 'Cancelada' }
-export const sampleStatusTones = { POR_INICIAR: 'received', EN_PROGRESO: 'analysis', EN_PAUSA: 'review', COMPLETADO: 'complete', CANCELADO: 'hold' }
+export const sampleGroupLabels = { ...sampleStatusLabels, COMPLETADO: 'Concluídas', CANCELADO: 'Canceladas' }
+export const sampleStatusTones = { POR_INICIAR: 'neutral', EN_PROGRESO: 'run', EN_PAUSA: 'wait', COMPLETADO: 'ok', CANCELADO: 'done' }
 export const sampleTypeLabels = {
   ROTINA: 'Rotina', MATERIA_PRIMA: 'Matéria-prima', RAW_MATERIAL: 'Matéria-prima',
   PRODUTO_ACABADO: 'Produto acabado', ESTABILIDADE: 'Estabilidade', CONTRAPROVA: 'Contraprova',
@@ -7,13 +10,7 @@ export const sampleTypeLabels = {
 }
 
 export function sampleDate(value, includeTime = false) {
-  if (!value) return 'Por registar'
-  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value)
-  if (Number.isNaN(date.getTime())) return 'Data inválida'
-  return new Intl.DateTimeFormat('pt-AO', {
-    day: '2-digit', month: 'short', year: 'numeric',
-    ...(includeTime ? { hour: '2-digit', minute: '2-digit' } : {}),
-  }).format(date)
+  return value ? formatDate(value, includeTime) : 'Por registar'
 }
 
 export function sampleText(value, fallback = 'Não registado') {

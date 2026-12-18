@@ -1,28 +1,21 @@
-<template>
-  <li>
-    <a href="#" class="ds-command-palette-item">
-      <component
-        v-if="element.icon"
-        :is="element.icon"
-        class="h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb)/1)] dark:text-cyan-100"
-        aria-hidden="true"
-      />
-      <span class="min-w-0 flex-1 truncate text-sm font-bold text-[var(--ds-text)]">
-        {{ element.title }} {{ index }}
-      </span>
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="h-4 w-4 shrink-0 text-[var(--ds-text-soft)]">
-        <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-      </svg>
-    </a>
-    <nested-menu-structure :items="element.children" class="px-4 py-3" />
-  </li>
-</template>
-
 <script setup>
-import NestedMenuStructure from "./nested-menu-structure.vue";
+import { VueDraggableNext } from 'vue-draggable-next'
+import { GripVertical } from '@lucide/vue'
 
 defineProps({
-  element: [Array, Object],
-  index: Number,
-});
+  element: { type: Object, required: true },
+})
 </script>
+
+<template>
+  <li>
+    <div class="ds-command-palette-item">
+      <component v-if="element.icon" :is="element.icon" class="size-5 shrink-0 text-[var(--pl-accent)]" aria-hidden="true" />
+      <span class="min-w-0 flex-1 break-words text-sm font-semibold">{{ element.title }}</span>
+      <GripVertical class="size-4 shrink-0 text-[var(--ds-text-muted)]" aria-hidden="true" />
+    </div>
+    <VueDraggableNext v-if="element.children" :list="element.children" group="items" tag="ul" class="px-4 py-3">
+      <MenuItem v-for="child in element.children" :key="child.id ?? child.title" :element="child" />
+    </VueDraggableNext>
+  </li>
+</template>

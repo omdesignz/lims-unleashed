@@ -1,4 +1,5 @@
 <script setup>
+import { Search } from '@lucide/vue'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
@@ -195,7 +196,7 @@ function resetFilters() {
     </dl>
 
     <form class="pl-filter" role="search" @submit.prevent="applyFilters">
-      <label for="consumption-search" class="pl-filter-prompt">Filtro://</label>
+      <label for="consumption-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput id="consumption-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" placeholder="reagente, utilizador ou observações" />
       <div class="w-40"><BaseInput v-model="filters.date_from" type="date" aria-label="Data inicial" placeholder="Desde" /></div>
       <div class="w-40"><BaseInput v-model="filters.date_to" type="date" aria-label="Data final" placeholder="Até" /></div>
@@ -252,7 +253,7 @@ function resetFilters() {
             <td class="pl-num">{{ formatDate(consumption.date) }}</td>
             <td>
               <Link :href="route('vap-inventory.reagents.consumption.show', consumption.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ consumption.reagent_name }}</Link>
-              <span class="block pl-num text-[12.5px] text-[var(--pl-muted)]">{{ consumption.item?.code || 'N/A' }}</span>
+              <span class="block pl-num text-xs text-[var(--pl-muted)]">{{ consumption.item?.code || 'N/A' }}</span>
               <StatusChip v-if="consumption.reversal" tone="done" class="mt-1">Revertido</StatusChip>
             </td>
             <td class="text-[var(--pl-muted)]">{{ consumption.item?.category?.name || 'N/A' }}</td>
@@ -288,7 +289,7 @@ function resetFilters() {
       />
     </section>
 
-    <div v-if="summaryByItem.length || summaryByUser.length" class="mt-10 grid gap-7 xl:grid-cols-2">
+    <div v-if="summaryByItem.length || summaryByUser.length" class="mt-10 grid gap-6 xl:grid-cols-2">
       <section v-if="summaryByItem.length" class="pl-panel" aria-labelledby="consumption-by-item-title">
         <div class="pl-panel-head"><h2 id="consumption-by-item-title" class="pl-k">Consumo por reagente</h2><span class="pl-k pl-faint">Sem reversões</span></div>
         <DataTable>

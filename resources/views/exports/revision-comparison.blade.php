@@ -26,24 +26,24 @@
         <table class="doc-results doc-plain">
             <thead>
                 <tr>
-                    <th style="width:26%;">Secção</th>
-                    <th>Alteração</th>
+                    <th style="width:26%;">Campo</th>
+                    <th>Versão {{ $revisionA->version }}</th>
+                    <th>Versão {{ $revisionB->version }}</th>
                 </tr>
             </thead>
             <tbody>
-                @forelse($differences as $section => $changes)
-                    <tr>
-                        <td>{{ is_string($section) ? $section : 'Diferença' }}</td>
-                        <td>
-                            @if(is_array($changes))
-                                <pre style="white-space: pre-wrap; margin: 0; font-size: 7.4pt;">{{ json_encode($changes, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
-                            @else
-                                {{ $changes }}
-                            @endif
-                        </td>
-                    </tr>
+                @forelse($differences as $section)
+                    <tr><th colspan="3">{{ $section['label'] }}</th></tr>
+                    @foreach ($section['items'] as $change)
+                        <tr>
+                            <td>{{ $change['label'] }}</td>
+                            @foreach ([$change['valueA'], $change['valueB']] as $value)
+                                <td>{{ is_bool($value) ? ($value ? 'Sim' : 'Não') : (is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE) : ($value ?? '—')) }}</td>
+                            @endforeach
+                        </tr>
+                    @endforeach
                 @empty
-                    <tr><td colspan="2">Nenhuma diferença detectada.</td></tr>
+                    <tr><td colspan="3">Nenhuma diferença detectada.</td></tr>
                 @endforelse
             </tbody>
         </table>

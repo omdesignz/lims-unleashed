@@ -59,7 +59,7 @@ const metrics = computed(() => [
     </dl>
 
     <section class="flex gap-3 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
-      <ShieldCheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-300" />
+      <ShieldCheckIcon class="mt-1 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-300" />
       <div>
         <p class="text-sm font-semibold text-[var(--ds-text)]">Registo de auditoria em modo de consulta</p>
         <p class="mt-1 text-sm leading-6 text-[var(--ds-text-muted)]">Novos movimentos e correcções devem ser realizados no fluxo controlado do item, preservando o saldo e a rastreabilidade numa única operação.</p>

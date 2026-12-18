@@ -11,6 +11,14 @@ use Spatie\Backup\Tasks\Cleanup\Strategies\DefaultStrategy;
 use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumAgeInDays;
 use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumStorageInMegabytes;
 
+$applicationPath = realpath(base_path()) ?: base_path();
+$storagePath = realpath(storage_path()) ?: storage_path();
+$backupFileSources = [$applicationPath];
+
+if ($storagePath !== $applicationPath && ! str_starts_with($storagePath, $applicationPath.DIRECTORY_SEPARATOR)) {
+    $backupFileSources[] = $storagePath;
+}
+
 return [
 
     'backup' => [
@@ -25,9 +33,7 @@ return [
                 /*
                  * The list of directories and files that will be included in the backup.
                  */
-                'include' => [
-                    base_path(),
-                ],
+                'include' => $backupFileSources,
 
                 /*
                  * These directories and files will be excluded from the backup.

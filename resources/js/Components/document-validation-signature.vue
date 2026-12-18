@@ -101,7 +101,7 @@ const save = () => {
 
       <span
         v-if="hasExistingSignature"
-        class="inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-extrabold text-emerald-800 dark:bg-emerald-500/12 dark:text-emerald-200"
+        class="inline-flex w-fit items-center gap-2 rounded-full bg-emerald-100 px-3 py-2 text-xs font-extrabold text-emerald-800 dark:bg-emerald-500/12 dark:text-emerald-200"
       >
         <CheckIcon class="h-4 w-4" aria-hidden="true" />
         {{ $t('gestlab.general.labels.signature.signature_verified') }}

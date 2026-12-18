@@ -2,17 +2,20 @@
 import Layout from '@/Shared/Layouts/Layout.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import reportStudioWorkbench from '@/Components/report-studio/studio-workbench.vue'
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import { formatDate } from '@/Utils/presentation.mjs'
 import DialogModal from '@/Components/dialog-modal.vue'
 import IssueDocumentDialog from '@/Components/report-studio/issue-document-dialog.vue'
-import { previewReplacementsByType } from '@/Support/report-studio-preview-html.mjs'
-import { computed, ref } from 'vue'
+import { previewReplacementsByType, studioTemplateTables } from '@/Support/report-studio-preview-html.mjs'
+import { computed, ref, shallowRef } from 'vue'
 import { useForm } from '@inertiajs/vue3'
 import { trans } from 'laravel-vue-i18n'
 import {
   FilePlus as DocumentPlusIcon,
   FolderOpen as FolderOpenIcon,
   Search as MagnifyingGlassIcon,
-  Image as PhotoIcon,
+  FileSearch as PhotoIcon,
+  Archive, Pencil,
 } from '@lucide/vue'
 
 defineOptions({
@@ -32,6 +35,7 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
+  studioUpload: Object,
   studioAssets: {
     type: Array,
     default: () => [],
@@ -52,6 +56,8 @@ const props = defineProps({
 
 const editingTemplate = ref(null)
 const archiveTemplate = ref(null)
+const archiveForm = useForm({})
+const pendingDraft = shallowRef(null)
 const studioWorkspaceView = ref(props.templates.length ? 'library' : 'editor')
 const templateSearch = ref('')
 const templateTypeFilter = ref('')
@@ -60,51 +66,27 @@ const studioSummaryCards = computed(() => [
   {
     key: 'active_models',
     labelKey: 'gestlab.general.labels.vap_report_studios.index.summary.active_models.label',
-    value: props.summary.total,
-    hintKey: 'gestlab.general.labels.vap_report_studios.index.summary.active_models.hint',
-    tone: 'from-primary-950 to-primary-700',
+    value: props.templates.filter(template => template.status === 'active').length,
   },
   {
     key: 'lab_reports',
     labelKey: 'gestlab.general.labels.vap_report_studios.index.summary.lab_reports.label',
     value: (props.summary.analysis || 0) + (props.summary.executive || 0),
-    hintKey: 'gestlab.general.labels.vap_report_studios.index.summary.lab_reports.hint',
-    tone: 'from-primary-800 to-primary-600',
   },
   {
     key: 'commercial_documents',
     labelKey: 'gestlab.general.labels.vap_report_studios.index.summary.commercial_documents.label',
     value: (props.summary.proposal || 0) + (props.summary.quote || 0) + (props.summary.invoice || 0) + (props.summary.receipt || 0) + (props.summary.credit_note || 0),
-    hintKey: 'gestlab.general.labels.vap_report_studios.index.summary.commercial_documents.hint',
-    tone: 'from-emerald-700 to-teal-700',
   },
   {
     key: 'reusable_media',
     labelKey: 'gestlab.general.labels.vap_report_studios.index.summary.reusable_media.label',
     value: props.studioAssets.length,
-    hintKey: 'gestlab.general.labels.vap_report_studios.index.summary.reusable_media.hint',
-    tone: 'from-amber-600 to-orange-700',
   },
 ])
 
-const documentTypeCards = computed(() => [
-  { key: 'analysis', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.analysis', value: props.summary.analysis, accent: 'bg-[rgb(var(--primary-500-rgb))]' },
-  { key: 'executive', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.executive', value: props.summary.executive, accent: 'bg-[rgb(var(--accent-400-rgb))]' },
-  { key: 'proposal', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.proposal', value: props.summary.proposal, accent: 'bg-emerald-500' },
-  { key: 'export_certificate', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.export_certificate', value: props.summary.export_certificate, accent: 'bg-[rgb(var(--primary-600-rgb))]' },
-  { key: 'import_certificate', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.import_certificate', value: props.summary.import_certificate, accent: 'bg-[rgb(var(--primary-400-rgb))]' },
-  { key: 'quote', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.quote', value: props.summary.quote, accent: 'bg-teal-500' },
-  { key: 'invoice', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.invoice', value: props.summary.invoice, accent: 'bg-[rgb(var(--accent-500-rgb))]' },
-  { key: 'receipt', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.receipt', value: props.summary.receipt, accent: 'bg-lime-500' },
-  { key: 'credit_note', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.credit_note', value: props.summary.credit_note, accent: 'bg-rose-500' },
-  { key: 'custom', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.custom', value: props.summary.custom, accent: 'bg-[var(--pl-faint)]' },
-  { key: 'canva', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.canva', value: props.summary.canva, accent: 'bg-[rgb(var(--accent-500-rgb))]' },
-  { key: 'chrome', labelKey: 'gestlab.general.labels.vap_report_studios.index.document_types.chrome', value: props.summary.chrome, accent: 'bg-orange-500' },
-])
-
-const templateTypeOptions = computed(() => {
-  return documentTypeCards.value.filter((type) => Number(type.value || 0) > 0)
-})
+const templateTypeOptions = computed(() => [...new Set(props.templates.map(template => template.studio_type))])
+const statusLabels = { draft: 'Rascunho', active: 'Activo', archived: 'Arquivado' }
 
 const filteredTemplates = computed(() => {
   const query = templateSearch.value.trim().toLocaleLowerCase()
@@ -388,14 +370,14 @@ const studioPresets = [
   {
     slug: 'analysis-core',
     nameKey: 'gestlab.general.labels.vap_report_studios.presets.names.analysis',
-    name: 'Relatório analítico acreditável',
+    name: 'Relatório de ensaio',
     category: 'analysis',
     theme_preset: 'compliance',
     descriptionKey: 'gestlab.general.labels.vap_report_studios.presets.descriptions.analysis',
     description: 'Certificado multi-página com amostra, recepção, âmbito, resultados, incerteza, decisão e assinatura.',
     layout_schema: studioPresetLayout('analysis'),
     export_settings: studioPresetExportSettings({ margin_bottom: 24, first_page_margin_top: 58 }),
-    body_html: '<section style="padding:30px; border-radius:24px; background:linear-gradient(135deg,#07110f,#143d37); color:#ffffff; margin-bottom:22px;"><div style="font-size:11px; letter-spacing:0.18em; text-transform:uppercase; opacity:0.78;">{lab_name}</div><h1 style="margin:12px 0 0; font-size:28px;">{report_title}</h1><p style="margin:12px 0 0; font-size:14px; opacity:0.88;">{certificate_code} · {customer_name} · Entrada {sample_entry_code}</p></section><section style="margin:18px 0;">{sample_details}</section><section style="margin:18px 0;">{collection_details}</section><section style="margin:18px 0;">{analytical_scope}</section><section style="margin:20px 0;">{results_table}</section><section style="margin:20px 0;">{analysis_chart_card}</section><section style="margin:18px 0; border-left:4px solid #d9b05f; background:#fffaf0; padding:16px; border-radius:16px;">{uncertainty_statement}<br />{decision_rule}</section><section style="margin-top:24px;">{signature_block}</section>',
+    body_html: '<section style="padding:30px; border-radius:24px; background:#061f46; color:#ffffff; margin-bottom:22px;"><div style="font-size:11px; letter-spacing:0.18em; text-transform:uppercase; opacity:0.78;">{lab_name}</div><h1 style="margin:12px 0 0; font-size:28px;">{report_title}</h1><p style="margin:12px 0 0; font-size:14px; opacity:0.88;">{certificate_code} · {customer_name} · Entrada {sample_entry_code}</p></section><section style="margin:18px 0;">{sample_details}</section><section style="margin:18px 0;">{collection_details}</section><section style="margin:18px 0;">{analytical_scope}</section><section style="margin:20px 0;">{results_table}</section><section style="margin:20px 0;">{analysis_chart_card}</section><section style="margin:18px 0; border-left:4px solid #d9b05f; background:#fffaf0; padding:16px; border-radius:16px;">{uncertainty_statement}<br />{decision_rule}</section><section style="margin-top:24px;">{signature_block}</section>',
   },
   {
     slug: 'executive-board',
@@ -407,7 +389,7 @@ const studioPresets = [
     description: 'Pacote de direcção com KPIs, gráficos SVG no PDF, clientes activos e leitura de risco.',
     layout_schema: studioPresetLayout('executive'),
     export_settings: studioPresetExportSettings({ first_page_margin_top: 42 }),
-    body_html: '<section style="padding:30px; border-radius:24px; background:linear-gradient(135deg,#07110f,#143d37); color:#ffffff; margin-bottom:22px;"><div style="font-size:11px; letter-spacing:0.18em; text-transform:uppercase; opacity:0.78;">{{lab_name}} · {{issue_date}}</div><h1 style="margin:12px 0 0; font-size:28px;">Resumo executivo</h1><p style="margin:12px 0 0; font-size:14px; opacity:0.88;">{executive_summary}</p></section>{executive_kpis}<section style="margin:18px 0;">{executive_charts}</section><section style="margin-top:18px;"><h2 style="font-size:16px; color:#143d37;">Clientes com maior actividade recente</h2>{top_customers_table}</section>',
+    body_html: '<section style="padding:30px; border-radius:24px; background:#061f46; color:#ffffff; margin-bottom:22px;"><div style="font-size:11px; letter-spacing:0.18em; text-transform:uppercase; opacity:0.78;">{{lab_name}} · {{issue_date}}</div><h1 style="margin:12px 0 0; font-size:28px;">Resumo executivo</h1><p style="margin:12px 0 0; font-size:14px; opacity:0.88;">{executive_summary}</p></section>{executive_kpis}<section style="margin:18px 0;">{executive_charts}</section><section style="margin-top:18px;"><h2 style="font-size:16px; color:#143d37;">Clientes com maior actividade recente</h2>{top_customers_table}</section>',
   },
   {
     slug: 'proposal-bridge',
@@ -419,7 +401,7 @@ const studioPresets = [
     description: 'Proposta multipágina com âmbito técnico, condições comerciais, aceite do cliente e assinatura.',
     layout_schema: studioPresetLayout('proposal'),
     export_settings: studioPresetExportSettings(),
-    body_html: '<section style="padding:30px; border-radius:24px; background:linear-gradient(135deg,#07110f,#143d37); color:#ffffff; margin-bottom:22px;"><div style="font-size:11px; letter-spacing:0.18em; text-transform:uppercase; opacity:0.78;">Proposta técnica-comercial</div><h1 style="margin:12px 0 0; font-size:28px;">{proposal_number}</h1><p style="margin:12px 0 0; font-size:14px; opacity:0.88;">{customer_name} · {service_location} · válida até {expiry_date}</p></section><section style="margin:18px 0;">{proposal_content}</section><section style="margin:20px 0;">{items_table}</section><section style="margin:20px 0;">{summary_table}</section><section style="margin-top:20px;">{banking_details}</section><section style="margin-top:20px;"><DataTable class="document-summary-table studio-avoid-break"><tr><td class="document-summary-cell" style="width:50%; vertical-align:top;">{proposal_acceptance_evidence}</td><td class="document-summary-cell" style="width:50%; vertical-align:top;">{proposal_authenticity}</td></tr></DataTable></section><section style="margin-top:18px;">{document_keywords}</section><section style="margin-top:24px;">{signature_block}</section>',
+    body_html: '<section style="padding:30px; border-radius:24px; background:#061f46; color:#ffffff; margin-bottom:22px;"><div style="font-size:11px; letter-spacing:0.18em; text-transform:uppercase; opacity:0.78;">Proposta técnica-comercial</div><h1 style="margin:12px 0 0; font-size:28px;">{proposal_number}</h1><p style="margin:12px 0 0; font-size:14px; opacity:0.88;">{customer_name} · {service_location} · válida até {expiry_date}</p></section><section style="margin:18px 0;">{proposal_content}</section><section style="margin:20px 0;">{items_table}</section><section style="margin:20px 0;">{summary_table}</section><section style="margin-top:20px;">{banking_details}</section><section style="margin-top:20px;">' + studioTemplateTables.proposalEvidence + '</section><section style="margin-top:18px;">{document_keywords}</section><section style="margin-top:24px;">{signature_block}</section>',
   },
   {
     slug: 'export-certificate',
@@ -613,11 +595,7 @@ const resetForm = () => {
   form.layout_schema = startingLayoutFor('analysis')
   form.export_settings = startingExportSettingsFor('analysis')
   untouchedLayout = JSON.stringify(form.layout_schema)
-}
-
-const startNewTemplate = () => {
-  resetForm()
-  studioWorkspaceView.value = 'editor'
+  form.defaults()
 }
 
 const applyDefaultsForStudio = (studioType) => {
@@ -630,7 +608,26 @@ const applyDefaultsForStudio = (studioType) => {
   }
 }
 
-const editTemplate = (template) => {
+function openTemplate(template = null) {
+  if (editingTemplate.value?.id === template?.id && template) {
+    studioWorkspaceView.value = 'editor'
+    return
+  }
+  if (form.isDirty) {
+    pendingDraft.value = { template }
+    return
+  }
+  loadTemplate(template)
+}
+
+function loadTemplate(template) {
+  pendingDraft.value = null
+  studioWorkspaceView.value = 'editor'
+  if (!template) {
+    resetForm()
+    return
+  }
+
   editingTemplate.value = template
   form.clearErrors()
   form.name = template.name
@@ -643,13 +640,13 @@ const editTemplate = (template) => {
   form.description = template.description || ''
   form.layout_schema = {
     ...startingLayoutFor(template.studio_type),
-    ...(template.layout_schema || {}),
+    ...plainCopy(template.layout_schema),
   }
   form.export_settings = {
     ...startingExportSettingsFor(template.studio_type),
-    ...(template.export_settings || {}),
+    ...plainCopy(template.export_settings),
   }
-  studioWorkspaceView.value = 'editor'
+  form.defaults()
 }
 
 const submit = () => {
@@ -670,11 +667,12 @@ const submit = () => {
 }
 
 const destroyTemplate = (template) => {
+  archiveForm.clearErrors()
   archiveTemplate.value = template
 }
 
 const cancelArchiveTemplate = () => {
-  if (form.processing) {
+  if (archiveForm.processing) {
     return
   }
 
@@ -688,7 +686,7 @@ const confirmArchiveTemplate = () => {
 
   const template = archiveTemplate.value
 
-  form.delete(route('report-studios.destroy', template.id), {
+  archiveForm.delete(route('report-studios.destroy', template.id), {
     preserveScroll: true,
     onSuccess: () => {
       if (editingTemplate.value?.id === template.id) {
@@ -703,62 +701,54 @@ const confirmArchiveTemplate = () => {
   })
 }
 
-const formatDate = (value) => {
-  if (!value) {
-    return trans('gestlab.general.labels.vap_report_studios.index.format.now')
-  }
-
-  return new Date(value).toLocaleString()
-}
-
 // The free-form template whose document is being issued.
 const issuingTemplate = ref(null)
 
-const onStudioTypeUpdate = (studioType) => {
-  applyDefaultsForStudio(studioType)
-}
 </script>
 
 <template>
   <div class="pl-page space-y-6">
     <PageHeader :title="$t('gestlab.general.labels.vap_report_studios.index.hero.title')" :lede="$t('gestlab.general.labels.vap_report_studios.index.hero.description')">
-      <template #actions>
-        <button type="button" class="ds-button ds-button-primary shrink-0" @click="startNewTemplate">
+      <template v-if="studioWorkspaceView === 'library'" #actions>
+        <button type="button" class="ds-button ds-button-primary shrink-0" :disabled="form.processing" @click="openTemplate()">
           <DocumentPlusIcon class="h-4 w-4" />
           {{ $t('gestlab.general.labels.vap_report_studios.index.hero.new_template') }}
         </button>
       </template>
     </PageHeader>
 
-    <dl class="pl-cells">
-      <div v-for="card in studioSummaryCards" :key="card.key" class="pl-cell">
-        <dt class="pl-k pl-muted">{{ $t(card.labelKey) }}</dt>
-        <dd class="pl-cell-text"><span class="text-xl font-bold text-[var(--ds-text)]">{{ card.value }}</span>
-            <span class="truncate text-xs font-semibold text-[var(--ds-text-muted)]">{{ $t(card.hintKey) }}</span></dd>
-      </div>
-    </dl>
-
-    <nav class="grid grid-cols-2 px-3 sm:flex sm:px-6" aria-label="Áreas do estúdio documental">
+    <nav class="grid grid-cols-2 border-b border-[var(--ds-border)] sm:flex" aria-label="Áreas do estúdio documental">
       <button
         type="button"
-        class="-mb-px inline-flex min-h-12 min-w-0 items-center justify-center gap-2 whitespace-nowrap border-b-2 px-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--primary-500-rgb))] focus-visible:ring-inset sm:shrink-0 sm:px-4 sm:text-sm"
+        class="-mb-px inline-flex min-h-12 min-w-0 items-center justify-center gap-2 border-b-2 px-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--primary-500-rgb))] focus-visible:ring-inset sm:shrink-0 sm:px-4 sm:text-sm"
         :class="studioWorkspaceView === 'library' ? 'border-[rgb(var(--primary-700-rgb))] text-[rgb(var(--primary-800-rgb))] dark:border-[rgb(var(--accent-200-rgb))] dark:text-[rgb(var(--accent-100-rgb))]' : 'border-transparent text-[var(--ds-text-muted)] hover:border-[var(--ds-border-strong)] hover:text-[var(--ds-text)]'"
+        :aria-pressed="studioWorkspaceView === 'library'"
+        :disabled="form.processing"
         @click="studioWorkspaceView = 'library'"
       >
         <FolderOpenIcon class="hidden h-4 w-4 sm:block" />
-        Biblioteca de modelos
+        Biblioteca
         <span class="ds-badge ds-badge-neutral">{{ templates.length }}</span>
       </button>
       <button
         type="button"
-        class="-mb-px inline-flex min-h-12 min-w-0 items-center justify-center gap-2 whitespace-nowrap border-b-2 px-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--primary-500-rgb))] focus-visible:ring-inset sm:shrink-0 sm:px-4 sm:text-sm"
+        class="-mb-px inline-flex min-h-12 min-w-0 items-center justify-center gap-2 border-b-2 px-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--primary-500-rgb))] focus-visible:ring-inset sm:shrink-0 sm:px-4 sm:text-sm"
         :class="studioWorkspaceView === 'editor' ? 'border-[rgb(var(--primary-700-rgb))] text-[rgb(var(--primary-800-rgb))] dark:border-[rgb(var(--accent-200-rgb))] dark:text-[rgb(var(--accent-100-rgb))]' : 'border-transparent text-[var(--ds-text-muted)] hover:border-[var(--ds-border-strong)] hover:text-[var(--ds-text)]'"
+        :aria-pressed="studioWorkspaceView === 'editor'"
+        :disabled="form.processing"
         @click="studioWorkspaceView = 'editor'"
       >
         <DocumentPlusIcon class="hidden h-4 w-4 sm:block" />
-        {{ editingTemplate ? 'Editar modelo' : 'Novo modelo' }}
+        {{ editingTemplate ? 'Editar modelo' : form.isDirty ? 'Retomar modelo' : 'Novo modelo' }}
       </button>
     </nav>
+
+    <dl v-if="studioWorkspaceView === 'library' && templates.length" class="pl-cells">
+      <div v-for="card in studioSummaryCards" :key="card.key" class="pl-cell">
+        <dt class="pl-k pl-muted">{{ $t(card.labelKey) }}</dt>
+        <dd class="pl-cell-text">{{ card.value }}</dd>
+      </div>
+    </dl>
 
     <section v-if="studioWorkspaceView === 'library'" class="ds-table-shell">
       <div class="ds-table-summary gap-4 px-5 py-4 sm:px-6">
@@ -770,16 +760,16 @@ const onStudioTypeUpdate = (studioType) => {
           <label class="relative block">
             <span class="sr-only">Pesquisar modelos</span>
             <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" />
-            <BaseInput v-model="templateSearch" type="search" class="ds-field pl-9" placeholder="Pesquisar modelos" />
+            <BaseInput v-model="templateSearch" type="search" class="ds-field pl-10" placeholder="Pesquisar modelos" />
           </label>
-          <BaseSelect v-model="templateTypeFilter" class="ds-field">
+          <BaseSelect v-model="templateTypeFilter" aria-label="Tipo de documento" class="ds-field">
             <option value="">Todos os tipos</option>
-            <option v-for="type in templateTypeOptions" :key="type.key" :value="type.key">{{ $t(type.labelKey) }}</option>
+            <option v-for="type in templateTypeOptions" :key="type" :value="type">{{ $t('gestlab.general.labels.vap_report_studios.index.document_types.' + type) }}</option>
           </BaseSelect>
         </div>
       </div>
 
-      <div v-if="filteredTemplates.length" class="hidden overflow-x-auto lg:block">
+      <div v-if="filteredTemplates.length" class="overflow-x-auto">
         <DataTable class="min-w-full divide-y divide-[var(--ds-border)] text-left text-sm">
           <thead class="ds-table-head">
             <tr>
@@ -794,48 +784,30 @@ const onStudioTypeUpdate = (studioType) => {
             <tr v-for="template in filteredTemplates" :key="template.id" class="ds-table-row">
               <td class="px-5 py-4">
                 <p class="font-bold text-[var(--ds-text)]">{{ template.name }}</p>
-                <p class="mt-1 max-w-md truncate text-xs font-semibold text-[var(--ds-text-muted)]">{{ template.description || $t('gestlab.general.labels.vap_report_studios.index.saved.no_description') }}</p>
+                <p class="mt-1 max-w-md break-words text-xs font-semibold text-[var(--ds-text-muted)]">{{ template.description || $t('gestlab.general.labels.vap_report_studios.index.saved.no_description') }}</p>
               </td>
               <td class="px-5 py-4">
-                <p class="font-semibold text-[var(--ds-text)]">{{ $t(documentTypeCards.find((type) => type.key === template.studio_type)?.labelKey || '') }}</p>
+                <p class="font-semibold text-[var(--ds-text)]">{{ $t('gestlab.general.labels.vap_report_studios.index.document_types.' + template.studio_type) }}</p>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">{{ rendererLabel(template.renderer) }}</p>
               </td>
               <td class="px-5 py-4">
-                <span :class="['ds-badge', template.status === 'active' ? 'ds-badge-success' : template.status === 'archived' ? 'ds-badge-neutral' : 'ds-badge-warning']">{{ template.status }}</span>
+                <span :class="['ds-badge', template.status === 'active' ? 'ds-badge-success' : template.status === 'archived' ? 'ds-badge-neutral' : 'ds-badge-warning']">{{ statusLabels[template.status] ?? template.status }}</span>
                 <span v-if="template.is_default" class="ds-badge ds-badge-info ml-1">{{ $t('gestlab.general.labels.vap_report_studios.index.saved.default_badge') }}</span>
               </td>
               <td class="px-5 py-4 text-xs font-semibold text-[var(--ds-text-muted)]">
-                {{ formatDate(template.updated_at) }}<span v-if="template.updated_by" class="mt-1 block">{{ template.updated_by }}</span>
+                {{ formatDate(template.updated_at, true) }}<span v-if="template.updated_by" class="mt-1 block">{{ template.updated_by }}</span>
               </td>
               <td class="px-5 py-4">
-                <div class="flex justify-end gap-1">
+                <div class="flex flex-wrap gap-1 sm:justify-end">
                   <button v-if="template.issue_path" type="button" class="ds-button ds-button-secondary" @click="issuingTemplate = template">Emitir</button>
-                  <a :href="template.preview_pdf_path" target="_blank" class="ds-table-action" title="Pré-visualizar PDF"><PhotoIcon class="h-4 w-4" /></a>
-                  <button type="button" class="ds-table-action" title="Editar modelo" @click="editTemplate(template)"><DocumentPlusIcon class="h-4 w-4" /></button>
-                  <button type="button" class="ds-table-action ds-table-action-danger" title="Arquivar modelo" @click="destroyTemplate(template)">×</button>
+                  <a :href="template.preview_pdf_path" target="_blank" rel="noopener" class="ds-table-action" :aria-label="'Pré-visualizar PDF de ' + template.name" title="Pré-visualizar PDF"><PhotoIcon class="h-4 w-4" /></a>
+                  <button type="button" class="ds-table-action" :aria-label="'Editar ' + template.name" title="Editar modelo" @click="openTemplate(template)"><Pencil class="h-4 w-4" /></button>
+                  <button type="button" class="ds-table-action ds-table-action-danger" :aria-label="'Arquivar ' + template.name" title="Arquivar modelo" @click="destroyTemplate(template)"><Archive class="h-4 w-4" /></button>
                 </div>
               </td>
             </tr>
           </tbody>
         </DataTable>
-      </div>
-
-      <div v-if="filteredTemplates.length" class="divide-y divide-[var(--ds-border)] lg:hidden">
-        <article v-for="template in filteredTemplates" :key="`mobile-${template.id}`" class="space-y-3 p-5">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <h3 class="truncate font-bold text-[var(--ds-text)]">{{ template.name }}</h3>
-              <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ rendererLabel(template.renderer) }} · {{ formatDate(template.updated_at) }}</p>
-            </div>
-            <span :class="['ds-badge', template.status === 'active' ? 'ds-badge-success' : 'ds-badge-warning']">{{ template.status }}</span>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button v-if="template.issue_path" type="button" class="ds-button ds-button-primary" @click="issuingTemplate = template">Emitir</button>
-            <a :href="template.preview_pdf_path" target="_blank" class="ds-button ds-button-secondary">PDF</a>
-            <button type="button" class="ds-button ds-button-secondary" @click="editTemplate(template)">Editar</button>
-            <button type="button" class="ds-button ds-button-danger" @click="destroyTemplate(template)">Arquivar</button>
-          </div>
-        </article>
       </div>
 
       <div v-if="!filteredTemplates.length" class="ds-empty-state m-5 p-8 text-center text-sm">
@@ -844,9 +816,7 @@ const onStudioTypeUpdate = (studioType) => {
     </section>
 
     <report-studio-workbench
-      v-else
-      :title="$t('gestlab.general.labels.vap_report_studios.index.workbench.title')"
-      :intro="$t('gestlab.general.labels.vap_report_studios.index.workbench.intro')"
+      v-if="studioWorkspaceView === 'editor'"
       :form="form"
       :layout-schema="form.layout_schema"
       :export-settings="form.export_settings"
@@ -859,11 +829,20 @@ const onStudioTypeUpdate = (studioType) => {
       :document-base-css="props.documentBaseCss"
       :renderer-capabilities="props.rendererCapabilities"
       :initial-draft-label="editingTemplate?.name ? $t('gestlab.general.labels.vap_report_studios.index.workbench.editing_label', { name: editingTemplate.name }) : ''"
-      :back-href="route('report-studios.index')"
-      :back-label="$t('gestlab.general.labels.vap_report_studios.index.workbench.back_label')"
       :submit-label="$t('gestlab.general.labels.vap_report_studios.index.workbench.submit_label')"
       @submit="submit"
-      @update:studio-type="onStudioTypeUpdate"
+      @update:studio-type="applyDefaultsForStudio"
+    />
+
+    <ConfirmDialog
+      v-if="pendingDraft"
+      title="Descartar as alterações?"
+      description="As alterações ao modelo actual ainda não foram guardadas."
+      confirm="Descartar alterações"
+      cancel="Manter modelo"
+      variant="danger"
+      @canceled="pendingDraft = null"
+      @confirmed="loadTemplate(pendingDraft.template)"
     />
 
     <DialogModal :show="Boolean(archiveTemplate)" max-width="lg" @close="cancelArchiveTemplate">
@@ -873,6 +852,7 @@ const onStudioTypeUpdate = (studioType) => {
 
       <template #content>
         <div class="space-y-3">
+          <p v-if="archiveForm.hasErrors" role="alert">{{ Object.values(archiveForm.errors).join(' ') }}</p>
           <p>
             {{ $t('gestlab.general.labels.vap_report_studios.index.archive.message', { name: archiveTemplate?.name || '' }) }}
           </p>
@@ -886,7 +866,7 @@ const onStudioTypeUpdate = (studioType) => {
         <button
           type="button"
           class="ds-button ds-button-secondary"
-          :disabled="form.processing"
+          :disabled="archiveForm.processing"
           @click="cancelArchiveTemplate"
         >
           {{ $t('gestlab.general.labels.vap_report_studios.index.archive.cancel') }}
@@ -894,7 +874,7 @@ const onStudioTypeUpdate = (studioType) => {
         <button
           type="button"
           class="ds-button ds-button-danger"
-          :disabled="form.processing"
+          :disabled="archiveForm.processing"
           @click="confirmArchiveTemplate"
         >
           {{ $t('gestlab.general.labels.vap_report_studios.index.archive.confirm') }}

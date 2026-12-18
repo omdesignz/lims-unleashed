@@ -1,8 +1,10 @@
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
+import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { Link, router, useForm } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import {
   CircleCheck as CheckCircleIcon,
   Eye as EyeIcon,
@@ -138,7 +140,7 @@ function openReceiveModal(transfer) {
   selectedTransfer.value = transfer
   receiveForm.clearErrors()
   receiveForm.actual_qty = transfer.qty
-  receiveForm.received_date = new Date().toISOString().split('T')[0]
+  receiveForm.received_date = laboratoryDate(new Date())
   receiveForm.notes = ''
   isReceiveModalOpen.value = true
 }
@@ -217,7 +219,7 @@ watch(
     <StateCells v-model="localFilters.status" class="mb-10" :items="cells" label="Filtrar transferências por estado" />
 
     <form class="pl-filter" role="search" @submit.prevent>
-      <label for="transfer-search" class="pl-filter-prompt">Filtro://</label>
+      <label for="transfer-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput id="transfer-search" v-model="localFilters.search" type="search" data-bare class="pl-filter-input" maxlength="255" placeholder="item ou código interno" />
       <div class="w-48">
         <BaseSelect v-model="localFilters.source_id" aria-label="Armazém de origem">
@@ -252,17 +254,17 @@ watch(
             <td><Link :href="route('vap-inventory.transfers.show', transfer.id)" class="pl-num font-medium hover:text-[var(--pl-accent-text)]">TRF-{{ transfer.id }}</Link></td>
             <td>
               {{ transfer.item?.name || 'Item sem identificação' }}
-              <span class="block pl-num text-[12.5px] text-[var(--pl-muted)]">{{ transfer.item?.internal_code || transfer.item?.code || 'Sem código' }}</span>
+              <span class="block pl-num text-xs text-[var(--pl-muted)]">{{ transfer.item?.internal_code || transfer.item?.code || 'Sem código' }}</span>
             </td>
             <td>{{ transfer.source?.name || 'N/D' }} → {{ transfer.destination?.name || 'N/D' }}</td>
             <td class="pl-num text-right">{{ transfer.qty }} {{ transfer.item?.unit?.code || 'UN' }}</td>
             <td>
               <span class="pl-num">{{ formatDate(transfer.sent_date) || 'Por expedir' }}</span>
-              <span class="block text-[12.5px] text-[var(--pl-muted)]">Prevista: {{ formatDate(transfer.expected_date) || 'sem prazo' }}</span>
+              <span class="block text-xs text-[var(--pl-muted)]">Prevista: {{ formatDate(transfer.expected_date) || 'sem prazo' }}</span>
             </td>
             <td>
               <StatusChip :tone="statusTone(transfer)">{{ statusText(transfer) }}</StatusChip>
-              <span v-if="isOverdue(transfer)" class="block pt-1 text-[12px] text-[var(--pl-bad)]">Prazo excedido</span>
+              <span v-if="isOverdue(transfer)" class="block pt-1 text-xs text-[var(--pl-bad)]">Prazo excedido</span>
             </td>
             <td class="text-right">
               <div class="flex justify-end gap-1">

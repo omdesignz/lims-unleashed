@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Customer;
 use App\Models\LabNetwork;
 use App\Models\User;
 use App\Models\VAPLab;
@@ -58,6 +59,44 @@ class LaboratorySampleQueueTest extends TestCase
         $this->get(route('vap_samples.queue', ['search' => 'Water', 'page' => 2]))
             ->assertOk()->assertInertia(fn (Assert $page) => $page->has('samples.data', 2)
             ->where('samples.meta.current_page', 2)->where('samples.meta.total', 27));
+    }
+
+    public function test_queue_query_count_does_not_grow_with_page_size(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $customer = Customer::query()->create(['name' => 'Performance fixture customer']);
+        VAPSampleEntry::factory()->count(1000)->create([
+            'lab_id' => $lab->id,
+            'customer_id' => $customer->id,
+        ]);
+        $this->actingAs($this->operator($lab));
+        $this->get(route('vap_samples.queue'))->assertOk();
+        $measurements = [];
+        $connection = DB::connection();
+
+        foreach ([25, 100] as $pageSize) {
+            $connection->flushQueryLog();
+            $connection->enableQueryLog();
+            $started = hrtime(true);
+            try {
+                $response = $this->get(route('vap_samples.queue', ['per_page' => $pageSize]));
+                $measurements[$pageSize] = [
+                    'queries' => count($connection->getQueryLog()),
+                    'milliseconds' => round((hrtime(true) - $started) / 1_000_000, 2),
+                ];
+            } finally {
+                $connection->disableQueryLog();
+                $connection->flushQueryLog();
+            }
+            $response->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->has('samples.data', $pageSize)
+                ->where('samples.meta.total', 1000)
+                ->where('samples.data.0.customer.name', $customer->name));
+        }
+
+        $this->assertGreaterThan(0, $measurements[25]['queries']);
+        $this->assertSame($measurements[25]['queries'], $measurements[100]['queries']);
+        fwrite(STDERR, 'Sample queue baseline (1000 records): '.json_encode($measurements).PHP_EOL);
     }
 
     public function test_status_counts_cover_only_the_active_lab_and_ignore_filters(): void
@@ -150,5 +189,68 @@ class LaboratorySampleQueueTest extends TestCase
         $this->actingAs($this->operator($lab))->get(route('vap_samples.queue'))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->has('samples.data', 0));
         $this->getJson(route('vap_samples.queue.show', $sample))->assertNotFound();
+    }
+
+    public function test_workbench_and_queue_treat_zero_as_search_text_and_keep_legacy_dates_out_of_deadline_counts(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $this->actingAs($this->operator($lab));
+        foreach ([
+            ['Ponto 0', 'A', '2024-02-29'],
+            ['Arquivo', 'B', '2023-02-29'],
+            ['Sem prazo', 'C', '0000-00-00'],
+            ['Recepção', 'D', ''],
+            ['Inválido', 'E', '123'],
+            ['Hoje', 'F', today()->toDateString()],
+        ] as [$name, $code, $due]) {
+            VAPSampleEntry::factory()->create([
+                'lab_id' => $lab->id, 'name' => $name, 'code' => $code.'-'.fake()->lexify('??????'),
+                'status' => 'EN_PROGRESO', 'client_submitted_info' => ['report_due_on' => $due],
+            ]);
+        }
+        foreach (['dashboard', 'vap_samples.queue'] as $route) {
+            $this->get(route($route, ['search' => '0']))->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->has('samples.data', 1)->where('samples.data.0.name', 'Ponto 0')
+                ->where('samples.data.0.overdue', true)
+                ->where($route === 'dashboard' ? 'metrics.overdue' : 'overdue', 1)
+                ->where($route === 'dashboard' ? 'metrics.in_progress' : 'counts.EN_PROGRESO', 6));
+            $this->get(route($route, ['search' => 'Arquivo']))->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->has('samples.data', 1)->where('samples.data.0.report_due_on', null)
+                ->where('samples.data.0.overdue', false));
+            $this->get(route($route, ['search' => 'Hoje']))->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->where('samples.data.0.report_due_on', today()->toDateString())->where('samples.data.0.overdue', false));
+        }
+        $this->get(route('vap_samples.queue', ['due' => 'overdue']))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('samples.data', 1)->where('samples.data.0.name', 'Ponto 0'));
+    }
+
+    public function test_queue_orders_open_work_by_urgency_and_agreed_delivery_date(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab);
+        $make = fn (string $name, array $info, string $status = 'POR_INICIAR') => VAPSampleEntry::factory()->create([
+            'lab_id' => $lab->id, 'name' => $name, 'status' => $status, 'client_submitted_info' => $info, 'received_at' => now()->subDays(3),
+        ]);
+        $make('No date', []);
+        $make('Due later', ['report_due_on' => now()->addDays(9)->toDateString()]);
+        $make('Late', ['report_due_on' => now()->subDays(2)->toDateString()]);
+        $make('Urgent', ['report_due_on' => now()->addDays(5)->toDateString(), 'priority' => 'urgent']);
+        $make('Closed late', ['report_due_on' => now()->subDays(20)->toDateString(), 'priority' => 'urgent'], 'COMPLETADO');
+        VAPSampleEntry::factory()->create(['name' => 'Other lab late', 'client_submitted_info' => ['report_due_on' => now()->subDays(4)->toDateString()]]);
+
+        $this->actingAs($user)->get(route('vap_samples.queue'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('overdue', 1)
+            ->where('samples.data.0.name', 'Urgent')->where('samples.data.0.urgent', true)->where('samples.data.0.overdue', false)
+            ->where('samples.data.1.name', 'Late')->where('samples.data.1.overdue', true)
+            ->where('samples.data.2.name', 'Due later')
+            ->where('samples.data.3.name', 'No date')->where('samples.data.3.report_due_on', null)
+            ->where('samples.data.4.name', 'Closed late')->where('samples.data.4.overdue', false));
+
+        $this->get(route('vap_samples.queue', ['due' => 'overdue']))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('samples.data', 1)->where('samples.data.0.name', 'Late')->where('filters.due', 'overdue'));
+        $this->get(route('vap_samples.queue', ['due' => 'soon']))->assertSessionHasErrors('due');
+
+        $this->get(route('dashboard'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('metrics.overdue', 1)->where('samples.data.0.name', 'Urgent')->where('samples.data.1.overdue', true));
     }
 }

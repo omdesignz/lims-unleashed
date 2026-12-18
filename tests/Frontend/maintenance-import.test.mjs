@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc'
+import { canonicalNavigationPath as normalize, areaKeyForPath as areaFor } from '../../resources/js/Support/navigationAreas.js'
 
 const source = readFileSync(new URL('../../resources/js/Pages/VAPMaintenance/Tasks/Import.vue', import.meta.url), 'utf8')
 const submitBody = source.match(/function submit\(\) \{([\s\S]*?)\n\}/)[1]
@@ -106,13 +107,12 @@ test('canonical import compiles as one root with accessible requirements, errors
 })
 
 test('import stays in the inventory navigation area without matching unrelated paths', () => {
-  const layout = readFileSync(new URL('../../resources/js/Shared/Layouts/Layout.vue', import.meta.url), 'utf8')
-  const expression = layout.match(/const canonicalNavigationPath = ([^\n]+)/)[1]
-  const normalize = new Function(`return ${expression}`)()
   assert.equal(normalize('/maintenance-tasks/import'), '/maintenance/tasks/import')
   assert.equal(normalize('/maintenance/tasks'), '/maintenance/tasks')
   assert.equal(normalize('/maintenance-tasks-other/import'), '/maintenance-tasks-other/import')
-  assert.match(layout, /pathMatches\(canonicalNavigationPath\(path\), prefix\)/)
+  assert.equal(areaFor('/maintenance-tasks/import'), 'inventory')
+  assert.equal(areaFor('/maintenance/tasks'), 'inventory')
+  assert.equal(areaFor('/maintenance-tasks-other/import'), null)
 })
 
 test('narrow screens hide the desktop sidebar wrapper without hiding the mobile drawer', () => {
@@ -122,6 +122,7 @@ test('narrow screens hide the desktop sidebar wrapper without hiding the mobile 
   assert.match(layout, /<aside id="area-column" class="pl-side"/)
   assert.match(sidebar, /<div class="pl-side-inner">/)
   assert.match(css, /@media \(max-width: 1279px\) \{[\s\S]*?\.pl-side\s*\{\s*display: none;/)
+  assert.match(layout, /<Dialog [^>]*aria-label="Menu de navegação"[^>]*@close="sidebarOpen = false"/)
   assert.match(layout, /<DialogPanel id="area-drawer" class="pl-drawer">\s*<app-sidebar\s+mobile/)
   assert.match(layout, /aria-controls="area-drawer" @click="sidebarOpen = true"/)
   assert.doesNotMatch(css, /\.pl-drawer\s*\{[^}]*display: none;/)

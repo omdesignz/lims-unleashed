@@ -18,20 +18,24 @@ use App\Models\InventoryItemSupplier;
 use App\Models\MaintenanceCategory;
 use App\Models\MaintenanceTask;
 use App\Models\User;
+use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\MaintenanceTaskQuery;
 use App\Support\NotificationTemplateService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class VAPMaintenanceController extends Controller
 {
-    public function __construct(private readonly SampleLaboratoryAccess $laboratoryAccess) {}
+    public function __construct(
+        private readonly SampleLaboratoryAccess $laboratoryAccess,
+        private readonly LaboratoryWorkflowOwnership $ownership,
+    ) {}
 
     private function ownedTasks(): Builder
     {
@@ -202,94 +206,75 @@ class VAPMaintenanceController extends Controller
         ]);
     }
 
-    /**
-     * Send maintenance notifications
-     */
-    public function sendNotifications(Request $request, NotificationTemplateService $templates)
+    public function sendNotifications(Request $request, NotificationTemplateService $templates): JsonResponse
     {
         abort_if($request->session()->has('impersonate'), 403);
         $labId = $this->laboratoryAccess->activeLabId();
-        $request->validate([
+        $validated = $request->validate([
             'days_threshold' => 'required|integer|min:1|max:365',
             'notification_type' => 'required|in:upcoming,overdue,both',
         ]);
 
-        $users = User::whereHas('roles', function ($query) {
-            $query->whereIn('name', ['maintenance_manager', 'lab_manager', 'admin']);
-        })->whereIn('id', DB::table('lab_user')->where('lab_id', $labId)->select('user_id'))
-            ->where('is_active', true)->whereNotNull('email_verified_at')->get()
-            ->filter(fn (User $user): bool => $user->can('view_maintenance_tasks'))->values();
+        $recipients = $this->notificationRecipients($labId);
+        $today = today()->toImmutable();
+        $type = $validated['notification_type'];
+        $tasks = MaintenanceTask::forLaboratory($labId)->with('equipment')
+            ->where('is_executed', false)
+            ->where('due_date', '<=', $today->addDays((int) $validated['days_threshold'])->toDateString())
+            ->when($type !== 'both', fn (Builder $query) => $query->where('due_date', $type === 'overdue' ? '<' : '>=', $today->toDateString()));
 
-        $tasks = $this->ownedTasks()->with(['equipment', 'category'])
-            ->where('is_executed', false);
-
-        if ($request->notification_type === 'upcoming' || $request->notification_type === 'both') {
-            $upcomingTasks = clone $tasks;
-            $upcomingTasks->whereBetween('due_date', [
-                now(),
-                now()->addDays($request->days_threshold),
-            ]);
-
-            $upcomingCount = $upcomingTasks->count();
-
-            if ($upcomingCount > 0) {
-                foreach ($upcomingTasks->get() as $task) {
-                    $templates->notify($users, 'maintenance.reminder', $this->maintenanceNotificationContext($task));
-                }
-            }
-        }
-
-        if ($request->notification_type === 'overdue' || $request->notification_type === 'both') {
-            $overdueTasks = clone $tasks;
-            $overdueTasks->where('due_date', '<', now());
-
-            $overdueCount = $overdueTasks->count();
-
-            if ($overdueCount > 0) {
-                foreach ($overdueTasks->get() as $task) {
-                    $templates->notify($users, 'maintenance.overdue', $this->maintenanceNotificationContext($task));
-                }
-            }
+        $counts = ['upcoming_count' => 0, 'overdue_count' => 0, 'notification_count' => 0];
+        foreach ($tasks->lazyById(200) as $task) {
+            $overdue = $task->due_date->lt($today);
+            $counts[$overdue ? 'overdue_count' : 'upcoming_count']++;
+            $counts['notification_count'] += $templates->notify(
+                $recipients, $overdue ? 'maintenance.overdue' : 'maintenance.reminder', $this->maintenanceNotificationContext($task),
+            );
         }
 
         return response()->json([
+            ...$counts,
             'success' => true,
-            'message' => 'Notificações de manutenção enviadas com sucesso.',
-            'upcoming_count' => $upcomingCount ?? 0,
-            'overdue_count' => $overdueCount ?? 0,
+            'message' => match (true) {
+                ! $counts['upcoming_count'] && ! $counts['overdue_count'] => 'Sem tarefas no período seleccionado.',
+                ! $counts['notification_count'] => 'Nenhum aviso enviado. Verifique os destinatários e os canais activos.',
+                default => 'Avisos de manutenção processados.',
+            },
         ]);
     }
 
-    /**
-     * Notify task completion
-     */
-    public function notifyCompletion(MaintenanceTask $task, NotificationTemplateService $templates)
+    public function notifyCompletion(Request $request, MaintenanceTask $task, NotificationTemplateService $templates): JsonResponse
     {
-        abort_if(request()->session()->has('impersonate'), 403);
-        abort_unless($this->ownedTasks()->whereKey($task->id)->exists(), 404);
+        abort_if($request->session()->has('impersonate'), 403);
+        $labId = $this->laboratoryAccess->activeLabId();
+        $task = MaintenanceTask::forLaboratory($labId)->with('equipment')->findOrFail($task->id);
         if (! $task->is_executed || blank($task->result)) {
             throw ValidationException::withMessages(['task' => 'Conclua a tarefa com um resultado registado antes de notificar.']);
         }
-        $labId = $this->laboratoryAccess->activeLabId();
-        $users = User::whereHas('roles', function ($query) {
-            $query->whereIn('name', ['maintenance_manager', 'lab_manager', 'admin']);
-        })->whereIn('id', DB::table('lab_user')->where('lab_id', $labId)->select('user_id'))
-            ->where('is_active', true)->whereNotNull('email_verified_at')->get()
-            ->filter(fn (User $user): bool => $user->can('view_maintenance_tasks'))->values();
 
-        $templates->notify($users, 'maintenance.completed', $this->maintenanceNotificationContext($task));
+        $count = $templates->notify($this->notificationRecipients($labId), 'maintenance.completed', $this->maintenanceNotificationContext($task));
 
         return response()->json([
-            'success' => true,
-            'message' => 'Notificação de conclusão enviada com sucesso.',
+            'success' => $count > 0,
+            'notification_count' => $count,
+            'message' => $count
+                ? 'Aviso de conclusão processado.'
+                : 'Nenhum aviso enviado. Verifique os destinatários e os canais activos.',
         ]);
+    }
+
+    /** @return Collection<int, User> */
+    private function notificationRecipients(int $labId): Collection
+    {
+        return $this->ownership->eligibleUsers($labId)
+            ->whereHas('roles', fn (Builder $roles) => $roles->whereIn('name', ['maintenance_manager', 'lab_manager', 'admin']))
+            ->with(['roles.permissions', 'permissions'])->get()
+            ->filter(fn (User $user): bool => $user->can('view_maintenance_tasks'))->values();
     }
 
     /** @return array<string, scalar|null> */
     private function maintenanceNotificationContext(MaintenanceTask $task): array
     {
-        $task->loadMissing('equipment');
-
         return [
             'lab_id' => $task->equipment?->lab_id,
             'equipment_name' => $task->equipment?->name ?? $task->name,

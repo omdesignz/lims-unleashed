@@ -22,12 +22,11 @@ class PublicProposalResource extends JsonResource
                 'global_discount_amount', 'global_discount_percentage', 'withholding_tax_amount', 'withholding_tax_percentage',
             ]),
             'customer' => $this->whenLoaded('customer', fn (): array => $this->customer->only([
-                'name', 'code', 'address', 'nif', 'primary_phone', 'contact', 'phone', 'email', 'invoicing_email',
+                'name', 'code',
             ])),
             'warehouse' => $this->whenLoaded('warehouse', fn (): array => $this->warehouse->only(['name', 'address'])),
             'department' => $this->whenLoaded('department', fn (): array => $this->department->only(['name'])),
             'user' => $this->whenLoaded('user', fn (): array => $this->user->only(['name'])),
-            'template' => $this->whenLoaded('template', fn (): array => $this->template->only(['name', 'content'])),
             'compliance_agreement' => $this->whenLoaded('complianceAgreement', fn (): array => $this->complianceAgreement->only([
                 'confidentiality', 'impartiality', 'nondisclosure', 'acknowledged_at', 'rejected_at', 'rejection_reason',
             ])),

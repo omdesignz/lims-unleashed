@@ -29,6 +29,7 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\BroadcastMessage;
+use Illuminate\Support\Facades\Broadcast;
 use Tests\TestCase;
 
 class OperationalBroadcastNotificationTest extends TestCase
@@ -56,7 +57,37 @@ class OperationalBroadcastNotificationTest extends TestCase
         $broadcast = $notification->toBroadcast(new \stdClass);
         $this->assertInstanceOf(BroadcastMessage::class, $broadcast);
         $this->assertSame($notification->toDatabase(new \stdClass), $broadcast->data);
+        $this->assertTrue($broadcast->data['stored']);
+        $this->assertTrue($broadcast->data['realtime']);
         $this->assertSame('broadcasts', $broadcast->queue);
+    }
+
+    public function test_notification_preferences_distinguish_ephemeral_and_silent_deliveries(): void
+    {
+        $user = new User;
+        $ephemeral = new OperationalNotification(['channels' => ['broadcast']]);
+        $silent = new OperationalNotification(['channels' => ['database']]);
+        $this->assertFalse($ephemeral->toBroadcast($user)->data['stored']);
+        $this->assertTrue($ephemeral->toBroadcast($user)->data['realtime']);
+        $this->assertFalse($silent->toDatabase($user)['realtime']);
+        $this->assertTrue($silent->toDatabase($user)['stored']);
+    }
+
+    public function test_only_the_verified_active_owner_can_join_a_staff_notification_channel(): void
+    {
+        $authorize = Broadcast::connection()->getChannels()->get('users.{id}');
+        $user = new User;
+        $user->id = 42;
+        $user->is_active = true;
+        $user->email_verified_at = now();
+        $this->assertTrue($authorize($user, '42'));
+        $this->assertFalse($authorize($user, '43'));
+        $this->assertFalse($authorize($user, '42-extra'));
+        $user->is_active = false;
+        $this->assertFalse($authorize($user, '42'));
+        $user->is_active = true;
+        $user->email_verified_at = null;
+        $this->assertFalse($authorize($user, '42'));
     }
 
     public function test_user_notifications_use_the_authorized_private_user_channel(): void

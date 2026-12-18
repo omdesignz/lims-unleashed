@@ -8,10 +8,13 @@ use App\Models\GestlabMedia;
 use App\Models\User;
 use App\Services\StaffAccountAccess;
 use App\Support\ReportStudioAssetLibrary;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -28,19 +31,30 @@ class MediaController extends Controller
         return $actor;
     }
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $this->administrator();
+        $filters = $request->validate([
+            'term' => ['nullable', 'string', 'max:255'],
+            'month' => ['nullable', 'date_format:d-m-Y'],
+            'fileType' => ['nullable', 'string', Rule::in([...array_keys(GestlabMedia::TYPES), 'other'])],
+        ]);
 
         return Inertia::render('Media/Index', [
-            'record' => GestlabMediaResource::collection(GestlabMedia::with('author')->type(request('fileType'))
-                ->month(request('month'))->search(request('term'))->latest('id')->paginate(10)),
-            'fields' => [], 'model' => GestlabMedia::MENU_NAME,
+            'record' => GestlabMediaResource::collection(GestlabMedia::with('author:id,name')
+                ->type($filters['fileType'] ?? null)->month($filters['month'] ?? null)
+                ->search($filters['term'] ?? null)->latest('id')->paginate(10)->appends($filters)),
             'fileTypes' => GestlabMedia::select('mime_type')->distinct()->get()->map(fn (GestlabMedia $media): array => [
                 'value' => $media->file_type, 'label' => trans('gestlab.general.labels.files.types.'.$media->file_type),
             ])->unique('value')->values(),
-            'months' => GestlabMedia::selectRaw("distinct to_char(created_at, '01-MM-YYYY') as value, to_char(created_at, 'Month YYYY') as label")->get(),
-            'query' => request()->only(['fileType', 'month', 'term']),
+            'months' => GestlabMedia::selectRaw("date_trunc('month', created_at) as month")
+                ->whereNotNull('created_at')->distinct()->orderByDesc('month')->pluck('month')
+                ->map(function (string $value): array {
+                    $month = CarbonImmutable::parse($value)->locale(app()->getLocale());
+
+                    return ['value' => $month->format('d-m-Y'), 'label' => $month->translatedFormat('F Y')];
+                }),
+            'query' => $filters,
         ]);
     }
 
@@ -48,7 +62,16 @@ class MediaController extends Controller
     {
         $this->administrator();
 
-        return Inertia::render('Media/Create');
+        return Inertia::render('Media/Create', MediaStudioUploadRequest::limits());
+    }
+
+    public function studio(int $id, ReportStudioAssetLibrary $assetLibrary): JsonResponse
+    {
+        $this->administrator();
+        $media = GestlabMedia::query()->type('image')->findOrFail($id);
+
+        return response()->json(['asset' => $assetLibrary->assetForMedia($media)])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function store(MediaStudioUploadRequest $request, ReportStudioAssetLibrary $assetLibrary): JsonResponse
@@ -89,8 +112,8 @@ class MediaController extends Controller
                 'size' => $media->size, 'path' => $media->path,
                 'studio_asset_kind' => $media->studio_asset_kind, 'studio_asset_source' => $media->studio_asset_source,
             ],
-            'asset' => $assetLibrary->assetForMedia($media, $kind ?: 'gallery_image', $media->studio_asset_source ?: 'Upload do studio'),
-        ]);
+            'asset' => $assetLibrary->assetForMedia($media, 'Upload do studio'),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function download(int $id): StreamedResponse

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\PrepareSampleEntryPayload;
 use App\Actions\ProcessLaboratoryResults;
+use App\Enums\ResultApprovalChain;
 use App\Events\AnalysisResultsApproved;
 use App\Events\AnalysisResultsValidated;
 use App\Jobs\ApproveAnalysisResults;
@@ -21,6 +22,7 @@ use App\Models\Matrix;
 use App\Models\NormativeWorkProcedure;
 use App\Models\Parameter;
 use App\Models\Permission;
+use App\Models\PersonnelQualification;
 use App\Models\Product;
 use App\Models\Profile;
 use App\Models\ProgrammedCollection;
@@ -43,6 +45,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class AnalysisLifecycleIntegrityTest extends TestCase
@@ -172,6 +175,15 @@ class AnalysisLifecycleIntegrityTest extends TestCase
         $entry = $collectionProduct->sampleEntry;
         $analysis = $fixture['analysis'];
         $result = $fixture['result'];
+        PersonnelQualification::query()->create([
+            'lab_id' => $this->laboratory->id,
+            'user_id' => $user->id,
+            'department_id' => $fixture['department']->id,
+            'capability' => 'approve_results',
+            'authorized_from' => today()->subDay(),
+            'authorized_until' => today()->addYear(),
+            'is_active' => true,
+        ]);
         Event::fake([AnalysisResultsApproved::class, AnalysisResultsValidated::class]);
 
         $job = new ApproveAnalysisResults([['result_id' => $result->id, 'parameter_id' => $result->parameter_id,
@@ -187,6 +199,56 @@ class AnalysisLifecycleIntegrityTest extends TestCase
         Event::assertDispatchedTimes(AnalysisResultsValidated::class, 1);
         $job->handle(app(ProcessLaboratoryResults::class));
         Event::assertDispatchedTimes(AnalysisResultsValidated::class, 1);
+    }
+
+    public function test_a_two_approval_laboratory_approves_entered_results_without_verification(): void
+    {
+        Storage::fake('public');
+        config(['media-library.disk_name' => 'public']);
+        $user = $this->verifiedAdmin();
+        $this->laboratory->forceFill(['approval_levels' => ResultApprovalChain::TWO_LEVELS->value])->save();
+        $fixture = $this->collectionProductFixture();
+        $analysis = $fixture['analysis'];
+        $result = $fixture['result'];
+        $result->forceFill(['verified_date' => null, 'verified_value' => null])->saveQuietly();
+        $this->qualify($user, $fixture['department'], 'approve_results');
+        Event::fake([AnalysisResultsApproved::class, AnalysisResultsValidated::class]);
+
+        // The entered result waits in the approval queue, not the verification one.
+        $this->assertTrue(Analysis::withoutGlobalScopes()->approve(ResultApprovalChain::TWO_LEVELS)->whereKey($analysis->id)->exists());
+        $this->assertFalse(Analysis::withoutGlobalScopes()->approve()->whereKey($analysis->id)->exists());
+
+        (new ApproveAnalysisResults([['result_id' => $result->id, 'parameter_id' => $result->parameter_id,
+            'approved_value' => '1.25', 'uncertainty_value' => '0.1']], $analysis->id, $user->id, $this->laboratory->id,
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9sX6lz4AAAAASUVORK5CYII='))
+            ->handle(app(ProcessLaboratoryResults::class));
+
+        $result->refresh();
+        $this->assertNotNull($result->approved_date);
+        $this->assertNull($result->verified_date);
+        $this->assertSame('1.25', $result->approved_value);
+        $this->assertTrue($fixture['collectionProduct']->fresh()->status);
+        Event::assertDispatchedTimes(AnalysisResultsValidated::class, 1);
+    }
+
+    public function test_a_three_approval_laboratory_refuses_to_approve_an_unverified_result(): void
+    {
+        $user = $this->verifiedAdmin();
+        $fixture = $this->collectionProductFixture();
+        $result = $fixture['result'];
+        $result->forceFill(['verified_date' => null, 'verified_value' => null])->saveQuietly();
+        $this->qualify($user, $fixture['department'], 'approve_results');
+
+        try {
+            (new ApproveAnalysisResults([['result_id' => $result->id, 'parameter_id' => $result->parameter_id,
+                'approved_value' => '1.25']], $fixture['analysis']->id, $user->id, $this->laboratory->id))
+                ->handle(app(ProcessLaboratoryResults::class));
+            $this->fail('An unverified result was approved by a three-approval laboratory.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['O resultado deve ser inserido, verificado e aprovado por esta ordem.'], $exception->errors()['results.0.result_id'] ?? null);
+        }
+
+        $this->assertNull($result->fresh()->approved_date);
     }
 
     public function test_report_certificate_generation_is_idempotent(): void
@@ -222,6 +284,19 @@ class AnalysisLifecycleIntegrityTest extends TestCase
             'validated_by_id',
             'validated_at',
         ]));
+    }
+
+    private function qualify(User $user, Department $department, string $capability): void
+    {
+        PersonnelQualification::query()->create([
+            'lab_id' => $this->laboratory->id,
+            'user_id' => $user->id,
+            'department_id' => $department->id,
+            'capability' => $capability,
+            'authorized_from' => today()->subDay(),
+            'authorized_until' => today()->addYear(),
+            'is_active' => true,
+        ]);
     }
 
     private function verifiedAdmin(): User

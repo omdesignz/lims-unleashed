@@ -2,16 +2,17 @@
 
 namespace App\Services;
 
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator as Validation;
 use LogicException;
 
 class TradeCertificateData
 {
     /** @return list<string> */
-    public function lineFields(string $kind): array
+    private function lineFields(string $kind): array
     {
         return $kind === 'import' ? ['product_id', 'qty', 'origin', 'validity', 'lot', 'bl_no'] : ['product_id', 'qty'];
     }
@@ -19,7 +20,7 @@ class TradeCertificateData
     /** @param array<string, mixed> $input
      * @return array<string, mixed>
      */
-    public function normalize(string $kind, array $input): array
+    private function normalize(string $kind, array $input): array
     {
         foreach (['importer_id', 'importer_warehouse_id', 'exporter_id', 'exporter_warehouse_id', 'currency_id', 'trans_type_id',
             'destination_country_id', 'country_origin_id', 'country_destination_id'] as $field) {
@@ -50,7 +51,7 @@ class TradeCertificateData
     }
 
     /** @return array<string, mixed> */
-    public function rules(string $kind, bool $observationsOnly = false): array
+    private function rules(string $kind, bool $observationsOnly = false): array
     {
         if (! in_array($kind, ['import', 'export'], true)) {
             throw new LogicException('Unsupported trade certificate kind.');
@@ -65,15 +66,15 @@ class TradeCertificateData
         $rules += [
             'authorized_personnel' => ['required', 'string', 'max:255'], 'date' => ['required', 'date_format:Y-m-d'],
             'items' => ['required', 'array', 'list', 'min:1', 'max:100'], 'items.*' => ['required', 'array'],
-            'items.*.product_id' => ['required', 'integer', Rule::exists('phytosanitary_products', 'id')->whereNull('deleted_at')],
+            'items.*.product_id' => ['required', 'integer', 'min:1'],
             'items.*.qty' => ['required', 'numeric', 'gt:0', 'regex:/^\d{1,8}(\.\d{1,2})?$/'],
         ];
-        $directories = ['exporter_id' => 'customers', 'exporter_warehouse_id' => 'warehouses', 'trans_type_id' => 'trans_categories'];
-        $directories += $kind === 'import'
-            ? ['importer_id' => 'customers', 'importer_warehouse_id' => 'warehouses', 'currency_id' => 'currencies', 'destination_country_id' => 'countries']
-            : ['country_origin_id' => 'countries', 'country_destination_id' => 'countries'];
-        foreach ($directories as $field => $table) {
-            $rules[$field] = [$field === 'currency_id' ? 'nullable' : 'required', 'integer', Rule::exists($table, 'id')->whereNull('deleted_at')];
+        $directories = ['exporter_id', 'exporter_warehouse_id', 'trans_type_id'];
+        $directories = array_merge($directories, $kind === 'import'
+            ? ['importer_id', 'importer_warehouse_id', 'currency_id', 'destination_country_id']
+            : ['country_origin_id', 'country_destination_id']);
+        foreach ($directories as $field) {
+            $rules[$field] = [$field === 'currency_id' ? 'nullable' : 'required', 'integer', 'min:1'];
         }
         foreach ($kind === 'import' ? ['port_exit', 'port_entry'] : ['origin_city', 'destination_city', 'expedition_location'] as $field) {
             $rules[$field] = ['required', 'string', 'max:255'];
@@ -102,17 +103,42 @@ class TradeCertificateData
         }
     }
 
-    /** @param array<string, mixed> $input
-     * @return array<string, mixed>
-     */
-    public function validate(string $kind, array $input, bool $observationsOnly = false): array
+    /** @param array<string, mixed> $input */
+    public function validator(string $kind, array $input, bool $observationsOnly): Validation
     {
         $input = $this->normalize($kind, $input);
-        $validator = Validator::make($input, $this->rules($kind, $observationsOnly));
+        $validator = Validator::make($input, $this->rules($kind, $observationsOnly), [], [
+            'date' => 'data do certificado', 'authorized_personnel' => 'responsável autorizado',
+            'obs' => 'observações', 'trans_type_id' => 'tipo de transporte',
+            'importer_id' => 'importador', 'importer_warehouse_id' => 'armazém do importador',
+            'exporter_id' => 'exportador', 'exporter_warehouse_id' => 'armazém do exportador',
+            'port_exit' => 'porto de saída', 'port_entry' => 'porto de entrada',
+            'origin_city' => 'cidade de origem', 'destination_city' => 'cidade de destino',
+            'country_origin_id' => 'país de origem', 'country_destination_id' => 'país de destino',
+            'destination_country_id' => 'país de destino', 'expedition_date' => 'data de expedição',
+            'expedition_location' => 'local de expedição', 'currency_id' => 'moeda',
+            'cost_final' => 'valor da mercadoria', 'cost_insurance' => 'seguro', 'cost_freight' => 'frete',
+            'vat' => 'taxa de IVA', 'vat_cost' => 'valor do IVA',
+            'items' => 'produtos', 'items.*.product_id' => 'produto', 'items.*.qty' => 'quantidade',
+            'items.*.origin' => 'origem', 'items.*.validity' => 'validade', 'items.*.lot' => 'lote',
+            'items.*.bl_no' => 'conhecimento de embarque',
+        ]);
         if ($observationsOnly) {
             $validator->after(fn (Validation $validator) => $this->rejectLockedFields($validator, $input));
+        } elseif ($kind === 'import') {
+            $validator->after(function (Validation $validator) use ($input): void {
+                if ($validator->errors()->hasAny(['cost_final', 'vat', 'vat_cost'])) {
+                    return;
+                }
+                $tax = BigDecimal::of((string) $input['cost_final'])
+                    ->multipliedBy((string) $input['vat'])
+                    ->dividedBy(100, 2, RoundingMode::HalfUp);
+                if (! $tax->isEqualTo((string) $input['vat_cost'])) {
+                    $validator->errors()->add('vat_cost', 'O valor do IVA não corresponde à taxa e ao valor da mercadoria.');
+                }
+            });
         }
 
-        return $validator->validate();
+        return $validator;
     }
 }

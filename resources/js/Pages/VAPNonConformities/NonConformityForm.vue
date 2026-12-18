@@ -19,7 +19,7 @@
         <article v-show="activeWorkflowSection === 'event'" class="ds-panel overflow-hidden">
           <div class="ds-table-summary px-5 py-4">
             <div class="flex items-start gap-3">
-              <InformationCircleIcon class="mt-0.5 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
+              <InformationCircleIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
               <div>
                 <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.basic_info') }}</h2>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">
@@ -101,7 +101,7 @@
         <article v-show="activeWorkflowSection === 'scope'" class="ds-panel overflow-hidden">
           <div class="ds-table-summary px-5 py-4">
             <div class="flex items-start gap-3">
-              <LinkIcon class="mt-0.5 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
+              <LinkIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
               <div>
                 <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.related_entities') }}</h2>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">
@@ -169,7 +169,7 @@
         <article v-show="activeWorkflowSection === 'capa'" class="ds-panel overflow-hidden">
           <div class="ds-table-summary px-5 py-4">
             <div class="flex items-start gap-3">
-              <WrenchScrewdriverIcon class="mt-0.5 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
+              <WrenchScrewdriverIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
               <div>
                 <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.corrective_actions') }}</h2>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">
@@ -250,7 +250,7 @@
         <article v-show="activeWorkflowSection === 'evidence'" class="ds-panel overflow-hidden">
           <div class="ds-table-summary px-5 py-4">
             <div class="flex items-start gap-3">
-              <PaperClipIcon class="mt-0.5 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
+              <PaperClipIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
               <div>
                 <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.attachments_notes') }}</h2>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Evidência, causa raiz, prevenção e conclusão da investigação.</p>
@@ -299,7 +299,7 @@
       <aside class="space-y-4 xl:sticky xl:top-20 xl:self-start">
         <article class="ds-command-surface p-5">
           <div class="flex items-start gap-3">
-            <ClockIcon class="mt-0.5 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
+            <ClockIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
             <div>
               <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.timeline_assignment') }}</h2>
               <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">
@@ -412,6 +412,7 @@
 </template>
 
 <script setup>
+import { sampleTimestampInput } from '@/Utils/sampleEntryForm'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
@@ -683,22 +684,8 @@ function formatDate(dateString) {
   return new Date(dateString).toLocaleDateString('pt-PT')
 }
 
-function formatDateForInput(dateString) {
-  if (!dateString) {
-    return ''
-  }
-
-  if (typeof dateString === 'string' && dateString.includes('T')) {
-    return dateString.slice(0, 16)
-  }
-
-  const date = new Date(dateString)
-
-  if (Number.isNaN(date.getTime())) {
-    return ''
-  }
-
-  return date.toISOString().slice(0, 16)
+function formatDateForInput(value) {
+  return sampleTimestampInput(value)
 }
 
 function calculateDaysOpen() {

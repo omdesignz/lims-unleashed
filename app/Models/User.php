@@ -62,6 +62,7 @@ class User extends Authenticatable implements HasMedia, HasPasskeysContract, Mus
         'last_login_at',
         'last_activity_at',
         'theme',
+        'dashboard_layouts',
     ];
 
     /**
@@ -87,6 +88,7 @@ class User extends Authenticatable implements HasMedia, HasPasskeysContract, Mus
         'email_verified_at' => 'datetime',
         'dob' => 'date',
         'is_active' => 'boolean',
+        'dashboard_layouts' => 'array',
         'password_changed_by_user' => 'boolean',
         'microsoft_data' => 'array',
     ];
@@ -262,39 +264,23 @@ class User extends Authenticatable implements HasMedia, HasPasskeysContract, Mus
         return $query->whereNull('deleted_at');
     }
 
-    public function hasActiveQualificationFor(string $capability, ?int $departmentId, int $labId): bool
+    /** @return list<int|null> A null department covers the entire laboratory. */
+    public function authorizedDepartmentsFor(string $capability, int $labId): array
     {
-        $qualifications = $this->personnelQualifications()->where('lab_id', $labId)
+        return $this->personnelQualifications()->where('lab_id', $labId)
             ->orderBy('id')
             ->when(DB::transactionLevel() > 0, fn ($query) => $query->lockForUpdate())
-            ->get();
-        $matchingQualifications = $qualifications
-            ->where('is_active', true)
-            ->filter(function (PersonnelQualification $qualification) use ($capability, $departmentId) {
-                if (! in_array($qualification->capability, [$capability, '*'], true)) {
-                    return false;
-                }
+            ->get()
+            ->filter(fn (PersonnelQualification $qualification): bool => in_array($qualification->capability, [$capability, '*'], true)
+                && in_array($qualification->monitoringStatus(), ['active', 'expiring_soon', 'expiring_critical'], true))
+            ->pluck('department_id')->map(fn ($id): ?int => $id === null ? null : (int) $id)->uniqueStrict()->values()->all();
+    }
 
-                if ($qualification->authorized_from && $qualification->authorized_from->isFuture()) {
-                    return false;
-                }
+    public function hasActiveQualificationFor(string $capability, ?int $departmentId, int $labId): bool
+    {
+        $departments = $this->authorizedDepartmentsFor($capability, $labId);
 
-                if ($qualification->authorized_until && $qualification->authorized_until->isPast()) {
-                    return false;
-                }
-
-                if ($departmentId !== null && $qualification->department_id !== null && (int) $qualification->department_id !== (int) $departmentId) {
-                    return false;
-                }
-
-                return true;
-            });
-
-        if ($matchingQualifications->isNotEmpty()) {
-            return true;
-        }
-
-        return $qualifications->isEmpty();
+        return $departments !== [] && ($departmentId === null || in_array(null, $departments, true) || in_array($departmentId, $departments, true));
     }
 
     /**

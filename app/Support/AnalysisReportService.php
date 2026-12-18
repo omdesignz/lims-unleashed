@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Actions\ValidateQualityCertificate;
 use App\Models\CollectionProduct;
 use App\Models\QualityCertificate;
 use App\Models\VAPProposal;
@@ -54,13 +55,18 @@ class AnalysisReportService
             ->pluck('collectionProduct')
             ->filter()
             ->filter(function (CollectionProduct $collectionProduct): bool {
-                $laboratorySamples = $collectionProduct->code?->samples ?? collect();
-                $analyses = $laboratorySamples->pluck('analysis')->filter();
-                $results = $laboratorySamples->flatMap->results;
+                $certificate = new QualityCertificate([
+                    'collection_id' => $collectionProduct->id,
+                    'customer_id' => $collectionProduct->customer_id,
+                    'warehouse_id' => $collectionProduct->warehouse_id,
+                    'product_id' => $collectionProduct->product_id,
+                    'cl_id' => $collectionProduct->code?->id,
+                ]);
 
-                return $analyses->isNotEmpty()
-                    && $results->isNotEmpty()
-                    && $results->every(fn ($result): bool => filled($result->approved_date));
+                return app(ValidateQualityCertificate::class)->readiness(
+                    (int) $collectionProduct->sampleEntry?->lab_id,
+                    $certificate,
+                )['ready'];
             })
             ->map(fn (CollectionProduct $collectionProduct): QualityCertificate => $this->ensureForCollectionProduct(
                 $collectionProduct,

@@ -13,26 +13,17 @@ class CheckProficiencyTestDeadlines implements ShouldQueue
 
     public function handle(ProficiencyTestNotifier $notifier): void
     {
-        ProficiencyTest::query()
+        $rounds = ProficiencyTest::query()
             ->whereNot('status', 'closed')
-            ->where(function ($query) {
-                $query
-                    ->whereDate('scheduled_at', '<=', now()->addDays(14))
-                    ->orWhere(function ($fallbackQuery) {
-                        $fallbackQuery
-                            ->whereNull('scheduled_at')
-                            ->whereDate('date', '<=', now()->addDays(14));
-                    });
-            })
-            ->get()
-            ->each(function (ProficiencyTest $test) use ($notifier) {
-                if ($test->deadlineDate()?->isPast()) {
-                    $notifier->notifyOverdue($test);
+            ->whereRaw(ProficiencyTest::DEADLINE_SQL.' < ?', [today()->addDays(ProficiencyTest::REMINDER_DAYS + 1)])
+            ->lazyById(100);
 
-                    return;
-                }
-
+        foreach ($rounds as $test) {
+            if ($test->deadlineState() === 'overdue') {
+                $notifier->notifyOverdue($test);
+            } else {
                 $notifier->notifyDueSoon($test);
-            });
+            }
+        }
     }
 }

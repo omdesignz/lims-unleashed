@@ -18,7 +18,7 @@
           <EnvelopeIcon class="h-4 w-4" aria-hidden="true" />
           {{ $t('gestlab.general.labels.quotes.send_email') }}
         </button>
-        <button type="button" class="ds-button ds-button-quiet" @click="duplicateQuote">
+        <button v-if="hasPermission('add_quotes')" type="button" class="ds-button ds-button-quiet" @click="duplicateQuote">
           <DocumentDuplicateIcon class="h-4 w-4" aria-hidden="true" />
           {{ $t('gestlab.general.labels.quotes.duplicate') }}
         </button>
@@ -26,7 +26,7 @@
     </PageHeader>
 
     <div class="pl-dossier-grid">
-      <div class="grid min-w-0 gap-9">
+      <div class="grid min-w-0 gap-10">
         <section class="pl-panel" aria-labelledby="quote-items">
           <header class="pl-panel-head">
             <h2 id="quote-items" class="pl-k">{{ $t('gestlab.general.labels.quotes.items') }}</h2>
@@ -53,8 +53,8 @@
                 <tr v-for="(item, index) in items" :key="index">
                   <td class="py-3">
                     <p class="font-medium">{{ item.item_description }}</p>
-                    <p v-if="item.obs" class="mt-0.5 text-[13px] text-[var(--pl-muted)]">{{ item.obs }}</p>
-                    <p v-if="item.exemption_code" class="pl-k pl-faint mt-1.5">Isenção {{ item.exemption_code }}</p>
+                    <p v-if="item.obs" class="mt-1 text-sm text-[var(--pl-muted)]">{{ item.obs }}</p>
+                    <p v-if="item.exemption_code" class="pl-k pl-faint mt-2">Isenção {{ item.exemption_code }}</p>
                   </td>
                   <td class="pl-num text-right">{{ item.qty }}<span v-if="item.unit" class="text-[var(--pl-faint)]"> {{ item.unit.code }}</span></td>
                   <td class="pl-num text-right">{{ formatCurrency(item.extra_data?.agreed_unit_price ?? (Number(item.unit_price) + Number(item.discount_amount))) }}</td>
@@ -82,7 +82,7 @@
         </section>
       </div>
 
-      <aside class="grid gap-9" aria-label="Dados do documento">
+      <aside class="grid gap-10" aria-label="Dados do documento">
         <section class="pl-panel" aria-labelledby="quote-details">
           <header class="pl-panel-head"><h2 id="quote-details" class="pl-k">Documento</h2></header>
           <dl class="pl-facts">
@@ -108,7 +108,7 @@
               <dt>{{ $t('gestlab.general.labels.quotes.warehouse_id') }}</dt>
               <dd>
                 {{ quoteSiteLabel(props.record.data ?? {}) }}
-                <span v-if="quote.warehouse?.city || quote.warehouse?.country" class="mt-1 block text-[13px] text-[var(--pl-muted)]">
+                <span v-if="quote.warehouse?.city || quote.warehouse?.country" class="mt-1 block text-sm text-[var(--pl-muted)]">
                   {{ [quote.warehouse.city, quote.warehouse.postal_code, quote.warehouse.country].filter(Boolean).join(', ') }}
                 </span>
               </dd>
@@ -122,7 +122,7 @@
             <li v-for="(history, index) in quote.status_history" :key="index" class="pl-row">
               <span>
                 <StatusChip :tone="history.status === 'approved' ? 'ok' : history.status === 'rejected' ? 'bad' : 'wait'">{{ formatStatus(history.status) }}</StatusChip>
-                <span v-if="history.notes" class="mt-1.5 block text-[13px] text-[var(--pl-muted)]">{{ history.notes }}</span>
+                <span v-if="history.notes" class="mt-2 block text-sm text-[var(--pl-muted)]">{{ history.notes }}</span>
               </span>
               <time class="pl-k pl-faint">{{ formatDate(history.created_at) }}</time>
             </li>
@@ -138,10 +138,10 @@
           <PencilIcon class="h-4 w-4" aria-hidden="true" />
           {{ $t('gestlab.general.buttons.edit') }}
         </Link>
-        <button v-if="!props.record.data?.converted_to_invoice" type="button" class="ds-button ds-button-primary" @click="convertToInvoice">
+        <button v-if="!isBilled && hasPermission('add_invoices')" type="button" class="ds-button ds-button-primary" @click="convertToInvoice">
           {{ $t('gestlab.general.labels.quotes.convert_to_invoice') }}
         </button>
-        <button v-else type="button" class="ds-button ds-button-primary" @click="viewInvoice">
+        <button v-else-if="quote.invoice_id && hasPermission('view_invoices')" type="button" class="ds-button ds-button-primary" @click="viewInvoice">
           {{ $t('gestlab.general.labels.quotes.view_invoice') }}
         </button>
       </template>
@@ -165,7 +165,7 @@ import DocumentShareModal from '@/Components/documents/DocumentShareModal.vue';
 import NextStepBar from "@/Components/plano/NextStepBar.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import StatusChip from "@/Components/plano/StatusChip.vue";
-import { quoteBillingLabel, quoteSiteLabel } from '@/Composables/useQuoteAuthoring';
+import { quoteBillingLabel, quoteSiteLabel } from '@/Composables/useCommercialAuthoring';
 import { usePermission } from '@/Composables/usePermissions';
 import { ref, computed } from "vue";
 import { Head, Link, router } from "@inertiajs/vue3";
@@ -210,24 +210,23 @@ const formatDate = (dateString) => {
   });
 };
 
+const currency = new Intl.NumberFormat('pt-AO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatCurrency = (amount) => {
-  if (!amount) return '0.00';
-  return parseFloat(amount).toFixed(2);
+  return currency.format(Number(amount ?? 0));
 };
 
 const formatStatus = (status) => {
   const statusMap = {
-    'pending': 'Pending',
-    'approved': 'Approved',
-    'rejected': 'Rejected',
-    'draft': 'Draft'
+    'pending': 'Pendente',
+    'approved': 'Aprovada',
+    'rejected': 'Rejeitada',
+    'draft': 'Rascunho'
   };
   return statusMap[status] || status;
 };
 
 // Actions
 const downloadPDF = () => {
-  // Implement PDF download logic
   window.open(route('quotes.getPDF', { id: props.record.data?.id}), '_blank');
 };
 
@@ -236,8 +235,7 @@ const sendEmail = () => {
 };
 
 const duplicateQuote = () => {
-  // Implement duplicate logic
-  router.visit(`/quotes/${props.record.data?.id}/duplicate`);
+  router.get(route('quotes.create', { copy: quote.value.id }));
 };
 
 const convertToInvoice = () => {

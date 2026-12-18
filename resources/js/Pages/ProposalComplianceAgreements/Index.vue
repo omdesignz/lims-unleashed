@@ -87,7 +87,7 @@ function confirmAction() {
   <ArchiveMutationFeedback :processing="archive.processing.value" :message="archive.message.value" :failed="archive.failed.value" @refresh="router.reload()" />
   <vap-table
     :key="tableRevision" :model="props.model" :abilities="props.abilities" :data="props.record.data"
-    :columns="columns" :create-action="false" :query="props.query" :filters="filters"
+    :columns="columns" :create-action="false" :filters="filters"
     :initialFilters="props.initialFilters" :initialSortField="props.initialSortField"
     :initialSortDirection="props.initialSortDirection" :initialIncludes="props.initialIncludes"
     :trashedFilter="props.trashedFilter" :trashedOptions="props.trashedOptions"

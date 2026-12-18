@@ -21,7 +21,7 @@ class SendProposal
         private readonly ProposalWorkflowNotifier $notifier
     ) {}
 
-    public function execute(int $labId, int $userId, VAPProposal $snapshot): VAPProposal
+    public function execute(int $labId, int $userId, VAPProposal $snapshot, ?string $reviewedDocument = null): VAPProposal
     {
         $proposal = DB::transaction(function () use ($labId, $userId, $snapshot): VAPProposal {
             ['proposal' => $proposal] = $this->access->lock($labId, $userId, $snapshot, 'edit_proposals');
@@ -29,7 +29,7 @@ class SendProposal
 
             return $proposal;
         }, 3);
-        $rendered = $this->document->render($proposal);
+        $rendered = $this->document->render($proposal, $reviewedDocument);
 
         return DB::transaction(function () use ($labId, $userId, $proposal, $rendered): VAPProposal {
             ['proposal' => $current, 'operator' => $operator] = $this->access->lock($labId, $userId, $proposal, 'edit_proposals');

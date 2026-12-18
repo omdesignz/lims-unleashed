@@ -127,30 +127,9 @@
           </div>
         </div>
 
-        <!-- DATES -->
-        <div class="grid grid-cols-2 gap-6">
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700">
-              Data de Entrega Esperada
-            </label>
-            <date-picker-enhanced
-              v-model="form.expected_date"
-              :has-error="form.errors.expected_date"
-              :error-message="form.errors.expected_date"
-              placeholder="Seleccione uma Data"
-            />
-          </div>
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700">
-              Data de Transferência
-            </label>
-            <date-picker-enhanced
-              v-model="form.sent_date"
-              :has-error="form.errors.sent_date"
-              :error-message="form.errors.sent_date"
-              placeholder="Seleccione uma Data"
-              />
-          </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <DateTimePicker v-model="form.expected_date" label="Entrega prevista" :error="form.errors.expected_date" />
+          <DateTimePicker v-model="form.sent_date" label="Data de transferência" :error="form.errors.sent_date" />
         </div>
 
         <!-- NOTES -->
@@ -222,6 +201,7 @@
 </template>
 
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import { ref, computed, watch } from 'vue'
 import { useForm } from '@inertiajs/vue3'
 import {
@@ -230,8 +210,7 @@ import {
   Box as CubeIcon,
 } from '@lucide/vue'
 import Modal from '@/Components/modal.vue'
-import datePickerEnhanced from '@/Components/date-picker-enhanced.vue'
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 
 const props = defineProps({
   show: Boolean,
@@ -251,7 +230,7 @@ const form = useForm({
   destination_id: '',
   qty: '',
   expected_date: '',
-  sent_date: new Date().toISOString().split('T')[0],
+  sent_date: laboratoryDate(new Date()),
   obs: '',
 })
 
@@ -330,7 +309,7 @@ const submit = () => {
 
 const close = () => {
   form.reset()
-  form.sent_date = new Date().toISOString().split('T')[0]
+  form.sent_date = laboratoryDate(new Date())
   sourceStock.value = null
   sourceWarehouse.value = null
   destinationWarehouse.value = null
@@ -341,7 +320,7 @@ const close = () => {
 watch(() => props.show, (show) => {
   if (show) {
     form.reset()
-    form.sent_date = new Date().toISOString().split('T')[0]
+    form.sent_date = laboratoryDate(new Date())
     sourceStock.value = null
     sourceWarehouse.value = null
     destinationWarehouse.value = null

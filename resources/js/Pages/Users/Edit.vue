@@ -30,7 +30,7 @@
     <section class="ds-command-surface overflow-hidden">
       <header class="border-b border-[var(--ds-border)] px-5 py-4 sm:px-6">
         <div class="flex items-start gap-3">
-          <IdentificationIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
+          <IdentificationIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
           <div>
             <h2 class="ds-heading text-base">Identificação e contacto</h2>
             <p class="ds-copy mt-1 text-sm">Dados usados na atribuição de trabalho, emissão de evidência e contacto interno.</p>
@@ -78,10 +78,11 @@
         </div>
 
         <div class="ds-field-group">
-          <label class="ds-field-label">Data de nascimento</label>
-          <DatePickerEnhanced v-if="editUserInfo && accountCapabilities.profile" v-model.string="form.dob" mode="date" locale="pt" :masks="dateMasks" :has-error="Boolean(form.errors.dob)" />
-          <p v-else class="min-h-10 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2 text-sm font-semibold text-[var(--ds-text)]">{{ formatDate(form.dob) }}</p>
-          <p v-if="form.errors.dob" class="ds-field-error">{{ form.errors.dob }}</p>
+          <DateTimePicker v-if="editUserInfo && accountCapabilities.profile" v-model="form.dob" label="Data de nascimento" :error="form.errors.dob" />
+          <template v-else>
+            <span class="ds-field-label">Data de nascimento</span>
+            <p class="min-h-10 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2 text-sm font-semibold text-[var(--ds-text)]">{{ formatDate(form.dob) }}</p>
+          </template>
         </div>
 
         <div class="ds-field-group">
@@ -103,7 +104,7 @@
     <section class="ds-command-surface overflow-hidden">
       <header class="border-b border-[var(--ds-border)] px-5 py-4 sm:px-6">
         <div class="flex items-start gap-3">
-          <ShieldCheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
+          <ShieldCheckIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
           <div>
             <h2 class="ds-heading text-base">Vínculo organizacional e acesso</h2>
             <p class="ds-copy mt-1 text-sm">Departamentos, funções e autorizações efectivas deste utilizador.</p>
@@ -118,7 +119,7 @@
             <p class="ds-copy mt-1 text-xs">Unidades onde o colaborador pode operar.</p>
           </div>
           <div>
-            <ComboboxMultipleEnhanced v-if="editUserInfo && accountCapabilities.departments" v-model="form.departments" :load-options="loadDepartments" multiple placeholder="Seleccionar departamentos" />
+            <Combobox v-if="editUserInfo && accountCapabilities.departments" v-model="form.departments" :load-options="loadDepartments" multiple placeholder="Seleccionar departamentos" />
             <div v-else class="flex min-h-10 flex-wrap items-center gap-2">
               <span v-for="department in form.departments" :key="department.value" class="ds-badge ds-badge-neutral">{{ department.label }}</span>
               <span v-if="form.departments.length === 0" class="text-sm font-semibold text-[var(--ds-text-soft)]">Sem departamento atribuído</span>
@@ -133,7 +134,7 @@
             <p class="ds-copy mt-1 text-xs">Perfis de acesso e responsabilidade.</p>
           </div>
           <div>
-            <ComboboxMultipleEnhanced v-if="editUserInfo && canEditRoles" v-model="form.roles" :load-options="loadRoles" multiple placeholder="Seleccionar funções" />
+            <Combobox v-if="editUserInfo && canEditRoles" v-model="form.roles" :load-options="loadRoles" multiple placeholder="Seleccionar funções" />
             <div v-else class="flex min-h-10 flex-wrap items-center gap-2">
               <span v-for="role in form.roles" :key="role.value" class="ds-badge ds-badge-success">{{ role.label }}</span>
               <span v-if="form.roles.length === 0" class="text-sm font-semibold text-[var(--ds-text-soft)]">Sem função atribuída</span>
@@ -153,7 +154,7 @@
             <label class="relative block">
               <span class="sr-only">Pesquisar permissões</span>
               <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" />
-              <BaseInput v-model="permissionQuery" type="search" class="ds-field pl-9" placeholder="Pesquisar permissões" />
+              <BaseInput v-model="permissionQuery" type="search" class="ds-field pl-10" placeholder="Pesquisar permissões" />
             </label>
 
             <div v-if="filteredPermissions.length" class="mt-3 grid max-h-80 overflow-y-auto rounded-lg border border-[var(--ds-border)] sm:grid-cols-2">
@@ -162,7 +163,7 @@
                 :key="permission.value"
                 class="flex cursor-pointer items-start gap-3 border-b border-[var(--ds-border)] px-3 py-3 transition-colors hover:bg-[var(--ds-panel-subtle)] sm:[&:nth-child(odd)]:border-r"
               >
-                <CheckboxInput type="checkbox" class="ds-checkbox mt-0.5" :checked="isPermissionSelected(permission)" @change="togglePermission(permission)" />
+                <CheckboxInput type="checkbox" class="ds-checkbox mt-1" :checked="isPermissionSelected(permission)" @change="togglePermission(permission)" />
                 <span class="min-w-0 text-xs font-semibold leading-5 text-[var(--ds-text-muted)]">{{ permission.label }}</span>
               </label>
             </div>
@@ -183,7 +184,7 @@
     <section class="ds-command-surface overflow-hidden">
       <header class="flex flex-col gap-4 border-b border-[var(--ds-border)] px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
         <div class="flex items-start gap-3">
-          <AcademicCapIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
+          <AcademicCapIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
           <div>
             <h2 class="ds-heading text-base">Competência técnica e certificação</h2>
             <p class="ds-copy mt-1 max-w-3xl text-sm">Autorizações, evidência de formação, validade e acompanhamento alinhados com a ISO/IEC 17025.</p>
@@ -208,22 +209,22 @@
 
               <dl v-if="!editUserInfo" class="mt-4 grid overflow-hidden rounded-lg border border-[var(--ds-border)] sm:grid-cols-2 xl:grid-cols-4">
                 <div class="border-b border-[var(--ds-border)] px-3 py-3 sm:[&:nth-child(odd)]:border-r xl:border-b-0 xl:border-r xl:last:border-r-0">
-                  <dt class="text-[0.68rem] font-bold uppercase text-[var(--ds-text-soft)]">Departamento</dt>
+                  <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Departamento</dt>
                   <dd class="mt-1 text-xs font-semibold text-[var(--ds-text)]">{{ qualification.department_id?.label || 'Transversal' }}</dd>
                 </div>
                 <div class="border-b border-[var(--ds-border)] px-3 py-3 xl:border-b-0 xl:border-r">
-                  <dt class="text-[0.68rem] font-bold uppercase text-[var(--ds-text-soft)]">Validade</dt>
+                  <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Validade</dt>
                   <dd class="mt-1 text-xs font-semibold text-[var(--ds-text)]">{{ qualification.authorized_until ? formatDate(qualification.authorized_until) : 'Sem limite' }}</dd>
-                  <p class="mt-1 text-[0.68rem] font-medium text-[var(--ds-text-soft)]">{{ expiryHint(qualification) }}</p>
+                  <dd class="mt-1 text-xs font-medium text-[var(--ds-text-soft)]">{{ expiryHint(qualification) }}</dd>
                 </div>
                 <div class="border-b border-[var(--ds-border)] px-3 py-3 sm:[&:nth-child(odd)]:border-r xl:border-b-0 xl:border-r">
-                  <dt class="text-[0.68rem] font-bold uppercase text-[var(--ds-text-soft)]">Evidência</dt>
+                  <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Evidência</dt>
                   <dd class="mt-1 text-xs font-semibold text-[var(--ds-text)]">{{ qualification.training_reference || 'Não registada' }}</dd>
                 </div>
                 <div class="px-3 py-3">
-                  <dt class="text-[0.68rem] font-bold uppercase text-[var(--ds-text-soft)]">Próximo acompanhamento</dt>
+                  <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Próximo acompanhamento</dt>
                   <dd class="mt-1 text-xs font-semibold text-[var(--ds-text)]">{{ qualification.follow_up_due_at ? formatDate(qualification.follow_up_due_at) : 'Por definir' }}</dd>
-                  <p class="mt-1 text-[0.68rem] font-medium text-[var(--ds-text-soft)]">Qualificado por {{ qualification.qualified_by || '—' }}</p>
+                  <dd class="mt-1 text-xs font-medium text-[var(--ds-text-soft)]">Qualificado por {{ qualification.qualified_by || '—' }}</dd>
                 </div>
               </dl>
             </div>
@@ -242,7 +243,7 @@
             </div>
             <div class="ds-field-group">
               <label class="ds-field-label">Departamento</label>
-              <ComboboxMultipleEnhanced v-model="qualification.department_id" :load-options="loadDepartments" :multiple="false" placeholder="Seleccionar departamento" />
+              <Combobox v-model="qualification.department_id" :load-options="loadDepartments" :multiple="false" placeholder="Seleccionar departamento" />
             </div>
             <div class="ds-field-group">
               <label :for="`qualification-reference-${index}`" class="ds-field-label">Referência da formação ou certificado</label>
@@ -290,7 +291,7 @@
     <section v-if="editUserInfo && canEditPassword" class="ds-command-surface overflow-hidden">
       <header class="border-b border-[var(--ds-border)] px-5 py-4 sm:px-6">
         <div class="flex items-start gap-3">
-          <KeyIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
+          <KeyIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
           <div>
             <h2 class="ds-heading text-base">Repor palavra-passe</h2>
             <p class="ds-copy mt-1 text-sm">Defina uma credencial temporária apenas quando a reposição administrativa for necessária.</p>
@@ -314,7 +315,7 @@
     <section v-if="isCurrentUser" class="ds-command-surface overflow-hidden">
       <header class="border-b border-[var(--ds-border)] px-5 py-4 sm:px-6">
         <div class="flex items-start gap-3">
-          <DocumentTextIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
+          <DocumentTextIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
           <div>
             <h2 class="ds-heading text-base">Assinatura documental</h2>
             <p class="ds-copy mt-1 text-sm">Assinatura pessoal usada nos documentos emitidos pela aplicação.</p>
@@ -373,7 +374,9 @@
 </template>
 
 <script setup>
+import { formatDate as displayDate } from '@/Utils/presentation.mjs'
 import { computed, ref } from 'vue'
+import { expiryHint, followUpBadge, readinessBadge, statusBadge } from '@/Utils/qualityPresentation'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import {
@@ -392,9 +395,8 @@ import {
   ShieldCheck as ShieldCheckIcon,
   X as XMarkIcon,
 } from '@lucide/vue'
-import ComboboxMultipleEnhanced from '@/Components/combobox-multiple-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
-import DatePickerEnhanced from '@/Components/date-picker-enhanced.vue'
 import SignaturePad from '@/Components/signature-pad.vue'
 import ToggleField from '@/Components/base/ToggleField.vue'
 import { usePermission } from '@/Composables/usePermissions'
@@ -442,36 +444,6 @@ const genderOptions = [
   { value: 'M', label: 'Masculino' },
   { value: 'O', label: 'Outro' },
 ]
-
-const dateMasks = {
-  modelValue: 'YYYY-MM-DD',
-  data: 'YYYY-MM-DD',
-  input: 'YYYY-MM-DD',
-  model: 'YYYY-MM-DD',
-}
-
-const qualificationStatus = {
-  active: { label: 'Activa', className: 'ds-badge-success' },
-  expiring_soon: { label: 'Renovação próxima', className: 'ds-badge-warning' },
-  expiring_critical: { label: 'Renovação urgente', className: 'ds-badge-danger' },
-  expired: { label: 'Expirada', className: 'ds-badge-danger' },
-  inactive: { label: 'Inactiva', className: 'ds-badge-neutral' },
-  scheduled: { label: 'Programada', className: 'ds-badge-info' },
-}
-
-const readinessStatus = {
-  on_track: { label: 'Em conformidade', className: 'ds-badge-success' },
-  ready_for_review: { label: 'Pronta para renovação', className: 'ds-badge-info' },
-  training_pending: { label: 'Formação pendente', className: 'ds-badge-warning' },
-  missing_evidence: { label: 'Falta evidência', className: 'ds-badge-danger' },
-}
-
-const followUpStatus = {
-  scheduled: { label: 'Acompanhamento planeado', className: 'ds-badge-info' },
-  due_soon: { label: 'Acompanhamento próximo', className: 'ds-badge-warning' },
-  overdue: { label: 'Acompanhamento em atraso', className: 'ds-badge-danger' },
-  unscheduled: { label: 'Sem plano definido', className: 'ds-badge-neutral' },
-}
 
 const initials = computed(() => props.record.name
   .split(/\s+/)
@@ -533,29 +505,7 @@ function displayValue(value) {
 }
 
 function formatDate(value) {
-  if (!value) return 'Não definida'
-
-  return new Intl.DateTimeFormat('pt-PT').format(new Date(`${value}T00:00:00`))
-}
-
-function expiryHint(qualification) {
-  if (qualification.days_until_expiry === null || qualification.days_until_expiry === undefined) return 'Sem data final definida.'
-  if (qualification.days_until_expiry < 0) return `Expirada há ${Math.abs(qualification.days_until_expiry)} dias.`
-  if (qualification.days_until_expiry === 0) return 'Expira hoje.'
-
-  return `Expira em ${qualification.days_until_expiry} dias.`
-}
-
-function statusBadge(status) {
-  return qualificationStatus[status] ?? qualificationStatus.inactive
-}
-
-function readinessBadge(status) {
-  return readinessStatus[status] ?? readinessStatus.training_pending
-}
-
-function followUpBadge(status) {
-  return followUpStatus[status] ?? followUpStatus.unscheduled
+  return value ? displayDate(value) : 'Não definida'
 }
 
 function loadDepartments(query, setOptions) {

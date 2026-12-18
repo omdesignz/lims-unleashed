@@ -9,14 +9,14 @@
         <div class="sm:col-span-2 sm:col-start-1">
           <label for="constantDvar" class="block text-sm font-medium leading-6 text-gray-900">Constante para dvar</label>
           <div class="mt-2">
-            <BaseInput v-model.number="constantDvar" type="number" name="constantDvar" id="constantDvar" autocomplete="constantDvar" class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
+            <BaseInput v-model.number="constantDvar" type="number" name="constantDvar" id="constantDvar" autocomplete="off" class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
           </div>
         </div>
 
         <div class="sm:col-span-4">
           <label for="constantUncertainty" class="block text-sm font-medium leading-6 text-gray-900">Constante para Incerteza Operacional Estimada</label>
           <div class="mt-2">
-            <BaseInput v-model="constantUncertainty" type="text" name="constantUncertainty" id="constantUncertainty" autocomplete="constantUncertainty" class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
+            <BaseInput v-model="constantUncertainty" type="text" name="constantUncertainty" id="constantUncertainty" autocomplete="off" class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
           </div>
         </div>
 
@@ -33,10 +33,10 @@
     <div class="border-b border-gray-900/10 pb-4">
       <h2 class="text-base font-semibold leading-7 text-gray-900 flex items-center m-2">
         <!-- Colony counts -->
-        <button @click="addSeries1Value" class="rounded-full bg-blue-900 px-3 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-900 ml-auto w-24 flex items-center">
+        <button @click="addSeries1Value" class="rounded-full bg-blue-900 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-900 ml-auto w-24 flex items-center">
           1ª Série<PlusCircleIcon class="h-5 w-5 ml-1" />
         </button>
-        <button @click="addSeries2Value" class="rounded-full bg-blue-900 px-3 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-900 ml-4 w-24 flex items-center">
+        <button @click="addSeries2Value" class="rounded-full bg-blue-900 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-900 ml-4 w-24 flex items-center">
           2ª Série<PlusCircleIcon class="h-5 w-5 ml-1" />
         </button>
       </h2>
@@ -51,9 +51,9 @@
         <h3>1ª Série</h3>
         <div class="mt-2 flex rounded-md shadow-sm" v-for="(value, index) in series1" :key="'series1-' + index">
         <div class="relative flex flex-grow items-stretch focus-within:z-10">
-            <BaseInput v-model.number="series1[index]" type="number" class="block w-full rounded-none rounded-l-md border-0 py-1.5 pl-2 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" placeholder="John Smith" />
+            <BaseInput v-model.number="series1[index]" type="number" :aria-label="`Valor ${index + 1} da 1.ª série`" class="block w-full rounded-none rounded-l-md border-0 py-2 pl-2 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" placeholder="John Smith" />
         </div>
-        <button @click="removeSeries1Value(index)" type="button" class="relative -ml-px inline-flex items-center gap-x-1.5 rounded-r-md px-3 py-2 text-sm font-semibold text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50">
+        <button @click="removeSeries1Value(index)" type="button" :aria-label="`Remover valor ${index + 1} da 1.ª série`" class="relative -ml-px inline-flex items-center gap-x-2 rounded-r-md px-3 py-2 text-sm font-semibold text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50">
             <TrashIcon class="-ml-0.5 h-5 w-5 text-red-500" aria-hidden="true" />
         </button>
         </div>
@@ -63,9 +63,9 @@
         <h3>2ª Série</h3>
         <div class="mt-2 flex rounded-md shadow-sm" v-for="(value, index) in series2" :key="'series2-' + index">
         <div class="relative flex flex-grow items-stretch focus-within:z-10">
-            <BaseInput v-model.number="series2[index]" type="number" class="block w-full rounded-none rounded-l-md border-0 py-1.5 pl-2 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" placeholder="John Smith" />
+            <BaseInput v-model.number="series2[index]" type="number" :aria-label="`Valor ${index + 1} da 2.ª série`" class="block w-full rounded-none rounded-l-md border-0 py-2 pl-2 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" placeholder="John Smith" />
         </div>
-        <button @click="removeSeries2Value(index)" type="button" class="relative -ml-px inline-flex items-center gap-x-1.5 rounded-r-md px-3 py-2 text-sm font-semibold text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50">
+        <button @click="removeSeries2Value(index)" type="button" :aria-label="`Remover valor ${index + 1} da 2.ª série`" class="relative -ml-px inline-flex items-center gap-x-2 rounded-r-md px-3 py-2 text-sm font-semibold text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50">
             <TrashIcon class="-ml-0.5 h-5 w-5 text-red-500" aria-hidden="true" />
         </button>
         </div>
@@ -146,7 +146,7 @@
   .btn {
     background-color: #007bff;
     color: white;
-    padding: 10px 15px;
+    padding: 8px 16px;
     border: none;
     border-radius: 4px;
     cursor: pointer;

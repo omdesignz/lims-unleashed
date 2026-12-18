@@ -37,7 +37,7 @@
   
   <script setup>
   import { ref, onMounted } from 'vue';
-  import axios from 'axios';
+  import axios from '@/lib/http';
 //   import UploadFolder from './UploadFolder.vue'; // Component for uploading folders
   import UploadFolder from "@/Pages/Folders/folder-upload.vue";
   import { commercialDocumentThemeClasses } from "@/Composables/useCommercialDocumentTheme";

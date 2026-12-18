@@ -60,11 +60,7 @@ class InvoiceCategoryController extends Controller
     {
         abort_if(! auth()->user()->can('add_invoice_categories'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('InvoiceCategories/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -104,10 +100,7 @@ class InvoiceCategoryController extends Controller
         // Find the record
         $record = InvoiceCategory::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('InvoiceCategories/Edit', [
-            'record' => InvoiceCategoryResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', InvoiceCategoryResource::make($record));
     }
 
     /**

@@ -66,9 +66,14 @@ class LaboratoryProposalAccessTest extends TestCase
         $this->actingAs($user)->withSession(['active_lab_id' => $lab->id]);
 
         foreach (['proposals.getProposal', 'vap-proposals.options.proposals'] as $route) {
-            $this->getJson(route($route, ['q' => 'Shared search']))
-                ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $local->id);
+            $this->getJson(route($route, ['q' => 'shared SEARCH']))
+                ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $local->id)
+                ->assertJsonPath('0.value', $local->id)
+                ->assertJsonMissingPath('0.unique_hash')
+                ->assertJsonMissingPath('0.details')
+                ->assertJsonMissingPath('0.file_path');
         }
+        $this->getJson(route('proposals.getProposal'))->assertOk()->assertExactJson([]);
     }
 
     public function test_older_authoring_links_redirect_to_canonical_forms_within_the_active_lab(): void

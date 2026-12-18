@@ -63,11 +63,7 @@ class PermissionController extends Controller
         app(StaffAccountAccess::class)->authorizeSystem(request()->user(), 'add_permissions');
         abort_if(! auth()->user()->can('add_permissions'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('Permissions/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -116,15 +112,7 @@ class PermissionController extends Controller
         // Find the record
         $record = Permission::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('Permissions/Edit', [
-            'record' => [
-                'id' => $record->id,
-                'name' => $record->name,
-                'label' => $record->label,
-                'guard_name' => $record->guard_name,
-            ],
-        ]);
+        return $this->index()->with('initialRecord', $record->only(['id', 'name', 'label', 'guard_name']));
     }
 
     /**

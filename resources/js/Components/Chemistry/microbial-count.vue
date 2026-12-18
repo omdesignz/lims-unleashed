@@ -78,7 +78,7 @@ const removeSample = (index) => {
 }
 .title {
   text-align: center;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 table {
   width: 100%;
@@ -96,8 +96,8 @@ th, td {
 .add-btn, .delete-btn {
   cursor: pointer;
   border: none;
-  padding: 5px 10px;
-  margin-top: 10px;
+  padding: 4px 8px;
+  margin-top: 8px;
   border-radius: 5px;
 }
 .add-btn {

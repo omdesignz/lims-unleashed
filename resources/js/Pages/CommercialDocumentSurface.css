@@ -118,17 +118,6 @@
   outline: none;
 }
 
-.commercial-document-page button,
-.commercial-document-page a[as='button'] {
-  transition-property: background-color, border-color, color, box-shadow;
-  transition-duration: 150ms;
-}
-
-.commercial-document-page button:hover,
-.commercial-document-page a[as='button']:hover {
-  transform: none;
-}
-
 .commercial-document-page .commercial-document-line-item {
   border-color: var(--ds-border);
   border-radius: 0;

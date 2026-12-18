@@ -12,7 +12,7 @@ import {
   Trash2 as TrashIcon,
 } from '@lucide/vue'
 import { Link, router } from '@inertiajs/vue3'
-import debounce from 'lodash/debounce'
+import debounce from 'lodash-es/debounce.js'
 import { ref } from 'vue'
 
 const props = defineProps({
@@ -81,7 +81,7 @@ function deleteLab() {
       <header class="flex flex-col gap-3 border-b border-[var(--ds-border)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div><p class="ds-kicker">{{ $t('gestlab.general.labels.vap_labs.list_title') }}</p><h2 class="ds-heading mt-1 text-base">{{ labs.total }} {{ $t('gestlab.general.labels.vap_labs.items') }}</h2></div>
         <div class="flex w-full gap-2 sm:w-auto">
-          <div class="relative min-w-0 flex-1 sm:w-72"><MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" /><BaseInput v-model="search" type="search" class="ds-field min-h-10 py-2 pl-9" :placeholder="$t('gestlab.general.labels.vap_labs.search.placeholder')" @input="searchLabs" /></div>
+          <div class="relative min-w-0 flex-1 sm:w-72"><MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" aria-hidden="true" /><BaseInput v-model="search" type="search" class="ds-field min-h-10 py-2 pl-10" :aria-label="$t('gestlab.general.labels.vap_labs.search.placeholder')" :placeholder="$t('gestlab.general.labels.vap_labs.search.placeholder')" @input="searchLabs" /></div>
           <button v-if="search" type="button" class="ds-button ds-button-secondary" @click="resetSearch">{{ $t('gestlab.general.labels.vap_labs.buttons.reset') }}</button>
         </div>
       </header>
@@ -100,7 +100,7 @@ function deleteLab() {
           </tbody>
         </DataTable>
       </div>
-      <div v-else class="px-5 py-14 text-center"><BuildingLibraryIcon class="mx-auto h-9 w-9 text-[var(--ds-text-soft)]" /><h3 class="ds-heading mt-3 text-sm">{{ $t('gestlab.general.labels.vap_labs.messages.empty_labs.title') }}</h3><p class="ds-copy mt-1 text-sm">{{ $t('gestlab.general.labels.vap_labs.messages.empty_labs.description') }}</p></div>
+      <div v-else class="px-5 py-12 text-center"><BuildingLibraryIcon class="mx-auto h-9 w-9 text-[var(--ds-text-soft)]" /><h3 class="ds-heading mt-3 text-sm">{{ $t('gestlab.general.labels.vap_labs.messages.empty_labs.title') }}</h3><p class="ds-copy mt-1 text-sm">{{ $t('gestlab.general.labels.vap_labs.messages.empty_labs.description') }}</p></div>
       <Pagination v-if="labs.data.length" v-bind="labs" />
     </section>
 

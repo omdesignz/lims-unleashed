@@ -40,7 +40,7 @@ class FAQAnswerController extends Controller
                     'value' => 'description',
                 ],
                 [
-                    'faq' => trans('gestlab.general.labels.faq_answers.faq_id'),
+                    'name' => trans('gestlab.general.labels.faq_answers.faq_id'),
                     'value' => 'faq',
                 ],
             ],
@@ -61,11 +61,7 @@ class FAQAnswerController extends Controller
     {
         abort_if(! auth()->user()->can('add_faq_answers'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('FAQAnswers/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -105,10 +101,7 @@ class FAQAnswerController extends Controller
         // Find the record
         $record = FAQAnswer::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('FAQAnswers/Edit', [
-            'record' => FAQAnswerResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', FAQAnswerResource::make($record));
     }
 
     /**

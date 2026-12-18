@@ -1,4 +1,5 @@
 <script setup>
+import { formatDate } from "@/Utils/presentation.mjs";
 import { usePermission } from "@/Composables/usePermissions";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import DocumentShareModal from '@/Components/documents/DocumentShareModal.vue';
@@ -103,26 +104,8 @@ function valueOrFallback(value) {
   return value || "Não registado";
 }
 
-function formatDate(value) {
-  if (!value) {
-    return "Não registada";
-  }
-
-  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat("pt-PT", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
-}
-
 function formatQuantity(value) {
-  return new Intl.NumberFormat("pt-PT", {
+  return new Intl.NumberFormat("pt-AO", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number.parseFloat(value) || 0);
@@ -203,7 +186,7 @@ function openInvoice() {
     </dl>
 
     <div class="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
-      <main class="min-w-0 space-y-6">
+      <div class="min-w-0 space-y-6">
         <section class="ds-panel overflow-hidden">
           <header class="border-b border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-5 py-4 sm:px-6">
             <div class="flex items-center gap-3">
@@ -214,22 +197,22 @@ function openInvoice() {
               </div>
             </div>
           </header>
-          <dl class="grid sm:grid-cols-2">
+          <div class="grid sm:grid-cols-2">
             <div v-for="(fact, index) in routeFacts" :key="fact.label" class="flex min-w-0 gap-3 border-b border-[var(--ds-border)] px-5 py-4 sm:px-6" :class="index % 2 === 0 ? 'sm:border-r' : ''">
-              <component :is="fact.icon" class="mt-0.5 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
-              <div class="min-w-0">
+              <component :is="fact.icon" class="mt-1 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
+              <dl class="min-w-0">
                 <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">{{ fact.label }}</dt>
                 <dd class="mt-1 break-words text-sm font-semibold text-[var(--ds-text)]">{{ valueOrFallback(fact.value) }}</dd>
-              </div>
+              </dl>
             </div>
             <div v-if="!isImport" class="flex min-w-0 gap-3 border-b border-[var(--ds-border)] px-5 py-4 sm:border-r sm:px-6">
-              <DocumentCheckIcon class="mt-0.5 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
-              <div class="min-w-0">
+              <DocumentCheckIcon class="mt-1 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
+              <dl class="min-w-0">
                 <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Data de expedição</dt>
                 <dd class="mt-1 text-sm font-semibold text-[var(--ds-text)]">{{ formatDate(certificate.expedition_date) }}</dd>
-              </div>
+              </dl>
             </div>
-          </dl>
+          </div>
         </section>
 
         <section class="ds-panel min-w-0 overflow-hidden">
@@ -238,7 +221,7 @@ function openInvoice() {
               <CubeIcon class="h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
               <div>
                 <h2 class="text-sm font-bold text-[var(--ds-text)]">Produtos certificados</h2>
-                <p class="ds-copy mt-1 text-xs">{{ items.length }} linhas · {{ formatQuantity(totalQuantity) }} unidades</p>
+                <p class="ds-copy mt-1 text-xs">{{ items.length === 1 ? "1 produto" : `${items.length} produtos` }} · {{ formatQuantity(totalQuantity) }} un.</p>
               </div>
             </div>
             <span class="ds-badge ds-badge-neutral">Registo controlado</span>
@@ -312,7 +295,7 @@ function openInvoice() {
           <article v-if="certificate.file" class="ds-panel overflow-hidden p-5 sm:p-6">
             <div class="flex items-start justify-between gap-4">
               <div class="flex min-w-0 items-start gap-3">
-                <PaperClipIcon class="mt-0.5 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
+                <PaperClipIcon class="mt-1 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
                 <div class="min-w-0">
                   <h2 class="text-sm font-bold text-[var(--ds-text)]">Evidência anexada</h2>
                   <p class="ds-copy mt-1 truncate text-sm">{{ fileName(certificate.file) }}</p>
@@ -324,7 +307,7 @@ function openInvoice() {
             </div>
           </article>
         </section>
-      </main>
+      </div>
 
       <aside class="space-y-6">
         <section class="ds-panel overflow-hidden">
@@ -351,29 +334,29 @@ function openInvoice() {
           <header class="border-b border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-5 py-4">
             <h2 class="text-sm font-bold text-[var(--ds-text)]">Responsabilidade</h2>
           </header>
-          <dl class="divide-y divide-[var(--ds-border)]">
+          <div class="divide-y divide-[var(--ds-border)]">
             <div class="flex gap-3 px-5 py-4">
-              <UserCircleIcon class="mt-0.5 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
-              <div class="min-w-0">
+              <UserCircleIcon class="mt-1 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
+              <dl class="min-w-0">
                 <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Registado por</dt>
                 <dd class="mt-1 break-words text-sm font-semibold text-[var(--ds-text)]">{{ valueOrFallback(certificate.user) }}</dd>
-              </div>
+              </dl>
             </div>
             <div class="flex gap-3 px-5 py-4">
-              <CheckBadgeIcon class="mt-0.5 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
-              <div class="min-w-0">
+              <CheckBadgeIcon class="mt-1 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
+              <dl class="min-w-0">
                 <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Responsável autorizado</dt>
                 <dd class="mt-1 break-words text-sm font-semibold text-[var(--ds-text)]">{{ valueOrFallback(certificate.authorized_personnel) }}</dd>
-              </div>
+              </dl>
             </div>
             <div class="flex gap-3 px-5 py-4">
-              <DocumentCheckIcon class="mt-0.5 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
-              <div class="min-w-0">
+              <DocumentCheckIcon class="mt-1 h-4 w-4 shrink-0 text-[var(--ds-text-soft)]" />
+              <dl class="min-w-0">
                 <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Referência</dt>
                 <dd class="mt-1 break-all font-mono text-sm font-semibold text-[var(--ds-text)]">{{ certificate.cert_no || `#${certificate.id}` }}</dd>
-              </div>
+              </dl>
             </div>
-          </dl>
+          </div>
         </section>
       </aside>
     </div>

@@ -513,7 +513,7 @@ class ResultController extends Controller
                     'verified_value' => $item->verified_value,
                     'verification_notes' => $item->verification_notes ?? null,
                     'verification_status' => $item->verification_status ?? null,
-                    'approved_value' => $item->verified_value,
+                    'approved_value' => $item->verified_value ?? $item->inserted_value,
                     'approval_notes' => $item->verification_notes ?? null,
                     'uncertainty_value' => $item->uncertainty_value ?? null,
                     'method_deviation' => $item->method_deviation ?? null,
@@ -881,7 +881,7 @@ class ResultController extends Controller
                     'approved_by' => auth()->user()->name,
                     'inserted_value' => $item->inserted_value,
                     'verified_value' => $item->verified_value,
-                    'approved_value' => $item->verified_value,
+                    'approved_value' => $item->verified_value ?? $item->inserted_value,
                     'uncertainty_value' => $item->uncertainty_value ?? null,
                     'method_deviation' => $item->method_deviation ?? null,
                     'uncertainty_coverage_factor' => $item->uncertainty_coverage_factor ?? null,
@@ -1347,9 +1347,11 @@ class ResultController extends Controller
                     'unit_label' => data_get($result, 'unit_label'),
                     'checked_at' => now()->toIso8601String(),
                 ],
-                'equipment' => [
-                    'equipment_id' => data_get($result, 'equipment_id'),
-                ],
+                'equipment' => app(EquipmentMetrologyGate::class)->evidence(
+                    filled(data_get($result, 'equipment_id')) ? (int) data_get($result, 'equipment_id') : null,
+                    app(SampleLaboratoryAccess::class)->activeLabId(),
+                    is_array($existingExtra->get('equipment')) ? $existingExtra->get('equipment') : null,
+                ),
             ])->all();
 
             Arr::forget($result, [

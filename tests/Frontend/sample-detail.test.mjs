@@ -9,6 +9,8 @@ const queue = readFileSync(new URL('../../resources/js/Pages/VAPSamples/Queue.vu
 test('queue quick view links to full record and shares safe date formatting', () => {
   assert.match(queue, /route\('vap_samples.show', selected.id\)/)
   assert.match(queue, /Abrir ficha completa/)
+  assert.ok(queue.includes('sampleStatusTones[selected.status]'))
+  assert.ok(queue.includes('sampleStatusTones[sample.status]'))
   assert.match(queue, /sampleDate as date/)
 })
 
@@ -31,8 +33,8 @@ test('dates distinguish missing and malformed data and preserve date-only day', 
 test('result summary uses actual result counts, not analysis count', () => {
   assert.deepEqual(approvedResultCounts(), { approved: 0, total: 0 })
   assert.deepEqual(approvedResultCounts([{ results_summary: { approved: 2, total: 4 } }, {}, { results_summary: { approved: '1', total: '2' } }]), { approved: 3, total: 6 })
-  assert.equal(sampleStatusTones.EN_PAUSA, 'review')
-  assert.equal(sampleStatusTones.COMPLETADO, 'complete')
+  assert.equal(sampleStatusTones.EN_PAUSA, 'wait')
+  assert.equal(sampleStatusTones.COMPLETADO, 'ok')
   assert.equal(sampleTypeLabels.MATERIA_PRIMA, 'Matéria-prima')
   assert.equal(sampleTypeLabels.RAW_MATERIAL, 'Matéria-prima')
   assert.match(page, /info.quality_control_purpose/)
@@ -57,4 +59,11 @@ test('quality decisions require explicit input and permission, with accessible f
   assert.match(page, /role="status"/)
   assert.match(page, /onSuccess: \(\) => qcDecisionForm.reset\(\)/)
   assert.match(page, /target="_blank" rel="noopener"/)
+})
+
+test('the dossier names its sample reference as a reference, not a bare code', () => {
+  assert.match(page, /const dossierReference = computed\(\(\) => props\.workflowSummary\.linked_lab_code \|\| props\.sample\.collection_product\?\.code \|\| ''\)/)
+  assert.match(page, /<abbr title="Referência" class="no-underline">Ref\.<\/abbr> \{\{ dossierReference \}\}/)
+  assert.match(page, /Sem referência/)
+  assert.doesNotMatch(page, /'Sem código'/)
 })

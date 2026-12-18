@@ -1,479 +1,151 @@
 <script setup>
-import Layout from "@/Shared/Layouts/Layout.vue";
-import PageHeader from "@/Components/plano/PageHeader.vue";
-import { computed, ref } from "vue";
-import { Link, router, useForm } from "@inertiajs/vue3";
-import {
-  Check as CheckIcon,
-  FileSearch as DocumentMagnifyingGlassIcon,
-  FilePlus as DocumentPlusIcon,
-  FileText as DocumentTextIcon,
-  TriangleAlert as ExclamationTriangleIcon,
-  User as UserIcon,
-} from "@lucide/vue";
+import Layout from '@/Shared/Layouts/Layout.vue'
+import PageHeader from '@/Components/plano/PageHeader.vue'
+import NextStepBar from '@/Components/plano/NextStepBar.vue'
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import BaseTextarea from '@/Components/base/BaseTextarea.vue'
+import { Link, router, useForm } from '@inertiajs/vue3'
+import { computed, ref } from 'vue'
+import { Check, FileCheck2, ShieldCheck } from '@lucide/vue'
 
-defineOptions({
-  layout: Layout,
-});
+defineOptions({ layout: Layout })
 
 const props = defineProps({
-  certificate: {
-    type: Object,
-    default: () => ({}),
-  },
-  updatableFields: {
-    type: Array,
-    default: () => [],
-  },
-  approvers: {
-    type: Array,
-    default: () => [],
-  },
-});
+  certificate: { type: Object, required: true },
+  revisionAccess: { type: Object, required: true },
+  approvers: { type: Array, required: true },
+})
 
+const returnUrl = route('qualitycertificates.iso-revisions.index', props.certificate.id)
+const withdrawn = props.certificate.current_revision?.change_type === 'WITHDRAWN'
+const actor = props.approvers[0]
 const form = useForm({
-  change_type: "",
-  change_reason: "",
-  iso_section: "8.9.1",
-  risk_assessment: "",
-  approved_by_id: "",
+  change_type: withdrawn ? 'REISSUED' : '',
+  change_reason: '',
+  iso_section: '7.8.8',
+  risk_assessment: '',
   fields: {},
-});
-
-const selectedFields = ref([]);
-
-const fieldConfigurations = {
-  status: {
-    label: "Estado do certificado",
-    type: "select",
-    options: [
-      { value: 0, label: "Rascunho" },
-      { value: 1, label: "Validado" },
-      { value: 2, label: "Retirado" },
-      { value: 3, label: "Reemitido" },
-    ],
-  },
-  obs: {
-    label: "Observações",
-    type: "textarea",
-    placeholder: "Descreva a observação actualizada",
-  },
-  validated_by: {
-    label: "Validado por",
-    type: "text",
-    placeholder: "Nome do responsável pela validação",
-  },
-  extra_data: {
-    label: "Dados adicionais",
-    type: "json",
-    placeholder: "Insira um objecto JSON válido",
-  },
-};
-
-const fieldDefinitions = computed(() => {
-  const definitions = new Map();
-
-  props.updatableFields.forEach((field) => {
-    const configuration = fieldConfigurations[field.name] ?? {};
-    definitions.set(field.name, {
-      ...field,
-      ...configuration,
-      label: configuration.label || field.label || field.name,
-      type: configuration.type || field.type || "text",
-    });
-  });
-
-  Object.entries(fieldConfigurations).forEach(([name, configuration]) => {
-    if (!definitions.has(name)) {
-      definitions.set(name, { name, ...configuration });
-    }
-  });
-
-  return Array.from(definitions.values());
-});
-
+  approved_by_id: actor.id,
+  ...props.revisionAccess,
+})
+const discard = ref(false)
+const fieldDefinitions = [
+  { name: 'obs', label: 'Observações', limit: 5000, hint: 'Estas observações constam do boletim entregue ao cliente.' },
+  { name: 'extra_data', label: 'Dados adicionais', limit: 20000, hint: 'Introduza um objecto JSON ou deixe em branco para limpar o valor.' },
+]
+const withdrawal = computed(() => form.change_type === 'WITHDRAWN')
 const workflowSteps = computed(() => [
-  {
-    label: "Classificação",
-    complete: Boolean(
-      form.change_type &&
-      form.change_reason.length >= 10 &&
-      form.iso_section &&
-      form.risk_assessment,
-    ),
-  },
-  {
-    label: "Campos alterados",
-    complete: selectedFields.value.length > 0,
-  },
-  {
-    label: "Aprovação",
-    complete: Boolean(form.approved_by_id),
-    optional: true,
-  },
-]);
+  { label: 'Identificar a alteração', done: Boolean(form.change_type && form.risk_assessment && form.iso_section.trim()) },
+  { label: 'Justificar a revisão', done: form.change_reason.trim().length >= 10 },
+  { label: withdrawal.value ? 'Retirar o boletim' : 'Rever os campos', done: withdrawal.value || form.change_type === 'REISSUED' ||
+    Object.keys(form.fields).some(key => form.fields[key] !== (props.certificate[key] ?? '')) },
+])
 
-const completedRequiredSteps = computed(
-  () => workflowSteps.value.filter((step) => !step.optional && step.complete).length,
-);
-
-const isReadyToSubmit = computed(() => {
-  return (
-    workflowSteps.value
-      .filter((step) => !step.optional)
-      .every((step) => step.complete) && !form.processing
-  );
-});
-
-function toggleField(fieldName) {
-  const selectedIndex = selectedFields.value.indexOf(fieldName);
-
-  if (selectedIndex >= 0) {
-    selectedFields.value.splice(selectedIndex, 1);
-    delete form.fields[fieldName];
-    return;
-  }
-
-  selectedFields.value.push(fieldName);
-  form.fields[fieldName] = fieldName === "status" ? 1 : "";
-  form.clearErrors("fields");
+function toggleField(key) {
+  if (key in form.fields) delete form.fields[key]
+  else form.fields[key] = props.certificate[key] ?? ''
+  form.clearErrors('fields', 'fields.' + key)
 }
 
-function submitForm() {
-  if (!selectedFields.value.length) {
-    form.setError("fields", "Seleccione pelo menos um campo para actualizar.");
-    return;
+function submit() {
+  if (form.processing) return
+  if (!workflowSteps.value[2].done) {
+    form.setError('fields', 'Seleccione um campo e altere o valor antes de confirmar.')
+    return
   }
-
-  form.post(
-    route("qualitycertificates.iso-revisions.store", props.certificate.id),
-    {
-      preserveScroll: true,
-      onSuccess: () => {
-        router.visit(
-          route("qualitycertificates.iso-revisions.index", props.certificate.id),
-        );
-      },
-    },
-  );
+  form.transform(data => ({ ...data, fields: withdrawal.value ? {} : data.fields }))
+    .post(route('qualitycertificates.iso-revisions.store', props.certificate.id))
 }
 </script>
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :trail="[{ title: 'Revisões ISO', url: route('qualitycertificates.iso-revisions.index', certificate.id) }, { title: 'Criar revisão ISO' }]" title="Criar revisão ISO" lede="Classifique a alteração, identifique os campos afectados e registe a justificação exigida pela cadeia de controlo documental.">
+    <PageHeader :trail="[{ title: 'Revisões', url: returnUrl }, { title: 'Nova revisão' }]" title="Nova revisão" :lede="certificate.code">
       <template #badges>
-        <span class="ds-chip font-mono">{{ certificate.code || "Sem código" }}</span>
-        <span class="ds-chip">v{{ certificate.current_revision?.version || "1.0" }} actual</span>
-        <span class="ds-chip">{{ selectedFields.length }} campo(s) seleccionado(s)</span>
-      </template>
-      <template #actions>
-        <span class="lims-status-dot lims-status-dot-instrument" />
-        <div>
-          <p class="text-xs font-bold text-[var(--ds-text)]">
-            v{{ certificate.current_revision?.version || "1.0" }} actual
-          </p>
-          <p class="mt-0.5 text-xs font-semibold text-[var(--ds-text-muted)]">
-            {{ selectedFields.length }} campo(s) seleccionado(s)
-          </p>
-        </div>
+        <span class="ds-badge">{{ certificate.current_revision ? 'v' + certificate.current_revision.version : 'Original' }}</span>
       </template>
     </PageHeader>
 
-    <form
-      class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start"
-      @submit.prevent="submitForm"
-    >
-      <div class="space-y-6">
-        <section class="ds-panel overflow-hidden">
-          <div class="border-b border-[var(--ds-border)] px-5 py-4 sm:px-6">
-            <p class="ds-kicker">Classificação da mudanca</p>
-            <h2 class="ds-heading mt-2 text-lg">Motivo, norma e risco</h2>
-            <p class="ds-copy mt-1 text-sm"> Estes metadados sustentam a decisão e a aprovação da revisão. </p>
+    <form class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]" @submit.prevent="submit">
+      <div class="min-w-0 space-y-5">
+        <section class="ds-card space-y-4 p-4 sm:p-6">
+          <h2 class="pl-d3">Motivo da alteração</h2>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <BaseSelect id="change-type" v-model="form.change_type" label="Tipo de alteração" :error="form.errors.change_type" required>
+              <option v-if="!withdrawn" value="">Seleccionar tipo</option>
+              <option v-if="!withdrawn" value="UPDATED">Actualização</option>
+              <option v-if="!withdrawn" value="CORRECTED">Correcção</option>
+              <option v-if="certificate.validated_at" value="REISSUED">Reemissão</option>
+              <option v-if="certificate.validated_at && !withdrawn" value="WITHDRAWN">Retirada</option>
+            </BaseSelect>
+            <BaseSelect id="revision-risk" v-model="form.risk_assessment" label="Risco avaliado" :error="form.errors.risk_assessment" required>
+              <option value="">Seleccionar risco</option>
+              <option value="LOW">Baixo</option>
+              <option value="MEDIUM">Médio</option>
+              <option value="HIGH">Elevado</option>
+              <option value="CRITICAL">Crítico</option>
+            </BaseSelect>
           </div>
-
-          <div class="grid gap-5 px-5 py-5 sm:px-6 lg:grid-cols-2">
-            <div class="ds-field-group">
-              <label class="ds-field-label" for="change-type"> Tipo de alteração <span class="ds-field-required">*</span>
-              </label>
-              <BaseSelect
-                id="change-type"
-                v-model="form.change_type"
-                class="ds-field"
-                :aria-invalid="Boolean(form.errors.change_type)"
-                required
-              >
-                <option value="">Seleccionar tipo</option>
-                <option value="UPDATED">Atualizacao</option>
-                <option value="CORRECTED">Correcao</option>
-                <option value="REISSUED">Reemissao</option>
-                <option value="WITHDRAWN">Retirada</option>
-              </BaseSelect>
-              <p v-if="form.errors.change_type" class="ds-field-error">
-                {{ form.errors.change_type }}
-              </p>
-            </div>
-
-            <div class="ds-field-group">
-              <label class="ds-field-label" for="risk-assessment">
-                Avaliacao de risco <span class="ds-field-required">*</span>
-              </label>
-              <BaseSelect
-                id="risk-assessment"
-                v-model="form.risk_assessment"
-                class="ds-field"
-                :aria-invalid="Boolean(form.errors.risk_assessment)"
-                required
-              >
-                <option value="">Seleccionar nivel</option>
-                <option value="LOW">Baixo</option>
-                <option value="MEDIUM">Medio</option>
-                <option value="HIGH">Alto</option>
-                <option value="CRITICAL">Crítico</option>
-              </BaseSelect>
-              <p v-if="form.errors.risk_assessment" class="ds-field-error">
-                {{ form.errors.risk_assessment }}
-              </p>
-            </div>
-
-            <div class="ds-field-group">
-              <label class="ds-field-label" for="iso-section"> Secção ISO <span class="ds-field-required">*</span>
-              </label>
-              <div class="relative">
-                <DocumentMagnifyingGlassIcon class="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[var(--ds-text-soft)]" />
-                <BaseInput
-                  id="iso-section"
-                  v-model="form.iso_section"
-                  class="ds-field pl-10"
-                  :aria-invalid="Boolean(form.errors.iso_section)"
-                  placeholder="Ex.: 8.9.1"
-                  required
-                />
-              </div>
-              <p v-if="form.errors.iso_section" class="ds-field-error">
-                {{ form.errors.iso_section }}
-              </p>
-            </div>
-
-            <div class="ds-field-group lg:row-span-2">
-              <label class="ds-field-label" for="change-reason"> Justificação da alteração <span class="ds-field-required">*</span>
-              </label>
-              <textarea
-                id="change-reason"
-                v-model="form.change_reason"
-                class="ds-field min-h-36"
-                :aria-invalid="Boolean(form.errors.change_reason)"
-                placeholder="Descreva o problema, a decisão e o resultado esperado"
-                required
-              />
-              <div class="flex items-center justify-between gap-3">
-                <p class="ds-field-hint">Minimo de 10 caracteres.</p>
-                <p class="ds-field-hint font-mono">{{ form.change_reason.length }}/1000</p>
-              </div>
-              <p v-if="form.errors.change_reason" class="ds-field-error">
-                {{ form.errors.change_reason }}
-              </p>
-            </div>
-          </div>
+          <BaseTextarea id="revision-reason" v-model="form.change_reason" label="Justificação" placeholder="Indique o que muda e porquê." required minlength="10" maxlength="1000"
+            :error="form.errors.change_reason" :hint="'Mínimo de 10 caracteres. ' + form.change_reason.length + ' de 1000. O motivo acompanha a revisão no relatório.'" />
+          <BaseInput v-model="form.iso_section" label="Referência da norma ou procedimento" required maxlength="100" :error="form.errors.iso_section" />
         </section>
 
-        <section class="ds-panel overflow-hidden">
-          <div class="flex flex-col gap-3 border-b border-[var(--ds-border)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <div>
-              <p class="ds-kicker">Âmbito da revisão</p>
-              <h2 class="ds-heading mt-2 text-lg">Campos a actualizar</h2>
-              <p class="ds-copy mt-1 text-sm"> Apenas os campos seleccionados serão incluidos na nova versão. </p>
-            </div>
-            <span class="ds-chip">{{ selectedFields.length }} seleccionado(s)</span>
-          </div>
-
-          <div class="divide-y divide-[var(--ds-border)]">
-            <article
-              v-for="field in fieldDefinitions"
-              :key="field.name"
-              class="px-5 py-4 sm:px-6"
-            >
-              <div class="flex items-start gap-3">
-                <button
-                  type="button"
-                  role="checkbox"
-                  :aria-checked="selectedFields.includes(field.name)"
-                  :class="[
-                    'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ds-focus)]',
-                    selectedFields.includes(field.name)
-                      ? 'border-[rgb(var(--primary-700-rgb))] bg-[rgb(var(--primary-700-rgb))] text-white dark:border-[rgb(var(--primary-300-rgb))] dark:bg-[rgb(var(--primary-300-rgb))] dark:text-[rgb(var(--primary-950-rgb))]'
-                      : 'border-[var(--ds-border-strong)] bg-[var(--ds-panel-raised)]',
-                  ]"
-                  @click="toggleField(field.name)"
-                >
-                  <CheckIcon v-if="selectedFields.includes(field.name)" class="h-3.5 w-3.5" />
-                </button>
-
-                <div class="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    class="text-left text-sm font-bold text-[var(--ds-text)]"
-                    @click="toggleField(field.name)"
-                  >
-                    {{ field.label }}
-                  </button>
-                  <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">
-                    Campo: <span class="font-mono">{{ field.name }}</span>
-                  </p>
-
-                  <div v-if="selectedFields.includes(field.name)" class="mt-4">
-                    <BaseSelect
-                      v-if="field.type === 'select'"
-                      v-model="form.fields[field.name]"
-                      class="ds-field"
-                    >
-                      <option
-                        v-for="option in field.options"
-                        :key="option.value"
-                        :value="option.value"
-                      >
-                        {{ option.label }}
-                      </option>
-                    </BaseSelect>
-                    <textarea
-                      v-else-if="field.type === 'textarea' || field.type === 'json'"
-                      v-model="form.fields[field.name]"
-                      class="ds-field min-h-28 font-mono"
-                      :placeholder="field.placeholder"
-                    />
-                    <BaseInput
-                      v-else
-                      v-model="form.fields[field.name]"
-                      class="ds-field"
-                      :placeholder="field.placeholder"
-                    />
-                    <p v-if="form.errors[`fields.${field.name}`]" class="ds-field-error mt-2">
-                      {{ form.errors[`fields.${field.name}`] }}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </article>
-          </div>
-
-          <div v-if="!fieldDefinitions.length" class="ds-empty-state m-5 p-8 text-center">
-            <DocumentTextIcon class="mx-auto h-6 w-6 text-[var(--ds-text-soft)]" />
-            <p class="mt-2 text-sm font-semibold text-[var(--ds-text-muted)]"> Nenhum campo disponível para revisão. </p>
-          </div>
-
-          <p v-if="form.errors.fields" class="ds-field-error border-t border-[var(--ds-border)] px-5 py-3 sm:px-6">
-            {{ form.errors.fields }}
-          </p>
+        <section v-if="withdrawal" class="ds-card space-y-2 p-4 sm:p-6" role="status">
+          <h2 class="pl-d3 text-[var(--pl-bad)]">Suspender a entrega</h2>
+          <p class="text-sm">A retirada bloqueia o PDF, os envios pendentes e o acesso pelo portal. As cópias já distribuídas mantêm-se com os destinatários.</p>
         </section>
+        <section v-else class="ds-card">
+          <header class="space-y-1 p-4 sm:px-6">
+            <h2 class="pl-d3">Campos a alterar</h2>
+            <p class="text-sm text-[var(--pl-muted)]">A identificação da amostra, os resultados e a assinatura original ficam preservados.</p>
+          </header>
+          <div v-for="field in fieldDefinitions" :key="field.name" class="space-y-3 border-t border-[var(--pl-line)] p-4 sm:px-6">
+            <label :for="'include-field-' + field.name" class="flex cursor-pointer items-start gap-3">
+              <CheckboxInput :id="'include-field-' + field.name" :checked="field.name in form.fields" class="mt-1 shrink-0" @change="toggleField(field.name)" />
+              <span class="min-w-0">
+                <span class="block font-semibold">{{ field.label }}</span>
+                <span class="mt-1 block whitespace-pre-wrap text-sm wrap-anywhere text-[var(--pl-muted)]">{{ certificate[field.name] || 'Sem valor registado' }}</span>
+              </span>
+            </label>
+            <BaseTextarea v-if="field.name in form.fields" v-model="form.fields[field.name]" :aria-label="'Novo valor de ' + field.label"
+              :label="'Novo valor de ' + field.label" :maxlength="field.limit" :hint="field.hint" :error="form.errors['fields.' + field.name]" />
+          </div>
+        </section>
+        <div v-if="form.hasErrors" class="ds-field-error" role="alert">
+          <p v-for="(error, key) in form.errors" :key="key">{{ error }}</p>
+          <Link v-if="form.errors.context_lab_id || form.errors.expected_version" :href="returnUrl" class="underline">Ver versão em vigor</Link>
+        </div>
       </div>
 
-      <aside class="space-y-6 xl:sticky xl:top-24">
-        <section class="ds-command-surface overflow-hidden">
-          <div class="border-b border-[var(--ds-border)] px-5 py-4">
-            <p class="ds-kicker">Progresso</p>
-            <h2 class="ds-heading mt-2 text-base">Preparacao da revisão</h2>
-            <p class="ds-copy mt-1 text-xs">
-              {{ completedRequiredSteps }}/2 etapas obrigatórias concluídas </p>
-          </div>
-          <ol class="px-5 py-5">
-            <li
-              v-for="(step, index) in workflowSteps"
-              :key="step.label"
-              class="relative flex gap-3 pb-5 last:pb-0"
-            >
-              <div class="relative flex w-7 shrink-0 justify-center">
-                <span
-                  v-if="index !== workflowSteps.length - 1"
-                  class="absolute bottom-0 top-7 w-px bg-[var(--ds-border-strong)]"
-                />
-                <span
-                  :class="[
-                    'grid h-7 w-7 place-items-center rounded-full border text-xs font-bold',
-                    step.complete
-                      ? 'border-emerald-500 bg-emerald-500 text-white'
-                      : 'border-[var(--ds-border-strong)] bg-[var(--ds-panel-raised)] text-[var(--ds-text-muted)]',
-                  ]"
-                >
-                  <CheckIcon v-if="step.complete" class="h-4 w-4" />
-                  <span v-else>{{ index + 1 }}</span>
-                </span>
-              </div>
-              <div class="pt-1">
-                <p class="text-sm font-bold text-[var(--ds-text)]">{{ step.label }}</p>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">
-                  {{ step.optional ? "Opcional" : step.complete ? "Concluída" : "Pendente" }}
-                </p>
-              </div>
-            </li>
-          </ol>
-        </section>
-
-        <section class="ds-card p-5">
-          <div class="ds-field-group">
-            <label class="ds-field-label" for="approver">
-              Aprovador designado
-            </label>
-            <div class="relative">
-              <UserIcon class="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[var(--ds-text-soft)]" />
-              <BaseSelect
-                id="approver"
-                v-model="form.approved_by_id"
-                class="ds-field pl-10"
-                :aria-invalid="Boolean(form.errors.approved_by_id)"
-              >
-                <option value="">Sem aprovador designado</option>
-                <option
-                  v-for="approver in approvers"
-                  :key="approver.id"
-                  :value="approver.id"
-                >
-                  {{ approver.name }}
-                </option>
-              </BaseSelect>
-            </div>
-            <p class="ds-field-hint"> A designação pode ser concluída posteriormente, conforme o fluxo de aprovação. </p>
-            <p v-if="form.errors.approved_by_id" class="ds-field-error">
-              {{ form.errors.approved_by_id }}
-            </p>
-          </div>
-        </section>
-
-        <section class="lims-status-strip p-5">
-          <div class="flex items-start gap-3">
-            <span class="lims-status-dot lims-status-dot-hold mt-1" />
-            <div>
-              <h2 class="ds-heading text-sm">Impacto documental</h2>
-              <p class="ds-copy mt-1 text-xs"> A submissão cria uma nova versão imutável e actualiza os campos seleccionados do certificado. </p>
-            </div>
-          </div>
-        </section>
-
-        <div class="grid gap-2">
-          <button
-            type="submit"
-            class="ds-button ds-button-primary"
-            :disabled="!isReadyToSubmit"
-          >
-            <DocumentPlusIcon class="h-4 w-4" />
-            {{ form.processing ? "A criar..." : "Criar revisão" }}
-          </button>
-          <Link
-            :href="route('qualitycertificates.iso-revisions.index', certificate.id)"
-            class="ds-button ds-button-secondary"
-          >
-            Cancelar
-          </Link>
-        </div>
-
-        <div v-if="form.hasErrors" class="ds-empty-state p-4">
-          <div class="flex items-start gap-3">
-            <ExclamationTriangleIcon class="h-5 w-5 shrink-0 text-[var(--lims-critical)]" />
-            <p class="text-xs font-semibold text-[var(--ds-text-muted)]">
-              Reveja os campos assinalados antes de submeter.
-            </p>
-          </div>
+      <aside class="ds-card space-y-4 p-4 sm:p-5">
+        <h2 class="flex items-center gap-2 font-semibold"><FileCheck2 class="size-5" aria-hidden="true" />Antes de confirmar</h2>
+        <ol class="space-y-3 text-sm">
+          <li v-for="(step, index) in workflowSteps" :key="step.label" class="flex items-center gap-3">
+            <span class="grid size-6 place-items-center border border-[var(--pl-line)] text-xs" :class="{ 'bg-[var(--pl-ok)] text-[var(--pl-bg)]': step.done }">
+              <Check v-if="step.done" class="size-4" aria-label="Concluído" />
+              <template v-else>{{ index + 1 }}</template>
+            </span>
+            {{ step.label }}
+          </li>
+        </ol>
+        <div class="space-y-2 border-t border-[var(--pl-line)] pt-4 text-sm">
+          <p class="flex items-center gap-2 font-semibold"><ShieldCheck class="size-4" aria-hidden="true" />Responsável pela revisão</p>
+          <p class="wrap-anywhere">{{ actor.name }}</p>
+          <p class="text-[var(--pl-muted)]">Ao confirmar, regista a revisão em seu nome. A versão anterior permanece no histórico.</p>
         </div>
       </aside>
+      <NextStepBar>
+        {{ form.hasErrors ? Object.values(form.errors)[0] : workflowSteps.filter(step => step.done).length + ' de 3 etapas concluídas' }}
+        <template #actions>
+          <button type="button" class="ds-button ds-button-secondary" :disabled="form.processing" @click="form.isDirty ? discard = true : router.visit(returnUrl)">Cancelar</button>
+          <button class="ds-button" :class="withdrawal ? 'ds-button-danger' : 'ds-button-primary'" type="submit" :disabled="form.processing">
+            {{ form.processing ? 'A registar…' : withdrawal ? 'Confirmar retirada' : 'Confirmar revisão' }}
+          </button>
+        </template>
+      </NextStepBar>
     </form>
+    <ConfirmDialog v-if="discard" title="Descartar alterações?" description="As alterações desta revisão ainda não foram guardadas."
+      confirm="Descartar" cancel="Continuar a editar" @canceled="discard = false" @close="discard = false" @confirmed="router.visit(returnUrl)" />
   </div>
 </template>

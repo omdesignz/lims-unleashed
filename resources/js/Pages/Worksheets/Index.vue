@@ -173,7 +173,7 @@ function formatDate(date) {
             <BaseInput
               v-model="searchTerm"
               type="search"
-              class="ds-field min-h-10 pl-9"
+              class="ds-field min-h-10 pl-10"
               placeholder="Pesquisar nome, ID ou análise"
               aria-label="Pesquisar worksheets"
             />
@@ -184,7 +184,7 @@ function formatDate(date) {
               v-for="option in statusOptions"
               :key="option.value"
               type="button"
-              class="rounded-md px-2.5 py-1.5 text-xs font-bold transition"
+              class="rounded-md px-2 py-2 text-xs font-bold transition"
               :class="statusFilter === option.value
                 ? 'bg-[rgb(var(--primary-800-rgb))] text-white dark:bg-[rgb(var(--primary-300-rgb))] dark:text-[rgb(var(--primary-950-rgb))]'
                 : 'text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text)]'"
@@ -219,7 +219,7 @@ function formatDate(date) {
                 <p v-if="worksheet.deleted_at" class="ds-copy mt-1 text-xs">Arquivada</p>
               </td>
               <td class="px-4 py-4">
-                <span class="inline-flex rounded-full border px-2.5 py-1 text-xs font-bold" :class="statusClasses(worksheet.status)">
+                <span class="inline-flex rounded-full border px-2 py-1 text-xs font-bold" :class="statusClasses(worksheet.status)">
                   {{ worksheet.statusLabel }}
                 </span>
               </td>
@@ -232,7 +232,7 @@ function formatDate(date) {
                 {{ worksheet.generatedFrom === "analysis_scope" ? "Análise controlada" : "Manual" }}
               </td>
               <td class="ds-table-cell px-4 py-4">
-                <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span class="inline-flex items-center gap-2 whitespace-nowrap">
                   <ClockIcon class="h-4 w-4 text-[var(--ds-text-soft)]" />
                   {{ formatDate(worksheet.updated_at) }}
                 </span>

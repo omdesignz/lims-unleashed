@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToPrivateProposal;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class VAPProposalItem extends Model
@@ -58,7 +60,14 @@ class VAPProposalItem extends Model
         'deleted_at' => 'datetime',
     ];
 
-    // Relationships
+    /** @return Attribute<string|null, string|null> */
+    protected function itemableType(): Attribute
+    {
+        $alias = static fn (?string $type): ?string => $type === null ? null : Relation::getMorphAlias($type);
+
+        return Attribute::make(get: $alias, set: $alias);
+    }
+
     public function proposal(): BelongsTo
     {
         return $this->belongsTo(VAPProposal::class, 'proposal_id');

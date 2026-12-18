@@ -5,29 +5,28 @@
         <button
           type="button"
           class="ds-button ds-button-primary shrink-0"
-          :disabled="unreadCount === 0 || isBulkProcessing"
-          @click="markAllAsRead"
+          :disabled="unreadNotificationCount === 0 || !!notificationChange"
+          @click="changeNotifications(route('notifications.read-all'))"
         >
-          <ArrowPathIcon v-if="isBulkProcessing" class="h-4 w-4 animate-spin" />
+          <ArrowPathIcon v-if="notificationChange === route('notifications.read-all')" class="h-4 w-4 animate-spin" />
           <CheckIcon v-else class="h-4 w-4" />
           Marcar todas como lidas
         </button>
       </template>
     </PageHeader>
 
-    <dl class="pl-cells">
-      <div class="pl-cell">
-        <dt class="pl-k pl-muted">Total registado</dt>
+    <dl class="grid grid-cols-3 divide-x divide-[var(--pl-line)] border border-[var(--pl-line)]" aria-label="Resumo da caixa">
+      <div class="grid min-w-0 gap-2 p-3 sm:px-4">
+        <dt class="pl-k pl-muted">Total</dt>
         <dd class="pl-cell-value">{{ totalNotifications }}</dd>
       </div>
-      <div class="pl-cell">
-        <dt class="pl-k pl-muted">Não lidas nesta página</dt>
-        <dd class="pl-cell-text"><span class="text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-300">{{ unreadCount }}</span>
-            <span class="text-xs font-semibold text-[var(--ds-text-soft)]">de {{ notifications.length }}</span></dd>
+      <div class="grid min-w-0 gap-2 p-3 sm:px-4">
+        <dt class="pl-k pl-muted">Por ler</dt>
+        <dd class="pl-cell-value" :class="{ 'text-[var(--pl-accent-text)]': unreadNotificationCount }">{{ unreadNotificationCount }}</dd>
       </div>
-      <div class="pl-cell">
-        <dt class="pl-k pl-muted">Recebidas hoje</dt>
-        <dd class="pl-cell-value">{{ todayCount }}</dd>
+      <div class="grid min-w-0 gap-2 p-3 sm:px-4">
+        <dt class="pl-k pl-muted">Lidas</dt>
+        <dd class="pl-cell-value">{{ totalRead }}</dd>
       </div>
     </dl>
 
@@ -35,38 +34,37 @@
       <div class="min-w-0 space-y-4">
         <section class="ds-command-surface overflow-hidden">
           <div class="border-b border-[var(--ds-border)] p-4 sm:p-5">
-            <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-              <div class="flex min-w-0 gap-1 overflow-x-auto" aria-label="Filtrar notificações">
+            <p v-if="pagination.last_page > 1" class="pl-k pl-muted mb-3">Filtrar nesta página</p>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="grid w-full min-w-0 grid-cols-6 gap-1 sm:flex sm:w-auto sm:flex-wrap" role="group" aria-label="Filtrar notificações nesta página">
                 <button
                   v-for="filter in filters"
                   :key="filter.id"
                   type="button"
-                  class="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-xs font-bold transition-colors"
-                  :class="activeFilter === filter.id
-                    ? 'bg-[rgb(var(--primary-700-rgb))] text-white'
-                    : 'text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text)]'"
+                  class="inline-flex min-h-10 items-center justify-center gap-1 px-1 text-xs font-bold sm:gap-2 sm:px-3"
+                  :class="[
+                    ['today', 'important'].includes(filter.id) ? 'col-span-3' : 'col-span-2',
+                    activeFilter === filter.id ? 'bg-[var(--pl-accent)] text-[var(--pl-accent-ink)]' : 'text-[var(--pl-muted)] hover:bg-[var(--pl-layer)] hover:text-[var(--pl-fg)]',
+                  ]"
                   :aria-pressed="activeFilter === filter.id"
                   @click="activeFilter = filter.id"
                 >
-                  <component :is="filter.icon" class="h-4 w-4" />
+                  <component :is="filter.icon" class="hidden h-4 w-4 sm:block" aria-hidden="true" />
                   {{ filter.label }}
-                  <span
-                    class="rounded-md px-1.5 py-0.5 tabular-nums"
-                    :class="activeFilter === filter.id ? 'bg-[rgb(255_255_255/0.15)] text-white' : 'bg-[var(--ds-panel-subtle)] text-[var(--ds-text-soft)]'"
-                  >
+                  <span class="min-w-5 px-1 py-1 tabular-nums" :class="{ 'bg-[var(--pl-layer)]': activeFilter !== filter.id }">
                     {{ filter.count }}
                   </span>
                 </button>
               </div>
 
-              <label class="relative block w-full xl:w-72">
+              <label class="relative block min-w-0 flex-[1_1_16rem]">
                 <span class="sr-only">Pesquisar notificações</span>
                 <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" />
                 <BaseInput
                   v-model="searchQuery"
                   type="search"
-                  class="ds-field h-10 pl-9"
-                  placeholder="Título, mensagem ou remetente" />
+                  class="ds-field h-10 pl-10"
+                  :placeholder="pagination.last_page > 1 ? 'Pesquisar nesta página' : 'Título, mensagem ou remetente'" />
               </label>
             </div>
           </div>
@@ -79,7 +77,7 @@
               :class="!notification.read_at ? 'bg-[rgb(var(--primary-50-rgb)/0.42)] dark:bg-[rgb(var(--primary-400-rgb)/0.06)]' : ''"
             >
               <div
-                class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border"
+                class="hidden h-9 w-9 shrink-0 place-items-center border sm:grid"
                 :class="notificationType(notification).iconClass"
               >
                 <component :is="notificationType(notification).icon" class="h-4.5 w-4.5" />
@@ -87,26 +85,26 @@
 
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <h2 class="truncate text-sm font-bold text-[var(--ds-text)]">
+                  <h2 class="min-w-0 text-sm font-bold wrap-anywhere text-[var(--ds-text)]">
                     {{ notificationTitle(notification) }}
                   </h2>
-                  <span v-if="!notification.read_at" class="inline-flex items-center gap-1 text-[0.7rem] font-bold uppercase text-amber-700 dark:text-amber-300">
+                  <span v-if="!notification.read_at" class="inline-flex items-center gap-1 text-xs font-bold uppercase text-amber-700 dark:text-amber-300">
                     <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
                     Nova
                   </span>
-                  <span class="rounded-md border px-1.5 py-0.5 text-[0.68rem] font-bold uppercase" :class="notificationType(notification).badgeClass">
+                  <span class="rounded-md border px-2 py-1 text-xs font-bold uppercase" :class="notificationType(notification).badgeClass">
                     {{ notificationType(notification).label }}
                   </span>
                 </div>
-                <p class="mt-1 line-clamp-2 text-sm leading-6 text-[var(--ds-text-muted)]">
+                <p class="mt-1 text-sm leading-6 wrap-anywhere whitespace-pre-line text-[var(--ds-text-muted)]">
                   {{ notificationMessage(notification) }}
                 </p>
                 <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-[var(--ds-text-soft)]">
-                  <span class="inline-flex items-center gap-1.5">
+                  <span class="inline-flex items-center gap-2">
                     <ClockIcon class="h-3.5 w-3.5" />
                     <time :datetime="notification.created_at">{{ formatRelativeTime(notification.created_at) }}</time>
                   </span>
-                  <span v-if="notificationSender(notification)" class="inline-flex min-w-0 items-center gap-1.5">
+                  <span v-if="notificationSender(notification)" class="inline-flex min-w-0 items-center gap-2">
                     <UserIcon class="h-3.5 w-3.5 shrink-0" />
                     <span class="truncate">{{ notificationSender(notification) }}</span>
                   </span>
@@ -115,11 +113,11 @@
 
               <div class="flex items-center gap-1 sm:justify-self-end">
                 <button
-                  v-if="getNotificationTargetUrl(notification)"
+                  v-if="notificationTarget(notification.data)"
                   type="button"
                   class="ds-icon-button"
                   :title="notificationTargetLabel(notification)"
-                  :disabled="processingId === notification.id"
+                  :disabled="!!notificationChange"
                   @click="openNotificationTarget(notification)"
                 >
                   <ArrowTopRightOnSquareIcon class="h-4 w-4" />
@@ -128,10 +126,10 @@
                   type="button"
                   class="ds-icon-button"
                   :title="notification.read_at ? 'Marcar como não lida' : 'Marcar como lida'"
-                  :disabled="processingId === notification.id"
-                  @click="notification.read_at ? markAsUnread(notification) : markAsRead(notification)"
+                  :disabled="!!notificationChange"
+                  @click="changeNotifications(route(notification.read_at ? 'notifications.unread' : 'notifications.read', notification.id), { id: notification.id })"
                 >
-                  <ArrowPathIcon v-if="processingId === notification.id" class="h-4 w-4 animate-spin" />
+                  <ArrowPathIcon v-if="notificationChange === notification.id" class="h-4 w-4 animate-spin" />
                   <EnvelopeIcon v-else-if="notification.read_at" class="h-4 w-4" />
                   <EnvelopeOpenIcon v-else class="h-4 w-4" />
                 </button>
@@ -139,7 +137,7 @@
                   type="button"
                   class="ds-icon-button hover:!text-red-600"
                   title="Apagar notificação"
-                  :disabled="processingId === notification.id"
+                  :disabled="!!notificationChange"
                   @click="requestConfirmation('delete', notification)"
                 >
                   <TrashIcon class="h-4 w-4" />
@@ -190,13 +188,13 @@
 
         <section class="ds-command-surface p-4">
           <p class="ds-kicker">Gestão</p>
-          <h2 class="ds-heading mt-2 text-sm">Higiene da caixa</h2>
-          <p class="ds-copy mt-1 text-xs">Remova registos concluídos sem afetar os alertas ainda por tratar.</p>
+          <h2 class="ds-heading mt-2 text-sm">Limpar notificações</h2>
+          <p class="ds-copy mt-1 text-xs">Estas acções aplicam-se a todas as páginas da caixa.</p>
           <div class="mt-4 grid gap-2">
             <button
               type="button"
               class="ds-button ds-button-secondary w-full justify-start"
-              :disabled="readCount === 0 || isBulkProcessing"
+              :disabled="totalRead === 0 || !!notificationChange"
               @click="requestConfirmation('clearRead')"
             >
               <ArchiveBoxXMarkIcon class="h-4 w-4" />
@@ -205,7 +203,7 @@
             <button
               type="button"
               class="ds-button w-full justify-start border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300"
-              :disabled="notifications.length === 0 || isBulkProcessing"
+              :disabled="totalNotifications === 0 || !!notificationChange"
               @click="requestConfirmation('clearAll')"
             >
               <TrashIcon class="h-4 w-4" />
@@ -228,7 +226,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref } from 'vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import { router } from '@inertiajs/vue3'
 import {
@@ -254,6 +252,8 @@ import {
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import Pagination from '@/Components/pagination.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
+import { planoShellKey } from '@/Support/planoShell'
+import { notificationTarget } from '@/lib/notificationInbox'
 
 defineOptions({ layout: Layout })
 
@@ -276,18 +276,15 @@ const props = defineProps({
   },
 })
 
-const notifications = ref([...props.notifications])
+const { liveInbox, unreadNotificationCount, notificationChange, changeNotifications } = inject(planoShellKey)
+const pagination = computed(() => liveInbox.value ?? props.pagination)
+const notifications = computed(() => liveInbox.value?.data ?? props.notifications)
 const activeFilter = ref('all')
 const searchQuery = ref('')
-const processingId = ref(null)
-const isBulkProcessing = ref(false)
 const pendingConfirmation = ref(null)
 
-watch(() => props.notifications, (value) => {
-  notifications.value = [...value]
-}, { deep: true })
-
-const totalNotifications = computed(() => props.pagination.total ?? notifications.value.length)
+const totalNotifications = computed(() => pagination.value.total ?? notifications.value.length)
+const totalRead = computed(() => Math.max(0, totalNotifications.value - unreadNotificationCount.value))
 const unreadCount = computed(() => notifications.value.filter((notification) => !notification.read_at).length)
 const readCount = computed(() => notifications.value.filter((notification) => notification.read_at).length)
 const todayCount = computed(() => {
@@ -296,13 +293,12 @@ const todayCount = computed(() => {
   return notifications.value.filter((notification) => new Date(notification.created_at).toDateString() === today).length
 })
 
-const importantCount = computed(() => notifications.value.filter((notification) => (
-  notification.data?.priority === 'high' || notification.data?.type === 'alert'
-)).length)
+const isImportant = ({ data }) => ['urgent', 'high'].includes(data?.priority) || data?.type === 'alert'
+const importantCount = computed(() => notifications.value.filter(isImportant).length)
 
 const filters = computed(() => [
   { id: 'all', label: 'Todas', icon: BellIcon, count: notifications.value.length },
-  { id: 'unread', label: 'Não lidas', icon: BellAlertIcon, count: unreadCount.value },
+  { id: 'unread', label: 'Por ler', icon: BellAlertIcon, count: unreadCount.value },
   { id: 'read', label: 'Lidas', icon: CheckCircleIcon, count: readCount.value },
   { id: 'today', label: 'Hoje', icon: ClockIcon, count: todayCount.value },
   { id: 'important', label: 'Críticas', icon: ExclamationTriangleIcon, count: importantCount.value },
@@ -319,7 +315,7 @@ const filteredNotifications = computed(() => {
     const today = new Date().toDateString()
     records = records.filter((notification) => new Date(notification.created_at).toDateString() === today)
   } else if (activeFilter.value === 'important') {
-    records = records.filter((notification) => notification.data?.priority === 'high' || notification.data?.type === 'alert')
+    records = records.filter(isImportant)
   }
 
   const query = searchQuery.value.trim().toLocaleLowerCase('pt-PT')
@@ -468,7 +464,7 @@ function notificationSender(notification) {
     return String(sender.name || sender.email || '')
   }
 
-  return sender ? String(sender) : ''
+  return String(sender ?? notification.data?.sender_name ?? '')
 }
 
 function formatRelativeTime(dateString) {
@@ -490,15 +486,8 @@ function formatRelativeTime(dateString) {
   }).format(new Date(dateString))
 }
 
-function getNotificationTargetUrl(notification) {
-  return notification.data?.need_url
-    || notification.data?.analysis_url
-    || notification.data?.collection_url
-    || notification.data?.worksheet_url
-    || null
-}
-
 function notificationTargetLabel(notification) {
+  if (notification.data?.action_label) return notification.data.action_label
   if (notification.data?.need_url) return 'Abrir necessidade'
   if (notification.data?.analysis_url) return 'Abrir análise'
   if (notification.data?.collection_url) return 'Abrir colheita'
@@ -507,64 +496,12 @@ function notificationTargetLabel(notification) {
   return 'Abrir registo relacionado'
 }
 
-function markAsRead(notification, afterSuccess = null) {
-  if (notification.read_at) {
-    afterSuccess?.()
-    return
-  }
+function openNotificationTarget({ data, id, read_at }) {
+  const url = notificationTarget(data)
+  if (!url) return
+  if (read_at) return router.visit(url)
 
-  processingId.value = notification.id
-  router.post(route('notifications.read', { notification: notification.id }), {}, {
-    preserveScroll: true,
-    onSuccess: () => {
-      notification.read_at = new Date().toISOString()
-      afterSuccess?.()
-    },
-    onFinish: () => {
-      processingId.value = null
-    },
-  })
-}
-
-function markAsUnread(notification) {
-  if (!notification.read_at) return
-
-  processingId.value = notification.id
-  router.post(route('notifications.unread', { notification: notification.id }), {}, {
-    preserveScroll: true,
-    onSuccess: () => {
-      notification.read_at = null
-    },
-    onFinish: () => {
-      processingId.value = null
-    },
-  })
-}
-
-function markAllAsRead() {
-  if (unreadCount.value === 0) return
-
-  isBulkProcessing.value = true
-  router.post(route('notifications.read-all'), {}, {
-    preserveScroll: true,
-    onSuccess: () => {
-      const readAt = new Date().toISOString()
-      notifications.value.forEach((notification) => {
-        notification.read_at = notification.read_at || readAt
-      })
-    },
-    onFinish: () => {
-      isBulkProcessing.value = false
-    },
-  })
-}
-
-function openNotificationTarget(notification) {
-  const targetUrl = getNotificationTargetUrl(notification)
-
-  if (!targetUrl) return
-
-  markAsRead(notification, () => router.visit(targetUrl))
+  changeNotifications(route('notifications.read', id), { id, onSuccess: () => router.visit(url) })
 }
 
 function requestConfirmation(action, notification = null) {
@@ -572,59 +509,16 @@ function requestConfirmation(action, notification = null) {
 }
 
 function performConfirmedAction() {
-  const pending = pendingConfirmation.value
+  const { action, notification } = pendingConfirmation.value
   pendingConfirmation.value = null
 
-  if (pending.action === 'delete') {
-    deleteNotification(pending.notification)
-  } else if (pending.action === 'clearRead') {
-    clearReadNotifications()
-  } else {
-    clearAllNotifications()
+  if (action === 'delete') {
+    changeNotifications(route('notifications.delete', notification.id), { method: 'delete', id: notification.id })
+  } else if (action === 'clearRead' && totalRead.value) {
+    changeNotifications(route('notifications.clear-read'), { method: 'delete' })
+  } else if (action === 'clearAll' && totalNotifications.value) {
+    changeNotifications(route('notifications.clear-all'), { method: 'delete' })
   }
-}
-
-function deleteNotification(notification) {
-  processingId.value = notification.id
-  router.delete(route('notifications.delete', { notification: notification.id }), {
-    preserveScroll: true,
-    onSuccess: () => {
-      notifications.value = notifications.value.filter((record) => record.id !== notification.id)
-    },
-    onFinish: () => {
-      processingId.value = null
-    },
-  })
-}
-
-function clearReadNotifications() {
-  if (readCount.value === 0) return
-
-  isBulkProcessing.value = true
-  router.delete(route('notifications.clear-read'), {
-    preserveScroll: true,
-    onSuccess: () => {
-      notifications.value = notifications.value.filter((notification) => !notification.read_at)
-    },
-    onFinish: () => {
-      isBulkProcessing.value = false
-    },
-  })
-}
-
-function clearAllNotifications() {
-  if (notifications.value.length === 0) return
-
-  isBulkProcessing.value = true
-  router.delete(route('notifications.clear-all'), {
-    preserveScroll: true,
-    onSuccess: () => {
-      notifications.value = []
-    },
-    onFinish: () => {
-      isBulkProcessing.value = false
-    },
-  })
 }
 
 function resetFilters() {

@@ -88,7 +88,8 @@ test('correction submission is single-record, dirty-only, and busy guarded', () 
 
 test('correction identity is read-only and owner search uses only supplied local operators', () => {
   for (const id of ['collection-customer', 'collection-site', 'sample-product']) {
-    assert.match(formSource, new RegExp(`<BaseInput id="${id}"[^>]*readonly`));
+    assert.match(formSource, new RegExp(`<output id="${id}"[^>]*wrap-anywhere`));
+    assert.doesNotMatch(formSource, new RegExp(`<(?:BaseInput|input|Combobox)[^>]+id="${id}"`));
   }
   assert.doesNotMatch(formSource, /\/customers\/getCustomer|\/warehouses\/getWarehouse|\/products\/getProduct|\/users\/getUser/);
   const load = new Function('query', 'setOptions', 'props', functionBody(formSource, 'loadUsers'));
@@ -146,7 +147,7 @@ test('both correction modes render every traceability field from the single-reco
     for (const [field, value] of Object.entries({ lot: 'DEMO-LOT', bl: 'DEMO-BL', du_no: 'DEMO-DU', term_no: 'DEMO-TERM', container_no: 'DEMO-CONTAINER' })) {
       assert.match(html, new RegExp(`<input[^>]*id="sample-${field}"[^>]*value="${value}"`), kind);
     }
-    assert.match(html, /id="collection-customer"[^>]*readonly[^>]*value="Demo customer"/);
+    assert.match(html, /<output id="collection-customer"[^>]*>Demo customer<\/output>/);
     assert.match(html, /Guardar alterações/);
   }
 });

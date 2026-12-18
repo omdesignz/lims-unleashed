@@ -12,58 +12,50 @@
       <span v-if="required" class="ds-field-required" aria-hidden="true">*</span>
     </ListboxLabel>
 
-    <div class="relative" :class="label ? 'mt-1.5' : ''">
+    <div class="relative min-w-0">
       <ListboxButton
+        ref="control"
         v-bind="controlAttrs"
         :id="controlId"
         class="ds-combobox-control group flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm focus:outline-none"
         :class="attrs.class"
-        :data-invalid="Boolean(error)"
+        :data-invalid="invalid"
         :data-disabled="disabled"
-        :aria-invalid="Boolean(error)"
-        :aria-describedby="describedBy"
+        :aria-invalid="invalid"
+        :aria-describedby="[attrs['aria-describedby'], describedBy].filter(Boolean).join(' ') || undefined"
       >
-        <span class="block min-w-0 flex-1 truncate" :class="hasSelection ? 'text-[var(--ds-text)]' : 'text-[var(--ds-text-soft)]'">
+        <span class="block min-w-0 flex-1 wrap-anywhere whitespace-normal py-2" :class="hasSelection ? 'text-[var(--ds-text)]' : 'text-[var(--ds-text-soft)]'">
           {{ selectionLabel }}
         </span>
         <ChevronUpDownIcon class="h-4 w-4 shrink-0 text-[var(--ds-text-soft)] transition group-hover:text-[var(--ds-text-muted)]" aria-hidden="true" />
       </ListboxButton>
 
-      <transition
-        enter-active-class="transition duration-100 ease-out"
-        enter-from-class="scale-[0.97] opacity-0"
-        enter-to-class="scale-100 opacity-100"
-        leave-active-class="transition duration-100 ease-out"
-        leave-from-class="scale-100 opacity-100"
-        leave-to-class="scale-[0.97] opacity-0"
-      >
-        <ListboxOptions class="ds-floating-panel absolute z-50 mt-1.5 max-h-72 w-full min-w-52 origin-top overflow-auto p-1.5 text-sm focus:outline-none">
-          <li v-if="!normalizedOptions.length" class="px-3 py-3 text-sm text-[var(--ds-text-soft)]">
-            {{ emptyText }}
-          </li>
-          <ListboxOption
-            v-for="option in normalizedOptions"
-            :key="option.key"
-            v-slot="{ active, selected }"
-            as="template"
-            :value="option"
-            :disabled="option.disabled"
+      <ListboxOptions v-field-options="control" class="ds-floating-panel ds-field-options">
+        <li v-if="!normalizedOptions.length" class="px-3 py-3 text-sm text-[var(--ds-text-soft)]">
+          {{ emptyText }}
+        </li>
+        <ListboxOption
+          v-for="option in normalizedOptions"
+          :key="option.key"
+          v-slot="{ active, selected }"
+          as="template"
+          :value="option"
+          :disabled="option.disabled"
+        >
+          <li
+            class="ds-option ds-option-compact"
+            :class="[
+              active ? 'ds-option-active' : '',
+              option.disabled ? 'cursor-not-allowed opacity-50' : '',
+            ]"
           >
-            <li
-              class="ds-option ds-option-compact"
-              :class="[
-                active ? 'ds-option-active' : '',
-                option.disabled ? 'cursor-not-allowed opacity-50' : '',
-              ]"
-            >
-              <span class="block min-w-0 flex-1 truncate" :class="selected ? 'font-medium' : ''">
-                {{ option.label }}
-              </span>
-              <CheckIcon v-if="selected" class="h-4 w-4 shrink-0 text-[rgb(var(--primary-700-rgb))]" aria-hidden="true" />
-            </li>
-          </ListboxOption>
-        </ListboxOptions>
-      </transition>
+            <span class="block min-w-0 flex-1 wrap-anywhere whitespace-normal py-2" :class="selected ? 'font-medium' : ''">
+              {{ option.label }}
+            </span>
+            <CheckIcon v-if="selected" class="h-4 w-4 shrink-0 text-[rgb(var(--primary-700-rgb))]" aria-hidden="true" />
+          </li>
+        </ListboxOption>
+      </ListboxOptions>
     </div>
 
     <input
@@ -82,7 +74,8 @@
 <script setup>
 import { Check as CheckIcon, ChevronsUpDown as ChevronUpDownIcon } from '@lucide/vue'
 import { Listbox, ListboxButton, ListboxLabel, ListboxOption, ListboxOptions } from '@headlessui/vue'
-import { Fragment, computed, useAttrs, useId, useSlots } from 'vue'
+import { computed, ref, useAttrs, useId, useSlots } from 'vue'
+import { vFieldOptions } from '@/Support/fieldOptions'
 
 defineOptions({
   inheritAttrs: false,
@@ -91,6 +84,7 @@ defineOptions({
 const attrs = useAttrs()
 const slots = useSlots()
 const generatedId = useId()
+const control = ref(null)
 
 const props = defineProps({
   modelValue: {
@@ -144,16 +138,24 @@ const emit = defineEmits(['update:modelValue', 'change'])
 const controlId = computed(() => attrs.id || attrs.name || `field-${generatedId}`)
 const hintId = computed(() => `${controlId.value}-hint`)
 const errorId = computed(() => `${controlId.value}-error`)
+const invalid = computed(() => Boolean(props.error) || String(attrs['aria-invalid']) === 'true')
 const describedBy = computed(() => props.error ? errorId.value : (props.hint ? hintId.value : undefined))
-const controlAttrs = computed(() => Object.fromEntries(
-  Object.entries(attrs).filter(([key]) => !['class', 'id', 'name'].includes(key)),
-))
+const controlAttrs = computed(() => {
+  const { class: classes, id, name, 'aria-label': label, 'aria-labelledby': labelledBy, ...control } = attrs
+  if (labelledBy) {
+    control['aria-labelledby'] = `${labelledBy} ${controlId.value}`
+  } else if (label && !props.label) {
+    control['aria-label'] = `${label} · ${selectionLabel.value}`
+  }
+  return control
+})
 
-const slotOptions = computed(() => extractOptions(slots.default?.() ?? []))
 const normalizedOptions = computed(() => {
-  const source = props.options.length ? props.options : slotOptions.value
+  if (!props.options.length) {
+    return extractOptions(slots.default?.() ?? [])
+  }
 
-  return source.map((option, index) => {
+  return props.options.map((option, index) => {
     if (option && typeof option === 'object' && Object.prototype.hasOwnProperty.call(option, 'value')) {
       return {
         key: option.key ?? `${String(option.value)}-${index}`,
@@ -191,31 +193,25 @@ const selectionLabel = computed(() => {
   return selectedOptions.value?.label || props.placeholder
 })
 
-function extractOptions(nodes) {
+function extractOptions(nodes, groupDisabled = false) {
   return nodes.flatMap((node, index) => {
     if (!node) {
       return []
     }
 
-    if (node.type === Fragment || Array.isArray(node.children)) {
-      const nestedOptions = extractOptions(Array.isArray(node.children) ? node.children : [])
-
-      if (node.type !== 'option') {
-        return nestedOptions
-      }
-    }
-
+    const disabled = groupDisabled || node.props?.disabled === '' || Boolean(node.props?.disabled)
     if (node.type !== 'option') {
-      return []
+      return Array.isArray(node.children) ? extractOptions(node.children, disabled) : []
     }
 
     const label = vnodeText(node.children)
+    const value = Object.hasOwn(node.props ?? {}, 'value') ? node.props.value : label
 
     return [{
-      key: node.key ?? `${String(node.props?.value ?? label)}-${index}`,
-      value: node.props?.value ?? label,
+      key: node.key ?? `${String(value)}-${index}`,
+      value,
       label,
-      disabled: Boolean(node.props?.disabled),
+      disabled,
     }]
   })
 }
@@ -263,7 +259,7 @@ function normalizeValue(value) {
 function updateValue(selection) {
   const value = props.multiple
     ? selection.map((option) => normalizeValue(option.value))
-    : normalizeValue(selection?.value ?? '')
+    : normalizeValue(selection ? selection.value : '')
 
   emit('update:modelValue', value)
   emit('change', { target: { value } })

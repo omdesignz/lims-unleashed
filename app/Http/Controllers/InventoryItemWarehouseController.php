@@ -78,11 +78,7 @@ class InventoryItemWarehouseController extends Controller
         abort_if(! auth()->user()->can('add_iwarehouses'), 403, '');
         $this->laboratoryAccess->activeLabId();
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('InventoryItemWarehouses/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -120,10 +116,7 @@ class InventoryItemWarehouseController extends Controller
         $record = InventoryItemWarehouse::query()
             ->where('lab_id', $this->laboratoryAccess->activeLabId())->findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('InventoryItemWarehouses/Edit', [
-            'record' => InventoryItemWarehouseResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', InventoryItemWarehouseResource::make($record));
     }
 
     /**

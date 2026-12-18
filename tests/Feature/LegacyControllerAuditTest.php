@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Country;
 use App\Models\InventoryItem;
 use App\Models\ItemCategory;
 use App\Models\Role;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Models\VAPLab;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class LegacyControllerAuditTest extends TestCase
@@ -24,6 +26,30 @@ class LegacyControllerAuditTest extends TestCase
         $this->withSession(['active_lab_id' => $lab->id]);
 
         return $admin;
+    }
+
+    public function test_faq_answers_expose_a_named_parent_column_for_the_shared_table(): void
+    {
+        $this->actingAs($this->verifiedAdmin())->get(route('faqanswers.index'))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->component('FAQAnswers/Index')
+            ->where('fields.1.name', trans('gestlab.general.labels.faq_answers.faq_id'))
+            ->where('fields.1.value', 'faq'));
+    }
+
+    public function test_catalogue_links_open_the_correct_panel_and_respect_permissions(): void
+    {
+        $country = Country::create(['name' => 'Exemplo', 'code' => 'ZZ', 'phone_code' => '+999']);
+        $admin = $this->verifiedAdmin();
+        $this->actingAs($admin)->get(route('countries.create'))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Countries/Index')->where('openCreate', true)->has('record.data'));
+        $this->actingAs($admin)->get(route('countries.edit', $country))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Countries/Index')->where('initialRecord.data.id', $country->id)
+            ->where('initialRecord.data.phone_code', '+999')->has('record.data'));
+        $viewer = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+        $this->actingAs($viewer)->get(route('countries.create'))->assertForbidden();
+        $this->actingAs($viewer)->get(route('countries.edit', $country))->assertForbidden();
     }
 
     public function test_verified_admin_can_open_legacy_master_data_pages(): void

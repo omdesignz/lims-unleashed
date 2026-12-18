@@ -8,6 +8,7 @@ import Layout from "@/Shared/Layouts/Layout.vue";
 import { Link, router } from "@inertiajs/vue3";
 import {
   Eye as EyeIcon,
+  FileUp,
   Plus as PlusIcon,
 } from "@lucide/vue";
 import { trans } from "laravel-vue-i18n";
@@ -28,6 +29,7 @@ const { hasPermission } = usePermission();
 const selectedAction = ref(null);
 const showActionConfirmation = ref(false);
 const isSubmitting = ref(false);
+const showImport = ref(false);
 
 const pageRecords = computed(() => props.record?.data || []);
 
@@ -80,9 +82,18 @@ function executeBulkAction() {
 <template>
   <div class="pl-page space-y-6">
     <PageHeader :title="$t('gestlab.general.labels.occurrences.page_title')" lede="Registo, triagem e acompanhamento de desvios, reclamações e não conformidades.">
-      <template #actions>
+      <template v-if="hasPermission('add_occurrences')" #actions>
+        <button
+          type="button"
+          class="ds-button ds-button-secondary"
+          aria-controls="occurrence-import"
+          :aria-expanded="showImport"
+          @click="showImport = !showImport"
+        >
+          <FileUp class="h-4 w-4" aria-hidden="true" />
+          {{ showImport ? 'Fechar importação' : 'Importar CSV' }}
+        </button>
         <Link
-          v-if="hasPermission('add_occurrences')"
           :href="route('occurrences.create')"
           class="ds-button ds-button-primary whitespace-nowrap"
         >
@@ -92,9 +103,10 @@ function executeBulkAction() {
       </template>
     </PageHeader>
 
-    <OccurrenceImportForm v-if="hasPermission('add_occurrences')" />
+    <OccurrenceImportForm v-if="hasPermission('add_occurrences')" v-show="showImport" id="occurrence-import" />
 
     <RecordsTable
+      date-filter
       :record="record"
       :model="model"
       :abilities="abilities"
@@ -103,7 +115,6 @@ function executeBulkAction() {
       :query="query"
       :actions="actions"
       :create-action="false"
-      :filter-options="[{ id: null, label: 'gestlab.filter.filter' }, { id: 'trashed', label: 'gestlab.filter.excluded' }]"
       :action-methods="{ delete: 'post', restore: 'post' }"
       :action-processing="isSubmitting"
       @execute-action="requestBulkAction"

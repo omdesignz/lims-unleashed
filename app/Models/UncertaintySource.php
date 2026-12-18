@@ -2,14 +2,28 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsQualityHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\SoftDeletes;
-use LogicException;
 
 class UncertaintySource extends Model
 {
-    use SoftDeletes;
+    use KeepsQualityHistory;
+
+    public const MANAGE = 'manage_uncertainty_sources';
+
+    public const READ = ['view_parameters', self::MANAGE];
+
+    public const LOG = 'quality_uncertainty_sources';
+
+    public const TYPES = [
+        'equipment' => 'Equipamento',
+        'method' => 'Método',
+        'environment' => 'Ambiente',
+        'sampling' => 'Amostragem',
+        'personnel' => 'Pessoal',
+        'reference_material' => 'Material de referência',
+    ];
 
     protected $fillable = [
         'lab_id',
@@ -30,20 +44,6 @@ class UncertaintySource extends Model
             'lab_id' => 'integer',
             'is_active' => 'boolean',
         ];
-    }
-
-    protected static function booted(): void
-    {
-        static::updating(function (self $source): void {
-            if ($source->isDirty('lab_id')) {
-                throw new LogicException('An uncertainty source cannot change its owning laboratory.');
-            }
-        });
-    }
-
-    public function lab(): BelongsTo
-    {
-        return $this->belongsTo(VAPLab::class, 'lab_id');
     }
 
     public function department(): BelongsTo

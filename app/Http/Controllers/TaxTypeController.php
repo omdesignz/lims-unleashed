@@ -64,11 +64,7 @@ class TaxTypeController extends Controller
     {
         abort_if(! auth()->user()->can('add_tax_types'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('TaxTypes/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -108,10 +104,7 @@ class TaxTypeController extends Controller
         // Find the record
         $record = TaxType::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('TaxTypes/Edit', [
-            'record' => TaxTypeResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', TaxTypeResource::make($record));
     }
 
     /**

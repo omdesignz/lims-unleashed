@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { io, Socket } from 'socket.io-client'
-import { useToast } from 'vue-toastification'
+import toast from '@/Stores/toast'
 
 export interface CollaborationEvent {
   type: 'edit' | 'rename' | 'move' | 'delete' | 'comment'
@@ -16,7 +16,6 @@ export const useCollaborationStore = defineStore('collaboration', () => {
   const connectedUsers = ref<Set<string>>(new Set())
   const activeUsers = ref<Map<string, { fileId: string; lastActive: Date }>>(new Map())
   const events = ref<CollaborationEvent[]>([])
-  const toast = useToast()
 
   function connect(userId: string) {
     socket.value = io('YOUR_COLLABORATION_SERVER_URL', {
@@ -25,13 +24,13 @@ export const useCollaborationStore = defineStore('collaboration', () => {
 
     socket.value.on('user:connected', (userId: string) => {
       connectedUsers.value.add(userId)
-      toast.info(`${userId} joined`)
+      toast.info(`${userId} entrou`)
     })
 
     socket.value.on('user:disconnected', (userId: string) => {
       connectedUsers.value.delete(userId)
       activeUsers.value.delete(userId)
-      toast.info(`${userId} left`)
+      toast.info(`${userId} saiu`)
     })
 
     socket.value.on('file:activity', (data: { userId: string; fileId: string }) => {
@@ -50,13 +49,13 @@ export const useCollaborationStore = defineStore('collaboration', () => {
   function notifyEvent(event: CollaborationEvent) {
     switch (event.type) {
       case 'edit':
-        toast.info(`${event.userId} edited ${event.details.fileName}`)
+        toast.info(`${event.userId} editou ${event.details.fileName}`)
         break
       case 'comment':
-        toast.info(`${event.userId} commented on ${event.details.fileName}`)
+        toast.info(`${event.userId} comentou ${event.details.fileName}`)
         break
       case 'rename':
-        toast.info(`${event.userId} renamed ${event.details.oldName} to ${event.details.newName}`)
+        toast.info(`${event.userId} alterou o nome de ${event.details.oldName} para ${event.details.newName}`)
         break
     }
   }

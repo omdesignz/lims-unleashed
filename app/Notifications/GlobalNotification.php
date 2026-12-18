@@ -14,7 +14,7 @@ use Illuminate\Notifications\Notification;
 
 class GlobalNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, QueuesInboxDelivery;
 
     public function __construct(
         public ?string $title,
@@ -35,7 +35,7 @@ class GlobalNotification extends Notification implements ShouldQueue
      *
      * @return array<int, string>
      */
-    public function via(object $notifiable): array
+    public function deliveryChannels(object $notifiable): array
     {
         return [
             'database',
@@ -90,7 +90,7 @@ class GlobalNotification extends Notification implements ShouldQueue
 
     public function toBroadcast(object $notifiable): BroadcastMessage
     {
-        return (new BroadcastMessage($this->toDatabase($notifiable)))->onQueue('broadcasts');
+        return $this->queueBroadcast($notifiable);
     }
 
     /**

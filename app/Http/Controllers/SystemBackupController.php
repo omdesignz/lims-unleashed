@@ -3,100 +3,158 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\CreateBackup;
-use App\Rules\BackupDisk;
-use App\Rules\PathToZip;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Inertia\Response;
 use Spatie\Backup\BackupDestination\Backup;
 use Spatie\Backup\BackupDestination\BackupDestination;
+use Spatie\Backup\BackupDestination\BackupDestinationFactory;
+use Spatie\Backup\Config\Config;
+use Spatie\Backup\Config\MonitoredBackupsConfig;
 use Spatie\Backup\Helpers\Format;
+use Spatie\Backup\Tasks\Cleanup\CleanupJob;
+use Spatie\Backup\Tasks\Cleanup\CleanupStrategy;
+use Spatie\Backup\Tasks\Monitor\BackupDestinationStatus;
+use Spatie\Backup\Tasks\Monitor\BackupDestinationStatusFactory;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SystemBackupController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function backups()
+    public function backups(Request $request): Response
     {
-        abort_if(! auth()->user()->can('view_settings'), 403, '');
+        $disk = $this->selectedDisk($request);
 
-        return Inertia::render('Backups/Index', []);
+        return Inertia::render('Backups/Index', [
+            'canManage' => $request->user()->can('edit_settings'),
+            'monitor' => [
+                'disk' => $disk,
+                'disks' => config('backup.backup.destination.disks'),
+                'name' => config('backup.backup.name'),
+                'statuses' => $this->statuses(),
+                'files' => $disk === null ? [] : $this->files($disk),
+                'checkedAt' => now()->toIso8601String(),
+            ],
+        ]);
     }
 
-    /**
-     * Display a listing of the resource.
-     */
-    public function index(Request $request)
+    /** @return list<array{name:string,disk:string,reachable:bool,healthy:bool,amount:int,newest:string,usedStorage:string}> */
+    public function statuses(): array
     {
-        $validated = $request->validate([
-            'disk' => ['nullable', new BackupDisk],
-        ]);
+        return Cache::remember('backup-statuses', now()->addSeconds(4), function (): array {
+            $config = MonitoredBackupsConfig::fromArray(config('backup.monitor_backups'));
 
-        $disk = $validated['disk'] ?? collect(config('backup.backup.destination.disks'))->first();
-
-        abort_unless($disk, 422, 'Não está configurado nenhum disco de cópias de segurança.');
-
-        $backupDestination = BackupDestination::create($disk, config('backup.backup.name'));
-
-        return Cache::remember("backups-{$disk}", now()->addSeconds(4), function () use ($backupDestination) {
-            return $backupDestination
-                ->backups()
-                ->map(function (Backup $backup) {
-                    $size = method_exists($backup, 'sizeInBytes') ? $backup->sizeInBytes() : $backup->size();
+            return BackupDestinationStatusFactory::createForMonitorConfig($config)
+                ->map(function (BackupDestinationStatus $status): array {
+                    $destination = $status->backupDestination();
 
                     return [
-                        'path' => $backup->path(),
-                        'date' => $backup->date()->format('Y-m-d H:i:s'),
-                        'size' => Format::humanReadableSize($size),
+                        'name' => $destination->backupName(),
+                        'disk' => $destination->diskName(),
+                        'reachable' => $destination->isReachable(),
+                        'healthy' => $status->isHealthy(),
+                        'amount' => $destination->backups()->count(),
+                        'newest' => $destination->newestBackup()?->date()->diffForHumans() ?? 'Sem cópias de segurança',
+                        'usedStorage' => Format::humanReadableSize($destination->usedStorage()),
                     ];
-                })
-                ->toArray();
+                })->values()->all();
         });
     }
 
-    public function create(Request $request)
+    public function index(Request $request): array
     {
-        abort_if(! auth()->user()->can('edit_settings'), 403, '');
+        $disk = $this->selectedDisk($request);
+        abort_if($disk === null, 422, 'Não está configurado nenhum disco de cópias de segurança.');
 
-        $option = $request->input('option', '');
+        return $this->files($disk);
+    }
 
-        dispatch(new CreateBackup($option))
-            ->onQueue(config('queue.default'));
+    private function selectedDisk(Request $request): ?string
+    {
+        $disks = config('backup.backup.destination.disks');
+        $input = $request->validate(['disk' => ['nullable', 'string', Rule::in($disks)]]);
 
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
-            ],
+        return $input['disk'] ?? $disks[0] ?? null;
+    }
+
+    /** @return list<array{path:string,date:string,size:string}> */
+    private function files(string $disk): array
+    {
+        return Cache::remember("backups-{$disk}", now()->addSeconds(4), function () use ($disk): array {
+            return BackupDestination::create($disk, config('backup.backup.name'))->backups()
+                ->map(fn (Backup $backup): array => [
+                    'path' => $backup->path(),
+                    'date' => $backup->date()->copy()->timezone('Africa/Luanda')->format('Y-m-d H:i:s'),
+                    'size' => Format::humanReadableSize($backup->sizeInBytes()),
+                ])->values()->all();
+        });
+    }
+
+    public function create(Request $request): RedirectResponse
+    {
+        $validated = $request->validate(['option' => ['nullable', 'string', 'in:only-db,only-files']]);
+        abort_unless(config('backup.backup.destination.disks'), 422, 'Configure primeiro um destino.');
+        CreateBackup::dispatch($validated['option'] ?? '');
+
+        return back()->with('toast', [
+            'title' => 'Cópias de segurança',
+            'message' => config('queue.default') === 'sync' ? 'Cópia concluída.' : 'Pedido de cópia enviado para a fila de execução.',
         ]);
     }
 
-    public function delete(Request $request)
+    private function archive(Request $request): Backup
     {
-        abort_if(! auth()->user()->can('edit_settings'), 403, '');
-
-        $validated = $request->validate([
-            'disk' => new BackupDisk,
-            'path' => ['required', new PathToZip],
+        $input = $request->validate([
+            'disk' => ['required', 'string', Rule::in(config('backup.backup.destination.disks'))],
+            'path' => ['required', 'string', 'ends_with:.zip'],
         ]);
+        $backup = BackupDestination::create($input['disk'], config('backup.backup.name'))->backups()
+            ->first(fn (Backup $archive): bool => $archive->path() === $input['path']);
+        abort_unless($backup, $request->isMethod('GET') ? 422 : 404, 'Cópia de segurança não encontrada.');
 
-        $backupDestination = BackupDestination::create($validated['disk'], config('backup.backup.name'));
+        return $backup;
+    }
 
-        $backupDestination
-            ->backups()
-            ->first(function (Backup $backup) use ($validated) {
-                return $backup->path() === $validated['path'];
-            })
-            ->delete();
+    public function download(Request $request): StreamedResponse
+    {
+        $backup = $this->archive($request);
 
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
-            ],
+        return response()->streamDownload(function () use ($backup): void {
+            $stream = $backup->stream();
+            try {
+                fpassthru($stream);
+            } finally {
+                fclose($stream);
+            }
+        }, basename($backup->path()), [
+            'Content-Type' => 'application/zip',
+            'Content-Length' => (string) $backup->sizeInBytes(),
+            'Cache-Control' => 'private, no-store',
         ]);
+    }
 
-        // $this->respondSuccess();
+    public function delete(Request $request): RedirectResponse
+    {
+        $backup = $this->archive($request);
+        $backup->delete();
+        abort_if($backup->exists(), 503, 'Não foi possível eliminar a cópia de segurança.');
+        Cache::forget('backups-'.$request->input('disk'));
+        Cache::forget('backup-statuses');
+
+        return back()->with('toast', [
+            'title' => 'Cópias de segurança', 'message' => 'Cópia eliminada.',
+        ]);
+    }
+
+    public function clean(CleanupStrategy $strategy): RedirectResponse
+    {
+        $destinations = BackupDestinationFactory::createFromArray(Config::fromArray(config('backup')));
+        (new CleanupJob($destinations, $strategy))->run();
+
+        return back()->with('toast', [
+            'title' => 'Cópias de segurança', 'message' => 'Política de retenção aplicada.',
+        ]);
     }
 }

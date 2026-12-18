@@ -135,6 +135,7 @@
 </template>
 
 <script setup>
+import axios from '@/lib/http'
 import { ref, computed, watch } from 'vue'
 
 const formulaParts = ref([])

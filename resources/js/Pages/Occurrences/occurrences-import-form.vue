@@ -37,16 +37,16 @@ function submit() {
         </span>
         <div class="min-w-0">
           <h2 class="text-sm font-bold text-[var(--ds-text)]">Importação em lote</h2>
-          <p class="mt-1 text-sm text-[var(--ds-text-muted)]">CSV separado por ponto e vírgula; até 500 registos e 2 MB. A importação é integral: qualquer erro impede todos os registos.</p>
+          <p class="mt-1 text-sm text-[var(--ds-text-muted)]">Use um CSV separado por ponto e vírgula, até 500 registos e 2 MB. Se uma linha tiver erros, nenhum registo será importado.</p>
           <a :href="route('occurrences.import.template')" class="ds-button ds-button-secondary mt-2">Descarregar modelo CSV</a>
-          <p class="mt-2 text-xs text-[var(--ds-text-muted)]">Laboratório e números são atribuídos automaticamente. Referências usam IDs existentes; booleanos usam 0 ou 1.</p>
+          <p class="mt-2 text-xs text-[var(--ds-text-muted)]">O sistema atribui o laboratório e a numeração. Use referências existentes e indique 1 para sim ou 0 para não.</p>
           <p v-if="form.file" class="mt-2 truncate text-xs font-bold text-[var(--ds-text)]">{{ form.file.name }}</p>
           <p v-if="form.errors.file" id="occurrence-import-error" role="alert" class="ds-field-error mt-2">{{ form.errors.file }}</p>
         </div>
       </div>
 
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <label class="ds-button ds-button-secondary cursor-pointer">
+        <label class="ds-button ds-button-secondary cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--pl-accent-text)]">
           <input ref="fileInput" type="file" accept=".csv,text/csv" class="sr-only" :disabled="form.processing" :aria-invalid="!!form.errors.file" :aria-describedby="form.errors.file ? 'occurrence-import-error' : undefined" required @change="onFileChange" />
           Seleccionar CSV
         </label>

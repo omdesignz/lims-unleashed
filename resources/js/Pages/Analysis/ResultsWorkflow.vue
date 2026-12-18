@@ -67,6 +67,11 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // The laboratory's approval chain: with two approvals results go from entry to approval.
+  approval_stages: {
+    type: Array,
+    default: () => ["analyze", "verify", "approve"],
+  },
   result_data_url: {
     type: String,
     default: null,
@@ -112,12 +117,7 @@ const workflowComponents = {
   approve: ApproveResultComponent,
 };
 
-const workflowActionIndex = {
-  analyze: 0,
-  verify: 1,
-  approve: 2,
-  completed: 3,
-};
+const requiresVerification = computed(() => props.approval_stages.includes("verify"));
 
 const CurrentComponent = computed(() => {
   return workflowComponents[props.action] || null;
@@ -150,14 +150,15 @@ const workflowKindLabel = computed(() => {
 });
 
 const workflowSteps = computed(() => {
-  const activeIndex = workflowActionIndex[props.action] ?? 0;
-
-  return [
+  const steps = [
     { key: "analyze", label: "Inserção", permission: props.can_insert },
     { key: "verify", label: "Verificação", permission: props.can_verify },
     { key: "approve", label: "Aprovação", permission: props.can_approve },
     { key: "completed", label: "Arquivo", permission: true },
-  ].map((step, index) => ({
+  ].filter((step) => step.key !== "verify" || requiresVerification.value);
+  const activeIndex = Math.max(0, steps.findIndex((step) => step.key === props.action));
+
+  return steps.map((step, index) => ({
     ...step,
     state: index < activeIndex ? "complete" : index === activeIndex ? "current" : "upcoming",
   }));
@@ -202,11 +203,11 @@ const workflowStatusCards = computed(() => [
     value: props.results_summary?.pending_insertion ?? 0,
     dot: "lims-status-dot-hold",
   },
-  {
+  ...(requiresVerification.value ? [{
     label: "Por verificar",
     value: props.results_summary?.pending_verification ?? 0,
     dot: "lims-status-dot-instrument",
-  },
+  }] : []),
   {
     label: "Por aprovar",
     value: props.results_summary?.pending_approval ?? 0,
@@ -549,7 +550,7 @@ defineExpose({
             </span>
             <span class="min-w-0">
               <span class="ds-heading block truncate text-sm">{{ step.label }}</span>
-              <span class="mt-0.5 block text-[11px] font-semibold text-[var(--ds-text-soft)]">
+              <span class="mt-1 block text-xs font-semibold text-[var(--ds-text-soft)]">
                 {{ step.state === "current" ? "Etapa actual" : step.permission ? "Disponível" : "Sem permissão" }}
               </span>
             </span>
@@ -597,7 +598,7 @@ defineExpose({
     </section>
 
     <div class="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
-      <main class="min-w-0 space-y-6">
+      <div class="min-w-0 space-y-6">
         <section class="ds-panel overflow-hidden">
           <div class="flex flex-col gap-3 border-b border-[var(--ds-border)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -727,7 +728,7 @@ defineExpose({
             </div>
           </div>
         </section>
-      </main>
+      </div>
 
       <aside class="min-w-0 space-y-4 xl:sticky xl:top-4">
         <section class="ds-command-surface overflow-hidden">

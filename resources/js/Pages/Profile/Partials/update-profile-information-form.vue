@@ -88,7 +88,7 @@ function deleteSignature() {
 </script>
 
 <template>
-  <form class="space-y-7" @submit.prevent="updateProfileInformation">
+  <form class="space-y-6" @submit.prevent="updateProfileInformation">
     <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
       <img
         v-if="!photoPreview && user.profile_photo_url"
@@ -144,8 +144,8 @@ function deleteSignature() {
     </div>
 
     <div v-if="mustVerifyEmail" class="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-100">
-      <div class="flex items-start gap-2.5">
-        <EnvelopeIcon class="mt-0.5 h-4 w-4 shrink-0" />
+      <div class="flex items-start gap-2">
+        <EnvelopeIcon class="mt-1 h-4 w-4 shrink-0" />
         <p>{{ verificationLinkSent ? 'Foi enviado um novo link de verificação.' : 'Confirme este endereço para manter notificações e recuperação de conta disponíveis.' }}</p>
       </div>
       <button type="button" class="shrink-0 font-bold underline underline-offset-4" @click="sendEmailVerification">Reenviar correio electrónico</button>

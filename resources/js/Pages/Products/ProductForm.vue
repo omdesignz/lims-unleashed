@@ -1,5 +1,5 @@
 <script setup>
-import ComboboxEnhanced from "@/Components/combobox-enhanced.vue";
+import Combobox from "@/Components/combobox.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import ToggleField from "@/Components/base/ToggleField.vue";
 import {
@@ -129,7 +129,7 @@ function formatMoney(value) {
         </div>
 
         <div>
-          <ComboboxEnhanced
+          <Combobox
             v-model="form.matrix_id"
             title-label="Matriz analítica"
             placeholder="Pesquisar código ou matriz"
@@ -192,7 +192,7 @@ function formatMoney(value) {
 
           <div v-if="form.charge_tax" class="grid gap-5 sm:grid-cols-2">
             <div>
-              <ComboboxEnhanced
+              <Combobox
                 v-model="form.tax_id"
                 title-label="Categoria fiscal"
                 placeholder="Pesquisar imposto"
@@ -210,7 +210,7 @@ function formatMoney(value) {
           </div>
 
           <div v-else>
-            <ComboboxEnhanced
+            <Combobox
               v-model="form.exemption_id"
               title-label="Motivo de isenção"
               placeholder="Pesquisar código ou diploma"

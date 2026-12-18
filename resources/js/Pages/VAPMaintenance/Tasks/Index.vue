@@ -1,5 +1,6 @@
 <template>
   <div class="pl-page space-y-6" :class="commercialDocumentThemeClasses">
+    <ConfirmDialog v-if="decision" v-bind="decision" />
     <Head title="Tarefas de manutenção" />
     <PageHeader title="Tarefas de manutenção" lede="Calibrações, preventivas, fornecedores e custos, numa lista para a rastreabilidade diária.">
       <template #badges>
@@ -243,25 +244,23 @@
                 <span class="mt-1 block text-xs font-semibold text-[var(--ds-text-muted)]">{{ task.category?.name || 'Sem categoria' }}</span>
               </span>
             </label>
-            <span :class="getStatusClasses(task)">{{ getStatusText(task) }}</span>
+            <StatusChip :tone="task.due.tone">{{ task.due.label }}</StatusChip>
           </div>
 
-          <dl class="mt-4 grid gap-2 text-sm">
-            <div class="rounded-lg bg-[var(--ds-panel-subtle)] px-3 py-2">
+          <dl class="mt-4 grid grid-cols-2 gap-2 text-sm">
+            <div class="col-span-full rounded-lg bg-[var(--ds-panel-subtle)] px-3 py-2">
               <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[var(--ds-text-soft)]">Equipamento</dt>
               <dd class="mt-1 font-semibold text-[var(--ds-text)]">{{ task.equipment?.name || 'Equipamento não encontrado' }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div class="rounded-lg bg-[var(--ds-panel-subtle)] px-3 py-2">
-                <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[var(--ds-text-soft)]">Vencimento</dt>
-                <dd :class="['mt-1 font-bold', getDueDateColor(task)]">{{ formatDate(task.due_date) }}</dd>
-              </div>
-              <div class="rounded-lg bg-[var(--ds-panel-subtle)] px-3 py-2">
-                <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[var(--ds-text-soft)]">Custo</dt>
-                <dd class="mt-1 font-bold text-[var(--ds-text)]">{{ task.cost > 0 ? formatCurrency(task.cost) : 'Sem custo' }}</dd>
-              </div>
+            <div class="rounded-lg bg-[var(--ds-panel-subtle)] px-3 py-2">
+              <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[var(--ds-text-soft)]">Vencimento</dt>
+              <dd :class="['mt-1 font-bold', task.due.text]">{{ formatDate(task.due_date) }}</dd>
             </div>
-            <div v-if="task.description" class="rounded-lg bg-[var(--ds-panel-subtle)] px-3 py-2">
+            <div class="rounded-lg bg-[var(--ds-panel-subtle)] px-3 py-2">
+              <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[var(--ds-text-soft)]">Custo</dt>
+              <dd class="mt-1 font-bold text-[var(--ds-text)]">{{ task.cost > 0 ? formatCurrency(task.cost) : 'Sem custo' }}</dd>
+            </div>
+            <div v-if="task.description" class="col-span-full rounded-lg bg-[var(--ds-panel-subtle)] px-3 py-2">
               <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[var(--ds-text-soft)]">Descrição</dt>
               <dd class="mt-1 text-[var(--ds-text-muted)]">{{ task.description }}</dd>
             </div>
@@ -327,8 +326,8 @@
               </td>
               <td class="px-5 py-4">
                 <div class="flex items-start gap-3">
-                  <span :class="['inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ring-1', getTaskColor(task).bg]">
-                    <WrenchScrewdriverIcon :class="['h-5 w-5', getTaskColor(task).text]" />
+                  <span class="inline-flex size-10 shrink-0 items-center justify-center bg-[var(--pl-layer)] ring-1 ring-[var(--pl-line)]">
+                    <WrenchScrewdriverIcon :class="['h-5 w-5', task.due.text]" />
                   </span>
                   <div class="min-w-0">
                     <p class="font-bold text-[var(--ds-text)]">{{ task.name }}</p>
@@ -359,21 +358,24 @@
               </td>
               <td class="px-5 py-4">
                 <dl class="grid gap-1 text-xs">
-                  <div class="flex items-center justify-between gap-4">
+                  <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                     <dt class="font-semibold text-[var(--ds-text-soft)]">Vencimento</dt>
-                    <dd :class="['font-bold', getDueDateColor(task)]">{{ formatDate(task.due_date) }}</dd>
+                    <dd :class="['font-semibold tabular-nums', task.due.text]">{{ formatDate(task.due_date) }}</dd>
                   </div>
-                  <div v-if="task.previous_date" class="flex items-center justify-between gap-4">
+                  <div v-if="task.previous_date" class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                     <dt class="font-semibold text-[var(--ds-text-soft)]">Anterior</dt>
                     <dd class="font-bold text-[var(--ds-text-muted)]">{{ formatDate(task.previous_date) }}</dd>
                   </div>
-                  <div v-if="task.next_date" class="flex items-center justify-between gap-4">
+                  <div v-if="task.next_date" class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                     <dt class="font-semibold text-[var(--ds-text-soft)]">Próximo</dt>
                     <dd class="font-bold text-[var(--ds-text-muted)]">{{ formatDate(task.next_date) }}</dd>
                   </div>
-                  <div v-if="task.periodicity" class="mt-2 flex items-center gap-1 font-semibold text-[var(--ds-text-soft)]">
-                    <ArrowPathRoundedSquareIcon class="h-3 w-3" />
-                    A cada {{ task.periodicity }} {{ getPeriodicityUnitText(task.periodicity_unit) }}
+                  <div v-if="task.periodicity">
+                    <dt class="sr-only">Periodicidade</dt>
+                    <dd class="mt-2 flex items-center gap-1 font-semibold text-[var(--ds-text-soft)]">
+                      <ArrowPathRoundedSquareIcon aria-hidden="true" class="h-3 w-3" />
+                      A cada {{ maintenancePeriod(task) }}
+                    </dd>
                   </div>
                 </dl>
               </td>
@@ -392,7 +394,7 @@
               </td>
               <td class="px-5 py-4">
                 <div class="flex flex-wrap gap-2">
-                  <span :class="getStatusClasses(task)">{{ getStatusText(task) }}</span>
+                  <StatusChip :tone="task.due.tone">{{ task.due.label }}</StatusChip>
                   <span v-if="task.is_planned && !task.is_executed" class="inline-flex items-center rounded-full bg-sky-50 px-2 py-1 text-xs font-bold text-sky-700 ring-1 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-200 dark:ring-sky-400/20">
                     <CalendarIcon class="mr-1 h-3 w-3" />
                     Planeada
@@ -594,6 +596,10 @@
 </template>
 
 <script setup>
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import { useConfirmation } from '@/Composables/useConfirmation'
+import { formatCurrency, formatDate } from '@/Utils/presentation.mjs'
+import { maintenancePeriod, maintenanceState } from '../taskPresentation.mjs'
 import { computed, ref, watch } from 'vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
@@ -627,8 +633,9 @@ import {
 } from '@lucide/vue'
 import Modal from '@/Components/modal.vue'
 import Pagination from '@/Components/pagination.vue'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 
+const { decision, confirm } = useConfirmation()
 const props = defineProps({
   can: { type: Object, default: () => ({}) },
   tasks: Object,
@@ -656,7 +663,7 @@ const archived = computed(() => Boolean(Number(props.filters?.archived)))
 const canSelect = computed(() => archived.value ? props.can.restore : props.can.edit || props.can.delete)
 
 // Computed
-const taskItems = computed(() => props.tasks?.data ?? [])
+const taskItems = computed(() => (props.tasks?.data ?? []).map(task => ({ ...task, due: maintenanceState(task) })))
 
 const taskTotal = computed(() => props.tasks?.total ?? taskItems.value.length)
 
@@ -682,22 +689,6 @@ const exportRanges = [
 ]
 
 // Methods
-const formatDate = (dateString) => {
-  if (!dateString) return ''
-  return new Date(`${dateString}T12:00:00`).toLocaleDateString('pt-PT', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric'
-  })
-}
-
-const formatCurrency = (amount) => {
-  return new Intl.NumberFormat('pt-PT', {
-    style: 'currency',
-    currency: 'AOA'
-  }).format(amount)
-}
-
 const statsCards = computed(() => [
   {
     label: 'Tarefas atrasadas',
@@ -729,91 +720,6 @@ const statsCards = computed(() => [
     tone: 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20',
   },
 ])
-
-const getTaskColor = (task) => {
-  if (task.is_executed) {
-    return {
-      bg: 'bg-emerald-50 ring-emerald-200 dark:bg-emerald-500/10 dark:ring-emerald-400/20',
-      text: 'text-emerald-700 dark:text-emerald-200',
-    }
-  }
-  
-  const daysDiff = task.days_until_due ?? Infinity
-  
-  if (daysDiff < 0) {
-    return {
-      bg: 'bg-rose-50 ring-rose-200 dark:bg-rose-500/10 dark:ring-rose-400/20',
-      text: 'text-rose-700 dark:text-rose-200',
-    }
-  } else if (daysDiff <= 7) {
-    return {
-      bg: 'bg-orange-50 ring-orange-200 dark:bg-orange-500/10 dark:ring-orange-400/20',
-      text: 'text-orange-700 dark:text-orange-200',
-    }
-  } else if (daysDiff <= 30) {
-    return {
-      bg: 'bg-amber-50 ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-400/20',
-      text: 'text-amber-700 dark:text-amber-200',
-    }
-  } else {
-    return {
-      bg: 'bg-cyan-50 ring-cyan-200 dark:bg-cyan-500/10 dark:ring-cyan-400/20',
-      text: 'text-cyan-700 dark:text-cyan-200',
-    }
-  }
-}
-
-const getDueDateColor = (task) => {
-  if (task.is_executed) return 'text-emerald-700 dark:text-emerald-200'
-  
-  const daysDiff = task.days_until_due ?? Infinity
-  
-  if (daysDiff < 0) return 'text-rose-700 dark:text-rose-200'
-  if (daysDiff <= 7) return 'text-orange-700 dark:text-orange-200'
-  if (daysDiff <= 30) return 'text-amber-700 dark:text-amber-200'
-  return 'text-cyan-700 dark:text-cyan-200'
-}
-
-const getPeriodicityUnitText = (unit) => {
-  const units = {
-    hours: 'horas',
-    days: 'dias',
-    weeks: 'semanas',
-    months: 'meses',
-    years: 'anos'
-  }
-  return units[unit] || unit
-}
-
-const getStatusClasses = (task) => {
-  if (task.is_executed) {
-    return 'inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-400/20'
-  }
-  
-  const daysDiff = task.days_until_due ?? Infinity
-  
-  if (daysDiff < 0) {
-    return 'inline-flex items-center rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 ring-1 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-200 dark:ring-rose-400/20'
-  } else if (daysDiff <= 7) {
-    return 'inline-flex items-center rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-700 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-400/20'
-  } else if (daysDiff <= 30) {
-    return 'inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20'
-  } else {
-    return 'inline-flex items-center rounded-full bg-cyan-50 px-3 py-1 text-xs font-bold text-cyan-700 ring-1 ring-cyan-200 dark:bg-cyan-500/10 dark:text-cyan-200 dark:ring-cyan-400/20'
-  }
-}
-
-const getStatusText = (task) => {
-  if (task.deleted_at) return 'Arquivada'
-  if (task.is_executed) return 'Concluída'
-  
-  const daysDiff = task.days_until_due ?? Infinity
-  
-  if (daysDiff < 0) return 'Atrasada'
-  if (daysDiff <= 7) return 'Vencendo em Breve'
-  if (daysDiff <= 30) return 'Próxima'
-  return 'Agendada'
-}
 
 const applyFilters = debounce(() => {
   router.get(route('vap-maintenance.tasks'), props.filters, {
@@ -858,7 +764,10 @@ const executeBulkAction = async () => {
 
   switch (bulkAction.value) {
     case 'mark_executed':
-      if (confirm(`Concluir ${selectedTaskIds.value.length} tarefas? Todas devem ter um resultado registado. As já concluídas permanecem inalteradas.`)) {
+      if (await confirm({
+        title: `Concluir ${selectedTaskIds.value.length} ${selectedTaskIds.value.length === 1 ? 'tarefa' : 'tarefas'}?`,
+        description: 'Todas devem ter um resultado registado. As já concluídas permanecem inalteradas.', confirm: 'Concluir',
+      })) {
         await executeMarkAsExecuted()
       }
       break
@@ -866,7 +775,10 @@ const executeBulkAction = async () => {
       showRescheduleModal.value = true
       break
     case 'delete':
-      if (confirm(`Arquivar ${selectedTaskIds.value.length} tarefas? Os registos serão preservados e poderão ser restaurados por utilizadores autorizados.`)) {
+      if (await confirm({
+        title: `Arquivar ${selectedTaskIds.value.length} ${selectedTaskIds.value.length === 1 ? 'tarefa' : 'tarefas'}?`,
+        description: 'Os registos serão preservados e poderão ser restaurados por utilizadores autorizados.', confirm: 'Arquivar',
+      })) {
         await executeDelete()
       }
       break
@@ -928,7 +840,9 @@ const executeLifecycle = async (action, newDate = null) => {
 
 const markAsExecuted = async (task) => {
   if (!props.can.edit || completionRequest.processing) return
-  if (!confirm('Concluir esta tarefa com o resultado registado?')) return
+  if (!(await confirm({
+    title: 'Concluir tarefa?', description: `${task.name || task.maintenance_task_no} será concluída com o resultado registado.`, confirm: 'Concluir tarefa',
+  }))) return
   completionError.value = ''
   completionRequest.action = 'mark_executed'
   completionRequest.new_date = null

@@ -66,7 +66,7 @@ function updatePassword() {
           v-model="form.current_password"
           :type="showCurrentPassword ? 'text' : 'password'"
           autocomplete="current-password"
-          class="ds-field pr-11"
+          class="ds-field pr-12"
           :aria-invalid="Boolean(form.errors.current_password)"
           required />
         <button
@@ -92,7 +92,7 @@ function updatePassword() {
             v-model="form.password"
             :type="showNewPassword ? 'text' : 'password'"
             autocomplete="new-password"
-            class="ds-field pr-11"
+            class="ds-field pr-12"
             :aria-invalid="Boolean(form.errors.password)"
             required />
           <button
@@ -121,7 +121,7 @@ function updatePassword() {
             v-model="form.password_confirmation"
             :type="showConfirmation ? 'text' : 'password'"
             autocomplete="new-password"
-            class="ds-field pr-11"
+            class="ds-field pr-12"
             :aria-invalid="Boolean(form.errors.password_confirmation) || (Boolean(form.password_confirmation) && !passwordsMatch)"
             required />
           <button

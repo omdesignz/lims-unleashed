@@ -30,7 +30,7 @@ class InventoryCategoryTypeConcurrencyTest extends IsolatedPostgresTestCase
             $pid = $db->selectOne('SELECT pg_backend_pid() AS pid')->pid;
             $db->beforeExecuting(function (string $query) use ($argv, $pid): void {
                 if (str_starts_with($query, 'insert into "i_items"') || str_starts_with($query, 'update "item_categories"')) {
-                    file_put_contents($argv[2].'/boundary', (string) $pid);
+                    Tests\IsolatedPostgresTestCase::signalLockBoundary($argv[2].'/boundary', $pid);
                 }
             });
             try {
@@ -62,16 +62,7 @@ class InventoryCategoryTypeConcurrencyTest extends IsolatedPostgresTestCase
                 usleep(10000);
             }
             $this->assertFileExists($barrier.'/boundary', $process->getErrorOutput().$process->getOutput());
-            $pid = (int) file_get_contents($barrier.'/boundary');
-            $waiting = false;
-            do {
-                DB::select('SELECT pg_stat_clear_snapshot()');
-                $waiting = DB::table('pg_stat_activity')->where('pid', $pid)->where('wait_event_type', 'Lock')->exists();
-                if (! $waiting) {
-                    usleep(10000);
-                }
-            } while (! $waiting && microtime(true) < $deadline);
-            $this->assertTrue($waiting, 'The competing operation must actually wait on the category lock.');
+            $this->assertWorkersBlocked([$barrier.'/boundary'], $deadline, 'The competing operation must actually wait on the category lock.');
             if ($useFirst) {
                 DB::table('i_items')->insert(['lab_id' => $lab->id, 'category_id' => $category->id, 'name' => 'First item']);
             } else {

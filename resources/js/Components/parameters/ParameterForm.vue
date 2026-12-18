@@ -198,7 +198,7 @@ function updateTaxType(taxType) {
   <div class="divide-y divide-[var(--ds-border)]">
     <section class="px-5 py-5 sm:px-6">
       <div class="mb-5 flex items-start gap-3">
-        <IdentificationIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+        <IdentificationIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
         <div>
           <p class="ds-kicker">Identidade técnica</p>
           <h2 class="ds-heading mt-1 text-base">Parâmetro e rastreabilidade</h2>
@@ -234,7 +234,7 @@ function updateTaxType(taxType) {
 
     <section class="px-5 py-5 sm:px-6">
       <div class="mb-5 flex items-start gap-3">
-        <BanknotesIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+        <BanknotesIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
         <div>
           <p class="ds-kicker">Serviço e fiscalidade</p>
           <h2 class="ds-heading mt-1 text-base">Prazo, preço e tributacao</h2>
@@ -287,7 +287,7 @@ function updateTaxType(taxType) {
 
     <section class="px-5 py-5 sm:px-6">
       <div class="mb-5 flex items-start gap-3">
-        <BeakerIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+        <BeakerIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
         <div>
           <p class="ds-kicker">Definição do resultado</p>
           <h2 class="ds-heading mt-1 text-base">Tipo e tratamento do valor</h2>
@@ -298,7 +298,7 @@ function updateTaxType(taxType) {
       <div class="grid grid-cols-2 gap-2 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-1" aria-label="Tipo de resultado">
         <button
           type="button"
-          class="rounded-md px-3 py-2.5 text-sm font-bold transition"
+          class="rounded-md px-3 py-2 text-sm font-bold transition"
           :class="!form.result_is_qualitative ? 'bg-[rgb(var(--primary-800-rgb))] text-white dark:bg-[rgb(var(--primary-300-rgb))] dark:text-[rgb(var(--primary-950-rgb))]' : 'text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-raised)]'"
           :aria-pressed="!form.result_is_qualitative"
           @click="setResultType('quantitative')"
@@ -307,7 +307,7 @@ function updateTaxType(taxType) {
         </button>
         <button
           type="button"
-          class="rounded-md px-3 py-2.5 text-sm font-bold transition"
+          class="rounded-md px-3 py-2 text-sm font-bold transition"
           :class="form.result_is_qualitative ? 'bg-[rgb(var(--primary-800-rgb))] text-white dark:bg-[rgb(var(--primary-300-rgb))] dark:text-[rgb(var(--primary-950-rgb))]' : 'text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-raised)]'"
           :aria-pressed="form.result_is_qualitative"
           @click="setResultType('qualitative')"
@@ -325,7 +325,7 @@ function updateTaxType(taxType) {
 
     <section v-if="form.requires_calculation" class="px-5 py-5 sm:px-6">
       <div class="mb-5 flex items-start gap-3">
-        <CalculatorIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+        <CalculatorIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
         <div>
           <p class="ds-kicker">Governação do cálculo</p>
           <h2 class="ds-heading mt-1 text-base">Fórmula, entradas e precisão</h2>
@@ -388,8 +388,8 @@ function updateTaxType(taxType) {
           : 'border-emerald-200 bg-emerald-50 dark:border-emerald-400/20 dark:bg-emerald-500/10'"
       >
         <div class="flex items-start gap-3">
-          <ExclamationTriangleIcon v-if="governanceIssues.length" class="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-200" />
-          <CheckCircleIcon v-else class="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-200" />
+          <ExclamationTriangleIcon v-if="governanceIssues.length" class="mt-1 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-200" />
+          <CheckCircleIcon v-else class="mt-1 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-200" />
           <div>
             <p class="text-sm font-black" :class="governanceIssues.length ? 'text-amber-900 dark:text-amber-100' : 'text-emerald-900 dark:text-emerald-100'">
               {{ governanceIssues.length ? "Revisão necessária" : "Âmbito de cálculo controlado" }}

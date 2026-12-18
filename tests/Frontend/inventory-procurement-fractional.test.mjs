@@ -130,3 +130,17 @@ test('receipt success releases the close guard without a redundant reload', () =
   assert.equal(context.isSubmitting.value, false);
   assert.equal(calls.length, 1);
 });
+
+test('purchase queues keep currencies separate and order authoring preserves issued identifiers', () => {
+  const register = readFileSync('resources/js/Pages/VAPInventory/Orders/Index.vue', 'utf8')
+  const form = readFileSync('resources/js/Components/vap-inventory/InventoryOrderFormSurface.vue', 'utf8')
+  assert.match(register, /formatCurrency\(order.total_amount \|\| 0, order.currency\)/)
+  assert.match(register, /Object.entries\(props.stats.by_currency/)
+  assert.match(register, /archiveForm.delete\(route\('vap-inventory.orders.destroy'/)
+  assert.match(register, /archiveForm.patch\(route\('vap-inventory.orders.restore'/)
+  assert.match(register, /<ConfirmDialog/)
+  assert.match(form, /:model-value="order\?\.reference"\s+readonly/)
+  assert.match(form, /:key="item.lineKey"/)
+  assert.match(form, /onError\(errors\)/)
+  assert.doesNotMatch(form, /total_price: lineTotal|new Date\(\).toISOString\(\)/)
+})

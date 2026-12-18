@@ -1,825 +1,128 @@
 <script setup>
-import '../CommercialDocumentSurface.css';
-import PageHeader from '@/Components/plano/PageHeader.vue';
-import Layout from "@/Shared/Layouts/Layout.vue";
-import { commercialDocumentThemeClasses } from "@/Composables/useCommercialDocumentTheme";
-import { optionRows } from "@/Composables/useCommercialDocumentOptions";
-import { ref, computed, reactive, watch } from "vue";
-import { router, useForm } from "@inertiajs/vue3";
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue';
-import {throttle} from "lodash";
-import {
-  Trash2 as TrashIcon,
-  CirclePlus as PlusCircleIcon,
-  ClipboardCheck as ClipboardDocumentCheckIcon,
-  Euro as CurrencyEuroIcon,
-  FileText as DocumentTextIcon,
-  User as UserIcon,
-  Building as BuildingOfficeIcon,
-  Settings as Cog6ToothIcon,
-  TriangleAlert as ExclamationTriangleIcon,
-  CircleCheck as CheckCircleIcon,
-  Rows3 as QueueListIcon,
-} from "@lucide/vue";
-import { trans } from 'laravel-vue-i18n';
-import { Disclosure, DisclosureButton, DisclosurePanel } from "@headlessui/vue";
-import confirmDialog from "@/Components/confirm-dialog.vue";
+import { computed, nextTick, ref, watch } from 'vue'
+import { Head, useForm } from '@inertiajs/vue3'
+import { Trash2 } from '@lucide/vue'
+import OpenInvoicePicker from '@/Components/documents/OpenInvoicePicker.vue'
+import DraftGuard from '@/Components/DraftGuard.vue'
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import BaseTextarea from '@/Components/base/BaseTextarea.vue'
+import Layout from '@/Shared/Layouts/Layout.vue'
+import PageHeader from '@/Components/plano/PageHeader.vue'
+import { receiptPayload, receiptPreview, saveCommercialForm } from '@/Composables/useCommercialAuthoring'
+import { useConfirmation } from '@/Composables/useConfirmation'
+import { formatCurrency, formatDate } from '@/Utils/presentation.mjs'
+import '@/Pages/CommercialDocumentSurface.css'
 
-defineOptions({
-  layout: Layout
-});
+defineOptions({ layout: Layout })
+const props = defineProps({ payment_categories: Array, contextLabId: Number })
+const form = useForm({ customer_id: null, warehouse_id: null, context_lab_id: props.contextLabId, items: [], obs: '' })
+const { decision, confirm: ask } = useConfirmation()
+const confirmation = ref(false)
+const errors = ref(null)
+const preview = computed(() => receiptPreview(form.items))
+const missing = computed(() => {
+  if (!props.payment_categories.length) return 'Não há formas de pagamento activas. Contacte a administração.'
+  if (!form.customer_id) return 'Seleccione um cliente.'
+  if (!form.warehouse_id) return 'Seleccione o local de facturação.'
+  if (!form.items.length) return 'Adicione uma factura em dívida.'
+  if (!preview.value.valid) return 'Reveja os montantes das facturas seleccionadas.'
+  if (form.items.some(item => !item.payment_id)) return 'Indique a forma de pagamento de cada factura.'
+  return ''
+})
 
-const props = defineProps({
-    payment_categories: {
-      type: Array,
-      default: () => []
-    },
-});
-
-// Reactive state
-let customerWarehouses = reactive([]);
-const showDeleteConfirmation = ref(false);
-const invoice_id = ref('');
-const isLoading = ref(false);
-
-// Form
-const form = useForm({
-    invoice_id: '',
-    customer_id: '',
-    warehouse_id: '',
-    internal_ref: '',
-    obs: '',
-    reason: '',
-    items: []
-});
-
-// Computed
-const totalPaidAmount = computed(() => {
-  return itemsWithPendingValues.value.reduce((sum, item) => {
-    return sum + parseFloat(item.item.paid_amount || 0);
-  }, 0);
-});
-
-const totalPendingAmount = computed(() => {
-  return itemsWithPendingValues.value.reduce((sum, item) => {
-    return sum + parseFloat(item.pending_amount || 0);
-  }, 0);
-});
-
-const itemsWithPendingValues = computed(() => {
-  return form.items.map(item => ({
-      item,
-      receipt_id: item.receipt_id,
-      user_id: item.user_id,
-      amount_due: item.amount_due,
-      invoice_id: item.invoice_id,
-      payment_id: item.payment_id,
-      invoice_pending_amount: lineInvoicePendingAmount(item),
-      pending_amount: linePendingAmount(item),
-      paid_amount: linePaidAmount(item)
-  }));
-});
-
-const linePendingAmount = (item) => {
-  const invoiceAmount = parseFloat(lineInvoicePendingAmount(item)) || 0;
-  const paidAmount = parseFloat(linePaidAmount(item)) || 0;
-  return (invoiceAmount - paidAmount).toFixed(2);
-};
-
-const lineInvoicePendingAmount = (item) => {
-  return item['invoice_id']?.amount_due || 0;
-};
-
-const linePaidAmount = (item) => {
-  return parseFloat(item['paid_amount']) || 0;
-};
-
-const isFormValid = computed(() => {
-  return form.customer_id && 
-         form.warehouse_id && 
-         form.items.length > 0 &&
-         form.items.every(item => item.invoice_id && item.payment_id && item.paid_amount > 0);
-});
-
-const formStatus = computed(() => {
-  if (isFormValid.value && totalPendingAmount.value === 0) {
-    return {
-      label: 'complete',
-      color: 'bg-green-100 text-green-800',
-      icon: CheckCircleIcon
-    };
-  } else if (isFormValid.value) {
-    return {
-      label: 'partial',
-      color: 'bg-yellow-100 text-yellow-800',
-      icon: ExclamationTriangleIcon
-    };
-  } else {
-    return {
-      label: 'incomplete',
-      color: 'bg-red-100 text-red-800',
-      icon: ExclamationTriangleIcon
-    };
-  }
-});
-
-// Watchers
-watch(() => form.customer_id.value, (customerId) => {
-  if (customerId) {
-    isLoading.value = true;
-    fetch(`/warehouses/getWarehouse?q=&customer_id=${customerId}`)
-      .then(response => response.json())
-      .then(results => {
-        customerWarehouses = optionRows(results).map(result => ({
-          value: result.id,
-          label: result.address,
-        }));
-        
-        if (customerWarehouses.length > 0) {
-          form.warehouse_id = customerWarehouses[0];
-        }
-      })
-      .finally(() => {
-        isLoading.value = false;
-      });
-  }
-});
-
-// Methods
-function loadInvoiceBasedOnId(e) {
-  if (!e?.value) return;
-  
-  isLoading.value = true;
-  fetch(`/creditnotes/getInvoiceData?id=${e.value}`)
-    .then(response => response.json())
-    .then(results => {
-      form.items = results.items || [];
-      form.customer_id = results.customer_id;
-      form.warehouse_id = results.warehouse_id;
-      form.internal_ref = results.internal_ref;
-      form.obs = results.obs;
-      form.status = results.status;
-      form.use_matrix_price = results.use_matrix_price;
-      form.is_original = results.is_original;
-      form.exported_saft = results.exported_saft;
-    })
-    .finally(() => {
-      isLoading.value = false;
-    });
-}
-
-function loadInvoices(query, setOptions) {
-  if (!query) return;
-  
-  fetch(`/invoices/getInvoice?q=${query}`)
-    .then(response => response.json())
-    .then(results => {
-      setOptions(
-        optionRows(results).map(result => ({
-          value: result.id,
-          label: `${result.inv_no} - AOA${parseFloat(result.amount_due || 0).toFixed(2)}`,
-          amount_due: result.amount_due,
-        }))
-      );
-    });
-}
-
-function loadCustomers(query, setOptions) {
-  if (!query) return;
-  
-  fetch(`/customers/getCustomer?q=${query}`)
-    .then(response => response.json())
-    .then(results => {
-      setOptions(
-        optionRows(results).map(result => ({
-          value: result.id,
-          label: result.name,
-        }))
-      );
-    });
-}
-
-function loadWarehouses(query, setOptions) {
-  if (!form.customer_id?.value) {
-    setOptions([]);
-    return;
-  }
-  
-  fetch(`/warehouses/getWarehouse?q=${query}&customer_id=${form.customer_id.value}`)
-    .then(response => response.json())
-    .then(results => {
-      setOptions(
-        optionRows(results).map(result => ({
-          value: result.id,
-          label: result.address,
-        }))
-      );
-    });
-}
-
-const addItem = () => {
+async function addInvoice(invoice) {
   form.items.push({
-    invoice_id: '',
-    receipt_id: '',
-    user_id: '',
-    paid_amount: 0,
-    pending_amount: 0,
-    invoice_pending_amount: 0,
-    obs: '',
-    payment_id: '',
-  });
-};
+    invoice, payment_id: props.payment_categories.length === 1 ? props.payment_categories[0].value : null,
+    paid_amount: String(invoice.amount_due).replace('.', ','), obs: '',
+  })
+  await nextTick()
+  document.getElementById('payment-' + invoice.id)?.focus()
+}
 
-const removeItem = (index) => {
-  if (form.items.length > 1) {
-    form.items.splice(index, 1);
+async function remove(item) {
+  if (await ask({ title: 'Retirar a factura do recibo?', description: item.invoice.inv_no, confirm: 'Retirar' })) {
+    form.items.splice(form.items.indexOf(item), 1)
+    form.clearErrors()
   }
-};
+}
 
-const submit = () => {
-  if (!isFormValid.value) return;
-  
-  showDeleteConfirmation.value = true;
-};
-
-const handleConfirmSubmit = () => {
-  if(!form.id) {
-    form.transform((data) => ({
-      ...data,
-      formatted_items: itemsWithPendingValues.value.map(item => ({
-        invoice_id: item.item.invoice_id?.value,
-        obs: item.item.obs,
-        invoice_pending_amount: item.invoice_pending_amount,
-        paid_amount: item.item.paid_amount,
-        payment_id: item.item.payment_id?.value,
-        pending_amount: item.pending_amount,
-        user_id: item.user_id,
-        receipt_id: item.receipt_id,
-      }))
-    }))
-    .post(route('receipts.store'), {
-      preserveScroll: true,
-      onSuccess: () => {
-        form.reset();
-        showDeleteConfirmation.value = false;
-      },
-      onError: () => {
-        showDeleteConfirmation.value = false;
-      }
-    });
-  } else {
-    form.put(route('receipts.update', {receipt: form.id}), {
-      preserveScroll: true,
-      onSuccess: () => {
-        showDeleteConfirmation.value = false;
-      },
-      onError: () => {
-        showDeleteConfirmation.value = false;
-      }
-    });
-  }
-};
+function submit() {
+  confirmation.value = false
+  if (missing.value) return
+  saveCommercialForm(form, route('receipts.store'), 'post', () => form.reset(), receiptPayload)
+}
+watch(() => props.contextLabId, id => {
+  confirmation.value = false
+  form.defaults({ context_lab_id: id })
+  form.reset()
+  form.clearErrors()
+})
+watch(() => form.hasErrors, value => {
+  if (value) nextTick(() => errors.value?.focus())
+})
 </script>
 
 <template>
-  <div class="pl-page commercial-document-page commercial-document-create space-y-5" :class="commercialDocumentThemeClasses">
-    <!-- HEADER CARD -->
-    <PageHeader :trail="[{ title: 'Recibos', url: route('receipts.index') }, { title: 'Novo documento' }]" :title="$t('gestlab.general.labels.receipts.page_title')" :lede="$t('gestlab.general.labels.receipts.page_create_description')">
-      <template #badges>
-        <span v-if="form.customer_id?.label" class="ds-chip ds-chip-neutral">{{ form.customer_id.label }}</span>
-        <span class="ds-chip">{{ form.items.length }} {{ $t('gestlab.general.labels.receipts.items') }}</span>
-      </template>
-    </PageHeader>
-
-    <!-- MAIN CONTENT SECTION -->
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(17rem,0.8fr)]">
-      <!-- LEFT COLUMN (2/3 width) -->
-      <div class="min-w-0 space-y-5">
-        
-        <!-- CUSTOMER INFORMATION SECTION -->
-        <section class="ds-panel commercial-document-section overflow-hidden">
-          <!-- GRADIENT HEADER -->
-          <div class="border-b border-[var(--ds-border)] bg-[var(--ds-panel-raised)] px-6 py-4">
-            <h2 class="ds-heading flex items-center gap-2 text-lg">
-              <UserIcon class="h-5 w-5" />
-              {{ $t('gestlab.general.labels.receipts.customer_info') }}
-            </h2>
-          </div>
-          
-          <!-- CARD CONTENT -->
-          <div class="p-6">
-            <!-- GRID FORM LAYOUT -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <!-- CUSTOMER FIELD -->
-              <div class="space-y-2">
-                <label class="ds-field-label flex items-center gap-1">
-                  <UserIcon class="h-4 w-4" />
-                  {{ $t('gestlab.general.labels.receipts.customer_id') }}
-                  <span class="text-red-500">*</span>
-                </label>
-                <comboboxEnhanced 
-                  :hasError="form.errors.customer_id"
-                  v-model="form.customer_id"
-                  :load-options="loadCustomers"
-                  :placeholder="$t('gestlab.general.labels.receipts.placeholders.select_customer')"
-                  class="w-full"
-                />
-                <p v-if="form.errors.customer_id" class="text-xs text-red-600">
-                  {{ form.errors.customer_id }}
-                </p>
+  <form class="pl-page commercial-document-page commercial-document-create space-y-5" @submit.prevent="!missing && !form.processing && (confirmation = true)">
+    <Head title="Novo recibo" />
+    <PageHeader :trail="[{ title: 'Recibos', url: route('receipts.index') }, { title: 'Novo documento' }]" title="Novo recibo"
+      lede="Registe pagamentos totais ou parciais para um único cliente e local." />
+    <div v-if="form.hasErrors" role="alert" ref="errors" tabindex="-1" class="border-l-4 border-[var(--pl-bad)] pl-3 text-sm text-[var(--pl-bad)]">
+      <p v-for="(problem, key) in form.errors" :key="key">{{ problem }}</p>
+    </div>
+    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
+      <div class="grid min-w-0 gap-5" :inert="form.processing">
+        <OpenInvoicePicker :key="contextLabId" :form="form" multiple @select="addInvoice" />
+        <section v-if="form.items.length" class="ds-panel commercial-document-section divide-y divide-[var(--pl-line)]" aria-label="Pagamentos">
+          <fieldset v-for="(item, index) in form.items" :key="item.invoice.id" class="min-w-0 space-y-4 p-4 sm:p-5">
+            <legend class="sr-only">Pagamento de {{ item.invoice.inv_no }}</legend>
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h2 class="break-words font-semibold">{{ item.invoice.inv_no }}</h2>
+                <p class="text-sm text-[var(--pl-muted)]">Emitida em {{ formatDate(item.invoice.date) }}</p>
               </div>
-
-              <!-- WAREHOUSE FIELD -->
-              <div class="space-y-2">
-                <label class="ds-field-label flex items-center gap-1">
-                  <BuildingOfficeIcon class="h-4 w-4" />
-                  {{ $t('gestlab.general.labels.receipts.warehouse_id') }}
-                  <span class="text-red-500">*</span>
-                </label>
-                <comboboxEnhanced 
-                  :disableInput="!form.customer_id"
-                  :hasError="form.errors.warehouse_id"
-                  v-model="form.warehouse_id"
-                  :load-options="loadWarehouses"
-                  :placeholder="form.customer_id ? $t('gestlab.general.labels.receipts.placeholders.select_warehouse') : $t('gestlab.general.labels.receipts.placeholders.select_customer_first')"
-                  class="w-full"
-                />
-                <p v-if="form.errors.warehouse_id" class="text-xs text-red-600">
-                  {{ form.errors.warehouse_id }}
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- PAYMENT ITEMS SECTION -->
-        <section class="ds-panel commercial-document-section overflow-hidden">
-          <div class="border-b border-gray-200 px-6 py-4">
-            <div class="flex items-center justify-between">
-              <h2 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                <QueueListIcon class="h-5 w-5 text-blue-900" />
-                {{ $t('gestlab.general.labels.receipts.items') }}
-                <span class="text-sm font-normal text-gray-500 ml-2">
-                  ({{ form.items.length }} {{ $t('gestlab.general.labels.receipts.items') }})
-                </span>
-              </h2>
-              <button 
-                @click="addItem"
-                type="button"
-                class="ds-button ds-button-primary px-4 py-2.5 text-sm"
-              >
-                <PlusCircleIcon class="h-5 w-5" />
-                {{ $t('gestlab.general.buttons.add_item') }}
+              <button type="button" class="ds-icon-button" :aria-label="'Retirar ' + item.invoice.inv_no" @click="remove(item)">
+                <Trash2 class="size-4" aria-hidden="true" />
               </button>
             </div>
-          </div>
-
-          <!-- EMPTY STATE -->
-          <div v-if="form.items.length === 0" class="p-12 text-center">
-            <QueueListIcon class="mx-auto h-12 w-12 text-gray-300" />
-            <h3 class="mt-4 text-sm font-semibold text-gray-900">
-              {{ $t('gestlab.general.labels.receipts.no_payment_items') }}
-            </h3>
-            <p class="mt-2 text-sm text-gray-500">
-              {{ $t('gestlab.general.labels.receipts.add_payment_items_description') }}
-            </p>
-            <button 
-              @click="addItem"
-              type="button"
-              class="ds-button ds-button-primary mt-6 px-4 py-2.5 text-sm"
-            >
-              <PlusCircleIcon class="h-5 w-5" />
-              {{ $t('gestlab.general.buttons.add_first_item') }}
-            </button>
-          </div>
-
-          <!-- ITEMS GRID -->
-          <div v-else class="grid grid-cols-1 gap-6 p-6">
-            <!-- ITEM CARD -->
-            <div 
-              v-for="(item, index) in itemsWithPendingValues"
-              :key="index"
-              class="commercial-document-line-item group relative overflow-hidden border transition-colors"
-            >
-              <!-- ITEM HEADER -->
-              <div class="border-b border-[var(--ds-border)] bg-[var(--ds-panel-raised)] px-4 py-3">
-                <div class="flex items-center justify-between">
-                  <div class="flex items-center gap-3">
-                    <div class="flex h-8 w-8 items-center justify-center rounded-full bg-blue-900 text-white font-semibold">
-                      {{ index + 1 }}
-                    </div>
-                    <div>
-                      <h3 class="text-sm font-semibold text-gray-900">
-                        {{ item.invoice_id?.label || $t('gestlab.general.labels.receipts.invoice_payment') }}
-                      </h3>
-                      <p class="text-xs text-gray-500">
-                        {{ $t('gestlab.general.labels.receipts.item') }} #{{ index + 1 }}
-                      </p>
-                    </div>
-                  </div>
-                  <button 
-                    @click="removeItem(index)"
-                    type="button"
-                    class="ds-table-action-danger"
-                    :title="$t('gestlab.general.buttons.remove')"
-                  >
-                    <TrashIcon class="h-5 w-5" />
-                  </button>
-                </div>
-              </div>
-              
-              <!-- ITEM CONTENT -->
-              <div class="p-4">
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <!-- Invoice Selection -->
-                  <div class="lg:col-span-2 space-y-2">
-                    <label class="ds-field-label">
-                      {{ $t('gestlab.general.labels.receipts.invoice_id') }}
-                      <span class="text-red-500">*</span>
-                    </label>
-                    <comboboxEnhanced
-                      v-model="item.item.invoice_id"
-                      :load-options="loadInvoices"
-                      :placeholder="$t('gestlab.general.labels.receipts.placeholders.select_invoice')"
-                      class="w-full"
-                    />
-                    <div v-if="item.invoice_pending_amount > 0" class="text-xs text-gray-500">
-                      {{ $t('gestlab.general.labels.receipts.invoice_pending') }}: 
-                      <span class="font-medium text-blue-900">
-                        AOA{{ parseFloat(item.invoice_pending_amount).toFixed(2) }}
-                      </span>
-                    </div>
-                  </div>
-
-                  <!-- Payment Method -->
-                  <div class="space-y-2">
-                    <label class="ds-field-label">
-                      {{ $t('gestlab.general.labels.receipts.payment_id') }}
-                      <span class="text-red-500">*</span>
-                    </label>
-                    <comboboxEnhanced
-                      :options="payment_categories"
-                      v-model="item.item.payment_id"
-                      :placeholder="$t('gestlab.general.labels.receipts.placeholders.select_payment')"
-                      class="w-full"
-                    />
-                  </div>
-
-                  <!-- Paid Amount -->
-                  <div class="space-y-2">
-                    <label class="ds-field-label">
-                      {{ $t('gestlab.general.labels.receipts.paid_amount') }}
-                      <span class="text-red-500">*</span>
-                    </label>
-                    <div class="relative">
-                      <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <CurrencyEuroIcon class="h-4 w-4 text-gray-400" />
-                      </div>
-                      <BaseInput
-                        v-model="item.item.paid_amount"
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        :max="item.invoice_pending_amount"
-                        class="ds-field pl-9"
-                        placeholder="0.00"
-                      />
-                    </div>
-                  </div>
-
-                  <!-- Observations -->
-                  <div class="md:col-span-2 lg:col-span-4 space-y-2">
-                    <label class="ds-field-label">
-                      {{ $t('gestlab.general.labels.receipts.obs') }}
-                    </label>
-                    <textarea
-                      v-model="item.item.obs"
-                      rows="2"
-                      class="ds-field min-h-20 py-2"
-                      :placeholder="$t('gestlab.general.labels.receipts.placeholders.observations')"
-                    />
-                  </div>
-
-                  <!-- Amount Summary -->
-                  <div class="md:col-span-2 lg:col-span-4 pt-4 border-t border-gray-100">
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div class="space-y-1">
-                        <div class="text-xs text-gray-500">
-                          {{ $t('gestlab.general.labels.receipts.invoice_total') }}
-                        </div>
-                        <div class="text-sm font-semibold text-gray-900">
-                          AOA{{ parseFloat(item.invoice_pending_amount || 0).toFixed(2) }}
-                        </div>
-                      </div>
-                      <div class="space-y-1">
-                        <div class="text-xs text-gray-500">
-                          {{ $t('gestlab.general.labels.receipts.paid') }}
-                        </div>
-                        <div class="text-sm font-semibold text-green-600">
-                          AOA{{ parseFloat(item.item.paid_amount || 0).toFixed(2) }}
-                        </div>
-                      </div>
-                      <div class="space-y-1">
-                        <div class="text-xs text-gray-500">
-                          {{ $t('gestlab.general.labels.receipts.remaining') }}
-                        </div>
-                        <div class="text-sm font-semibold" :class="{
-                          'text-red-600': item.pending_amount > 0,
-                          'text-green-600': item.pending_amount <= 0
-                        }">
-                          AOA{{ parseFloat(item.pending_amount || 0).toFixed(2) }}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <div class="grid items-start gap-4 sm:grid-cols-2">
+              <BaseInput :id="'payment-' + item.invoice.id" v-model="item.paid_amount" class="ds-field tabular-nums"
+                label="Valor recebido (Kz)" required inputmode="decimal" :error="preview.lines[index].problem || form.errors[`items.${index}.paid_amount`]" />
+              <BaseSelect v-model="item.payment_id" label="Forma de pagamento" placeholder="Seleccionar forma" required
+                :options="payment_categories" :error="form.errors[`items.${index}.payment_id`]" />
+              <BaseInput v-model="item.obs" class="ds-field" label="Observação do pagamento" maxlength="5000" placeholder="Opcional" />
+              <dl class="grid gap-2 self-end bg-[var(--pl-layer)] p-3 text-sm tabular-nums">
+                <div class="flex flex-wrap justify-between gap-1"><dt>Em dívida</dt><dd>{{ formatCurrency(item.invoice.amount_due) }}</dd></div>
+                <div class="flex flex-wrap justify-between gap-1"><dt>Restante</dt><dd class="font-semibold">{{ formatCurrency(preview.lines[index].remaining) }}</dd></div>
+              </dl>
             </div>
-          </div>
+          </fieldset>
         </section>
-
-        <!-- OBSERVATIONS SECTION -->
-        <section class="ds-panel commercial-document-section overflow-hidden">
-          <div class="border-b border-[var(--ds-border)] bg-[var(--ds-panel-raised)] px-6 py-4">
-            <h2 class="ds-heading flex items-center gap-2 text-lg">
-              <DocumentTextIcon class="h-5 w-5" />
-              {{ $t('gestlab.general.labels.receipts.additional_info') }}
-            </h2>
-          </div>
-          <div class="p-6">
-            <div class="space-y-2">
-              <label class="ds-field-label">
-                {{ $t('gestlab.general.labels.receipts.obs') }}
-              </label>
-              <textarea
-                v-model="form.obs"
-                rows="4"
-                class="ds-field min-h-28 py-3"
-                :placeholder="$t('gestlab.general.labels.receipts.placeholders.observations')"
-              />
-              <p v-if="form.errors.obs" class="text-xs text-red-600">
-                {{ form.errors.obs }}
-              </p>
-            </div>
-          </div>
-        </section>
+        <BaseTextarea v-model="form.obs" label="Observações do recibo" placeholder="Opcional" maxlength="5000" :rows="3" :error="form.errors.obs" />
       </div>
-
-      <!-- RIGHT COLUMN (1/3 width) -->
-      <aside class="space-y-5 lg:sticky lg:top-5 lg:self-start">
-        <!-- ACTIONS CARD -->
-        <section class="ds-panel commercial-document-section p-5">
-          <h3 class="text-lg font-semibold text-gray-900 mb-4">
-            {{ $t('gestlab.general.labels.actions') }}
-          </h3>
-          <div class="space-y-4">
-            <button 
-              @click="submit"
-              :disabled="form.processing || !isFormValid"
-              class="ds-button ds-button-primary w-full justify-center px-4 py-3"
-            >
-              <ClipboardDocumentCheckIcon class="h-5 w-5" />
-              {{ form.processing ? $t('gestlab.general.buttons.processing') : $t('gestlab.general.buttons.submit') }}
-            </button>
-            
-            <!-- QUICK STATS -->
-            <div class="border-t border-gray-200 pt-4">
-              <h4 class="text-sm font-medium text-gray-900 mb-2">
-                {{ $t('gestlab.general.labels.summary') }}
-              </h4>
-              <div class="space-y-3">
-                <div class="flex justify-between text-sm">
-                  <span class="text-gray-600">{{ $t('gestlab.general.labels.receipts.total_items') }}</span>
-                  <span class="font-semibold text-blue-900">{{ form.items.length }}</span>
-                </div>
-                <div class="flex justify-between text-sm">
-                  <span class="text-gray-600">{{ $t('gestlab.general.labels.receipts.total_paid') }}</span>
-                  <span class="font-semibold text-green-600">
-                    AOA{{ totalPaidAmount.toFixed(2) }}
-                  </span>
-                </div>
-                <div class="flex justify-between text-sm">
-                  <span class="text-gray-600">{{ $t('gestlab.general.labels.receipts.total_pending') }}</span>
-                  <span class="font-semibold text-red-600">
-                    AOA{{ totalPendingAmount.toFixed(2) }}
-                  </span>
-                </div>
-              </div>
-            </div>
+      <aside class="ds-panel commercial-document-section grid min-w-0 gap-4 p-4 sm:p-5 xl:sticky xl:top-20" aria-labelledby="receipt-summary">
+        <h2 id="receipt-summary" class="font-semibold">Resumo do recibo</h2>
+        <dl class="grid gap-3 text-sm tabular-nums">
+          <div class="flex flex-wrap justify-between gap-2"><dt>Facturas</dt><dd>{{ form.items.length }}</dd></div>
+          <div class="flex flex-wrap justify-between gap-2"><dt>Saldo restante</dt><dd>{{ formatCurrency(preview.remaining) }}</dd></div>
+          <div class="border-t border-[var(--pl-line)] pt-3">
+            <dt>Total recebido</dt>
+            <dd class="mt-1 text-xl font-semibold" aria-live="polite">{{ formatCurrency(preview.total) }}</dd>
           </div>
-        </section>
-
-        <!-- STATUS CARD -->
-        <section class="ds-panel commercial-document-section p-5">
-          <h3 class="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-            <Cog6ToothIcon class="h-5 w-5 text-blue-900" />
-            {{ $t('gestlab.general.labels.status') }}
-          </h3>
-          <div class="space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-sm text-gray-600">{{ $t('gestlab.general.labels.receipts.form_status') }}</span>
-              <span :class="[
-                'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium',
-                formStatus.color
-              ]">
-                <component :is="formStatus.icon" class="h-3 w-3" />
-                {{ $t(`gestlab.general.status.${formStatus.label}`) }}
-              </span>
-            </div>
-            <div class="flex items-center justify-between text-sm">
-              <span class="text-gray-600">{{ $t('gestlab.general.labels.receipts.customer_selected') }}</span>
-              <span :class="form.customer_id ? 'text-green-600' : 'text-red-600'">
-                {{ form.customer_id ? $t('gestlab.general.status.yes') : $t('gestlab.general.status.no') }}
-              </span>
-            </div>
-            <div class="flex items-center justify-between text-sm">
-              <span class="text-gray-600">{{ $t('gestlab.general.labels.receipts.warehouse_selected') }}</span>
-              <span :class="form.warehouse_id ? 'text-green-600' : 'text-red-600'">
-                {{ form.warehouse_id ? $t('gestlab.general.status.yes') : $t('gestlab.general.status.no') }}
-              </span>
-            </div>
-            <div class="flex items-center justify-between text-sm">
-              <span class="text-gray-600">{{ $t('gestlab.general.labels.receipts.payments_added') }}</span>
-              <span :class="form.items.length > 0 ? 'text-green-600' : 'text-red-600'">
-                {{ form.items.length > 0 ? form.items.length : $t('gestlab.general.status.none') }}
-              </span>
-            </div>
-          </div>
-        </section>
-
-        <!-- CUSTOMER INFO CARD -->
-        <section class="ds-panel commercial-document-section p-5">
-          <h3 class="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-            <UserIcon class="h-5 w-5 text-blue-900" />
-            {{ $t('gestlab.general.labels.receipts.customer_info') }}
-          </h3>
-          <div class="space-y-3">
-            <div v-if="form.customer_id" class="space-y-1">
-              <div class="text-xs text-gray-500">
-                {{ $t('gestlab.general.labels.receipts.customer_id') }}
-              </div>
-              <div class="text-sm font-medium text-gray-900">
-                {{ form.customer_id.label }}
-              </div>
-            </div>
-            <div v-if="form.warehouse_id" class="space-y-1">
-              <div class="text-xs text-gray-500">
-                {{ $t('gestlab.general.labels.receipts.warehouse_id') }}
-              </div>
-              <div class="text-sm font-medium text-gray-900">
-                {{ form.warehouse_id.label }}
-              </div>
-            </div>
-            <div v-if="!form.customer_id" class="text-sm text-gray-500 italic">
-              {{ $t('gestlab.general.labels.receipts.select_customer_first') }}
-            </div>
-          </div>
-        </section>
+        </dl>
+        <p v-if="missing" class="text-sm text-[var(--pl-muted)]">{{ missing }}</p>
+        <button type="submit" class="ds-button ds-button-primary" :disabled="!!missing || form.processing">
+          {{ form.processing ? 'A emitir…' : 'Emitir recibo' }}
+        </button>
       </aside>
     </div>
-
-    <!-- FOOTER ACTIONS -->
-    <div class="commercial-document-command flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div class="text-sm text-gray-500">
-        {{ $t('gestlab.general.labels.receipts.auto_save') }}
-      </div>
-      <div class="flex items-center gap-4">
-        <button 
-          @click="addItem"
-          type="button"
-          class="ds-button ds-button-secondary px-4 py-2.5 text-sm"
-        >
-          <PlusCircleIcon class="h-4 w-4" />
-          {{ $t('gestlab.general.buttons.add_another_item') }}
-        </button>
-        <button 
-          @click="submit"
-          :disabled="!isFormValid"
-          type="button"
-          class="ds-button ds-button-primary px-4 py-2.5"
-        >
-          <ClipboardDocumentCheckIcon class="h-4 w-4" />
-          {{ $t('gestlab.general.buttons.finalize') }}
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Confirmation Dialog -->
-  <confirm-dialog
-    size="sm:max-w-2xl"
-    alignment="sm:items-start"
-    @canceled="showDeleteConfirmation = false"
-    @close="showDeleteConfirmation = false"
-    @confirmed="handleConfirmSubmit"
-    v-if="showDeleteConfirmation"
-    :title="$t('gestlab.actions.confirmation_dialog_title.default')"
-    :description="$t('gestlab.actions.confirmation_dialog_description.default')"
-    :confirm="$t('gestlab.general.buttons.confirm')"
-    :cancel="$t('gestlab.general.buttons.cancel')"
-  >
-    <div class="mt-4 space-y-4">
-      <div class="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-900">
-        <CheckCircleIcon class="h-4 w-4" />
-        <p>{{ $t('gestlab.general.labels.receipts.receipt_summary') }}</p>
-      </div>
-      
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div class="space-y-4">
-          <div>
-            <h4 class="text-sm font-semibold text-gray-900 mb-2">
-              {{ $t('gestlab.general.labels.receipts.customer_info') }}
-            </h4>
-            <div class="space-y-2">
-              <div class="flex justify-between text-sm">
-                <span class="text-gray-600">{{ $t('gestlab.general.labels.receipts.customer_id') }}</span>
-                <span class="font-medium">{{ form.customer_id?.label }}</span>
-              </div>
-              <div class="flex justify-between text-sm">
-                <span class="text-gray-600">{{ $t('gestlab.general.labels.receipts.warehouse_id') }}</span>
-                <span class="font-medium">{{ form.warehouse_id?.label }}</span>
-              </div>
-            </div>
-          </div>
-          
-          <div>
-            <h4 class="text-sm font-semibold text-gray-900 mb-2">
-              {{ $t('gestlab.general.labels.receipts.totals') }}
-            </h4>
-            <div class="space-y-2">
-              <div class="flex justify-between text-sm">
-                <span class="text-gray-600">{{ $t('gestlab.general.labels.receipts.total_items') }}</span>
-                <span class="font-medium">{{ form.items.length }}</span>
-              </div>
-              <div class="flex justify-between text-sm">
-                <span class="text-gray-600">{{ $t('gestlab.general.labels.receipts.total_paid') }}</span>
-                <span class="font-medium text-green-600">AOA{{ totalPaidAmount.toFixed(2) }}</span>
-              </div>
-              <div class="flex justify-between text-sm">
-                <span class="text-gray-600">{{ $t('gestlab.general.labels.receipts.total_pending') }}</span>
-                <span class="font-medium" :class="totalPendingAmount > 0 ? 'text-red-600' : 'text-green-600'">
-                  AOA{{ totalPendingAmount.toFixed(2) }}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-        
-        <div>
-          <h4 class="text-sm font-semibold text-gray-900 mb-2">
-            {{ $t('gestlab.general.labels.receipts.obs') }}
-          </h4>
-          <div class="bg-gray-50 rounded-lg p-3">
-            <p class="text-sm text-gray-700" v-if="form.obs">{{ form.obs }}</p>
-            <p class="text-sm text-gray-500 italic" v-else>
-              {{ $t('gestlab.general.labels.receipts.no_observations') }}
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  </confirm-dialog>
+    <DraftGuard :dirty="form.isDirty" />
+    <ConfirmDialog v-if="confirmation" title="Emitir recibo?" confirm="Emitir recibo" variant="warning" :disabled="form.processing"
+      @confirmed="submit" @canceled="confirmation = false">
+      <p class="break-words text-sm">{{ form.customer_id.label }} · {{ form.warehouse_id.label }}</p>
+      <strong class="block text-xl tabular-nums">{{ formatCurrency(preview.total) }}</strong>
+      <p class="text-sm">O pagamento será aplicado às facturas seleccionadas. Após a emissão, só poderá corrigir as observações.</p>
+    </ConfirmDialog>
+    <ConfirmDialog v-if="decision" v-bind="decision" />
+  </form>
 </template>
-
-<style scoped>
-/* Smooth transitions for better UX */
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
-/* Custom scrollbar styling */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: #f1f1f1;
-  border-radius: 3px;
-}
-
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
-  border-radius: 3px;
-}
-
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #a1a1a1;
-}
-
-/* Focus styles for accessibility */
-:focus {
-  outline: 2px solid #1e3a8a;
-  outline-offset: 2px;
-}
-
-:focus:not(:focus-visible) {
-  outline: none;
-}
-</style>

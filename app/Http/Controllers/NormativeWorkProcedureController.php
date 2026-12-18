@@ -60,11 +60,7 @@ class NormativeWorkProcedureController extends Controller
     {
         abort_if(! auth()->user()->can('add_nwps'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('NormativeWorkProcedures/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -104,10 +100,7 @@ class NormativeWorkProcedureController extends Controller
         // Find the record
         $record = NormativeWorkProcedure::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('NormativeWorkProcedures/Edit', [
-            'record' => NormativeWorkProcedureResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', NormativeWorkProcedureResource::make($record));
     }
 
     /**

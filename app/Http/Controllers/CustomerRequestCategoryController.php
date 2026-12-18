@@ -60,11 +60,7 @@ class CustomerRequestCategoryController extends Controller
     {
         abort_if(! auth()->user()->can('add_request_categories'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('CustomerRequestCategories/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -103,10 +99,7 @@ class CustomerRequestCategoryController extends Controller
         // Find the record
         $record = CustomerRequestCategory::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('CustomerRequestCategories/Edit', [
-            'record' => CustomerRequestCategoryResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', CustomerRequestCategoryResource::make($record));
     }
 
     /**

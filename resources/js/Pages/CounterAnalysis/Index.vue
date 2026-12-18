@@ -35,10 +35,6 @@ const actions = [
 const confirmationTitle = computed(() => trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`));
 const confirmationDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`));
 
-function openResults() {
-  router.visit(props.entrypoint?.analysis_url || route("analysis.index", { category: "insert" }));
-}
-
 function requestBulkAction(action) {
   if (isSubmitting.value) return;
   selectedAction.value = action;
@@ -81,7 +77,7 @@ function executeBulkAction() {
     </PageHeader>
 
     <section class="flex gap-3 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
-      <LinkIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+      <LinkIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
       <div><p class="text-sm font-semibold text-[var(--ds-text)]">Pedido iniciado no resultado original</p><p class="mt-1 text-sm leading-6 text-[var(--ds-text-muted)]">Este ponto de entrada mantém a cadeia de rastreabilidade e impede contra-análises sem contexto técnico.</p></div>
     </section>
 
@@ -96,7 +92,7 @@ function executeBulkAction() {
       :action-methods="{ delete: 'post', restore: 'post' }"
       :action-processing="isSubmitting"
       @execute-action="requestBulkAction"
-      @create-record="openResults"
+      :create-action="false"
     />
 
     <ConfirmDialog

@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Models\ReportStudioTemplate;
-use HeadlessChromium\BrowserFactory;
 use Illuminate\Support\Facades\View;
 use PDF;
 use RuntimeException;
@@ -90,7 +89,7 @@ class ReportStudioPdfRenderer
      */
     private function renderWithChrome(array $payload, string $filename): array
     {
-        if (! class_exists(BrowserFactory::class)) {
+        if (! app(ChromePdfSupport::class)->installed) {
             throw new RuntimeException('O renderizador Chrome requer o pacote opcional chrome-php/chrome. Instale com composer require chrome-php/chrome e configure LARAVEL_PDF_DRIVER=chrome ou LARAVEL_PDF_CHROME_BINARY.');
         }
 
@@ -354,18 +353,11 @@ class ReportStudioPdfRenderer
      */
     private function sanitizeDocumentCssData(array $data): array
     {
-        $data['backgroundSize'] = $this->safeCssImageFit((string) ($data['backgroundSize'] ?? 'cover'), 'cover');
-        $data['backgroundPosition'] = $this->safeCssPosition((string) ($data['backgroundPosition'] ?? 'center center'), 'center center');
+        $data['backgroundSize'] = ReportStudioCssEscaper::imageFit((string) ($data['backgroundSize'] ?? 'cover'), 'cover');
+        $data['backgroundPosition'] = ReportStudioCssEscaper::position((string) ($data['backgroundPosition'] ?? 'center center'));
         $data['backgroundRepeat'] = $this->safeCssRepeat((string) ($data['backgroundRepeat'] ?? 'no-repeat'), 'no-repeat');
 
         return $data;
-    }
-
-    private function safeCssImageFit(string $value, string $fallback): string
-    {
-        $value = trim($value);
-
-        return in_array($value, ['cover', 'contain', 'auto'], true) ? $value : $fallback;
     }
 
     private function safeCssRepeat(string $value, string $fallback): string
@@ -373,21 +365,6 @@ class ReportStudioPdfRenderer
         $value = trim($value);
 
         return in_array($value, ['no-repeat', 'repeat', 'repeat-x', 'repeat-y'], true) ? $value : $fallback;
-    }
-
-    private function safeCssPosition(string $value, string $fallback): string
-    {
-        $value = trim($value);
-
-        if ($value === '') {
-            return $fallback;
-        }
-
-        $positionToken = '(?:left|right|top|bottom|center|(?:100|[1-9]?\d)(?:\.\d{1,2})?%)';
-
-        return preg_match('/\A'.$positionToken.'(?:\s+'.$positionToken.')?\z/i', $value) === 1
-            ? $value
-            : $fallback;
     }
 
     private function usesBrowserHeaderFooter(string $driver): bool

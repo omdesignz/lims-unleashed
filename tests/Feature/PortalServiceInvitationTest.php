@@ -6,10 +6,13 @@ use App\Actions\IssuePortalServiceInvitation;
 use App\Models\Customer;
 use App\Models\CustomerRequest;
 use App\Models\CustomerRequestCategory;
+use App\Models\Invoice;
 use App\Models\PortalServiceInvitation;
+use App\Models\Quote;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\VAPLab;
+use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
 use App\Notifications\OperationalNotification;
 use App\Support\ExportHubQuery;
@@ -69,7 +72,7 @@ class PortalServiceInvitationTest extends TestCase
     {
         $invitation = $this->issue();
         $unprivileged = $this->member($this->lab, false);
-        $this->portal()->post(route('portal.request.store'), $this->payload($invitation))->assertRedirect()->assertSessionHasNoErrors();
+        $this->portal()->post(route('portal.request.store'), $this->payload($invitation) + ['destination_lab_id' => $this->peer->id])->assertRedirect()->assertSessionHasNoErrors();
         $record = CustomerRequest::findOrFail($invitation->fresh()->customer_request_id);
         $this->assertSame($this->lab->id, $record->lab_id);
         $this->assertSame($this->recipient->id, $record->warehouse_id);
@@ -226,6 +229,97 @@ class PortalServiceInvitationTest extends TestCase
         DB::table('lab_user')->where('lab_id', $this->lab->id)->where('user_id', $this->operator->id)->delete();
         $this->expectException(AuthorizationException::class);
         $this->issue();
+    }
+
+    public function test_consumed_invitation_allows_a_second_request_without_a_new_invitation(): void
+    {
+        $invitation = $this->issue();
+        $this->portal()->post(route('portal.request.store'), $this->payload($invitation))->assertSessionHasNoErrors();
+        $firstRequest = $invitation->fresh()->customer_request_id;
+        $payload = $this->payload($invitation);
+        unset($payload['invitation']);
+        $payload['destination_lab_id'] = $this->lab->id;
+        $payload['title'] = 'Follow-up support';
+        $this->get(route('portal.requests.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('invitations', 0)->has('established_laboratories', 1)->where('established_laboratories.0.id', $this->lab->id));
+        $this->post(route('portal.request.store'), $payload)->assertSessionHasNoErrors();
+        $this->assertSame(2, CustomerRequest::where('warehouse_id', $this->recipient->id)->count());
+        $this->assertSame($firstRequest, $invitation->fresh()->customer_request_id);
+        $this->assertSame($this->lab->id, CustomerRequest::where('title', 'Follow-up support')->sole()->lab_id);
+        $this->post(route('portal.request.store'), $this->payload($invitation) + ['destination_lab_id' => $this->lab->id])
+            ->assertSessionHasErrors('invitation');
+    }
+
+    #[DataProvider('establishedRelationshipSources')]
+    public function test_existing_account_history_allows_a_lab_destination(string $source): void
+    {
+        if ($source === 'sample') {
+            VAPSampleEntry::factory()->create(['lab_id' => $this->lab->id, 'warehouse_id' => $this->recipient->id, 'customer_id' => $this->recipient->customer_id]);
+        } else {
+            $model = $source === 'invoice' ? Invoice::class : Quote::class;
+            $invoice = new $model(['customer_id' => $this->recipient->customer_id, 'warehouse_id' => $this->recipient->id]);
+            $invoice->setAttribute($source === 'invoice' ? 'invoice_month' : 'quote_month', now()->format('m/Y'));
+            $invoice->lab_id = $this->lab->id;
+            $invoice->saveQuietly();
+        }
+        $payload = ['destination_lab_id' => $this->lab->id, 'request_type' => 'general_support', 'title' => 'Established account',
+            'description' => 'Support for existing work', 'email' => $this->recipient->email, 'contact' => '900000000'];
+        $this->portal()->get(route('portal.requests.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('established_laboratories', 1)->where('established_laboratories.0.id', $this->lab->id));
+        $this->post(route('portal.request.store'), $payload)->assertSessionHasNoErrors();
+        $record = CustomerRequest::where('warehouse_id', $this->recipient->id)->sole();
+        $this->assertSame($this->lab->id, $record->lab_id);
+        $this->assertSame($this->recipient->customer_id, $record->customer_id);
+        $this->post(route('portal.request.store'), array_replace($payload, ['destination_lab_id' => $this->peer->id]))->assertSessionHasErrors('destination_lab_id');
+        foreach (['lab_id', 'customer_id', 'warehouse_id'] as $identity) {
+            $this->post(route('portal.request.store'), $payload + [$identity => $this->peer->id])->assertSessionHasErrors($identity);
+        }
+    }
+
+    public static function establishedRelationshipSources(): array
+    {
+        return [['sample'], ['invoice'], ['quote']];
+    }
+
+    #[DataProvider('unestablishedDestinations')]
+    public function test_destination_requires_current_same_site_customer_relationship(string $condition): void
+    {
+        $siteId = $this->recipient->id;
+        $customerId = $this->recipient->customer_id;
+        if ($condition === 'foreign site') {
+            $siteId = Warehouse::query()->create(['name' => 'Same customer other site', 'customer_id' => $customerId])->id;
+        }
+        if ($condition === 'foreign customer') {
+            $customerId = Customer::create(['name' => 'Other customer'])->id;
+        }
+        if ($condition !== 'new laboratory') {
+            VAPSampleEntry::factory()->create(['lab_id' => $this->lab->id, 'warehouse_id' => $siteId, 'customer_id' => $customerId]);
+        }
+        if ($condition === 'deleted laboratory') {
+            $this->lab->delete();
+        }
+        $payload = ['destination_lab_id' => $this->lab->id, 'request_type' => 'general_support', 'title' => 'Denied request',
+            'description' => 'No matching relationship', 'email' => $this->recipient->email, 'contact' => '900000000'];
+        $this->portal()->get(route('portal.requests.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->has('established_laboratories', 0));
+        $this->post(route('portal.request.store'), $payload)->assertSessionHasErrors('destination_lab_id');
+        $this->assertSame(0, CustomerRequest::where('warehouse_id', $this->recipient->id)->count());
+        Notification::assertNothingSent();
+    }
+
+    public static function unestablishedDestinations(): array
+    {
+        return [['foreign site'], ['foreign customer'], ['deleted laboratory'], ['new laboratory']];
+    }
+
+    public function test_revoked_consumed_invitation_does_not_establish_destination(): void
+    {
+        $invitation = $this->issue();
+        $this->portal()->post(route('portal.request.store'), $this->payload($invitation))->assertSessionHasNoErrors();
+        $invitation->refresh()->update(['revoked_at' => now()]);
+        $payload = $this->payload($invitation);
+        unset($payload['invitation']);
+        $this->post(route('portal.request.store'), $payload + ['destination_lab_id' => $this->lab->id])->assertSessionHasErrors('destination_lab_id');
+        $this->assertSame(1, CustomerRequest::where('warehouse_id', $this->recipient->id)->count());
     }
 
     private function issue(): PortalServiceInvitation

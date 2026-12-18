@@ -65,7 +65,7 @@ class PhpTestLauncherTest extends TestCase
         $this->assertSame('retained', $data['marker']);
         $this->assertSame(getenv('DB_DATABASE'), $data['database']);
         $this->assertSame("fixture stderr\n", $process->getErrorOutput());
-        $default = $this->defaultScanPath();
+        $default = $this->defaultScanPath($environment);
         $this->assertStringStartsWith(($default === '(none)' ? '' : $default.PATH_SEPARATOR).$this->directory.'/runtime/lims-php-tests-', $data['scan_path']);
         $this->assertPreservedRuntime($baseline, $data);
     }
@@ -328,9 +328,10 @@ class PhpTestLauncherTest extends TestCase
         return json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
     }
 
-    private function defaultScanPath(): string
+    /** @param array<string, string|false> $environment */
+    private function defaultScanPath(array $environment = []): string
     {
-        $process = new Process([PHP_BINARY, '--ini'], timeout: 15);
+        $process = new Process([PHP_BINARY, '--ini'], env: $environment, timeout: 15);
         $process->mustRun();
         $this->assertSame(1, preg_match('/^Scan for additional \.ini files in:\h*(.*)$/m', $process->getOutput(), $matches));
 

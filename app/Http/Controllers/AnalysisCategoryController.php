@@ -64,11 +64,8 @@ class AnalysisCategoryController extends Controller
     public function create()
     {
         abort_if(! auth()->user()->can('add_analysis_categories'), 403, '');
-        // Get any required data
 
-        // Load form
-
-        return Inertia::render('AnalysisCategories/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -107,10 +104,7 @@ class AnalysisCategoryController extends Controller
         // Find the record
         $record = AnalysisCategory::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('AnalysisCategories/Edit', [
-            'record' => AnalysisCategoryResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', AnalysisCategoryResource::make($record));
     }
 
     /**

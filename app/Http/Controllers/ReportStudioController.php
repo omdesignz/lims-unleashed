@@ -8,20 +8,21 @@ use App\Http\Requests\ReportStudioTemplateRequest;
 use App\Models\QualityCertificate;
 use App\Models\ReportStudioTemplate;
 use App\Settings\GeneralSettings;
+use App\Support\ChromePdfSupport;
 use App\Support\ReportStudioAssetLibrary;
 use App\Support\ReportStudioDefaultTemplates;
 use App\Support\ReportStudioPdfBuilder;
 use App\Support\ReportStudioPdfRenderer;
-use HeadlessChromium\BrowserFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use RuntimeException;
 use Spatie\Browsershot\Browsershot;
+use Symfony\Component\HttpFoundation\Response;
 
 class ReportStudioController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, ChromePdfSupport $chrome)
     {
         abort_if(! auth()->user()->hasRole('admin'), 403);
 
@@ -65,11 +66,6 @@ class ReportStudioController extends Controller
                 ];
             });
 
-        $chromeBinary = config('laravel-pdf.chrome.chrome_binary');
-        $chromeBinaryConfigured = is_string($chromeBinary) && $chromeBinary !== '';
-        $chromeBinaryExecutable = ! $chromeBinaryConfigured || is_executable($chromeBinary);
-        $chromeAvailable = class_exists(BrowserFactory::class) && $chromeBinaryExecutable;
-
         return Inertia::render('ReportStudios/Index', [
             'templates' => $templates,
             'filters' => $request->only(['search', 'studio_type', 'status_filter']),
@@ -91,7 +87,7 @@ class ReportStudioController extends Controller
             'systemPresets' => ReportStudioDefaultTemplates::presets(),
             'documentBaseCss' => view('PDFs.partials.premium-document-style')->render(),
             'canvasSampleValues' => $this->canvasSampleValues(app(ReportStudioPdfBuilder::class), app(GeneralSettings::class)),
-            'studioAssets' => app(ReportStudioAssetLibrary::class)->assets(),
+            ...app(ReportStudioAssetLibrary::class)->editorProps(),
             'rendererCapabilities' => [
                 'mpdf' => [
                     'available' => true,
@@ -99,14 +95,14 @@ class ReportStudioController extends Controller
                     'description' => 'Estável para PDFs clássicos, cabeçalhos, rodapés e CSS compatível com mPDF/CSS 2.1. A pré-visualização no navegador pode diferir quando utiliza flex, grid, filtros, transformações ou CSS moderno.',
                 ],
                 'chrome' => [
-                    'available' => $chromeAvailable,
+                    'available' => $chrome->available,
                     'label' => 'Spatie Laravel PDF · Chrome',
-                    'description' => $chromeAvailable
+                    'description' => $chrome->available
                         ? 'Melhor candidato para saída 1:1 com o canvas: suporta CSS moderno, SVG e snapshots de gráficos Apex. Usa templates de header/footer do Chrome com paginação pageNumber/totalPages.'
                         : 'Requer chrome-php/chrome e um Chrome/Chromium executável no servidor. Configure LARAVEL_PDF_CHROME_BINARY quando a autodeteção não for suficiente.',
-                    'binary_path' => $chromeBinaryConfigured ? $chromeBinary : null,
-                    'binary_configured' => $chromeBinaryConfigured,
-                    'binary_executable' => $chromeBinaryExecutable,
+                    'binary_path' => $chrome->binary,
+                    'binary_configured' => $chrome->binary !== null,
+                    'binary_executable' => $chrome->binary === null || $chrome->executable,
                 ],
                 'browsershot' => [
                     'available' => class_exists(Browsershot::class),
@@ -171,22 +167,12 @@ class ReportStudioController extends Controller
         ReportStudioPdfBuilder $reportStudioPdfBuilder,
         ReportStudioPdfRenderer $reportStudioPdfRenderer,
         GeneralSettings $settings
-    ) {
+    ): Response {
         abort_if(! auth()->user()->hasRole('admin'), 403);
 
         [$payload, $filename] = $this->previewPayloadFor($reportStudio, $reportStudioPdfBuilder, $settings);
 
-        try {
-            $renderedPdf = $reportStudioPdfRenderer->renderPreview($reportStudio, $payload, $filename);
-        } catch (RuntimeException $exception) {
-            abort(422, $exception->getMessage());
-        }
-
-        return response($renderedPdf['content'], 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
-            'X-Report-Studio-Renderer' => $renderedPdf['renderer'],
-        ]);
+        return $this->pdfResponse($reportStudio, $reportStudioPdfRenderer, $payload, $filename);
     }
 
     public function previewDraftPdf(
@@ -194,7 +180,7 @@ class ReportStudioController extends Controller
         ReportStudioPdfBuilder $reportStudioPdfBuilder,
         ReportStudioPdfRenderer $reportStudioPdfRenderer,
         GeneralSettings $settings
-    ) {
+    ): Response {
         abort_if(! auth()->user()->hasRole('admin'), 403);
 
         $validated = $request->validated();
@@ -206,17 +192,7 @@ class ReportStudioController extends Controller
         [$payload] = $this->previewPayloadFor($reportStudio, $reportStudioPdfBuilder, $settings);
         $filename = 'report-studio-draft-'.$studioType.'-preview.pdf';
 
-        try {
-            $renderedPdf = $reportStudioPdfRenderer->renderPreview($reportStudio, $payload, $filename);
-        } catch (RuntimeException $exception) {
-            abort(422, $exception->getMessage());
-        }
-
-        return response($renderedPdf['content'], 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
-            'X-Report-Studio-Renderer' => $renderedPdf['renderer'],
-        ]);
+        return $this->pdfResponse($reportStudio, $reportStudioPdfRenderer, $payload, $filename);
     }
 
     /**
@@ -260,17 +236,47 @@ class ReportStudioController extends Controller
         ReportStudioPdfBuilder $reportStudioPdfBuilder,
         ReportStudioPdfRenderer $reportStudioPdfRenderer,
         GeneralSettings $settings
-    ) {
+    ): Response {
         abort_unless($reportStudio->studio_type === ReportStudioDefaultTemplates::CUSTOM, 404);
         abort_unless($reportStudio->status === 'active', 422, 'Só um modelo activo pode emitir documentos.');
 
         $payload = $reportStudioPdfBuilder->buildCustomDocumentPayload($reportStudio, $request->validated(), $settings);
         $filename = Str::slug($reportStudio->name.' '.$request->validated('document_code')).'.pdf';
 
+        return $this->pdfResponse($reportStudio, $reportStudioPdfRenderer, $payload, $filename);
+    }
+
+    /** @param array{view: string, data: array<string, mixed>} $payload */
+    private function pdfResponse(
+        ReportStudioTemplate $template,
+        ReportStudioPdfRenderer $renderer,
+        array $payload,
+        string $filename
+    ): Response {
         try {
-            $renderedPdf = $reportStudioPdfRenderer->renderPreview($reportStudio, $payload, $filename);
+            $renderedPdf = $renderer->renderPreview($template, $payload, $filename);
         } catch (RuntimeException $exception) {
-            abort(422, $exception->getMessage());
+            report($exception);
+            $description = match (true) {
+                $template->renderer === 'chrome' && ! app(ChromePdfSupport::class)->installed => 'O componente chrome-php/chrome está em falta. Contacte o administrador do sistema.',
+                $template->renderer === 'browsershot' && ! class_exists(Browsershot::class) => 'O componente spatie/browsershot está em falta. Contacte o administrador do sistema.',
+                default => 'Verifique o modelo e tente novamente. Se o problema persistir, contacte o administrador do sistema.',
+            };
+            $title = 'Não foi possível gerar o PDF';
+            $headers = ['Cache-Control' => 'private, no-store'];
+
+            if (request()->expectsJson()) {
+                return response()->json(['message' => $title.'. '.$description], 422, $headers);
+            }
+
+            return response()->view('errors.minimal', [
+                'errorStatus' => 422,
+                'errorCopy' => [
+                    'title' => $title,
+                    'description' => $description,
+                    'action' => ['url' => route('report-studios.index'), 'label' => 'Voltar ao estúdio'],
+                ],
+            ], 422, $headers);
         }
 
         return response($renderedPdf['content'], 200, [

@@ -151,10 +151,10 @@ function statusClass(status) {
         <dd class="pl-cell-value">{{ metric.value }}</dd>
       </div>
     </dl>
-    <p class="text-[13px] text-[var(--pl-muted)]">Identidade partilhada; actividade laboratorial visível apenas para o laboratório activo.</p>
+    <p class="text-sm text-[var(--pl-muted)]">Identidade partilhada; actividade laboratorial visível apenas para o laboratório activo.</p>
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-      <main class="min-w-0 space-y-6">
+      <div class="min-w-0 space-y-6">
         <section class="ds-card overflow-hidden">
           <header class="border-b border-[var(--ds-border)] px-5 py-4 sm:px-6"><h2 class="flex items-center gap-2 text-base font-bold text-[var(--ds-text)]"><MapPinIcon class="h-5 w-5 text-[rgb(var(--primary-700-rgb))]" />Identificação e contacto</h2></header>
           <dl class="grid gap-px bg-[var(--ds-border)] sm:grid-cols-2">
@@ -168,7 +168,7 @@ function statusClass(status) {
             <div class="bg-[var(--ds-panel)] p-5 sm:col-span-2"><dt class="ds-field-label">Descrição operacional</dt><dd class="ds-copy mt-2 text-sm">{{ site.description || 'Sem observações adicionais.' }}</dd></div>
           </dl>
           <div class="border-t border-[var(--ds-border)] px-5 py-5 sm:px-6">
-            <div class="flex items-start gap-3"><UserCircleIcon class="mt-0.5 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" /><div class="min-w-0"><p class="ds-field-label">Ponto focal</p><p class="mt-1 break-words text-sm font-bold text-[var(--ds-text)]">{{ site.focal_point || 'Não definido' }}</p><p class="ds-copy mt-1 break-words text-xs">{{ [site.focal_point_email, site.focal_point_contact].filter(Boolean).join(' · ') || 'Sem canais directos registados' }}</p></div></div>
+            <div class="flex items-start gap-3"><UserCircleIcon class="mt-1 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" /><div class="min-w-0"><p class="ds-field-label">Ponto focal</p><p class="mt-1 break-words text-sm font-bold text-[var(--ds-text)]">{{ site.focal_point || 'Não definido' }}</p><p class="ds-copy mt-1 break-words text-xs">{{ [site.focal_point_email, site.focal_point_contact].filter(Boolean).join(' · ') || 'Sem canais directos registados' }}</p></div></div>
           </div>
         </section>
 
@@ -185,14 +185,14 @@ function statusClass(status) {
 
         <section v-if="hasPermission('edit_warehouses')" class="ds-card overflow-hidden">
           <header class="flex flex-col gap-4 border-b border-[var(--ds-border)] px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
-            <div class="flex items-start gap-3"><KeyIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" /><div><h2 class="text-base font-bold text-[var(--ds-text)]">Acesso ao portal</h2><p class="ds-copy mt-1 text-sm">{{ hasPassword ? 'O local tem credenciais activas.' : 'Defina credenciais antes de disponibilizar o portal.' }}</p></div></div>
+            <div class="flex items-start gap-3"><KeyIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" /><div><h2 class="text-base font-bold text-[var(--ds-text)]">Acesso ao portal</h2><p class="ds-copy mt-1 text-sm">{{ hasPassword ? 'O local tem credenciais activas.' : 'Defina credenciais antes de disponibilizar o portal.' }}</p></div></div>
             <button type="button" class="ds-button ds-button-secondary" @click="showPasswordForm ? cancelPasswordUpdate() : showPasswordForm = true">{{ showPasswordForm ? 'Cancelar' : hasPassword ? 'Alterar palavra-passe' : 'Definir palavra-passe' }}</button>
           </header>
 
           <form v-if="showPasswordForm" class="border-b border-[var(--ds-border)]" @submit.prevent="updatePassword">
             <div class="grid gap-5 p-5 sm:p-6 md:grid-cols-2">
-              <div class="ds-field-group"><label for="site-password" class="ds-field-label">Nova palavra-passe</label><div class="relative"><BaseInput id="site-password" v-model="passwordForm.password" :type="showNewPassword ? 'text' : 'password'" class="ds-field pr-11" autocomplete="new-password" /><button type="button" class="ds-icon-button absolute right-1.5 top-1.5" :title="showNewPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'" @click="showNewPassword = !showNewPassword"><EyeIcon v-if="showNewPassword" class="h-4 w-4" /><EyeSlashIcon v-else class="h-4 w-4" /></button></div><p v-if="passwordForm.errors.password" class="ds-field-error">{{ passwordForm.errors.password }}</p></div>
-              <div class="ds-field-group"><label for="site-password-confirmation" class="ds-field-label">Confirmar palavra-passe</label><div class="relative"><BaseInput id="site-password-confirmation" v-model="passwordForm.password_confirmation" :type="showConfirmPassword ? 'text' : 'password'" class="ds-field pr-11" autocomplete="new-password" /><button type="button" class="ds-icon-button absolute right-1.5 top-1.5" :title="showConfirmPassword ? 'Ocultar confirmação' : 'Mostrar confirmação'" @click="showConfirmPassword = !showConfirmPassword"><EyeIcon v-if="showConfirmPassword" class="h-4 w-4" /><EyeSlashIcon v-else class="h-4 w-4" /></button></div><p v-if="passwordForm.errors.password_confirmation" class="ds-field-error">{{ passwordForm.errors.password_confirmation }}</p></div>
+              <div class="ds-field-group"><label for="site-password" class="ds-field-label">Nova palavra-passe</label><div class="relative"><BaseInput id="site-password" v-model="passwordForm.password" :type="showNewPassword ? 'text' : 'password'" class="ds-field pr-12" autocomplete="new-password" /><button type="button" class="ds-icon-button absolute right-1.5 top-1.5" :title="showNewPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'" @click="showNewPassword = !showNewPassword"><EyeIcon v-if="showNewPassword" class="h-4 w-4" /><EyeSlashIcon v-else class="h-4 w-4" /></button></div><p v-if="passwordForm.errors.password" class="ds-field-error">{{ passwordForm.errors.password }}</p></div>
+              <div class="ds-field-group"><label for="site-password-confirmation" class="ds-field-label">Confirmar palavra-passe</label><div class="relative"><BaseInput id="site-password-confirmation" v-model="passwordForm.password_confirmation" :type="showConfirmPassword ? 'text' : 'password'" class="ds-field pr-12" autocomplete="new-password" /><button type="button" class="ds-icon-button absolute right-1.5 top-1.5" :title="showConfirmPassword ? 'Ocultar confirmação' : 'Mostrar confirmação'" @click="showConfirmPassword = !showConfirmPassword"><EyeIcon v-if="showConfirmPassword" class="h-4 w-4" /><EyeSlashIcon v-else class="h-4 w-4" /></button></div><p v-if="passwordForm.errors.password_confirmation" class="ds-field-error">{{ passwordForm.errors.password_confirmation }}</p></div>
               <div v-if="passwordForm.password" class="md:col-span-2"><p class="text-xs font-bold text-[var(--ds-text-muted)]">Requisitos da palavra-passe</p><ul class="mt-2 grid gap-2 text-xs sm:grid-cols-2"><li v-for="(passed, label) in { '8 ou mais caracteres': passwordStrength.length, 'Maiúsculas e minúsculas': passwordStrength.mixed, 'Pelo menos um número': passwordStrength.numbers, 'Pelo menos um símbolo': passwordStrength.special }" :key="label" class="flex items-center gap-2 font-semibold" :class="passed ? 'text-emerald-700 dark:text-emerald-200' : 'text-[var(--ds-text-soft)]'"><CheckCircleIcon class="h-4 w-4" />{{ label }}</li></ul></div>
             </div>
             <footer class="flex justify-end border-t border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-5 py-4 sm:px-6"><button type="submit" class="ds-button ds-button-primary" :disabled="passwordForm.processing || !isPasswordFormValid"><ArrowPathIcon v-if="passwordForm.processing" class="h-4 w-4 animate-spin" />{{ passwordForm.processing ? 'A actualizar...' : 'Guardar credencial' }}</button></footer>
@@ -203,7 +203,7 @@ function statusClass(status) {
             <p v-if="resetEmailError" role="alert" class="ds-field-error mt-3">{{ resetEmailError }}</p>
           </div>
         </section>
-      </main>
+      </div>
 
       <aside class="space-y-6">
         <section class="ds-card overflow-hidden">

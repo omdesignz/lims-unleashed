@@ -11,8 +11,8 @@
       ]"
     >
       <!-- Checkbox Cell -->
-      <td class="relative w-14 px-5 py-4">
-        <div class="flex items-center">
+      <td v-if="selectable" class="relative w-14 px-5 py-4">
+        <label class="flex min-h-11 min-w-11 items-center justify-center sm:min-h-0 sm:min-w-0">
           <CheckboxInput
             type="checkbox"
             :value="row.id"
@@ -21,24 +21,26 @@
             class="ds-checkbox"
             :aria-label="isSelected(row.id) ? $t('Deselect record :id', { id: row.id }) : $t('Select record :id', { id: row.id })"
           />
-        </div>
+          <span class="sr-only"><slot name="selection-label" :row="row" /></span>
+        </label>
       </td>
 
       <!-- Data Cells -->
       <td
-        v-for="column in visibleColumns"
+        v-for="column in columns"
         :key="column.field"
-        class="ds-table-cell whitespace-nowrap px-5 py-4"
+        class="ds-table-cell px-5 py-4"
         :class="[
           'text-[var(--ds-text-muted)]',
           column.align === 'right' ? 'text-right' : 'text-left',
           column.nowrap === false ? 'whitespace-normal' : 'whitespace-nowrap'
         ]"
       >
-        <div class="flex items-center" v-if="column.type === 'badge'">
+        <slot v-if="$slots['column-' + column.field]" :name="'column-' + column.field" :row="row" />
+        <div class="flex items-center" v-else-if="column.type === 'badge'">
           <span
             :class="[
-              'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
+              'inline-flex items-center rounded-full px-2 py-1 text-xs font-medium',
               getBadgeClass(row[column.field])
             ]"
           >
@@ -91,20 +93,11 @@
           </div>
         </div>
 
-        <!-- Slot for custom content -->
-        <slot
-          v-else
-          :name="`column-${column.field}`"
-          :row="row"
-        >
-          <div class="font-medium text-[var(--ds-text-muted)]">
-            {{ row[column.field] }}
-          </div>
-        </slot>
+        <span v-else>{{ row[column.field] ?? '—' }}</span>
 
         <!-- Subtitle for the cell if defined -->
         <div
-          v-if="column.subtitle_field"
+          v-if="column.subtitle_field && column.type !== 'avatar'"
           class="mt-1 text-xs font-medium text-[var(--ds-text-soft)]"
         >
           {{ row[column.subtitle_field] }}
@@ -129,17 +122,14 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  selectable: Boolean,
   selectedRows: {
     type: Array,
     default: () => [],
   }
 });
 
-const emit = defineEmits(['single-action', 'toggle-select-row']);
-
-const visibleColumns = computed(() =>
-  props.columns.filter(column => column.visible !== false)
-);
+const emit = defineEmits(['toggle-select-row']);
 
 const isSelected = (id) => props.selectedRows.some(rowId => String(rowId) === String(id));
 
@@ -149,16 +139,9 @@ const toggleSelectRow = (event) => {
 
 // Helper functions for different column types
 const getBadgeClass = (value) => {
-  const badgeClasses = {
-    active: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200',
-    inactive: 'ds-badge ds-badge-neutral',
-    pending: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200',
-    completed: 'bg-[rgb(var(--primary-50-rgb))] text-[rgb(var(--primary-800-rgb))] dark:bg-[rgb(var(--primary-500-rgb)/0.14)] dark:text-[rgb(var(--primary-100-rgb))]',
-    cancelled: 'bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200',
-    draft: 'ds-badge ds-badge-neutral',
-    published: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200',
-  };
-  return badgeClasses[value] || 'ds-badge ds-badge-neutral';
+  if (['active', 'published', 'completed'].includes(value)) return 'ds-badge ds-badge-success';
+  if (value === 'cancelled') return 'ds-badge ds-badge-danger';
+  return 'ds-badge ds-badge-neutral';
 };
 
 const getBadgeText = (value) => {
@@ -174,39 +157,29 @@ const getBadgeText = (value) => {
   return badgeTexts[value] || value;
 };
 
-const formatDate = (dateString) => {
-  if (!dateString) return '-';
-  try {
-    const date = new Date(dateString);
-    const locale = usePage().props.auth?.user?.language === 'en' ? 'en-US' : 'pt-PT';
-    return date.toLocaleDateString(locale, {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric'
-    });
-  } catch {
-    return dateString;
-  }
-};
+const page = usePage();
+const locale = computed(() => page.props.auth?.user?.language === 'en' ? 'en-US' : 'pt-AO');
+const currency = computed(() => new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'AOA' }));
+const dates = computed(() => new Intl.DateTimeFormat(locale.value, {
+  year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Africa/Luanda',
+}));
 
-const formatCurrency = (value) => {
-  if (!value && value !== 0) return '-';
-  const locale = usePage().props.auth?.user?.language === 'en' ? 'en-US' : 'pt-PT';
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: 'AOA'
-  }).format(value);
-};
+function formatDate(value) {
+  if (!value) return '—';
+  if (!/^\d{4}-\d{2}-\d{2}/.test(value)) return value;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : dates.value.format(date);
+}
+
+function formatCurrency(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  return Number.isFinite(Number(value)) ? currency.value.format(value) : value;
+}
 
 const getStatusColor = (status) => {
-  const statusColors = {
-    active: 'bg-green-500',
-    inactive: 'bg-gray-500',
-    pending: 'bg-yellow-500',
-    completed: 'bg-[rgb(var(--primary-500-rgb))]',
-    cancelled: 'bg-red-500',
-  };
-  return statusColors[status] || 'bg-[var(--ds-text-soft)]';
+  if (status === 'active' || status === 'completed') return 'bg-[var(--lims-release)]';
+  if (status === 'cancelled') return 'bg-[var(--lims-hold)]';
+  return 'bg-[var(--ds-text-soft)]';
 };
 
 const getInitials = (name) => {
@@ -219,42 +192,3 @@ const getInitials = (name) => {
     .toUpperCase();
 };
 </script>
-
-<style scoped>
-/* Smooth row hover transitions */
-tr {
-  transition: background-color 0.15s ease-in-out;
-}
-
-/* Action button animations */
-button {
-  transition: all 0.2s ease-in-out;
-}
-
-/* Custom focus styles for accessibility */
-button:focus-visible {
-  outline: 2px solid rgb(var(--primary-500-rgb));
-  outline-offset: 2px;
-}
-
-/* Avatar image fallback styling */
-img {
-  object-fit: cover;
-}
-
-/* Status dot animation */
-span.inline-block {
-  transition: background-color 0.3s ease-in-out;
-}
-
-/* Cell content truncation for long text */
-.whitespace-nowrap {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.whitespace-normal {
-  word-wrap: break-word;
-  max-width: 200px;
-}
-</style>

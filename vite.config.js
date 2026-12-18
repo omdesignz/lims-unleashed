@@ -32,28 +32,6 @@ const httpsConfig = valetKey && valetCert ? { key: valetKey, cert: valetCert } :
 const devServerHost = process.env.VITE_DEV_SERVER_HOST || '0.0.0.0';
 const hmrHost = process.env.VITE_DEV_SERVER_HMR_HOST || domain;
 
-function manualChunks(id) {
-    if (!id.includes('node_modules')) {
-        return;
-    }
-
-    if (id.includes('vue3-apexcharts') || id.includes('apexcharts')) {
-        return 'charts-apex';
-    }
-
-    if (id.includes('@tiptap') || id.includes('prosemirror')) {
-        return 'editor-collab';
-    }
-
-    if (id.includes('katex')) {
-        return 'math-katex';
-    }
-
-    if (id.includes('hyperformula') || id.includes('vue-excel') || id.includes('handsontable')) {
-        return 'spreadsheets';
-    }
-}
-
 export default defineConfig({
     plugins: [
         laravel({
@@ -86,12 +64,11 @@ export default defineConfig({
             '@': '/resources/js'
         },
     },
-    build: {
-		rollupOptions: {
-			external: [],
-            output: {
-                manualChunks,
-            },
-		},
-	},
+    optimizeDeps: {
+        // Keep the renderer and type registrations on the same instance during development.
+        include: [
+            'vue3-apexcharts/core', 'apexcharts/core', 'apexcharts/bar', 'apexcharts/line',
+            'apexcharts/donut', 'apexcharts/features/annotations', 'apexcharts/features/keyboard',
+        ],
+    },
 });

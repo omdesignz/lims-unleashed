@@ -47,7 +47,7 @@
             <DateTimePicker
               v-model="form.calibration_date"
               type="date"
-              :max="new Date().toISOString().split('T')[0]"
+              :max="laboratoryDate(new Date())"
               required
               :class="[
                 'ds-field',
@@ -66,7 +66,7 @@
             <DateTimePicker
               v-model="form.next_calibration_date"
               type="date"
-              :min="form.calibration_date || new Date().toISOString().split('T')[0]"
+              :min="form.calibration_date || laboratoryDate(new Date())"
               required
               :class="[
                 'ds-field',
@@ -344,6 +344,7 @@
 </template>
 
 <script setup>
+import { formatDate, laboratoryDate } from '@/Utils/presentation.mjs'
 import { ref, computed } from 'vue'
 import { useForm } from '@inertiajs/vue3'
 import {
@@ -398,7 +399,7 @@ const calibrationResults = [
 ]
 
 const form = useForm({
-  calibration_date: new Date().toISOString().split('T')[0],
+  calibration_date: laboratoryDate(new Date()),
   next_calibration_date: '',
   calibration_type: 'external',
   performed_by: '',
@@ -422,21 +423,10 @@ const isFormValid = computed(() => {
 
 const recommendedNextDate = computed(() => {
   if (!form.calibration_date) return ''
-  
   const calibrationDate = new Date(form.calibration_date)
-  // Default to 1 year from calibration date
-  calibrationDate.setFullYear(calibrationDate.getFullYear() + 1)
-  return calibrationDate.toISOString().split('T')[0]
+  calibrationDate.setUTCFullYear(calibrationDate.getUTCFullYear() + 1)
+  return laboratoryDate(calibrationDate)
 })
-
-const formatDate = (dateString) => {
-  if (!dateString) return ''
-  return new Date(dateString).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric'
-  })
-}
 
 const getCalibrationStatusClass = (item) => {
   if (item.needs_calibration) return 'text-red-900'
@@ -484,7 +474,7 @@ const submit = () => {
 
 const close = () => {
   form.reset()
-  form.calibration_date = new Date().toISOString().split('T')[0]
+  form.calibration_date = laboratoryDate(new Date())
   emit('close')
 }
 </script>

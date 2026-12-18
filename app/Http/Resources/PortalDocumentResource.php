@@ -21,7 +21,7 @@ class PortalDocumentResource extends JsonResource
     public function toArray(Request $request): array
     {
         $fields = match ($this->resource::class) {
-            Invoice::class => ['inv_no', 'date', 'total', 'amount_due', 'description', 'internal_ref'],
+            Invoice::class => ['inv_no', 'date', 'due_date', 'total', 'amount_due', 'description', 'internal_ref'],
             Receipt::class => ['rec_no', 'date', 'description', 'obs'],
             CreditNote::class => ['note_no', 'date', 'total', 'reason', 'description', 'obs', 'internal_ref'],
             Quote::class => ['quote_no', 'date', 'due_date', 'total', 'description', 'obs', 'internal_ref', 'converted_to_invoice'],
@@ -29,7 +29,9 @@ class PortalDocumentResource extends JsonResource
             QualityCertificate::class => ['code', 'validated_at', 'created_at'],
         };
         $data = ['id' => $this->id, ...$this->resource->only($fields)];
-        if ($this->resource instanceof Receipt) {
+        if ($this->resource instanceof Invoice) {
+            $data['payment_status'] = $this->resource->paymentStatus();
+        } elseif ($this->resource instanceof Receipt) {
             $data += ['total' => $this->portal_total ?? 0,
                 'customer' => $this->customer?->name, 'warehouse' => $this->warehouse?->address];
         } elseif ($this->resource instanceof CreditNote) {

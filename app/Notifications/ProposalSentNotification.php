@@ -11,7 +11,7 @@ use Illuminate\Notifications\Notification;
 
 class ProposalSentNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, QueuesInboxDelivery;
 
     /**
      * Create a new notification instance.
@@ -27,7 +27,7 @@ class ProposalSentNotification extends Notification implements ShouldQueue
      *
      * @return array<int, string>
      */
-    public function via(object $notifiable): array
+    public function deliveryChannels(object $notifiable): array
     {
         return ['mail', 'database'];
     }

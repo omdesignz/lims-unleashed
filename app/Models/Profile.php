@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Casts\AsCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Profile extends Model
@@ -48,15 +49,6 @@ class Profile extends Model
         return $this->hasMany(ParameterProfile::class);
     }
 
-    // public function getPriceBasedOnParametersAttribute()
-    // {
-    //     $parameterIDs = collect($this->parameters)->where('active', true)->pluck('id')->toArray();
-
-    //     $total_price = Parameter::whereIn('id', $parameterIDs)->sum('price');
-
-    //     return $total_price ?? 0;
-    // }
-
     public function getPriceBasedOnParametersAttribute(): float
     {
         $parameters = $this->relationLoaded('parameters')
@@ -73,12 +65,12 @@ class Profile extends Model
         return $this->hasMany(ParameterProfile::class);
     }
 
-    /**
-     * Parameters
-     *
-     * @return Relationship
-     */
-    public function parameters()
+    public function activeParameters(): BelongsToMany
+    {
+        return $this->parameters()->wherePivotNull('deleted_at')->where('parameters.active', true);
+    }
+
+    public function parameters(): BelongsToMany
     {
         return $this->belongsToMany(Parameter::class, 'parameter_profile')->withPivot('category_id', 'category_label', 'unit_id', 'unit_label', 'standard_id', 'standard_label', 'formula_id', 'formula_label', 'protocol_id', 'protocol_label', 'nwp_id', 'nwp_label', 'min_ref_value', 'max_ref_value', 'dilutions', 'extra_data', 'optimal_analysis_time', 'count', 'ref_val_origin', 'accredited', 'subcontractor', 'uncertainty_coverage_factor')
             ->using(ParameterProfile::class);

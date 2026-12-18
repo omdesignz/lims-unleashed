@@ -7,7 +7,7 @@
     <p v-if="archive.processing.value" role="status">A guardar…</p>
     <PageHeader :title="$t('gestlab.general.labels.vap_non_conformities.details_title')" :lede="$t('gestlab.general.labels.vap_non_conformities.details_description')">
       <template #badges>
-        <span :class="['inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-black ring-1 ring-inset', statusClasses]">
+        <span :class="['inline-flex items-center gap-2 rounded-full px-2 py-1 text-xs font-black ring-1 ring-inset', statusClasses]">
           <span :class="['h-2 w-2 rounded-full', statusDotClass]"></span>
           {{ $t(`gestlab.general.labels.vap_non_conformities.status.${nonConformity.status}`) }}
         </span>
@@ -45,13 +45,13 @@
       </button>
     </nav>
 
-    <NonConformityLifecycle :record="nonConformity" :can="can" />
+    <NonConformityLifecycle :record="nonConformity" :can="can" :closure-steps="closureSteps" />
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div class="space-y-6">
         <section v-show="activeDossierSection === 'overview'" class="ds-panel overflow-hidden">
           <div class="ds-table-summary px-5 py-4">
             <div class="flex items-start gap-3">
-              <InformationCircleIcon class="mt-0.5 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
+              <InformationCircleIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
               <div>
                 <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.basic_info') }}</h2>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Classificação, rastreabilidade e descrição do evento.</p>
@@ -74,7 +74,7 @@
         <section v-show="activeDossierSection === 'overview'" class="ds-panel overflow-hidden">
           <div class="ds-table-summary px-5 py-4">
             <div class="flex items-start gap-3">
-              <LinkIcon class="mt-0.5 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
+              <LinkIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
               <div>
                 <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.related_info') }}</h2>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Amostras, métodos, equipamento, lote e local de ocorrência.</p>
@@ -93,7 +93,7 @@
         <section v-show="activeDossierSection === 'capa'" class="ds-table-shell">
           <div class="ds-table-summary px-5 py-4">
             <div class="flex items-start gap-3">
-              <WrenchScrewdriverIcon class="mt-0.5 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
+              <WrenchScrewdriverIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
               <div>
                 <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.corrective_actions') }}</h2>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Correcções e acções correctivas registadas no dossier.</p>
@@ -119,7 +119,7 @@
                     </p>
                   </div>
                 </div>
-                <span v-if="action.approved_at" class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-800 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-400/20">
+                <span v-if="action.approved_at" class="rounded-full bg-emerald-50 px-2 py-1 text-xs font-black text-emerald-800 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-400/20">
                   {{ $t('gestlab.general.labels.vap_non_conformities.approved') }}
                 </span>
               </div>
@@ -151,7 +151,7 @@
         <section v-show="activeDossierSection === 'evidence'" class="ds-panel overflow-hidden">
           <div class="ds-table-summary px-5 py-4">
             <div class="flex items-start gap-3">
-              <ClipboardDocumentCheckIcon class="mt-0.5 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
+              <ClipboardDocumentCheckIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
               <div>
                 <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.additional_info') }}</h2>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Causa raiz, prevenção, acções globais e comentários.</p>
@@ -291,6 +291,8 @@ import { computed, ref } from 'vue'
 const downloads = useFileDownload()
 const props = defineProps({
   can: { type: Object, default: () => ({}) },
+  // The laboratory's sign-off for non-conformities: with 2, verification closes the dossier.
+  closureSteps: { type: Number, default: 3 },
   nonConformity: {
     type: Object,
     required: true,

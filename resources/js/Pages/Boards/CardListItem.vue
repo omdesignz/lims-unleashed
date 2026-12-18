@@ -76,8 +76,8 @@ function submit() {
       </form>
 
       <template v-else>
-        <div class="flex items-start gap-2 p-3 pl-3.5">
-          <button type="button" class="kanban-card-handle mt-0.5 grid h-7 w-6 shrink-0 cursor-grab place-items-center rounded text-[var(--ds-text-soft)] hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text-muted)] active:cursor-grabbing" title="Mover cartão">
+        <div class="flex items-start gap-2 p-3 pl-3">
+          <button type="button" class="kanban-card-handle mt-1 grid h-7 w-6 shrink-0 cursor-grab place-items-center rounded text-[var(--ds-text-soft)] hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text-muted)] active:cursor-grabbing" title="Mover cartão">
             <Bars2Icon class="h-4 w-4" />
           </button>
 
@@ -89,25 +89,25 @@ function submit() {
             >
               {{ card.title }}
             </Link>
-            <p v-if="card.description" class="mt-1.5 line-clamp-3 text-xs font-medium leading-5 text-[var(--ds-text-muted)]">
+            <p v-if="card.description" class="mt-2 line-clamp-3 text-xs font-medium leading-5 text-[var(--ds-text-muted)]">
               {{ card.description }}
             </p>
 
-            <div v-if="members.length" class="mt-3 flex items-center justify-between gap-3 border-t border-[var(--ds-border)] pt-2.5">
+            <div v-if="members.length" class="mt-3 flex items-center justify-between gap-3 border-t border-[var(--ds-border)] pt-2">
               <div class="flex -space-x-1.5">
                 <span
                   v-for="member in members.slice(0, 4)"
                   :key="member.id ?? member.user_id"
-                  class="grid h-6 w-6 place-items-center rounded-full border-2 border-[var(--ds-panel-raised)] bg-[rgb(var(--primary-100-rgb))] text-[9px] font-black text-[rgb(var(--primary-900-rgb))] dark:bg-[rgb(var(--primary-800-rgb))] dark:text-white"
+                  class="grid h-6 w-6 place-items-center rounded-full border-2 border-[var(--ds-panel-raised)] bg-[rgb(var(--primary-100-rgb))] text-xs font-black text-[rgb(var(--primary-900-rgb))] dark:bg-[rgb(var(--primary-800-rgb))] dark:text-white"
                   :title="member.user?.name"
                 >
                   {{ initials(member.user?.name) }}
                 </span>
-                <span v-if="members.length > 4" class="grid h-6 min-w-6 place-items-center rounded-full border-2 border-[var(--ds-panel-raised)] bg-[var(--ds-panel-subtle)] px-1 text-[9px] font-black text-[var(--ds-text-muted)]">
+                <span v-if="members.length > 4" class="grid h-6 min-w-6 place-items-center rounded-full border-2 border-[var(--ds-panel-raised)] bg-[var(--ds-panel-subtle)] px-1 text-xs font-black text-[var(--ds-text-muted)]">
                   +{{ members.length - 4 }}
                 </span>
               </div>
-              <span class="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--ds-text-soft)]">
+              <span class="inline-flex items-center gap-1 text-xs font-bold text-[var(--ds-text-soft)]">
                 <UserGroupIcon class="h-3.5 w-3.5" />
                 {{ responsibleMembers.length || members.length }}
               </span>

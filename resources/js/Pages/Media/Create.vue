@@ -1,157 +1,90 @@
 <script setup>
-import Layout from "@/Shared/Layouts/Layout.vue";
-import { commercialDocumentThemeClasses } from "@/Composables/useCommercialDocumentTheme";
-import RecordsTable from '@/Components/records-table.vue';
-import confirmDialog from "@/Components/confirm-dialog.vue";
-import { TransitionRoot } from '@headlessui/vue'
-import combobox from '@/Components/combobox.vue';
-import slideOver from '@/Components/slide-over.vue';
-import { ref, computed } from "vue";
-import { useForm, router } from "@inertiajs/vue3";
-import { trans } from 'laravel-vue-i18n';
-import { Image as PhotoIcon } from "@lucide/vue";
+import { computed, onScopeDispose, ref } from 'vue'
+import { Link, useHttp } from '@inertiajs/vue3'
+import { ArrowLeft, Check, CloudUpload, FileImage } from '@lucide/vue'
+import PageHeader from '@/Components/plano/PageHeader.vue'
 
+defineProps({
+  formats: { type: Object, required: true },
+  maxKilobytes: { type: Number, required: true },
+})
 
-const props = defineProps({
-    record: Object,
-    fields: Array,
-    model: String,
-    abilities: Array,
-    query: Object,
-    slideOverEdit: {
-      type: Boolean,
-      default: false
+const dragging = ref(false)
+const upload = useHttp({ file: null })
+const entries = ref([])
+const completed = computed(() => entries.value.filter(item => item.id).length)
+let closed = false
+let next = 0
+
+onScopeDispose(() => {
+  closed = true
+  upload.cancel()
+})
+
+async function addFiles(files) {
+  entries.value.push(...Array.from(files, file => ({ file, name: file.name })))
+  dragging.value = false
+  if (upload.processing) return
+
+  while (!closed && next < entries.value.length) {
+    const item = entries.value[next++]
+    upload.clearErrors()
+    upload.file = item.file
+    item.sending = true
+    const result = await upload.post(route('media.store')).catch(() => null)
+    item.sending = false
+    item.file = null
+    if (result?.id) {
+      item.id = result.id
+      item.preview = result.preview_url
+    } else {
+      item.error = upload.errors.file || 'Não foi possível confirmar o envio. Consulte a biblioteca antes de repetir.'
     }
-});
-
-defineOptions({
-  layout: Layout
-});
-
-const dragging = ref(false);
-const media = ref([]);
-const files = ref('files');
-
-let form = useForm({ 
-    
-});
-
-let submit = () => {
-    
+  }
+  upload.defaults({ file: null }).reset()
 }
-
-function onDroppedFiles($event) {
-      dragging.value = false;
- 
-      let droppedFiles = [...$event.dataTransfer.items]
-          .filter(item => item.kind === 'file')
-          .map(item => item.getAsFile());
- 
-      uploadFiles(droppedFiles);
-}
-
-function onSelectedFiles($event) {
-      let selectedFiles = [...$event.target.files];
-      uploadFiles(selectedFiles);
-      files.value = null;
-}
-
-function uploadFiles(files) {
-      files.forEach(file => {
-        media.value.unshift({
-          file: file,
-          progress: 0,
-          error: null,
-          uploaded: false,
-          preview_url: null,
-          id: null
-        });
-      });
- 
-      media.value.filter(media => !media.uploaded)
-          .forEach(media => {
-            let form = new FormData;
-            form.append('file', media.file);
- 
-            axios.post(route('media.store'), form, {
-              headers: {
-                Accept: 'application/json',
-              },
-              onUploadProgress: (event) => {
-                media.progress = Math.round(event.loaded * 100 / event.total);
-              },
-            })
-                .then(({data}) => {
-                  media.uploaded = true
-                  media.id = data.id;
-                  media.preview_url = data.preview_url;
-                })
-                .catch(error => {
-                  media.error = `Não foi possível carregar o ficheiro. Tente novamente.`;
- 
-                  if (error?.response.status === 422) {
-                    media.error = error.response.data.errors.file[0];
-                  }
-                });
-          });
-    }
-
 </script>
+
 <template>
-<div class="border-b border-gray-200 pb-5" :class="commercialDocumentThemeClasses">
-    <h3 class="text-base font-semibold leading-6 text-gray-900">{{ $t('gestlab.general.labels.files.page_title') }}</h3>
-    <p class="mt-2 max-w-4xl text-sm text-gray-500"></p>
-</div>
+  <div class="pl-page">
+    <PageHeader title="Carregar imagens" lede="Adicione imagens à biblioteca para usar em modelos de relatórios e propostas.">
+      <template #actions>
+        <Link :href="route('media.index')" class="ds-button ds-button-secondary"><ArrowLeft aria-hidden="true" />Ver biblioteca</Link>
+      </template>
+    </PageHeader>
 
-<div class="space-y-12" :class="commercialDocumentThemeClasses">
-      <div class="border-b border-gray-900/10 pb-12">
-        <h2 class="text-base font-semibold leading-7 text-gray-900"></h2>
-        <p class="mt-1 text-sm leading-6 text-gray-600"></p>
+    <div class="grid max-w-4xl gap-6">
+      <label class="grid cursor-pointer justify-items-center gap-3 border border-dashed px-4 py-8 text-center text-sm focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-[var(--pl-accent-text)] hover:bg-[var(--pl-layer)] sm:px-6 sm:py-12"
+        :class="dragging ? 'border-[var(--pl-accent-text)] bg-[var(--pl-layer)]' : 'border-[var(--pl-line-strong)]'"
+        @drop.prevent="addFiles($event.dataTransfer.files)" @dragover.prevent="dragging = true" @dragleave="dragging = false">
+        <CloudUpload class="pointer-events-none size-8 text-[var(--pl-accent-text)]" aria-hidden="true" />
+        <span class="ds-button ds-button-primary pointer-events-none">Escolher imagens</span>
+        <span class="pointer-events-none">Ou arraste os ficheiros para aqui</span>
+        <span id="upload-types" class="pointer-events-none text-[var(--pl-muted)]">{{ Object.values(formats).join(', ') }} · Até {{ maxKilobytes / 1024 }} MB por imagem</span>
+        <FileInput class="sr-only" name="files" multiple :accept="Object.keys(formats).join(',')" aria-describedby="upload-types"
+          @change="addFiles($event.target.files); $event.target.value = ''" />
+      </label>
 
-        <div class="mt-10 grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6">
-
-          <div class="col-span-full">
-            <label for="cover-photo" class="block text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.files.files') }}</label>
-            <div
-                @drop.prevent="onDroppedFiles"
-                @dragover.prevent="dragging = true"
-                @dragleave.prevent="dragging = false"
-                :class="[dragging ? 'border-indigo-500' :'border-gray-400', 'mt-2 flex justify-center rounded-lg border border-dashed border-gray-900/25 px-6 py-10']"
-             >
-              <div class="text-center">
-                <PhotoIcon class="mx-auto h-12 w-12 text-gray-300" aria-hidden="true" />
-                <div class="mt-4 flex text-sm leading-6 text-gray-600">
-                  <label for="files" class="relative cursor-pointer rounded-md bg-white font-semibold text-indigo-600 focus-within:outline-none focus-within:ring-2 focus-within:ring-indigo-600 focus-within:ring-offset-2 hover:text-indigo-500">
-                    <span @click="files.click()">{{ $t('gestlab.general.labels.files.upload_file') }}</span>
-                    <FileInput ref="files" @input="onSelectedFiles" type="file" name="files" multiple class="sr-only" />
-                  </label>
-                  <p class="pl-1">{{ $t('gestlab.general.labels.files.or') }} {{ $t('gestlab.general.labels.files.drag_file') }}</p>
-                </div>
-                <p class="text-xs leading-5 text-gray-600">PNG, JPG, GIF, DOCUMENTOS {{ $t('gestlab.general.labels.files.up_to') }} 10MB</p>
-              </div>
+      <section v-if="entries.length" aria-labelledby="upload-title">
+        <header class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="upload-title" class="pl-d3">Carregamentos</h2>
+          <p role="status" class="text-sm">{{ completed }} de {{ entries.length }} guardadas</p>
+        </header>
+        <p v-if="upload.processing" class="mb-3 text-sm text-[var(--pl-muted)]">Mantenha esta página aberta até ao fim do envio.</p>
+        <ol class="pl-panel divide-y divide-[var(--pl-line)]">
+          <li v-for="(item, index) in entries" :key="index" class="flex min-w-0 items-center gap-4 p-4 text-sm">
+            <img v-if="item.preview" class="size-12 shrink-0 object-contain" width="48" height="48" :src="item.preview" alt="" loading="lazy" />
+            <FileImage v-else class="size-12 shrink-0 p-3 text-[var(--pl-muted)]" aria-hidden="true" />
+            <div class="min-w-0 flex-1">
+              <p class="wrap-anywhere font-semibold">{{ item.name }}</p>
+              <p v-if="item.id" class="flex items-center gap-1 text-[var(--pl-ok)]"><Check class="size-4" aria-hidden="true" />Guardada</p>
+              <p v-else-if="item.error" class="ds-field-error" role="alert">{{ item.error }}</p>
+              <progress v-else-if="item.sending" class="w-full accent-[var(--pl-accent)]" :value="upload.progress?.percentage" max="100" :aria-label="'Envio de ' + item.name" />
+              <span v-else class="text-[var(--pl-muted)]">A aguardar</span>
             </div>
-          </div>
-        </div>
-      </div>
-
-      <ul class="my-6 bg-white rounded divide-y divide-gray-200 shadow">
-        <li v-for="(item, index) in media" :key="index"
-            class="p-3 flex items-center space-x-2">
-          <div class="w-9 h-9 bg-gray-300 flex-shrink-0">
-            <img :src="item.preview_url" class="h-full w-full rounded" :alt="item.file.name">
-          </div>
- 
-          <div class="text-sm text-gray-700 flex-1 truncate">{{ item.file.name }}</div>
- 
-          <div v-if="!item.uploaded && !item.error" class="w-40 bg-gray-200 rounded-full h-5 shadow-inner overflow-hidden relative flex items-center justify-center">
-            <div class="inline-block h-full bg-indigo-600 absolute top-0 left-0" :style="`width: ${item.progress}%`"></div>
-            <div class="relative z-10 text-xs font-semibold text-center text-white drop-shadow text-shadow">{{ item.progress }}%</div>
-          </div>
- 
-          <div v-if="item.error" class="text-sm text-red-600">{{ item.error }}</div>
-          <Link href="#" v-if="item.uploaded" class="text-sm text-indigo-600 underline">--</Link>
-        </li>
-      </ul>
-
-</div>
+          </li>
+        </ol>
+      </section>
+    </div>
+  </div>
 </template>

@@ -17,6 +17,7 @@ use App\Models\InventoryNeed;
 use App\Models\InventoryNeedItem;
 use App\Models\InventorySupplierAssessment;
 use App\Models\VAPLab;
+use App\Services\LaboratoryApprovalChain;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\InventoryNeedWorkflowNotifier;
 use App\Support\PdfResponse;
@@ -91,6 +92,7 @@ class VAPInventoryNeedController extends Controller
 
         return Inertia::render('VAPInventory/Needs/Index', [
             'needs' => $needs,
+            'approvalSteps' => app(LaboratoryApprovalChain::class)->inventoryNeedApproval($labId)->value,
             'departments' => Department::query()->select('id', 'name')->orderBy('name')->get(),
             'filters' => $request->only(['search', 'status', 'department_id']),
             'stats' => [
@@ -116,7 +118,7 @@ class VAPInventoryNeedController extends Controller
                 'status_overview' => [
                     'labels' => ['Submetidas', 'Aprovadas', 'Em aquisição', 'Aguardam pedido'],
                     'series' => [
-                        InventoryNeed::forLaboratory($labId)->where('status', 'submitted')->count(),
+                        InventoryNeed::forLaboratory($labId)->whereIn('status', ['submitted', 'reviewed'])->count(),
                         InventoryNeed::forLaboratory($labId)->where('status', 'approved')->count(),
                         InventoryNeed::forLaboratory($labId)->whereIn('status', ['ordered', 'partially_fulfilled', 'fulfilled'])->count(),
                         InventoryNeed::forLaboratory($labId)->where('status', 'approved')->whereNull('inventory_order_id')->count(),
@@ -353,12 +355,14 @@ class VAPInventoryNeedController extends Controller
             'lab:id,name',
             'requestedBy:id,name',
             'approvedBy:id,name',
+            'reviewedBy:id,name',
             'inventoryOrder:id,reference,status',
             'items.inventoryItem:id,name,code,unit_id',
             'items.inventoryItem.unit:id,code,description',
             'items.warehouse:id,name',
         ]);
 
+        $approvalFlow = app(LaboratoryApprovalChain::class)->inventoryNeedApproval((int) $need->lab_id);
         $requestedLineCount = $need->items->count();
         $approvedLineCount = $need->items->filter(fn (InventoryNeedItem $item): bool => $item->quantity_approved !== null && $item->quantity_approved > 0)->count();
         $estimatedApprovedAmount = (float) $need->items->sum(
@@ -370,8 +374,15 @@ class VAPInventoryNeedController extends Controller
 
         return Inertia::render('VAPInventory/Needs/Show', [
             'need' => $need,
-            'canApprove' => $need->status === 'submitted' && $need->inventory_order_id === null
-                && auth()->user()->can('edit_iorders') && ! session()->has('impersonate'),
+            'canApprove' => in_array($need->status, ['submitted', 'reviewed'], true) && $need->inventory_order_id === null
+                && auth()->user()->can('edit_iorders') && ! session()->has('impersonate')
+                && ! ($need->status === 'reviewed' && (int) $need->reviewed_by_id === (int) auth()->id()),
+            'approvalFlow' => [
+                'steps' => $approvalFlow->value,
+                // What the next decision records: a review, or the final approval.
+                'decision' => $need->status === 'submitted' && $approvalFlow->requiresReview() ? 'review' : 'approve',
+                'awaits_other_approver' => $need->status === 'reviewed' && (int) $need->reviewed_by_id === (int) auth()->id(),
+            ],
             'canConvertToOrder' => $need->status === 'approved' && $need->inventory_order_id === null
                 && auth()->user()->can('add_iorders') && ! session()->has('impersonate'),
             'suppliers' => $this->supplierOptions(),
@@ -438,6 +449,11 @@ class VAPInventoryNeedController extends Controller
     public function approve(ApproveInventoryNeedRequest $request, InventoryNeed $need, ApproveInventoryNeed $approve, InventoryNeedWorkflowNotifier $notifier): RedirectResponse
     {
         $need = $approve->execute($request->user()->id, $this->laboratoryAccess->activeLabId(), $need->id, $request->validated());
+        if ($need->status === 'reviewed') {
+            $notifier->reviewed($need);
+
+            return back()->with('success', 'Revisão registada. A aprovação final cabe a outra pessoa.');
+        }
         $notifier->approved($need->load('requestedBy:id,name,email'));
 
         return back()->with('success', 'Necessidade aprovada e pronta para aquisição.');
@@ -546,6 +562,7 @@ class VAPInventoryNeedController extends Controller
         return match ($status) {
             'draft' => 'Rascunho',
             'submitted' => 'Submetida',
+            'reviewed' => 'Revista',
             'approved' => 'Aprovada',
             'rejected' => 'Rejeitada',
             'ordered' => 'Convertida em pedido',

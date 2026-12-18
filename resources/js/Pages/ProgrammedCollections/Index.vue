@@ -60,10 +60,6 @@ function changeCategory(category) {
   });
 }
 
-function createViaSampleEntry() {
-  router.visit(props.entrypoint?.create_sample_url || route("vap_samples.index", { collection_type: "programmed" }));
-}
-
 function exportSelectedAnalysisSheet() {
   if (!selectedRecordIds.value.length) {
     return;
@@ -147,7 +143,7 @@ function executeBulkAction() {
       :action-processing="isSubmitting"
       :action-confirmation="actionConfirmation"
       @execute-action="requestBulkAction"
-      @create-record="createViaSampleEntry"
+      :create-action="false"
     >
       <template #actions="{ id, data }">
         <Link v-if="!data.deleted && hasPermission(`view_${model}`)" :href="route('programmedcollections.show', { collection: id })" class="ds-icon-button" title="Consultar planeamento" aria-label="Consultar planeamento">

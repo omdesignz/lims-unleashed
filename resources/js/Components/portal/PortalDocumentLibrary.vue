@@ -1,4 +1,5 @@
 <script setup>
+import { formatCurrency, formatDate } from "@/Utils/presentation.mjs";
 import Pagination from "@/Components/pagination.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import { Link, router, usePage } from "@inertiajs/vue3";
@@ -48,8 +49,8 @@ const hasMonetaryValues = computed(() => documents.value.some((document) => docu
 
 const metrics = computed(() => [
   { label: "Total", value: totalRecords.value, detail: `${props.entityLabel}(s) no histórico`, icon: DocumentTextIcon },
-  { label: "Últimos 30 dias", value: recentRecords.value, detail: "emissoes recentes nesta página", icon: CalendarDaysIcon },
-  { label: "Requer atencao", value: attentionRecords.value, detail: "pendente, expirado ou em revisão", icon: ClockIcon },
+  { label: "Últimos 30 dias", value: recentRecords.value, detail: "emissões recentes nesta página", icon: CalendarDaysIcon },
+  { label: "Requer atenção", value: attentionRecords.value, detail: "pendente, expirado ou em revisão", icon: ClockIcon },
   hasMonetaryValues.value
     ? { label: props.valueMetricLabel, value: formatCurrency(pageValue.value), detail: props.valueMetricDetail, icon: CurrencyDollarIcon }
     : { label: "Disponíveis", value: documents.value.length - attentionRecords.value, detail: "prontos para consulta", icon: CheckBadgeIcon },
@@ -77,22 +78,6 @@ function clearSearch() {
 
 function downloadUrl(document) {
   return route(props.downloadRoute, { id: document.id });
-}
-
-function formatCurrency(value) {
-  return new Intl.NumberFormat("pt-PT", {
-    style: "currency",
-    currency: "AOA",
-    minimumFractionDigits: 2,
-  }).format(Number(value || 0));
-}
-
-function formatDate(value) {
-  if (!value) {
-    return "Data não definida";
-  }
-
-  return new Intl.DateTimeFormat("pt-PT", { dateStyle: "medium" }).format(new Date(value));
 }
 
 function toneClass(tone) {
@@ -163,12 +148,12 @@ function toneClass(tone) {
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center lg:justify-end">
               <dl v-if="document.details?.length" class="grid min-w-0 gap-x-5 gap-y-2 sm:grid-cols-2">
                 <div v-for="detail in document.details" :key="detail.label" class="min-w-0">
-                  <dt class="text-[0.65rem] font-bold uppercase text-[var(--ds-text-soft)]">{{ detail.label }}</dt>
-                  <dd class="mt-0.5 break-words text-xs font-bold text-[var(--ds-text)]">{{ detail.value || "Não definido" }}</dd>
+                  <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">{{ detail.label }}</dt>
+                  <dd class="mt-1 break-words text-xs font-bold text-[var(--ds-text)]">{{ detail.value || "Não definido" }}</dd>
                 </div>
               </dl>
               <div v-if="document.total !== null && document.total !== undefined" class="sm:min-w-32 sm:text-right">
-                <p class="text-[0.65rem] font-bold uppercase text-[var(--ds-text-soft)]">Valor</p>
+                <p class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Valor</p>
                 <p class="mt-1 text-sm font-bold text-[var(--ds-text)]">{{ formatCurrency(document.total) }}</p>
               </div>
               <a :href="downloadUrl(document)" target="_blank" rel="noopener" class="ds-button ds-button-secondary shrink-0">

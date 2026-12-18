@@ -1,5 +1,6 @@
 <template>
   <div class="pl-page space-y-6" :class="commercialDocumentThemeClasses">
+    <ConfirmDialog v-if="decision" v-bind="decision" />
     <Head title="Categorias de manutenção" />
     <p v-if="mutationError" class="ds-field-error" role="alert">{{ mutationError }}</p>
     <PageHeader title="Categorias de manutenção" lede="Controle os tipos de manutenção, calibração e verificação usados nos planos de equipamento.">
@@ -39,12 +40,12 @@
 
         <div class="flex flex-wrap items-center justify-start gap-2 lg:justify-end">
           <Link :href="route('vap-maintenance.categories', archived ? {} : { archived: 1 })" class="ds-button ds-button-secondary">{{ archived ? 'Categorias activas' : 'Arquivo' }}</Link>
-          <span class="rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-1.5 text-xs font-black uppercase tracking-[0.12em] text-[var(--ds-text-muted)]">
+          <span class="rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--ds-text-muted)]">
             {{ categoryTotal }} categorias
           </span>
           <span
             v-if="hasSearch"
-            class="rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs font-black uppercase tracking-[0.12em] text-cyan-800 dark:border-cyan-400/30 dark:bg-cyan-400/10 dark:text-cyan-100"
+            class="rounded-full border border-cyan-200 bg-cyan-50 px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-cyan-800 dark:border-cyan-400/30 dark:bg-cyan-400/10 dark:text-cyan-100"
           >
             Pesquisa activa
           </span>
@@ -65,7 +66,7 @@
               {{ category.name }}
             </h2>
           </div>
-          <span class="rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-2.5 py-1 font-mono text-[0.68rem] font-black uppercase text-[var(--ds-text-muted)]">
+          <span class="rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-2 py-1 font-mono text-xs font-black uppercase text-[var(--ds-text-muted)]">
             {{ category.code || 'S/C' }}
           </span>
         </div>
@@ -242,6 +243,8 @@
 </template>
 
 <script setup>
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import { useConfirmation } from '@/Composables/useConfirmation'
 import { computed, ref, watch, onUnmounted } from 'vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
@@ -256,12 +259,13 @@ import {
   Wrench as WrenchScrewdriverIcon,
   X as XMarkIcon,
 } from '@lucide/vue'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import Modal from '@/Components/modal.vue'
 import Pagination from '@/Components/pagination.vue'
 import { commercialDocumentThemeClasses } from '@/Composables/useCommercialDocumentTheme'
 import { useRecordArchive } from '@/Composables/useRecordArchive'
 
+const { decision, confirm } = useConfirmation()
 const props = defineProps({
   categories: Object,
   filters: Object,
@@ -347,8 +351,10 @@ const editCategory = (category) => {
   form.description = category.description
 }
 
-const deleteCategory = (category) => {
-  if (!props.can.archive || category.is_preset || !confirm('Arquivar esta categoria? As tarefas existentes mantêm o seu histórico.')) return
+const deleteCategory = async (category) => {
+  if (!props.can.archive || category.is_preset || !(await confirm({
+    title: `Arquivar ${category.name}?`, description: 'As tarefas existentes mantêm o seu histórico.', confirm: 'Arquivar',
+  }))) return
   changeArchive(category, false)
 }
 

@@ -4,66 +4,63 @@ namespace App\Console\Commands;
 
 use App\Models\ISOActivityLog;
 use App\Models\QualityCertificate;
-use Carbon\Carbon;
 use Illuminate\Console\Command;
 
 class ISOComplianceAudit extends Command
 {
-    protected $signature = 'iso:audit 
-        {--certificate= : Identificador específico do certificado}
+    protected $signature = 'iso:audit
+        {--certificate= : Identificador específico do boletim}
         {--days=30 : Período retrospectivo em dias}';
 
-    protected $description = 'Auditar a conformidade dos certificados de qualidade com a ISO/IEC 17025';
+    protected $description = 'Verificar a rastreabilidade das revisões de boletins e dos respectivos registos de actividade';
 
-    public function handle()
+    public function handle(): int
     {
-        $certificateId = $this->option('certificate');
+        $id = $this->option('certificate');
         $days = $this->option('days');
+        $positive = ['options' => ['min_range' => 1]];
+        if (! filter_var($days, FILTER_VALIDATE_INT, $positive) || ($id !== null && ! filter_var($id, FILTER_VALIDATE_INT, $positive))) {
+            $this->error('Indique valores inteiros positivos para o boletim e o período.');
 
-        $query = QualityCertificate::query();
-
-        if ($certificateId) {
-            $query->where('id', $certificateId);
+            return self::INVALID;
         }
 
-        $certificates = $query->with(['revisions', 'currentRevision'])->get();
+        $since = now()->subDays((int) $days);
+        $certificates = QualityCertificate::query()->when($id, fn ($query) => $query->whereKey($id));
+        $count = 0;
+        $issues = 0;
+        foreach ($certificates->lazyById() as $certificate) {
+            $count++;
+            $logs = ISOActivityLog::forCertificate($certificate)->where('created_at', '>=', $since);
+            $this->line("Boletim #{$certificate->id} · {$certificate->code}");
+            $this->line('Eventos no período · '.$logs->count());
+            $revisions = $certificate->revisions()->where('effective_date', '>=', $since);
+            if (! $revisions->exists()) {
+                $this->line('Sem revisões no período.');
 
-        $this->info("A auditar a conformidade de {$certificates->count()} certificados com a ISO/IEC 17025...");
+                continue;
+            }
 
-        foreach ($certificates as $certificate) {
-            $this->auditCertificate($certificate, $days);
-        }
+            foreach ($revisions->lazyById() as $revision) {
+                if (! $revision->hasMatchingEvidence()) {
+                    $issues++;
+                    $this->warn("Revisão v{$revision->version} · verificar autoria, motivo e integridade do registo.");
 
-        $this->info('Auditoria concluída.');
-    }
+                    continue;
+                }
 
-    private function auditCertificate(QualityCertificate $certificate, int $days)
-    {
-        $logs = ISOActivityLog::where('subject_type', QualityCertificate::class)
-            ->where('subject_id', $certificate->id)
-            ->where('created_at', '>=', Carbon::now()->subDays($days))
-            ->get();
-
-        $compliantLogs = $logs->filter(fn ($log) => $log->iso_compliant);
-
-        $complianceRate = $logs->count() > 0
-            ? ($compliantLogs->count() / $logs->count()) * 100
-            : 100;
-
-        $this->line("Certificado n.º {$certificate->id} ({$certificate->code}):");
-        $this->line("  Total de revisões: {$certificate->revisions->count()}");
-        $this->line("  Registos de actividade: {$logs->count()}");
-        $this->line('  Taxa de conformidade: '.number_format($complianceRate, 2).'%');
-
-        if ($complianceRate < 100) {
-            $nonCompliant = $logs->reject(fn ($log) => $log->iso_compliant);
-            $this->warn('  Foram encontrados registos não conformes:');
-
-            foreach ($nonCompliant as $log) {
-                $this->warn("    - Registo n.º {$log->id}: {$log->description}");
+                $this->line("Revisão v{$revision->version} · registo e conteúdo confirmados.");
             }
         }
 
-        $this->line('');
+        if (! $count) {
+            $this->warn('Nenhum boletim encontrado.');
+
+            return self::FAILURE;
+        }
+
+        $this->line("Boletins verificados · {$count}. Revisões a investigar · {$issues}.");
+
+        return $issues ? self::FAILURE : self::SUCCESS;
     }
 }

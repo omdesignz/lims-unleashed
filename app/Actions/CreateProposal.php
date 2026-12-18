@@ -3,12 +3,11 @@
 namespace App\Actions;
 
 use App\Models\VAPProposal;
-use App\Models\VAPProposalTemplate;
 use App\Services\LaboratoryWorkflowMutationAccess;
 use App\Services\ProposalNotificationOwnership;
 use App\Support\ProposalAuthoringPayload;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\ValidatedInput;
 
 class CreateProposal
 {
@@ -18,17 +17,13 @@ class CreateProposal
         private readonly ProposalAuthoringPayload $payload
     ) {}
 
-    /** @param array<string, mixed> $data */
-    public function execute(int $labId, int $userId, array $data): VAPProposal
+    /** @param array<string, mixed>|ValidatedInput $data */
+    public function execute(int $labId, int $userId, array|ValidatedInput $data): VAPProposal
     {
         return DB::transaction(function () use ($labId, $userId, $data): VAPProposal {
             $operator = $this->access->operator($userId, $labId, 'add_proposals');
-            $validated = $this->payload->validate($data, true);
-            if (! VAPProposalTemplate::query()->whereKey($validated['template_id'])->lockForUpdate()->first()) {
-                throw ValidationException::withMessages(['template_id' => 'O modelo de proposta já não está disponível.']);
-            }
-            $items = $this->payload->normalizeItems($validated['items']);
-            $totals = $this->payload->totals($items);
+            $validated = $this->payload->forWrite($data, true);
+            ['items' => $items, 'totals' => $totals] = $validated;
             $proposal = new VAPProposal([
                 'proposal_year' => now()->year,
                 'service_location' => $validated['service_location'],
@@ -54,7 +49,7 @@ class CreateProposal
             ])->save(), 409, 'Não foi possível criar o acordo da proposta.');
             $audit = activity()->causedBy($operator)->performedOn($proposal)->withProperties(['lab_id' => $labId])->log('created_by_staff');
             abort_unless($audit?->exists, 409, 'Não foi possível registar o histórico da proposta.');
-            $this->payload->validate($validated, true);
+            $this->payload->checkReferences($validated);
             $this->access->operator($userId, $labId, 'add_proposals');
             abort_unless($this->ownership->resolve([...$sourceContext, 'proposal_id' => $proposal->id]), 404);
             abort_unless((int) VAPProposal::withoutGlobalScope('proposal_laboratory')->whereKey($proposal->id)->value('template_id') === (int) $validated['template_id'],

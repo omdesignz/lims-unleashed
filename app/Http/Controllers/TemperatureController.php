@@ -64,11 +64,7 @@ class TemperatureController extends Controller
     {
         abort_if(! auth()->user()->can('add_temperatures'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('Temperatures/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -108,10 +104,7 @@ class TemperatureController extends Controller
         // Find the record
         $record = Temperature::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('Temperatures/Edit', [
-            'record' => TemperatureResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', TemperatureResource::make($record));
     }
 
     /**

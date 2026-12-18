@@ -18,13 +18,15 @@ class GeneralSettingsConcurrencyTest extends IsolatedPostgresTestCase
     {
         $actor = $this->operator();
         $before = (new GeneralSettings)->toArray();
-        $this->assertSame($commit ? 422 : 200, $this->waitingSave($actor, function () use ($actor): void {
-            app(SaveGeneralSettings::class)->handle($actor->id, ['settings_revision' => (new GeneralSettings)->revision(), 'app_contact' => 'Committed contact', 'app_private_key' => 'FICTIONAL-CONCURRENT-KEY']);
+        $keys = $this->documentSigningKeys();
+        $this->assertSame($commit ? 422 : 200, $this->waitingSave($actor, function () use ($actor, $keys): void {
+            app(SaveGeneralSettings::class)->handle($actor->id, ['settings_revision' => (new GeneralSettings)->revision(), 'app_contact' => 'Committed contact', ...$keys]);
         }, $commit));
         $settings = new GeneralSettings;
         $this->assertSame($commit ? $before['app_slogan'] : 'Worker slogan', $settings->app_slogan);
         $this->assertSame($commit ? 'Committed contact' : $before['app_contact'], $settings->app_contact);
-        $this->assertSame($commit ? 'FICTIONAL-CONCURRENT-KEY' : $before['app_private_key'], $settings->app_private_key);
+        $this->assertSame($commit ? $keys['app_private_key'] : $before['app_private_key'], $settings->app_private_key);
+        $this->assertSame($commit ? $keys['app_public_key'] : $before['app_public_key'], $settings->app_public_key);
     }
 
     /** @return array<string,array{bool}> */
@@ -103,7 +105,7 @@ class GeneralSettingsConcurrencyTest extends IsolatedPostgresTestCase
             $pid = $db->selectOne('SELECT pg_backend_pid() AS pid')->pid;
             $db->beforeExecuting(function (string $query) use ($argv, $pid): void {
                 if (str_contains($query, '"settings"') && str_contains($query, 'for update')) {
-                    file_put_contents($argv[2].'/boundary', (string) $pid);
+                    Tests\IsolatedPostgresTestCase::signalLockBoundary($argv[2].'/boundary', $pid);
                 }
             });
             try {
@@ -130,15 +132,7 @@ class GeneralSettingsConcurrencyTest extends IsolatedPostgresTestCase
                 usleep(10000);
             }
             $this->assertFileExists($barrier.'/boundary', $process->getErrorOutput().$process->getOutput());
-            $pid = (int) file_get_contents($barrier.'/boundary');
-            do {
-                DB::select('SELECT pg_stat_clear_snapshot()');
-                $waiting = DB::table('pg_stat_activity')->where('pid', $pid)->where('wait_event_type', 'Lock')->exists();
-                if (! $waiting) {
-                    usleep(10000);
-                }
-            } while (! $waiting && microtime(true) < $deadline);
-            $this->assertTrue($waiting, 'The settings worker must actually wait on the held PostgreSQL lock.');
+            $this->assertWorkersBlocked([$barrier.'/boundary'], $deadline, 'The settings worker must actually wait on the held PostgreSQL lock.');
             $firstOperation();
             $commit ? DB::commit() : DB::rollBack();
             $process->wait();

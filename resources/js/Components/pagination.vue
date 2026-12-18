@@ -1,21 +1,35 @@
 <template>
-  <nav class="ds-pagination flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between" aria-label="Paginação">
-    <p class="order-2 text-[var(--pl-muted)] sm:order-1" role="status">
-      <span class="pl-num text-[var(--pl-fg)]">{{ from ?? 0 }}–{{ to ?? 0 }}</span>
-      {{ $t('gestlab.pagination.of') }}
+  <nav class="ds-pagination flex min-w-0 flex-wrap items-center justify-between gap-3 p-4" :aria-label="$t('gestlab.pagination.label')">
+    <p class="flex flex-wrap items-baseline gap-2 text-[var(--pl-muted)]" role="status">
+      <template v-if="last_page > 1 && from != null">
+        <span class="pl-num text-[var(--pl-fg)]">{{ from === to ? from : from + '–' + to }}</span>
+        {{ $t('gestlab.pagination.of') }}
+      </template>
       <span class="pl-num text-[var(--pl-fg)]">{{ total }}</span>
-      {{ $t('gestlab.pagination.records') }}
+      {{ total === 1 ? $t('gestlab.pagination.record') : $t('gestlab.pagination.records') }}
     </p>
 
-    <div v-if="last_page > 1" class="pl-pager order-1 sm:order-2">
-      <button type="button" :disabled="noPreviousPage" @click="loadPage(current_page - 1)">
+    <div v-if="last_page > 1" class="pl-pager">
+      <button type="button" :disabled="current_page <= 1" :aria-label="$t('Previous')" @click="loadPage(current_page - 1)">
         <ChevronLeftIcon aria-hidden="true" /><span>{{ $t('Previous') }}</span>
       </button>
       <template v-for="(page, index) in pages" :key="`${page}-${index}`">
-        <span v-if="page === null" aria-hidden="true">…</span>
-        <button v-else type="button" :aria-current="page === current_page ? 'page' : undefined" @click="loadPage(page)">{{ page }}</button>
+        <span v-if="page === null" class="pl-page-number" aria-hidden="true">…</span>
+        <span v-else-if="page === current_page" class="pl-page-number" aria-current="page">{{ page }}</span>
+        <button v-else type="button" class="pl-page-number" :aria-label="$t('gestlab.pagination.page') + ' ' + page"
+          @click="loadPage(page)">{{ page }}</button>
       </template>
-      <button type="button" :disabled="noNextPage" @click="loadPage(current_page + 1)">
+      <label class="pl-page-jump">
+        <BaseInput v-model.number="target" data-bare :aria-label="$t('gestlab.pagination.page')" type="number" min="1" step="1"
+          :max="last_page" inputmode="numeric" @focus="$event.target.select()" @keydown.enter.stop.prevent="loadPage(target)"
+          @keydown.esc.stop="target = current_page" />
+        <span>/ {{ last_page }}</span>
+      </label>
+      <button type="button" class="pl-page-jump" :disabled="!canGo(target)"
+        :aria-label="$t('gestlab.pagination.go')" @click="loadPage(target)">
+        <CornerDownLeft aria-hidden="true" />
+      </button>
+      <button type="button" :disabled="current_page >= last_page" :aria-label="$t('Next')" @click="loadPage(current_page + 1)">
         <span>{{ $t('Next') }}</span><ChevronRightIcon aria-hidden="true" />
       </button>
     </div>
@@ -23,12 +37,13 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { router, usePage } from '@inertiajs/vue3'
-import { ChevronLeft as ChevronLeftIcon, ChevronRight as ChevronRightIcon } from '@lucide/vue'
+import { ChevronLeft as ChevronLeftIcon, ChevronRight as ChevronRightIcon, CornerDownLeft } from '@lucide/vue'
 
 const props = defineProps({
   links: Array,
+  preserveState: Boolean,
   total: Number,
   from: Number,
   to: Number,
@@ -36,17 +51,19 @@ const props = defineProps({
   current_page: Number,
 })
 
+const location = usePage()
+const target = ref(props.current_page)
+const canGo = page => Number.isInteger(page) && page >= 1 && page <= props.last_page && page !== props.current_page
+watch(() => props.current_page, current => { target.value = current })
+
 const loadPage = (page) => {
-  if (page < 1 || page > props.last_page) return
-  router.get(usePage().url, { page }, {
+  if (!canGo(page)) return
+  router.get(location.url, { page }, {
     preserveScroll: true,
-    preserveState: false,
+    preserveState: Boolean(props.preserveState),
     replace: true,
   })
 }
-
-const noPreviousPage = computed(() => props.current_page <= 1)
-const noNextPage = computed(() => props.current_page >= props.last_page)
 
 // First, last and the pages around the current one; gaps collapse to an ellipsis.
 const pages = computed(() => {

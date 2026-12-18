@@ -14,6 +14,8 @@ import { trans } from "laravel-vue-i18n";
 import { computed, ref } from "vue";
 
 const props = defineProps({
+  openCreate: Boolean,
+  initialRecord: Object,
   record: { type: Object, default: () => ({ data: [], meta: {} }) },
   fields: { type: Array, default: () => [] },
   model: String,
@@ -162,6 +164,9 @@ function confirmAction() {
     },
   });
 }
+
+if (props.openCreate) openCreateDrawer()
+if (props.initialRecord) openEditDrawer(props.initialRecord.data ?? props.initialRecord)
 </script>
 
 <template>
@@ -190,7 +195,7 @@ function confirmAction() {
 
     <SlideOver v-if="isDrawerOpen" :title="drawerTitle" :description="drawerDescription" @close="closeDrawer">
       <template #content>
-        <div class="space-y-7 px-6 py-6">
+        <div class="space-y-6 px-6 py-6">
           <div>
             <p class="ds-kicker">Classificação do conteúdo</p>
             <h2 class="ds-heading mt-1 text-base">Associação e texto publicado</h2>

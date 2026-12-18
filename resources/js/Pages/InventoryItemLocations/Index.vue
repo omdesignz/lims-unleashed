@@ -13,6 +13,8 @@ import { computed, ref } from "vue";
 defineOptions({ layout: Layout });
 
 const props = defineProps({
+  openCreate: Boolean,
+  initialRecord: Object,
   record: { type: Object, default: () => ({ data: [], meta: {} }) },
   fields: { type: Array, default: () => [] },
   model: String,
@@ -123,6 +125,9 @@ function confirmAction() {
     },
   });
 }
+
+if (props.openCreate) openCreateDrawer()
+if (props.initialRecord) openEditDrawer(props.initialRecord.data ?? props.initialRecord)
 </script>
 
 <template>

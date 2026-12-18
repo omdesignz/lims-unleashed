@@ -60,11 +60,7 @@ class FAQCategoryController extends Controller
     {
         abort_if(! auth()->user()->can('add_faq_categories'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('FAQCategories/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -104,10 +100,7 @@ class FAQCategoryController extends Controller
         // Find the record
         $record = FAQCategory::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('FAQCategories/Edit', [
-            'record' => FAQCategoryResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', FAQCategoryResource::make($record));
     }
 
     /**

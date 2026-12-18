@@ -1,4 +1,5 @@
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import { computed, ref } from 'vue'
 import { Link, useForm } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
@@ -36,7 +37,7 @@ const props = defineProps({
   },
 })
 
-const maxDate = new Date().toISOString().split('T')[0]
+const maxDate = laboratoryDate(new Date())
 const isReceiveModalOpen = ref(false)
 const isCancelModalOpen = ref(false)
 
@@ -222,7 +223,7 @@ function printTransfer() {
     </PageHeader>
 
     <div class="pl-dossier-grid">
-      <div class="grid min-w-0 gap-7">
+      <div class="grid min-w-0 gap-6">
         <Journey :steps="journeySteps" label="Percurso da transferência" />
 
         <section class="pl-panel" aria-labelledby="transfer-line-title">
@@ -265,7 +266,7 @@ function printTransfer() {
         </section>
       </div>
 
-      <aside class="grid min-w-0 gap-7">
+      <aside class="grid min-w-0 gap-6">
         <section v-for="warehouse in warehouses" :key="warehouse.key" class="pl-panel" :aria-labelledby="`transfer-${warehouse.key}-title`">
           <div class="pl-panel-head">
             <h2 :id="`transfer-${warehouse.key}-title`" class="pl-k">{{ warehouse.title }}</h2>

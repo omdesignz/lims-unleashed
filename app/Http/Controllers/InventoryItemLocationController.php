@@ -69,11 +69,7 @@ class InventoryItemLocationController extends Controller
     {
         abort_if(! auth()->user()->can('add_ilocations'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('InventoryItemLocations/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -113,10 +109,7 @@ class InventoryItemLocationController extends Controller
         // Find the record
         $record = InventoryItemLocation::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('InventoryItemLocations/Edit', [
-            'record' => InventoryItemLocationResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', InventoryItemLocationResource::make($record));
     }
 
     /**

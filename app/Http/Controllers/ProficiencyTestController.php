@@ -5,14 +5,16 @@ namespace App\Http\Controllers;
 use App\Exports\ProficiencyTestResultsTemplateExport;
 use App\Http\Requests\ProficiencyTestRequest;
 use App\Http\Resources\ProficiencyTestResource;
-use App\Imports\ProficiencyTestResultsImport;
+use App\Models\ISOActivityLog;
 use App\Models\ProficiencyTest;
+use App\Services\LaboratoryWorkflowMutationAccess;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\ProficiencyTestNotifier;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -22,6 +24,7 @@ class ProficiencyTestController extends Controller
 {
     public function __construct(
         private readonly ProficiencyTestNotifier $notifier,
+        private readonly LaboratoryWorkflowMutationAccess $access,
         private readonly SampleLaboratoryAccess $laboratoryAccess,
     ) {}
 
@@ -30,65 +33,68 @@ class ProficiencyTestController extends Controller
         return auth()->user()->hasRole('admin') || auth()->user()->can($permission);
     }
 
-    /**
-     * Display a listing of the resource.
-     */
-    public function index(): Response
+    /** @param array<string, mixed>|null $editor */
+    public function index(?array $editor = null): Response
     {
-        abort_if(! $this->can('view_proficiency_tests'), 403, '');
+        abort_unless($this->can('view_proficiency_tests'), 403);
+        $filters = request()->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', 'string'],
+            'scheme_type' => ['nullable', 'string'],
+            'filter' => ['nullable', 'in:trashed'],
+        ]);
+
+        $rounds = $this->labTests();
+        if (($filters['filter'] ?? null) === 'trashed') {
+            $rounds->onlyTrashed();
+        }
+        if (filled($filters['search'] ?? null)) {
+            $term = '%'.$filters['search'].'%';
+            $rounds->where(fn (Builder $query) => $query->whereLike('name', $term)
+                ->orWhereLike('provider_name', $term)->orWhereLike('round_reference', $term));
+        }
+        foreach (['status', 'scheme_type'] as $field) {
+            if (filled($filters[$field] ?? null)) {
+                $rounds->where($field, $filters[$field]);
+            }
+        }
+
+        $totals = (clone $rounds)->toBase()
+            ->select('status', 'outcome', 'role', 'scheme_type')
+            ->selectRaw('count(*) as aggregate')
+            ->selectRaw("sum(case when outcome in ('questionable', 'unsatisfactory')
+                or (status <> 'closed' and ".ProficiencyTest::DEADLINE_SQL.' < ?) then 1 else 0 end) as attention',
+                [today()->addDays(ProficiencyTest::REMINDER_DAYS + 1)])
+            ->groupBy('status', 'outcome', 'role', 'scheme_type')->get();
+
+        $labels = [
+            'status' => ['planned' => 'Planeado', 'in_progress' => 'Em curso', 'completed' => 'Concluído', 'reviewed' => 'Revisto', 'closed' => 'Fechado'],
+            'outcome' => ['pending' => 'Pendente', 'satisfactory' => 'Satisfatório', 'questionable' => 'Questionável', 'unsatisfactory' => 'Insatisfatório'],
+            'role' => ['participant' => 'Participante', 'organizer' => 'Organizador'],
+        ];
+        $charts = [];
+        foreach ($labels as $field => $options) {
+            $charts[$field] = [
+                'labels' => array_values($options),
+                'series' => array_map(fn (string $value): int => $totals->where($field, $value)->sum('aggregate'), array_keys($options)),
+            ];
+        }
 
         return Inertia::render('ProficiencyTest/Index', [
             'record' => ProficiencyTestResource::collection(
-                $this->labTests()
-                    ->when(request()->input('search'), function ($query, $search) {
-                        $query->where(function ($searchQuery) use ($search) {
-                            $searchQuery
-                                ->where('name', 'like', "%{$search}%")
-                                ->orWhere('provider_name', 'like', "%{$search}%")
-                                ->orWhere('round_reference', 'like', "%{$search}%");
-                        });
-                    })
-                    ->when(request()->input('filter'), function ($query, $filter) {
-                        if ($filter === 'trashed') {
-                            $query->onlyTrashed();
-                        }
-                    })
-                    ->when(request()->input('status'), function ($query, $status) {
-                        $query->where('status', $status);
-                    })
-                    ->when(request()->input('scheme_type'), function ($query, $schemeType) {
-                        $query->where('scheme_type', $schemeType);
-                    })
-                    ->latest()
-                    ->paginate(10)
-                    ->withQueryString()
+                $rounds->latest()->orderByDesc('id')->paginate(10, total: $totals->sum('aggregate'))->withQueryString()
             ),
-            'slideOverEdit' => true,
-            'fields' => [
-                [
-                    'name' => trans('gestlab.general.labels.proficiency_tests.name'),
-                    'value' => 'name',
-                ],
-                [
-                    'name' => trans('gestlab.general.labels.proficiency_tests.date'),
-                    'value' => 'date',
-                ],
-                [
-                    'name' => 'Estado',
-                    'value' => 'status',
-                ],
-            ],
-            'model' => ProficiencyTest::MENU_NAME,
-            'abilities' => method_exists(ProficiencyTest::class, 'getAbilities') ? collect(ProficiencyTest::ABILITIES)->map(function ($item) {
-                return $item.'_'.ProficiencyTest::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
-                return $item.'_'.ProficiencyTest::MENU_NAME;
-            }),
-            'query' => request()->only(['search', 'filter', 'status', 'scheme_type']),
-            'statusOptions' => ['planned', 'in_progress', 'completed', 'reviewed', 'closed'],
+            'editor' => $editor,
+            'query' => $filters + ['filter' => null],
+            'statusOptions' => array_keys($labels['status']),
             'schemeOptions' => ['proficiency', 'interlaboratory'],
-            'roleOptions' => ['participant', 'organizer'],
-            'charts' => $this->charts(),
+            'roleOptions' => array_keys($labels['role']),
+            'charts' => $charts,
+            'summary' => [
+                'closed' => $totals->where('status', 'closed')->sum('aggregate'),
+                'attention' => $totals->sum('attention'),
+                'interlaboratory' => $totals->where('scheme_type', 'interlaboratory')->sum('aggregate'),
+            ],
             'permissions' => [
                 'add' => $this->can('add_proficiency_tests'),
                 'edit' => $this->can('edit_proficiency_tests'),
@@ -101,12 +107,11 @@ class ProficiencyTestController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create(): RedirectResponse
+    public function create(): Response
     {
         abort_if(! $this->can('add_proficiency_tests'), 403, '');
-        $this->laboratoryAccess->activeLabId();
 
-        return redirect()->route('proficiency_tests.index');
+        return $this->index(['id' => null]);
     }
 
     /**
@@ -114,15 +119,7 @@ class ProficiencyTestController extends Controller
      */
     public function store(ProficiencyTestRequest $request): RedirectResponse
     {
-        abort_if(! $this->can('add_proficiency_tests'), 403, '');
-
-        $test = new ProficiencyTest([
-            ...$request->validated(),
-            'lab_id' => $this->laboratoryAccess->activeLabId(),
-        ]);
-        $test->performance_summary = $test->calculatePerformanceSummary();
-        $test->save();
-
+        $test = $this->save($request, null, 'created');
         $this->notifier->notifyCreated($test);
 
         return redirect()->back()->with([
@@ -144,9 +141,6 @@ class ProficiencyTestController extends Controller
         return Inertia::render('ProficiencyTest/Show', [
             'test' => ProficiencyTestResource::make($test)->resolve(),
             'charts' => $this->testCharts($test),
-            'statusOptions' => ['planned', 'in_progress', 'completed', 'reviewed', 'closed'],
-            'schemeOptions' => ['proficiency', 'interlaboratory'],
-            'roleOptions' => ['participant', 'organizer'],
             'canEdit' => $this->can('edit_proficiency_tests'),
         ]);
     }
@@ -154,12 +148,12 @@ class ProficiencyTestController extends Controller
     /**
      * Show the form for editing the specified resource.
      */
-    public function edit(ProficiencyTest $test): RedirectResponse
+    public function edit(ProficiencyTest $test): Response
     {
         abort_if(! $this->can('edit_proficiency_tests'), 403, '');
         $this->assertOwnsTest($test);
 
-        return redirect()->route('proficiency_tests.index');
+        return $this->index(ProficiencyTestResource::make($test)->resolve());
     }
 
     /**
@@ -167,72 +161,24 @@ class ProficiencyTestController extends Controller
      */
     public function update(ProficiencyTestRequest $request, ProficiencyTest $test): RedirectResponse
     {
-        abort_if(! $this->can('edit_proficiency_tests'), 403, '');
-        $this->assertOwnsTest($test);
-
         $before = $test->only(['status', 'outcome']);
-        $validated = $request->validated();
+        $test = $this->save($request, $test, 'updated');
+        $this->notifier->notifyUpdated($test, $before);
 
-        $test->fill($validated);
-        $test->performance_summary = $test->calculatePerformanceSummary();
-        $test->save();
-
-        $this->notifier->notifyUpdated($test->refresh(), $before);
-
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
-            ],
+        return back()->with('toast', [
+            'title' => trans('gestlab.toasts.notification'),
+            'message' => trans('gestlab.toasts.record_successfully_updated'),
         ]);
     }
 
-    public function updateResults(Request $request, ProficiencyTest $test): RedirectResponse
+    public function updateResults(ProficiencyTestRequest $request, ProficiencyTest $test): RedirectResponse
     {
-        abort_if(! $this->can('edit_proficiency_tests'), 403, '');
-        $this->assertOwnsTest($test);
+        $test = $this->save($request, $test, 'results');
+        $this->notifier->notifyResultsUpdated($test);
 
-        $validated = $request->validate([
-            'participants' => ['nullable', 'array'],
-            'participants.*.code' => ['nullable', 'string', 'max:100'],
-            'participants.*.name' => ['nullable', 'string', 'max:255'],
-            'participants.*.contact' => ['nullable', 'string', 'max:255'],
-            'participants.*.status' => ['nullable', 'in:pending,enrolled,submitted,reviewed,requires_action'],
-            'parameters' => ['nullable', 'array'],
-            'parameters.*.code' => ['nullable', 'string', 'max:100'],
-            'parameters.*.name' => ['nullable', 'string', 'max:255'],
-            'parameters.*.unit' => ['nullable', 'string', 'max:100'],
-            'parameters.*.assigned_value' => ['nullable', 'numeric'],
-            'parameters.*.standard_deviation' => ['nullable', 'numeric'],
-            'participant_results' => ['nullable', 'array'],
-            'results' => ['nullable', 'array'],
-            'z_score' => ['nullable', 'numeric', 'between:-10,10'],
-            'outcome' => ['nullable', 'in:satisfactory,questionable,unsatisfactory,pending'],
-            'corrective_actions' => ['nullable', 'string', 'max:2000'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-        ]);
-
-        $test->fill([
-            'participants' => array_values($validated['participants'] ?? []),
-            'parameters' => array_values($validated['parameters'] ?? []),
-            'participant_results' => array_values($validated['participant_results'] ?? []),
-            'results' => array_values($validated['results'] ?? []),
-            'z_score' => $validated['z_score'] ?? $test->z_score,
-            'outcome' => $validated['outcome'] ?? $test->outcome,
-            'corrective_actions' => $validated['corrective_actions'] ?? $test->corrective_actions,
-            'notes' => $validated['notes'] ?? $test->notes,
-        ]);
-
-        $test->performance_summary = $test->calculatePerformanceSummary();
-        $test->save();
-
-        $this->notifier->notifyResultsUpdated($test->refresh());
-
-        return redirect()->route('proficiency_tests.show', $test)->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => 'Resultados do ensaio de proficiência actualizados.',
-            ],
+        return redirect()->route('proficiency_tests.show', $test)->with('toast', [
+            'title' => trans('gestlab.toasts.notification'),
+            'message' => 'Resultados do ensaio de proficiência actualizados.',
         ]);
     }
 
@@ -249,25 +195,49 @@ class ProficiencyTestController extends Controller
         return Excel::download(new ProficiencyTestResultsTemplateExport($test), $fileName);
     }
 
-    public function importResults(Request $request, ProficiencyTest $test): RedirectResponse
+    public function importResults(ProficiencyTestRequest $request, ProficiencyTest $test): RedirectResponse
     {
-        abort_if(! $this->can('edit_proficiency_tests'), 403, '');
-        $this->assertOwnsTest($test);
+        $test = $this->save($request, $test, 'imported');
+        $this->notifier->notifyResultsUpdated($test);
 
-        $validated = $request->validate([
-            'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:10240'],
+        return redirect()->route('proficiency_tests.show', $test)->with('toast', [
+            'title' => trans('gestlab.toasts.notification'),
+            'message' => 'Resultados importados para a ronda de proficiência.',
         ]);
+    }
 
-        Excel::import(new ProficiencyTestResultsImport($test), $validated['file']);
+    private function save(ProficiencyTestRequest $request, ?ProficiencyTest $test, string $event): ProficiencyTest
+    {
+        $labId = $this->laboratoryAccess->activeLabId();
+        $userId = $request->user()->id;
+        $permission = $test ? 'edit_proficiency_tests' : 'add_proficiency_tests';
 
-        $this->notifier->notifyResultsUpdated($test->refresh());
+        return DB::transaction(function () use ($request, $test, $labId, $userId, $permission, $event): ProficiencyTest {
+            $actor = $this->access->operator($userId, $labId, $permission);
+            $record = $test ? $this->labTests()->lockForUpdate()->findOrFail($test->id) : new ProficiencyTest(['lab_id' => $labId]);
+            if ($test && ($request->validated('revision') ?? $test->revision()) !== $record->revision()) {
+                throw ValidationException::withMessages(['revision' => 'A ronda foi alterada entretanto. Reabra a versão actual antes de continuar.']);
+            }
 
-        return redirect()->route('proficiency_tests.show', $test)->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => 'Resultados importados para a ronda de proficiência.',
-            ],
-        ]);
+            $before = $record->getRawOriginal();
+            $record->fill($request->safe()->except(['lab_id', 'revision']));
+            $record->performance_summary = $record->calculatePerformanceSummary();
+            abort_unless($record->save(), 409);
+            $record->refresh();
+            $description = match ($event) {
+                'created' => 'Registou uma ronda de proficiência.',
+                'updated' => 'Actualizou a ronda de proficiência.',
+                'results' => 'Actualizou os resultados da ronda de proficiência.',
+                'imported' => 'Importou os resultados da ronda de proficiência.',
+            };
+            ISOActivityLog::recordQualityChange($record, $actor, $event, $description, $before);
+            $this->access->operator($userId, $labId, $permission);
+            if ((int) $record->lab_id !== $labId || $this->labTests()->find($record->id)?->revision() !== $record->revision()) {
+                throw ValidationException::withMessages(['history' => 'Não foi possível confirmar a versão guardada da ronda.']);
+            }
+
+            return $record;
+        });
     }
 
     /**
@@ -302,39 +272,6 @@ class ProficiencyTestController extends Controller
         ]);
     }
 
-    private function charts(): array
-    {
-        $status = $this->labTests()
-            ->selectRaw('status, count(*) as aggregate')
-            ->groupBy('status')
-            ->pluck('aggregate', 'status');
-
-        $outcome = $this->labTests()
-            ->selectRaw('outcome, count(*) as aggregate')
-            ->groupBy('outcome')
-            ->pluck('aggregate', 'outcome');
-
-        $roles = $this->labTests()
-            ->selectRaw('role, count(*) as aggregate')
-            ->groupBy('role')
-            ->pluck('aggregate', 'role');
-
-        return [
-            'status' => [
-                'labels' => ['Planeado', 'Em curso', 'Concluído', 'Revisto', 'Fechado'],
-                'series' => collect(['planned', 'in_progress', 'completed', 'reviewed', 'closed'])->map(fn ($key) => (int) ($status[$key] ?? 0))->values()->all(),
-            ],
-            'outcome' => [
-                'labels' => ['Pendente', 'Satisfatório', 'Questionável', 'Insatisfatório'],
-                'series' => collect(['pending', 'satisfactory', 'questionable', 'unsatisfactory'])->map(fn ($key) => (int) ($outcome[$key] ?? 0))->values()->all(),
-            ],
-            'role' => [
-                'labels' => ['Participante', 'Organizador'],
-                'series' => collect(['participant', 'organizer'])->map(fn ($key) => (int) ($roles[$key] ?? 0))->values()->all(),
-            ],
-        ];
-    }
-
     /** @return Builder<ProficiencyTest> */
     private function labTests(): Builder
     {
@@ -353,21 +290,26 @@ class ProficiencyTestController extends Controller
             'recordIds.*' => ['required', 'integer', 'distinct'],
         ]);
 
-        DB::transaction(function () use ($validated, $restore): void {
+        DB::transaction(function () use ($validated, $restore, $request): void {
+            $permission = $restore ? 'restore_proficiency_tests' : 'delete_proficiency_tests';
+            $actor = $this->access->operator($request->user()->id, $this->laboratoryAccess->activeLabId(), $permission);
             $records = $this->labTests()
                 ->withTrashed()
                 ->whereKey($validated['recordIds'])
-                ->lockForUpdate()
+                ->orderBy('id')->lockForUpdate()
                 ->get();
 
             abort_unless($records->count() === count($validated['recordIds']), 404);
 
             foreach ($records as $record) {
-                if ($restore) {
-                    $record->restore();
-                } else {
-                    $record->delete();
+                if ($restore !== $record->trashed()) {
+                    continue;
                 }
+                $before = $record->getRawOriginal();
+                abort_unless($restore ? $record->restore() : $record->delete(), 409);
+                $record->refresh();
+                ISOActivityLog::recordQualityChange($record, $actor, $restore ? 'restored' : 'archived',
+                    ($restore ? 'Reactivou' : 'Arquivou').' a ronda de proficiência.', $before);
             }
         });
     }

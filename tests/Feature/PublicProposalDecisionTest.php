@@ -59,6 +59,44 @@ class PublicProposalDecisionTest extends TestCase
             : ['reason' => 'A proposta precisa de alteração comercial.'];
     }
 
+    public function test_public_decision_is_valid_through_the_last_local_day_and_checked_again_on_submission(): void
+    {
+        $this->travelTo($this->proposal->expiry_date->setTime(23, 59, 59));
+        $this->proposal->update(['status' => 'REVISED']);
+        $this->assertSame(0, $this->proposal->days_until_expiry);
+        $this->assertFalse($this->proposal->isExpired());
+        $this->assertFalse(VAPProposal::whereKey($this->proposal->id)->expired()->exists());
+        $this->get(route('vap-proposals.public.show', $this->proposal->unique_hash))
+            ->assertInertia(fn ($page) => $page->where('isExpired', false));
+
+        $this->travel(1)->second();
+        $this->assertSame(-1, $this->proposal->days_until_expiry);
+        $this->assertTrue($this->proposal->isExpired());
+        $this->assertTrue(VAPProposal::whereKey($this->proposal->id)->expired()->exists());
+        $this->assertFalse(VAPProposal::whereKey(-1)->expired()->exists());
+        $this->get(route('vap-proposals.public.show', $this->proposal->unique_hash))
+            ->assertInertia(fn ($page) => $page->where('isExpired', true));
+
+        foreach (['accept', 'reject'] as $decision) {
+            $this->postJson(route('proposals.api.'.$decision, $this->proposal->unique_hash), $this->payload($decision === 'accept'))
+                ->assertConflict()->assertJsonPath('success', false);
+        }
+        $this->assertSame('REVISED', $this->proposal->fresh()->status);
+        $this->assertFalse($this->proposal->complianceAgreement()->exists());
+        $this->assertFalse($this->proposal->complianceAgreementLogs()->exists());
+    }
+
+    public function test_today_can_still_be_accepted_and_the_decision_remains_visible_tomorrow(): void
+    {
+        $this->travelTo($this->proposal->expiry_date->setTime(23, 59, 59));
+        $this->postJson(route('proposals.api.accept', $this->proposal->unique_hash), [
+            'confidentiality' => true, 'impartiality' => true, 'nondisclosure' => true,
+        ])->assertOk()->assertJsonPath('success', true);
+        $this->travel(1)->second();
+        $this->assertFalse($this->proposal->fresh()->isExpired());
+        $this->assertFalse(VAPProposal::whereKey($this->proposal->id)->expired()->exists());
+    }
+
     #[DataProvider('allowedDecisions')]
     public function test_current_allowed_states_preserve_existing_decision_contract(string $status, bool $accepted): void
     {

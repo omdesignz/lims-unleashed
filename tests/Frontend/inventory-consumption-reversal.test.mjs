@@ -1,3 +1,4 @@
+import { laboratoryDate } from '../../resources/js/Utils/presentation.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -45,9 +46,11 @@ test('intake defaults and resets to the signed-in operator without overriding th
   const page = read('Pages/VAPInventory/Reagents/CreateConsumption.vue')
   const initial = page.match(/const form = useForm\((\{[\s\S]*?\n\})\)/)[1]
   const props = { users: [{ id: 23, name: 'Signed-in operator' }], backUrl: '/dashboard' }
-  const defaults = new Function('props', `return (${initial})`)(props)
+  const createDefaults = new Function('props', 'laboratoryDate', `return (${initial})`)
+  const defaults = createDefaults(props, laboratoryDate)
+  assert.equal(defaults.date, laboratoryDate(new Date()))
   assert.equal(defaults.used_by, 'Signed-in operator')
-  assert.equal(new Function('props', `return (${initial})`)({ users: [] }).used_by, '')
+  assert.equal(createDefaults({ users: [] }, laboratoryDate).used_by, '')
 
   const calls = []
   const visits = []

@@ -39,6 +39,8 @@ test('bulk occurrence archive and restore use POST and reject repeat submissions
 });
 
 test('CSV import guards empty and busy submissions and clears only successful uploads', () => {
+  assert.match(index, /aria-controls="occurrence-import"\s+:aria-expanded="showImport"/);
+  assert.match(index, /v-show="showImport" id="occurrence-import"/);
   const calls = [];
   const input = { value: { value: 'upload.csv' } };
   let reset = 0;

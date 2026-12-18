@@ -150,7 +150,7 @@ function formatCurrency(value) {
   <div class="divide-y divide-[var(--ds-border)]">
     <section class="px-5 py-5 sm:px-6">
       <div class="mb-5 flex items-start gap-3">
-        <IdentificationIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+        <IdentificationIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
         <div>
           <p class="ds-kicker">Identidade e catálogo</p>
           <h2 class="ds-heading mt-1 text-base">Matriz de serviço</h2>
@@ -194,7 +194,7 @@ function formatCurrency(value) {
 
     <section class="px-5 py-5 sm:px-6">
       <div class="mb-5 flex items-start gap-3">
-        <BanknotesIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+        <BanknotesIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
         <div>
           <p class="ds-kicker">Fiscalidade</p>
           <h2 class="ds-heading mt-1 text-base">Imposto e isencao</h2>
@@ -228,7 +228,7 @@ function formatCurrency(value) {
     <section class="px-5 py-5 sm:px-6">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div class="flex items-start gap-3">
-          <ClipboardDocumentListIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <ClipboardDocumentListIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div>
             <p class="ds-kicker">Âmbito analítico</p>
             <h2 class="ds-heading mt-1 text-base">Perfis da matriz</h2>
@@ -251,7 +251,7 @@ function formatCurrency(value) {
 
       <div v-if="governanceIssues.length" class="mt-4 rounded-lg bg-amber-50 p-4 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-400/20">
         <div class="flex items-start gap-3">
-          <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-200" />
+          <ExclamationTriangleIcon class="mt-1 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-200" />
           <div>
             <p class="text-sm font-bold text-amber-900 dark:text-amber-100">Rever antes de guardar</p>
             <ul class="mt-1 grid gap-1 text-sm font-semibold text-amber-800 dark:text-amber-200">

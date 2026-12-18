@@ -64,11 +64,7 @@ class TaxExemptionController extends Controller
     {
         abort_if(! auth()->user()->can('add_tax_exemptions'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('TaxExemptions/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -108,10 +104,7 @@ class TaxExemptionController extends Controller
         // Find the record
         $record = TaxExemption::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('TaxExemptions/Edit', [
-            'record' => TaxExemptionResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', TaxExemptionResource::make($record));
     }
 
     /**

@@ -1,9 +1,10 @@
 <script setup>
+import { catalogProps } from '@/Components/catalogs/catalogProps'
 import ReferenceCatalogManager from '@/Components/catalogs/ReferenceCatalogManager.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
 
 defineOptions({ layout: Layout })
-defineProps({ record: { type: Object, default: () => ({ data: [], meta: {} }) }, fields: { type: Array, default: () => [] }, model: String, abilities: { type: Array, default: () => [] }, query: { type: Object, default: () => ({}) }, slideOverEdit: { type: Boolean, default: false } })
+const props = defineProps(catalogProps)
 
 const extraFields = [
   { key: 'symbol', label: 'Símbolo', required: true, monospace: true, placeholder: 'Ex.: Kz' },
@@ -14,5 +15,5 @@ const extraFields = [
 </script>
 
 <template>
-  <ReferenceCatalogManager :record="record" :fields="fields" :model="model" :abilities="abilities" :query="query" :slide-over-edit="slideOverEdit" route-prefix="currencies" route-parameter="currency" permission-key="currencies" title="Moedas" kicker="Configuração financeira" description="Códigos, símbolos e formatação monetária para documentos e pagamentos recebidos." entity-label="Moeda" new-entity-label="Nova moeda" name-label="Nome" code-label="Código ISO" description-label="Notas" :supports-name="true" :extra-fields="extraFields" create-description="Adicione uma moeda suportada pelos fluxos comerciais." form-description="Use o código monetário reconhecido e configure separadores consistentes para impressão." />
+  <ReferenceCatalogManager v-bind="props" route-prefix="currencies" route-parameter="currency" permission-key="currencies" title="Moedas" kicker="Configuração financeira" description="Códigos, símbolos e formatação monetária para documentos e pagamentos recebidos." entity-label="Moeda" new-entity-label="Nova moeda" name-label="Nome" code-label="Código ISO" description-label="Notas" :supports-name="true" :extra-fields="extraFields" create-description="Adicione uma moeda suportada pelos fluxos comerciais." form-description="Use o código monetário reconhecido e configure separadores consistentes para impressão." />
 </template>

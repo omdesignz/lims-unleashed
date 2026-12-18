@@ -1,4 +1,5 @@
 <script setup>
+import { formatDate } from "@/Utils/presentation.mjs";
 import Pagination from "@/Components/pagination.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import PortalLayout from "@/Shared/Layouts/PortalLayout.vue";
@@ -13,8 +14,8 @@ import {
   Plus as PlusIcon,
   Truck as TruckIcon,
 } from "@lucide/vue";
-import debounce from "lodash/debounce";
-import { computed, reactive, watch } from "vue";
+import debounce from "lodash-es/debounce.js";
+import { computed, onUnmounted, reactive, watch } from "vue";
 
 defineOptions({ layout: PortalLayout });
 
@@ -49,17 +50,15 @@ const exportUrl = computed(() => {
   return `${route("portal.collections.export")}?${query.toString()}`;
 });
 
-watch(filters, debounce((value) => {
+const applyFilters = debounce((value) => {
   router.get(route("portal.collections"), value, {
     preserveState: true,
     preserveScroll: true,
     replace: true,
   });
-}, 350), { deep: true });
-
-function formatDate(value) {
-  return value ? new Intl.DateTimeFormat("pt-PT", { dateStyle: "medium" }).format(new Date(value)) : "Não definida";
-}
+}, 350);
+watch(filters, applyFilters);
+onUnmounted(() => applyFilters.cancel());
 
 function trackingClass(status) {
   return {
@@ -112,10 +111,10 @@ function collectionTypeLabel(type) {
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2"><h3 class="break-words font-mono text-sm font-bold text-[var(--ds-text)]">{{ collection.cl || `#${collection.id}` }}</h3><span :class="['ds-chip', trackingClass(collection.tracking?.status)]">{{ collection.tracking?.label || "Pendente" }}</span><span class="ds-chip">{{ collectionTypeLabel(collection.type) }}</span></div>
               <dl class="mt-5 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div><dt class="ds-field-label">Produto</dt><dd class="mt-1.5 break-words text-sm font-bold text-[var(--ds-text)]">{{ collection.product || "Não definido" }}</dd><p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ collection.comercial_brand || "Sem marca" }}</p></div>
-                <div><dt class="ds-field-label">Lote / quantidade</dt><dd class="mt-1.5 break-words text-sm font-bold text-[var(--ds-text)]">{{ collection.lot || "Sem lote" }}</dd><p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ collection.qty || 0 }} unidade(s)</p></div>
-                <div><dt class="ds-field-label">Data de colheita</dt><dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ formatDate(collection.collection_date) }}</dd><p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ collection.tracking?.total_samples || 0 }} amostra(s)</p></div>
-                <div><dt class="ds-field-label">Progresso analítico</dt><dd class="mt-1.5 text-sm font-bold text-[var(--ds-text)]">{{ collection.tracking?.completed_analysis || 0 }} concluída(s)</dd><p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ collection.tracking?.pending_analysis || 0 }} pendente(s) / {{ collection.tracking?.in_progress_analysis || 0 }} em curso</p></div>
+                <div><dt class="ds-field-label">Produto</dt><dd class="mt-2 break-words text-sm font-bold text-[var(--ds-text)]">{{ collection.product || "Não definido" }}</dd><dd class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ collection.comercial_brand || "Sem marca" }}</dd></div>
+                <div><dt class="ds-field-label">Lote / quantidade</dt><dd class="mt-2 break-words text-sm font-bold text-[var(--ds-text)]">{{ collection.lot || "Sem lote" }}</dd><dd class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ collection.qty || 0 }} unidade(s)</dd></div>
+                <div><dt class="ds-field-label">Data de colheita</dt><dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ formatDate(collection.collection_date) }}</dd><dd class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ collection.tracking?.total_samples || 0 }} amostra(s)</dd></div>
+                <div><dt class="ds-field-label">Progresso analítico</dt><dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ collection.tracking?.completed_analysis || 0 }} concluída(s)</dd><dd class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ collection.tracking?.pending_analysis || 0 }} pendente(s) / {{ collection.tracking?.in_progress_analysis || 0 }} em curso</dd></div>
               </dl>
             </div>
             <div class="flex flex-wrap gap-2 xl:w-64 xl:justify-end">

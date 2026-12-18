@@ -1,6 +1,6 @@
 <template>
   <section class="ds-table-shell">
-    <div v-if="showSummary" class="ds-table-summary px-4 py-3.5 sm:px-5">
+    <div v-if="showSummary" class="ds-table-summary px-4 py-3 sm:px-5">
       <slot name="summary" />
     </div>
 

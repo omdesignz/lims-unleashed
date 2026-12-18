@@ -21,7 +21,7 @@
     <Journey v-if="journey.length" class="mb-10" :steps="journey" label="Percurso do pedido" />
 
     <div class="pl-dossier-grid">
-      <div class="grid min-w-0 gap-7">
+      <div class="grid min-w-0 gap-6">
         <section class="pl-panel" aria-label="Linhas e recepção">
           <div class="pl-tabs" role="tablist" aria-label="Secções do pedido">
             <button
@@ -62,12 +62,12 @@
                 <tr v-for="item in orderItems" :key="item.id">
                   <td>
                     <span class="block max-w-72 truncate font-medium">{{ item.item?.name || 'Item sem nome' }}</span>
-                    <span class="pl-num block text-[12.5px] text-[var(--pl-muted)]">{{ item.item?.internal_code || item.item?.code || '—' }}</span>
+                    <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ item.item?.internal_code || item.item?.code || '—' }}</span>
                   </td>
                   <td class="pl-num text-right">{{ formatQuantity(item.qty) }} {{ item.item?.unit?.code }}</td>
                   <td class="pl-num text-right">
                     {{ formatQuantity(item.received_qty || 0) }} {{ item.item?.unit?.code }}
-                    <span v-if="item.actual_date" class="block text-[12px] text-[var(--pl-muted)]">{{ formatDate(item.actual_date) }}</span>
+                    <span v-if="item.actual_date" class="block text-xs text-[var(--pl-muted)]">{{ formatDate(item.actual_date) }}</span>
                   </td>
                   <td>{{ item.warehouse?.name || '—' }}</td>
                   <td class="pl-num text-right">{{ formatDate(item.expected_date) }}</td>
@@ -100,7 +100,7 @@
             <div v-for="item in pendingItems" :key="`pending-${item.id}`" class="pl-row">
               <span class="grid min-w-0 gap-1">
                 <span class="truncate font-medium">{{ item.item?.name || 'Item sem nome' }}</span>
-                <span class="text-[12.5px] text-[var(--pl-muted)]">
+                <span class="text-xs text-[var(--pl-muted)]">
                   Pedido <span class="pl-num">{{ formatQuantity(item.qty) }}</span> · recebido <span class="pl-num">{{ formatQuantity(item.received_qty || 0) }}</span> · pendente <span class="pl-num">{{ formatQuantity(remainingQuantity(item)) }}</span> {{ item.item?.unit?.code }}
                 </span>
               </span>
@@ -111,7 +111,7 @@
         </section>
       </div>
 
-      <aside class="grid min-w-0 gap-7">
+      <aside class="grid min-w-0 gap-6">
         <section class="pl-panel" aria-labelledby="order-supplier-title">
           <div class="pl-panel-head">
             <h2 id="order-supplier-title" class="pl-k">Fornecedor</h2>
@@ -132,7 +132,7 @@
         <section class="pl-panel" aria-labelledby="order-facts-title">
           <div class="pl-panel-head"><h2 id="order-facts-title" class="pl-k">Pedido</h2><span class="pl-k pl-faint">{{ order.currency || 'AOA' }}</span></div>
           <dl class="pl-facts">
-            <div v-for="field in orderDetailFields" :key="field.label" class="pl-fact"><dt>{{ field.label }}</dt><dd>{{ field.value }}<span v-if="field.caption" class="block text-[12.5px] text-[var(--pl-muted)]">{{ field.caption }}</span></dd></div>
+            <div v-for="field in orderDetailFields" :key="field.label" class="pl-fact"><dt>{{ field.label }}</dt><dd>{{ field.value }}<span v-if="field.caption" class="block text-xs text-[var(--pl-muted)]">{{ field.caption }}</span></dd></div>
           </dl>
           <div v-if="order.obs" class="grid gap-2 border-t border-[var(--pl-line)] p-4">
             <h3 class="pl-k pl-muted">Observações</h3>
@@ -193,7 +193,7 @@
                     <div v-if="isReceivingSingleItem && receivingItem" class="pl-panel">
                       <div class="pl-panel-head h-auto py-3">
                         <span class="font-medium">{{ receivingItem.item?.name || 'Item sem nome' }}</span>
-                        <span class="pl-num pl-faint text-[12.5px]">{{ receivingItem.item?.internal_code || receivingItem.item?.code || '—' }}</span>
+                        <span class="pl-num pl-faint text-xs">{{ receivingItem.item?.internal_code || receivingItem.item?.code || '—' }}</span>
                       </div>
                       <dl class="pl-facts">
                         <div class="pl-fact"><dt>Pedido</dt><dd class="pl-num">{{ formatQuantity(receivingItem.qty) }}</dd></div>
@@ -207,7 +207,7 @@
                       <div v-for="item in pendingItems" :key="item.id" class="grid gap-3 border-b border-[var(--pl-line)] p-4 last:border-b-0 sm:grid-cols-[1fr_9rem] sm:items-center">
                         <div class="min-w-0">
                           <p :id="`receive-label-${item.id}`" class="truncate text-sm font-medium">{{ item.item?.name || 'Item sem nome' }}</p>
-                          <p class="mt-1 text-[12.5px] text-[var(--pl-muted)]">Pendente: <span class="pl-num">{{ formatQuantity(remainingQuantity(item)) }}</span> de <span class="pl-num">{{ formatQuantity(item.qty) }}</span> {{ item.item?.unit?.code }}</p>
+                          <p class="mt-1 text-xs text-[var(--pl-muted)]">Pendente: <span class="pl-num">{{ formatQuantity(remainingQuantity(item)) }}</span> de <span class="pl-num">{{ formatQuantity(item.qty) }}</span> {{ item.item?.unit?.code }}</p>
                         </div>
                         <BaseInput
                           v-model="receivingQuantities[item.id]"
@@ -235,7 +235,7 @@
                           required
                           class="ds-field"
                         />
-                        <p class="mt-1 text-[12.5px] text-[var(--pl-muted)]">
+                        <p class="mt-1 text-xs text-[var(--pl-muted)]">
                           Máximo: {{ formatQuantity(remainingQuantity(receivingItem)) }} {{ receivingItem.item?.unit?.code }}
                         </p>
                       </div>
@@ -248,7 +248,7 @@
                       <div v-if="isReceivingSingleItem && receivingItem">
                         <label for="unitPrice" class="ds-field-label">Preço unitário</label>
                         <BaseInput id="unitPrice" v-model.number="receivingUnitPrice" type="number" step="0.01" min="0" class="ds-field" />
-                        <p class="mt-1 text-[12.5px] text-[var(--pl-muted)]">Preço original: {{ formatCurrency(receivingItem.unit_price || 0) }}</p>
+                        <p class="mt-1 text-xs text-[var(--pl-muted)]">Preço original: {{ formatCurrency(receivingItem.unit_price || 0) }}</p>
                       </div>
 
                       <div>
@@ -267,7 +267,7 @@
                         <CheckboxInput id="registerNonConformity" v-model="registerNonConformity" type="checkbox" class="ds-checkbox mt-1" :disabled="!nonConformitiesAvailable || !receivingAbilities.register_non_conformity" aria-describedby="ncAvailabilityNote" />
                         <div class="flex-1">
                           <label for="registerNonConformity" class="text-sm font-medium">Registar não conformidade de recepção</label>
-                          <p id="ncAvailabilityNote" class="mt-1 text-[12.5px] text-[var(--pl-muted)]">
+                          <p id="ncAvailabilityNote" class="mt-1 text-xs text-[var(--pl-muted)]">
                             {{ !receivingAbilities.register_non_conformity ? 'Sem permissão para criar não conformidades. A recepção normal permanece disponível.' : nonConformitiesAvailable ? 'Use esta opção para divergências de qualidade, documentação, dano, preço, lote ou qualquer desvio que exija rastreabilidade.' : 'Registo indisponível nesta instalação. Esta recepção não criará uma não conformidade.' }}
                           </p>
                         </div>
@@ -344,6 +344,7 @@
 </template>
 
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import { Link, router } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
 import { X as XMarkIcon } from '@lucide/vue'
@@ -382,7 +383,7 @@ const isReceivingSingleItem = ref(false)
 const receivingItem = ref(null)
 const receivingQuantity = ref(1)
 const receivingUnitPrice = ref(0)
-const receiveDate = ref(new Date().toISOString().split('T')[0])
+const receiveDate = ref(laboratoryDate(new Date()))
 const receivingReason = ref('Recepção de Item')
 const receivingNotes = ref('')
 const registerNonConformity = ref(false)
@@ -518,9 +519,9 @@ const partiallyReceivedItemsCount = computed(() => orderItems.value.filter((item
 }).length)
 const fullyReceivedItemsCount = computed(() => orderItems.value.filter((item) => Number(item.received_qty || 0) >= Number(item.qty || 0)).length)
 
-const canEdit = computed(() => ['PENDING', 'APPROVED'].includes(normalizeStatus(props.order.status)))
+const canEdit = computed(() => props.receivingAbilities.receive && ['PENDING', 'APPROVED'].includes(normalizeStatus(props.order.status)))
 const canReceiveOrder = computed(() => props.receivingAbilities.receive && ['ORDERED', 'PARTIALLY_RECEIVED'].includes(normalizeStatus(props.order.status)) && pendingItems.value.length > 0)
-const canCancel = computed(() => ['PENDING', 'APPROVED', 'ORDERED'].includes(normalizeStatus(props.order.status)))
+const canCancel = computed(() => props.receivingAbilities.receive && ['PENDING', 'APPROVED', 'ORDERED'].includes(normalizeStatus(props.order.status)))
 const isCancelled = computed(() => normalizeStatus(props.order.status).startsWith('CANCELLED'))
 
 const supplierAssessmentTone = computed(() => {

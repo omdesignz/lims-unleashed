@@ -10,6 +10,7 @@ use App\Models\Customer;
 use App\Models\Department;
 use App\Models\ISOActivityLog;
 use App\Models\Matrix;
+use App\Models\Parameter;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\VAPLab;
@@ -121,6 +122,128 @@ class ProposalAuthoringMutationTest extends TestCase
                 return ['content' => '%PDF-authoring', 'renderer' => 'test'];
             });
         });
+    }
+
+    public function test_registered_service_aliases_survive_a_revision_and_still_resolve_the_same_catalogue_records(): void
+    {
+        $matrix = Matrix::query()->create([
+            'code' => 'M-'.str()->random(8), 'description' => 'Catalogue matrix', 'fixed_price' => 50,
+        ]);
+        $parameter = Parameter::query()->create([
+            'code' => 'P-'.str()->random(8), 'name' => 'Catalogue service', 'price' => 50, 'active' => true,
+        ]);
+        $data = $this->payload();
+        $data['items'] = array_map(fn (Model $service): array => [
+            ...$data['items'][0], 'itemable_type' => $service->getMorphClass(), 'itemable_id' => $service->id,
+        ], [$matrix, $parameter]);
+
+        $items = $this->execute('revise', $data)->items()->orderBy('id')->get();
+
+        $this->assertCount(2, $items);
+        $this->assertTrue($items[0]->itemable->is($matrix));
+        $this->assertTrue($items[1]->itemable->is($parameter));
+        $this->assertSame('matrix', $items[0]->getRawOriginal('itemable_type'));
+        $this->assertSame('parameter', $items[1]->getRawOriginal('itemable_type'));
+
+        DB::table('proposal_items')->where('id', $items[0]->id)->update(['itemable_type' => Matrix::class]);
+        DB::table('proposal_items')->where('id', $items[1]->id)->update(['itemable_type' => Parameter::class]);
+        $this->assertTrue($items[0]->fresh()->itemable->is($matrix));
+        $this->assertTrue($items[1]->fresh()->itemable->is($parameter));
+        $documents = VAPProposalTemplate::placeholderValues($this->proposal->fresh());
+        $table = $documents['{items_table}'];
+        $this->assertStringContainsString('10,00%', $table);
+        $this->assertStringContainsString('Desconto: 10,00% (-AOA 10,00)', $documents['{items_list}']);
+        $this->assertStringContainsString('Matriz #'.$matrix->id, $table);
+        $this->assertStringContainsString('Parâmetro #'.$parameter->id, $table);
+    }
+
+    public function test_the_discount_cannot_overflow_even_if_the_payable_total_is_zero(): void
+    {
+        $data = $this->payload();
+        $data['items'] = array_fill(0, 2, [
+            ...$data['items'][0], 'qty' => 1, 'unit_price' => '99999999.99', 'discount_percentage' => 100,
+        ]);
+        $this->actingAs($this->operator)->postJson(route('vap-proposals.store'), $data)
+            ->assertUnprocessable()->assertJsonValidationErrors('items');
+    }
+
+    public function test_prices_use_the_original_unit_price_and_one_discount_then_round_each_component_to_cents(): void
+    {
+        $data = $this->payload();
+        $base = $data['items'][0];
+        $data['items'] = [
+            [...$base, 'discount_amount' => '80.00', 'tax_amount' => '900.00'],
+            [...$base, 'qty' => '1.50', 'unit_price' => '2.00', 'discount_percentage' => 0, 'discount_amount' => '0.25'],
+            [...$base, 'qty' => '1', 'unit_price' => '2.01', 'discount_percentage' => 50, 'charge_tax' => false],
+        ];
+        $record = $this->execute('create', $data);
+        $lines = $record->items()->orderBy('id')->get();
+        $this->assertSame(['50.00', '2.00', '2.01'], $lines->pluck('unit_price')->all());
+        $this->assertSame(['10.00', '0.25', '1.01'], $lines->pluck('discount_amount')->all());
+        $this->assertSame(['90.00', '2.75', '1.00'], $lines->pluck('total')->all());
+        $this->assertSame(['12.60', '0.39', '0.00'], $lines->pluck('tax_amount')->all());
+        $this->assertSame('93.75', $record->sub_total);
+        $this->assertSame('106.74', $record->total);
+    }
+
+    public function test_invalid_precisions_excess_discounts_and_total_overflows_are_rejected_without_writes(): void
+    {
+        $data = $this->payload();
+        $initialCount = VAPProposal::withoutGlobalScopes()->count();
+        foreach ([
+            [['qty' => '-1'], 'items.0.qty'],
+            [['qty' => '1.001'], 'items.0.qty'],
+            [['unit_price' => '1.234'], 'items.0.unit_price'],
+            [['discount_percentage' => '0', 'discount_amount' => '100.01'], 'items.0.discount_amount'],
+            [['qty' => '99999999.99', 'unit_price' => '3'], 'items.0.unit_price'],
+            [['qty' => '1', 'unit_price' => '99999999.99', 'discount_percentage' => 0], 'items'],
+        ] as [$change, $field]) {
+            try {
+                $this->execute('create', [...$data, 'items' => [[...$data['items'][0], ...$change]]]);
+                $this->fail('Expected a field error for '.$field);
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey($field, $exception->errors());
+            }
+        }
+        $this->assertSame($initialCount, VAPProposal::withoutGlobalScopes()->count());
+    }
+
+    public function test_an_older_editor_cannot_replace_even_a_line_only_change(): void
+    {
+        $this->actingAs($this->operator);
+        $edit = route('vap-proposals.edit', $this->proposal);
+        $update = route('vap-proposals.update', $this->proposal);
+        $revision = $this->get($edit)->assertOk()->inertiaProps('revision');
+        $this->assertSame(64, strlen($revision));
+        $this->proposal->items()->update(['obs' => 'Independent correction']);
+        $changed = $this->evidence();
+        $this->from($edit)->put($update, [...$this->payload(), 'revision' => $revision], ['X-Inertia' => 'true'])
+            ->assertSessionHasErrors('revision');
+        $this->assertSame($changed, $this->evidence());
+        $this->from($edit)->put($update, $this->payload(), ['X-Inertia' => 'true'])->assertSessionHasErrors('revision');
+        $this->assertSame($changed, $this->evidence());
+        $current = $this->get($edit)->assertOk()->inertiaProps('revision');
+        $this->assertNotSame($revision, $current);
+        $this->from($edit)->put($update, [...$this->payload(), 'revision' => $current], ['X-Inertia' => 'true'])
+            ->assertSessionHasNoErrors()->assertRedirect(route('vap-proposals.show', $this->proposal));
+        $this->assertSame('REVISED', $this->proposal->fresh()->status);
+    }
+
+    public function test_reference_checks_use_one_query_per_catalogue_at_each_write_boundary(): void
+    {
+        $data = $this->payload();
+        $data['items'] = array_fill(0, 12, $data['items'][0]);
+        $this->actingAs($this->operator);
+        DB::enableQueryLog();
+        try {
+            $this->post(route('vap-proposals.store'), $data)->assertSessionHasNoErrors()->assertRedirect();
+            $unitReads = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'from "units"'));
+            $this->assertCount(2, $unitReads);
+            $this->assertTrue($unitReads->every(fn (array $query): bool => str_contains($query['query'], 'for update')));
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
     }
 
     public function test_creation_owns_identity_uses_server_totals_and_records_no_client_consent(): void
@@ -358,6 +481,59 @@ class ProposalAuthoringMutationTest extends TestCase
             'accepted' => ['accepted', 409], 'item' => ['item', 409], 'source' => ['source', 404]];
     }
 
+    public function test_account_activity_does_not_invalidate_a_reviewed_proposal(): void
+    {
+        $this->actingAs($this->operator);
+        $page = route('vap-proposals.show', $this->proposal);
+        $revision = $this->get($page)->assertOk()->inertiaProps('revision');
+
+        $this->travel(2)->minutes();
+        $this->operator->update(['last_activity_at' => now()]);
+        $this->proposal->warehouse()->update(['last_login_at' => now()]);
+        $this->renderer();
+        $this->from($page)->post(route('vap-proposals.send', $this->proposal), ['revision' => $revision], ['X-Inertia' => 'true'])
+            ->assertRedirect($page)->assertSessionHasNoErrors();
+
+        $this->assertSame('SENT', $this->proposal->fresh()->status);
+    }
+
+    public function test_the_author_and_recipient_still_affect_the_reviewed_document(): void
+    {
+        $this->actingAs($this->operator);
+        $page = route('vap-proposals.show', $this->proposal);
+        $revision = $this->get($page)->assertOk()->inertiaProps('revision');
+        $this->operator->update(['name' => 'Outro responsável']);
+        $renamed = $this->get($page)->assertOk()->inertiaProps('revision');
+        $this->assertNotSame($revision, $renamed);
+        $this->proposal->warehouse()->update(['address' => 'Outro endereço de entrega']);
+        $this->assertNotSame($renamed, $this->get($page)->assertOk()->inertiaProps('revision'));
+    }
+
+    public function test_staff_must_review_the_current_document_before_sending_it(): void
+    {
+        $this->actingAs($this->operator);
+        $page = route('vap-proposals.show', $this->proposal);
+        $send = route('vap-proposals.send', $this->proposal);
+        $headers = ['X-Inertia' => 'true'];
+        $previous = $this->get($page)->assertOk()->inertiaProps('revision');
+        $this->assertSame(64, strlen($previous));
+        $this->proposal->template()->update(['content' => '<p>New document</p>']);
+        $before = $this->evidence();
+
+        $this->from($page)->post($send, [], $headers)->assertSessionHasErrors('revision');
+        $this->from($page)->post($send, ['revision' => $previous], $headers)->assertSessionHasErrors('revision');
+        $this->assertSame($before, $this->evidence());
+        $this->assertSame([], Storage::allFiles());
+
+        $current = $this->get($page)->assertOk()->inertiaProps('revision');
+        $this->assertNotSame($previous, $current);
+        $this->renderer();
+        $this->from($page)->post($send, ['revision' => $current], $headers)
+            ->assertRedirect($page)->assertSessionHasNoErrors();
+        $this->assertSame('SENT', $this->proposal->fresh()->status);
+        $this->assertNull($this->get($page)->assertOk()->inertiaProps('revision'));
+    }
+
     #[DataProvider('readyStates')]
     public function test_send_publishes_a_unique_checked_artifact_and_cannot_be_replayed(string $status): void
     {
@@ -396,6 +572,7 @@ class ProposalAuthoringMutationTest extends TestCase
     public static function malformedItems(): array
     {
         return ['arbitrary class' => [['itemable_type' => User::class, 'itemable_id' => 1]],
+            'unrelated morph alias' => [['itemable_type' => 'warehouse', 'itemable_id' => 1]],
             'malformed id' => [['itemable_type' => Matrix::class, 'itemable_id' => 'not-an-id']],
             'id array' => [['itemable_type' => Matrix::class, 'itemable_id' => ['wrong']]],
             'missing id' => [['itemable_type' => Matrix::class]],

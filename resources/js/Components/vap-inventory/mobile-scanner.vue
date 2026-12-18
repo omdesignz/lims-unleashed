@@ -86,9 +86,8 @@
 <script setup>
 import { RefreshCw as ArrowPathIcon, BadgeCheck as CheckBadgeIcon, QrCode as QrCodeIcon, X as XMarkIcon } from '@lucide/vue'
 import { onMounted, reactive, ref } from 'vue'
-import { useToast } from 'vue-toastification'
+import toast from '@/Stores/toast'
 
-const toast = useToast()
 const manualInput = ref('')
 const barcodeInput = ref(null)
 const scannedBatch = ref(null)

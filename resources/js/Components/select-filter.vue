@@ -1,7 +1,7 @@
 <template>
   <div class="flex flex-wrap items-center gap-2">
     <Listbox :model-value="filterId" as="div" class="relative min-w-44" :data-active="hasActiveFilter || undefined" @update:model-value="selectFilter">
-      <ListboxButton class="ds-combobox-control group inline-flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-sm font-semibold">
+      <ListboxButton class="ds-combobox-control group inline-flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm font-semibold">
         <span class="inline-flex min-w-0 items-center gap-2">
           <FunnelIcon class="h-4 w-4 shrink-0" :class="hasActiveFilter ? 'text-[var(--pl-accent-text)]' : 'text-[var(--pl-faint)]'" aria-hidden="true" />
           <span class="truncate">{{ $t(selectedFilterLabel) }}</span>
@@ -15,7 +15,7 @@
         leave-from="opacity-100"
         leave-to="opacity-0"
       >
-        <ListboxOptions class="ds-floating-panel absolute left-0 z-50 mt-1.5 max-h-72 w-full overflow-auto focus:outline-none">
+        <ListboxOptions class="ds-floating-panel absolute left-0 z-50 mt-2 max-h-72 w-full overflow-auto focus:outline-none">
           <ListboxOption
             v-for="filter in normalizedFilters"
             :key="filter.id ?? 'none'"

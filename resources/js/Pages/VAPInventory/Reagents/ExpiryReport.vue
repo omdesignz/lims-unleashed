@@ -1,7 +1,9 @@
 <script setup>
+import { daysUntil, formatDate, laboratoryDate } from '@/Utils/presentation.mjs'
+import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import Pagination from '@/Components/pagination.vue'
@@ -56,12 +58,8 @@ const lede = computed(() => {
 const hasActiveFilters = computed(() => Boolean(filters.status || filters.category_id || filters.warehouse_id || filters.search))
 
 function daysToExpiry(reagent) {
-  if (Number.isFinite(Number(reagent.days_to_expiry))) return Number(reagent.days_to_expiry)
-  if (!reagent.reagent_expiry_date) return null
-  const expiry = new Date(`${String(reagent.reagent_expiry_date).slice(0, 10)}T00:00:00Z`)
-  const today = new Date()
-  const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
-  return Math.round((expiry.getTime() - todayUtc) / 86400000)
+  const days = reagent.days_to_expiry
+  return days != null && days !== '' && Number.isFinite(Number(days)) ? Number(days) : daysUntil(reagent.reagent_expiry_date)
 }
 
 function isExpired(reagent) {
@@ -96,9 +94,10 @@ function statusInstruction(reagent) {
 function daysLabel(reagent) {
   const days = daysToExpiry(reagent)
   if (days === null) return 'Sem data'
+  if (days === -1) return 'Venceu ontem'
   if (days < 0) return `${formatNumber(Math.abs(days))} dias vencido`
   if (days === 0) return 'Expira hoje'
-  return `${formatNumber(days)} dias`
+  return days === 1 ? 'Amanhã' : `${formatNumber(days)} dias`
 }
 
 function shelfLifePercentage(reagent) {
@@ -113,11 +112,6 @@ function shelfLifePercentage(reagent) {
 function warehouseNames(reagent) {
   const names = (reagent.inventory || []).map((position) => position.warehouse?.name).filter(Boolean)
   return names.length ? [...new Set(names)].join(', ') : 'Sem posição de existências'
-}
-
-function formatDate(value) {
-  if (!value) return 'N/D'
-  return new Intl.DateTimeFormat('pt-AO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value))
 }
 
 function formatNumber(value) {
@@ -158,7 +152,7 @@ async function exportReport() {
     const objectUrl = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = objectUrl
-    anchor.download = `expiry_report_${new Date().toISOString().split('T')[0]}.pdf`
+    anchor.download = `expiry_report_${laboratoryDate(new Date())}.pdf`
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()
@@ -206,7 +200,7 @@ watch(
     <StateCells v-model="filters.status" class="mb-10" :items="cells" label="Filtrar reagentes por validade" />
 
     <form class="pl-filter" role="search" @submit.prevent>
-      <label for="expiry-search" class="pl-filter-prompt">Filtro://</label>
+      <label for="expiry-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput id="expiry-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" placeholder="nome, código ou lote" />
       <div class="w-44">
         <BaseSelect v-model="filters.category_id" aria-label="Categoria">
@@ -252,30 +246,30 @@ watch(
           <tr v-for="reagent in reagentRows" :key="reagent.id">
             <td>
               <Link :href="route('vap-inventory.items.show', reagent.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ reagent.name }}</Link>
-              <span class="block pl-num text-[12.5px] text-[var(--pl-muted)]">{{ reagent.internal_code || reagent.code || 'Sem código' }}</span>
-              <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ reagent.category?.name || 'Sem categoria' }}</span>
+              <span class="block pl-num text-xs text-[var(--pl-muted)]">{{ reagent.internal_code || reagent.code || 'Sem código' }}</span>
+              <span class="block text-xs text-[var(--pl-muted)]">{{ reagent.category?.name || 'Sem categoria' }}</span>
             </td>
             <td>
               <span class="pl-num">{{ formatDate(reagent.reagent_expiry_date) }}</span>
-              <span class="block text-[12.5px]" :class="isExpired(reagent) ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ daysLabel(reagent) }}</span>
+              <span class="block text-xs" :class="isExpired(reagent) ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ daysLabel(reagent) }}</span>
               <div v-if="reagent.reagent_open_date" class="mt-2 grid min-w-36 gap-1">
-                <span class="flex justify-between gap-3 text-[12px] text-[var(--pl-muted)]"><span>Aberto {{ formatDate(reagent.reagent_open_date) }}</span><span class="pl-num">{{ formatNumber(shelfLifePercentage(reagent)) }}%</span></span>
+                <span class="flex justify-between gap-3 text-xs text-[var(--pl-muted)]"><span>Aberto {{ formatDate(reagent.reagent_open_date) }}</span><span class="pl-num">{{ formatNumber(shelfLifePercentage(reagent)) }}%</span></span>
                 <span class="pl-bar block" role="img" :aria-label="`Vida útil decorrida: ${formatNumber(shelfLifePercentage(reagent))}%`"><i :class="{ 'pl-bar-late': isExpired(reagent) }" :style="{ width: `${shelfLifePercentage(reagent)}%` }" /></span>
               </div>
             </td>
             <td>
               <span class="pl-num">{{ reagent.lot || 'Sem lote' }}</span>
-              <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ reagent.supplier?.name || 'Sem fornecedor' }}</span>
-              <span v-if="reagent.refrigerated" class="block text-[12.5px] text-[var(--pl-accent-text)]">Cadeia de frio</span>
+              <span class="block text-xs text-[var(--pl-muted)]">{{ reagent.supplier?.name || 'Sem fornecedor' }}</span>
+              <span v-if="reagent.refrigerated" class="block text-xs text-[var(--pl-accent-text)]">Cadeia de frio</span>
             </td>
             <td class="text-right">
               <span class="pl-num">{{ formatNumber(reagent.total_stock) }} un.</span>
-              <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ reagent.warehouse_count || 0 }} posições</span>
-              <span class="ml-auto block max-w-52 text-[12px] text-[var(--pl-faint)]">{{ warehouseNames(reagent) }}</span>
+              <span class="block text-xs text-[var(--pl-muted)]">{{ reagent.warehouse_count || 0 }} posições</span>
+              <span class="ml-auto block max-w-52 text-xs text-[var(--pl-faint)]">{{ warehouseNames(reagent) }}</span>
             </td>
             <td>
               <StatusChip :tone="statusTone(reagent)">{{ statusLabel(reagent) }}</StatusChip>
-              <span class="block max-w-44 pt-1 text-[12px] text-[var(--pl-muted)]">{{ statusInstruction(reagent) }}</span>
+              <span class="block max-w-44 pt-1 text-xs text-[var(--pl-muted)]">{{ statusInstruction(reagent) }}</span>
             </td>
             <td class="text-right">
               <div class="flex justify-end gap-1">

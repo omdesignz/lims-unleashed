@@ -5,13 +5,18 @@ namespace App\Http\Controllers;
 use App\Enums\Proposals\ProposalTrackingStatus;
 use App\Http\Requests\CustomerRequest;
 use App\Http\Resources\CustomerResource;
+use App\Http\Resources\WarehouseResource;
 use App\Models\Customer;
 use App\Models\VAPProposal;
 use App\Models\VAPSampleEntry;
+use App\Models\Warehouse;
 use App\Services\NIFIdentificationService;
 use App\Services\SampleLaboratoryAccess;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -160,12 +165,9 @@ class CustomerController extends Controller
     {
         abort_if(! auth()->user()->can('edit_customers'), 403, '');
 
-        // Find the record
         $record = Customer::with('warehouses', 'category')->findOrFail($id);
 
-        // Return Inertia View with record data
         return Inertia::render('Customers/Edit', [
-            // 'record' => CustomerResource::make($record)
             'record' => [
                 'id' => $record->id,
                 'name' => $record->name,
@@ -176,29 +178,9 @@ class CustomerController extends Controller
                     'value' => $record->category->id,
                     'label' => $record->category->name,
                 ] : null,
-                'warehouses' => collect($record->warehouses)->map(function ($item) use ($record) {
-                    return [
-                        'id' => $item->id,
-                        'customer_id' => [
-                            'value' => $item->customer_id,
-                            'label' => $record->name,
-                        ],
-                        'email' => $item->email,
-                        'invoicing_email' => $item->invoicing_email,
-                        'primary_phone' => $item->primary_phone,
-                        'alternative_phone' => $item->alternative_phone,
-                        'nif' => $item->nif,
-                        'address' => $item->address,
-                        'municipality' => $item->municipality,
-                        'province' => $item->province,
-                        'description' => $item->description,
-                        'code' => $item->code,
-                        'name' => $item->name,
-                        'focal_point' => $item->focal_point,
-                        'focal_point_email' => $item->focal_point_email,
-                        'focal_point_contact' => $item->focal_point_contact,
-                    ];
-                }),
+                'warehouses' => WarehouseResource::collection(
+                    $record->warehouses->each(fn (Warehouse $site) => $site->setRelation('customer', $record))
+                )->resolve(),
             ],
         ]);
     }
@@ -276,19 +258,18 @@ class CustomerController extends Controller
         ]);
     }
 
-    public function changePrimaryWarehouse(Request $request, $id)
+    public function changePrimaryWarehouse(Request $request, int $id): RedirectResponse
     {
-        abort_if(! auth()->user()->can('edit_customers'), 403, '');
+        abort_unless($request->user()->can('edit_customers'), 403);
+        $siteId = $request->validate(['warehouse_id' => ['required', 'integer', 'min:1']])['warehouse_id'];
 
-        $validated = $request->validate([
-            'warehouse_id' => ['required', 'integer', 'exists:warehouses,id'],
-        ]);
-        $customer = Customer::findOrFail($id);
-        abort_unless($customer->warehouses()->whereKey($validated['warehouse_id'])->exists(), 422, '');
-
-        DB::transaction(fn () => $customer->update([
-            'warehouse_id' => $validated['warehouse_id'],
-        ]));
+        DB::transaction(function () use ($id, $siteId): void {
+            $customer = Customer::query()->lockForUpdate()->findOrFail($id);
+            if (! $customer->warehouses()->lockForUpdate()->find($siteId)) {
+                throw ValidationException::withMessages(['warehouse_id' => 'Seleccione um local activo deste cliente.']);
+            }
+            abort_unless($customer->update(['warehouse_id' => $siteId]), 409);
+        });
 
         return redirect()->back()->with([
             'toast' => [
@@ -298,24 +279,13 @@ class CustomerController extends Controller
         ]);
     }
 
-    public function getCustomer()
+    public function getCustomer(Request $request): JsonResponse
     {
-        $data = [];
+        $query = $request->validate(['q' => ['nullable', 'string', 'max:255']])['q'] ?? '';
 
-        if (request()->filled('q')) {
-            $search = request('q');
-
-            $data = Customer::query()
-                ->select(['id', 'name', 'code', 'description'])
-                ->where(function ($query) use ($search) {
-                    $query->where('name', 'like', "%{$search}%")
-                        ->orWhere('code', 'like', "%{$search}%");
-                })
-                ->limit(25)
-                ->get();
-        }
-
-        return response()->json($data);
+        return response()->json($query === '' ? [] : Customer::query()
+            ->whereAny(['name', 'code'], 'ilike', "%{$query}%")
+            ->orderBy('name')->orderBy('id')->limit(25)->get(['id', 'name', 'code', 'description']));
     }
 
     public function getTaxData()

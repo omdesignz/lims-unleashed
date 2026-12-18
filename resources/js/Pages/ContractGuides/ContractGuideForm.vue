@@ -1,5 +1,5 @@
 <script setup>
-import ComboboxEnhanced from "@/Components/combobox-enhanced.vue";
+import Combobox from "@/Components/combobox.vue";
 import {
   Building2 as BuildingOffice2Icon,
   CircleCheck as CheckCircleIcon,
@@ -13,6 +13,8 @@ import {
   Truck as TruckIcon,
 } from "@lucide/vue";
 import { computed, watch } from "vue";
+import { siteOption } from "@/Composables/useCommercialDocumentOptions";
+import { loadSelectOptions } from "@/Utils/selectOptions";
 
 const props = defineProps({
   form: { type: Object, required: true },
@@ -95,46 +97,12 @@ function removeItem(index) {
   props.form.items.splice(index, 1);
 }
 
-function loadRemoteOptions(path, query, setOptions, labelKey = "name") {
-  return fetch(path + "?q=" + encodeURIComponent(query || ""))
-    .then((response) => response.json())
-    .then((results) => {
-      setOptions(results.map((result) => ({
-        value: result.id,
-        label: result[labelKey],
-      })));
-    })
-    .catch(() => setOptions([]));
-}
-
-function loadCustomers(query, setOptions) {
-  return loadRemoteOptions("/customers/getCustomer", query, setOptions);
-}
-
-function loadCountries(query, setOptions) {
-  return loadRemoteOptions("/countries/getCountry", query, setOptions);
-}
-
-function loadProducts(query, setOptions) {
-  return loadRemoteOptions("/products/getProduct", query, setOptions);
-}
-
-function loadWarehouses(query, setOptions) {
-  if (!props.form.customer_id?.value) {
-    setOptions([]);
-    return Promise.resolve();
-  }
-
-  return fetch("/warehouses/getWarehouse?q=" + encodeURIComponent(query || "") + "&customer_id=" + props.form.customer_id.value)
-    .then((response) => response.json())
-    .then((results) => {
-      setOptions(results.map((result) => ({
-        value: result.id,
-        label: result.address,
-      })));
-    })
-    .catch(() => setOptions([]));
-}
+const loadCustomers = (query, set) => loadSelectOptions(route("customers.getCustomer"), query, set);
+const loadCountries = (query, set) => loadSelectOptions(route("countries.getCountry"), query, set);
+const loadProducts = (query, set) => loadSelectOptions(route("products.getProduct"), query, set);
+const loadWarehouses = (query, set) => loadSelectOptions(route("warehouses.getWarehouse"), query, set, siteOption, {
+  customer_id: props.form.customer_id.value,
+});
 </script>
 
 <template>
@@ -142,7 +110,7 @@ function loadWarehouses(query, setOptions) {
     <div class="space-y-6">
       <section class="ds-panel p-5 sm:p-6">
         <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-          <BuildingOffice2Icon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <BuildingOffice2Icon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div>
             <p class="ds-kicker">Destino e referência</p>
             <h2 class="ds-heading mt-2 text-lg">Identificação da guia</h2>
@@ -152,9 +120,11 @@ function loadWarehouses(query, setOptions) {
 
         <div class="mt-6 grid gap-5 md:grid-cols-2">
           <div>
-            <label class="ds-field-label">Cliente <span class="text-red-600">*</span></label>
-            <ComboboxEnhanced
+            <label for="contract-guide-customer" class="ds-field-label">Cliente <span class="text-red-600">*</span></label>
+            <Combobox
               v-model="form.customer_id"
+              id="contract-guide-customer"
+              aria-label="Cliente"
               class="mt-2"
               :has-error="Boolean(form.errors.customer_id)"
               :load-options="loadCustomers"
@@ -164,11 +134,14 @@ function loadWarehouses(query, setOptions) {
           </div>
 
           <div>
-            <label class="ds-field-label">Local do cliente <span class="text-red-600">*</span></label>
-            <ComboboxEnhanced
+            <label for="contract-guide-site" class="ds-field-label">Local do cliente <span class="text-red-600">*</span></label>
+            <Combobox
               v-model="form.warehouse_id"
+              :key="form.customer_id?.value"
+              id="contract-guide-site"
+              aria-label="Local do cliente"
               class="mt-2"
-              :disable-input="!form.customer_id"
+              :disable-input="!form.customer_id?.value"
               :has-error="Boolean(form.errors.warehouse_id)"
               :load-options="loadWarehouses"
               :placeholder="form.customer_id ? 'Pesquisar local' : 'Seleccione primeiro o cliente'"
@@ -197,7 +170,7 @@ function loadWarehouses(query, setOptions) {
 
       <section class="ds-panel p-5 sm:p-6">
         <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-          <TruckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <TruckIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div>
             <p class="ds-kicker">Transporte e contacto</p>
             <h2 class="ds-heading mt-2 text-lg">Dados de circulação</h2>
@@ -267,16 +240,18 @@ function loadWarehouses(query, setOptions) {
                   <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">Linha de rastreabilidade {{ index + 1 }}</p>
                 </div>
               </div>
-              <button type="button" class="ds-icon-button hover:!text-red-600" title="Remover produto" @click="removeItem(index)">
+              <button type="button" class="ds-icon-button hover:!text-red-600" title="Remover produto" :aria-label="'Remover produto ' + (index + 1)" @click="removeItem(index)">
                 <TrashIcon class="h-4 w-4" />
               </button>
             </div>
 
             <div class="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
               <div>
-                <label class="ds-field-label">Produto <span class="text-red-600">*</span></label>
-                <ComboboxEnhanced
+                <label :for="'contract-guide-product-' + index" class="ds-field-label">Produto <span class="text-red-600">*</span></label>
+                <Combobox
                   v-model="item.product_id"
+                  :id="'contract-guide-product-' + index"
+                  aria-label="Produto"
                   class="mt-2"
                   :has-error="Boolean(form.errors['items.' + index + '.product_id'])"
                   :load-options="loadProducts"
@@ -285,9 +260,11 @@ function loadWarehouses(query, setOptions) {
                 <p v-if="form.errors['items.' + index + '.product_id']" class="ds-field-error mt-2">{{ form.errors["items." + index + ".product_id"] }}</p>
               </div>
               <div>
-                <label class="ds-field-label">País de origem <span class="text-red-600">*</span></label>
-                <ComboboxEnhanced
+                <label :for="'contract-guide-country-' + index" class="ds-field-label">País de origem <span class="text-red-600">*</span></label>
+                <Combobox
                   v-model="item.country_id"
+                  :id="'contract-guide-country-' + index"
+                  aria-label="País de origem"
                   class="mt-2"
                   :has-error="Boolean(form.errors['items.' + index + '.country_id'])"
                   :load-options="loadCountries"
@@ -333,7 +310,7 @@ function loadWarehouses(query, setOptions) {
 
       <section class="ds-panel p-5 sm:p-6">
         <div class="flex items-start gap-3">
-          <DocumentTextIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <DocumentTextIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div class="min-w-0 flex-1">
             <label for="contract-guide-observations" class="ds-field-label">Observações gerais</label>
             <textarea id="contract-guide-observations" v-model="form.obs" class="ds-field mt-2 min-h-32 resize-y" placeholder="Condições, excepções ou informação útil para interpretação futura" />
@@ -375,13 +352,13 @@ function loadWarehouses(query, setOptions) {
 
       <section class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
         <div class="flex gap-3">
-          <ShieldCheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
+          <ShieldCheckIcon class="mt-1 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
           <div>
             <h2 class="text-sm font-bold text-[var(--ds-text)]">Rastreabilidade mínima</h2>
             <ul class="mt-2 space-y-2 text-xs font-semibold leading-5 text-[var(--ds-text-muted)]">
-              <li class="flex gap-2"><GlobeAltIcon class="mt-0.5 h-4 w-4 shrink-0" /> Origem declarada por produto.</li>
-              <li class="flex gap-2"><CheckCircleIcon class="mt-0.5 h-4 w-4 shrink-0" /> Fabricante e marca identificados.</li>
-              <li class="flex gap-2"><TruckIcon class="mt-0.5 h-4 w-4 shrink-0" /> Referências de transporte preservadas.</li>
+              <li class="flex gap-2"><GlobeAltIcon class="mt-1 h-4 w-4 shrink-0" /> Origem declarada por produto.</li>
+              <li class="flex gap-2"><CheckCircleIcon class="mt-1 h-4 w-4 shrink-0" /> Fabricante e marca identificados.</li>
+              <li class="flex gap-2"><TruckIcon class="mt-1 h-4 w-4 shrink-0" /> Referências de transporte preservadas.</li>
             </ul>
           </div>
         </div>

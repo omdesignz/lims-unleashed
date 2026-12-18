@@ -1,7 +1,6 @@
 <script setup>
-import ComboboxEnhanced from "@/Components/combobox-enhanced.vue";
+import Combobox from "@/Components/combobox.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
-import ComboboxMultipleEnhanced from "@/Components/combobox-multiple-enhanced.vue";
 import { loadSelectOptions, optionMappers } from "@/Utils/selectOptions";
 import { Link, useForm } from "@inertiajs/vue3";
 import {
@@ -183,12 +182,12 @@ function submit() {
         </div>
         <div class="ds-field-group">
           <label for="collection-customer" class="ds-field-label">Cliente</label>
-          <BaseInput id="collection-customer" :model-value="form.customer_id?.label" readonly class="ds-field" />
+          <output id="collection-customer" aria-live="off" class="block min-w-0 select-text wrap-anywhere border-l-2 border-[var(--pl-line-strong)] py-2 pl-3 text-sm">{{ form.customer_id?.label || '—' }}</output>
           <p v-if="form.errors.customer_id" class="ds-field-error">{{ form.errors.customer_id }}</p>
         </div>
         <div class="ds-field-group">
           <label for="collection-site" class="ds-field-label">Instalação</label>
-          <BaseInput id="collection-site" :model-value="form.warehouse_id?.label" readonly class="ds-field" />
+          <output id="collection-site" aria-live="off" class="block min-w-0 select-text wrap-anywhere border-l-2 border-[var(--pl-line-strong)] py-2 pl-3 text-sm">{{ form.warehouse_id?.label || '—' }}</output>
           <p v-if="form.errors.warehouse_id" class="ds-field-error">{{ form.errors.warehouse_id }}</p>
         </div>
         <div v-if="isScheduled" class="ds-field-group">
@@ -197,13 +196,11 @@ function submit() {
           <p v-if="form.errors.collection_location" class="ds-field-error">{{ form.errors.collection_location }}</p>
         </div>
         <div class="ds-field-group sm:col-span-2">
-          <label class="ds-field-label">Colaboradores</label>
-          <ComboboxMultipleEnhanced v-model="form.collaborations" :load-options="loadCollectionCollaborations" multiple />
+          <Combobox v-model="form.collaborations" title-label="Colaboradores" :load-options="loadCollectionCollaborations" multiple />
           <p v-if="selectionError('collaborations')" class="ds-field-error">{{ selectionError("collaborations") }}</p>
         </div>
         <div class="ds-field-group sm:col-span-2">
-          <label class="ds-field-label">Motivos da colheita</label>
-          <ComboboxMultipleEnhanced v-model="form.collectionreasons" :load-options="loadCollectionReasons" multiple />
+          <Combobox v-model="form.collectionreasons" title-label="Motivos da colheita" :load-options="loadCollectionReasons" multiple />
           <p v-if="selectionError('collectionreasons')" class="ds-field-error">{{ selectionError("collectionreasons") }}</p>
         </div>
       </div>
@@ -243,17 +240,17 @@ function submit() {
               <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div class="ds-field-group sm:col-span-2">
                   <label for="sample-product" class="ds-field-label">Produto</label>
-                  <BaseInput id="sample-product" :model-value="form.product_id?.label" readonly class="ds-field" />
+                  <output id="sample-product" aria-live="off" class="block min-w-0 select-text wrap-anywhere border-l-2 border-[var(--pl-line-strong)] py-2 pl-3 text-sm">{{ form.product_id?.label || '—' }}</output>
                   <p v-if="fieldError('product_id')" class="ds-field-error">{{ fieldError("product_id") }}</p>
                 </div>
                 <div class="ds-field-group">
                   <label class="ds-field-label">Resultado final da colheita</label>
-                  <ComboboxEnhanced v-model="form.result_id" :has-error="fieldError('result_id')" :load-options="loadEndResults" placeholder="Seleccionar resultado" />
+                  <Combobox v-model="form.result_id" :has-error="fieldError('result_id')" :load-options="loadEndResults" placeholder="Seleccionar resultado" />
                   <p v-if="fieldError('result_id')" class="ds-field-error">{{ fieldError("result_id") }}</p>
                 </div>
                 <div class="ds-field-group">
                   <label class="ds-field-label">Embalagem</label>
-                  <ComboboxEnhanced v-model="form.pack_id" :has-error="fieldError('pack_id')" :load-options="loadPackagingCategories" placeholder="Seleccionar embalagem" />
+                  <Combobox v-model="form.pack_id" :has-error="fieldError('pack_id')" :load-options="loadPackagingCategories" placeholder="Seleccionar embalagem" />
                   <p v-if="fieldError('pack_id')" class="ds-field-error">{{ fieldError("pack_id") }}</p>
                 </div>
                 <div class="ds-field-group">
@@ -261,9 +258,12 @@ function submit() {
                   <BaseInput id="sample-origin" v-model="form.origin" type="text" class="ds-field" :aria-invalid="Boolean(fieldError('origin'))" />
                   <p v-if="fieldError('origin')" class="ds-field-error">{{ fieldError("origin") }}</p>
                 </div>
-                <div class="ds-field-group">
+                <div class="ds-field-group sm:col-span-2">
                   <label for="sample-brand" class="ds-field-label">Marca comercial</label>
-                  <BaseInput id="sample-brand" v-model="form.comercial_brand" type="text" class="ds-field" :aria-invalid="Boolean(fieldError('comercial_brand'))" />
+                  <textarea id="sample-brand" v-model="form.comercial_brand" rows="1" class="ds-field min-h-10 resize-y [field-sizing:content]"
+                    :aria-invalid="Boolean(fieldError('comercial_brand'))" :aria-describedby="fieldError('comercial_brand') ? 'sample-brand-error' : undefined"
+                    @keydown.enter.prevent="$event.target.blur()" />
+                  <p v-if="fieldError('comercial_brand')" id="sample-brand-error" class="ds-field-error">{{ fieldError('comercial_brand') }}</p>
                 </div>
                 <div class="ds-field-group">
                   <label for="sample-qty" class="ds-field-label">Quantidade solicitada</label>
@@ -298,11 +298,11 @@ function submit() {
               <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div class="ds-field-group">
                   <label class="ds-field-label">Viatura</label>
-                  <ComboboxEnhanced v-model="form.vehicle_id" :has-error="fieldError('vehicle_id')" :load-options="loadVehicles" placeholder="Seleccionar viatura" />
+                  <Combobox v-model="form.vehicle_id" :has-error="fieldError('vehicle_id')" :load-options="loadVehicles" placeholder="Seleccionar viatura" />
                 </div>
                 <div class="ds-field-group">
                   <label class="ds-field-label">Condição de temperatura</label>
-                  <ComboboxEnhanced v-model="form.temperature_id" :has-error="fieldError('temperature_id')" :load-options="loadTemperatures" placeholder="Seleccionar condição" />
+                  <Combobox v-model="form.temperature_id" :has-error="fieldError('temperature_id')" :load-options="loadTemperatures" placeholder="Seleccionar condição" />
                 </div>
                 <div class="ds-field-group">
                   <label for="sample-temperature" class="ds-field-label">Temperatura observada</label>
@@ -310,10 +310,10 @@ function submit() {
                 </div>
                 <div class="ds-field-group">
                   <label class="ds-field-label">Responsável</label>
-                  <ComboboxEnhanced v-model="form.owner_id" :has-error="fieldError('owner_id')" :load-options="loadUsers" placeholder="Seleccionar responsável" />
+                  <Combobox v-model="form.owner_id" :has-error="fieldError('owner_id')" :load-options="loadUsers" placeholder="Seleccionar responsável" />
                 </div>
                 <label class="sm:col-span-2 xl:col-span-4 flex items-start gap-3 border-t border-[var(--ds-border)] pt-4 text-sm font-semibold text-[var(--ds-text-muted)]">
-                  <CheckboxInput v-model="form.collected_by_lab" type="checkbox" class="ds-checkbox mt-0.5" />
+                  <CheckboxInput v-model="form.collected_by_lab" type="checkbox" class="ds-checkbox mt-1" />
                   Colhida pela equipa do laboratório
                 </label>
               </div>

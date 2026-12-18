@@ -24,6 +24,7 @@ import NonConformityForm from '@/Pages/VAPNonConformities/NonConformityForm.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import { Head } from '@inertiajs/vue3'
 import { computed } from 'vue'
+import { sampleTimestampInput } from '@/Utils/sampleEntryForm'
 
 const props = defineProps({
   labs: {
@@ -45,7 +46,7 @@ const initialNonConformity = computed(() => ({
   status: 'opened',
   severity: 'medium',
   category: 'quality',
-  reported_at: new Date().toISOString().slice(0, 16),
+  reported_at: sampleTimestampInput(new Date()),
 }))
 
 </script>

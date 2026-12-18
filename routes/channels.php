@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Broadcast;
 |
 */
 
-Broadcast::channel('users.{id}', function (User $user, $id) {
-    return (int) $user->id === (int) $id;
+Broadcast::channel('users.{id}', function (User $user, string $id): bool {
+    return $user->is_active && $user->hasVerifiedEmail() && (string) $user->getKey() === $id;
 });
 
 Broadcast::channel('orders.{orderId}', function (User $user, $orderId) {

@@ -1,4 +1,5 @@
 <script setup>
+import { useClipboardFeedback } from '@/Composables/useClipboardFeedback'
 import { computed, ref, watch } from 'vue'
 import { router, useForm, usePage } from '@inertiajs/vue3'
 import {
@@ -26,7 +27,7 @@ const loadingRecoveryCodes = ref(false)
 const qrCode = ref(null)
 const setupKey = ref(null)
 const recoveryCodes = ref([])
-const copiedSetupKey = ref(false)
+const { copied: copiedSetupKey, copy } = useClipboardFeedback()
 const errorMessage = ref('')
 
 const confirmationForm = useForm({ code: '' })
@@ -159,16 +160,6 @@ function disableTwoFactorAuthentication() {
   })
 }
 
-async function copySetupKey() {
-  if (!setupKey.value) return
-
-  await navigator.clipboard.writeText(setupKey.value)
-  copiedSetupKey.value = true
-  window.setTimeout(() => {
-    copiedSetupKey.value = false
-  }, 2000)
-}
-
 function downloadRecoveryCodes() {
   const file = new Blob([recoveryCodes.value.join('\n')], { type: 'text/plain' })
   const downloadUrl = URL.createObjectURL(file)
@@ -222,8 +213,8 @@ function downloadRecoveryCodes() {
           <div v-if="setupKey" class="ds-field-group">
             <span class="ds-field-label">Chave de configuração manual</span>
             <div class="flex gap-2">
-              <code class="min-w-0 flex-1 break-all rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2.5 text-xs font-bold text-[var(--ds-text)]">{{ setupKey }}</code>
-              <button type="button" class="ds-icon-button shrink-0" :title="copiedSetupKey ? 'Copiada' : 'Copiar chave'" @click="copySetupKey">
+              <code class="min-w-0 flex-1 break-all rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2 text-xs font-bold text-[var(--ds-text)]">{{ setupKey }}</code>
+              <button type="button" class="ds-icon-button shrink-0" :title="copiedSetupKey ? 'Copiada' : 'Copiar chave'" @click="copy(setupKey)">
                 <CheckBadgeIcon v-if="copiedSetupKey" class="h-4 w-4 text-emerald-600" />
                 <ClipboardDocumentIcon v-else class="h-4 w-4" />
                 <span class="sr-only">{{ copiedSetupKey ? 'Chave copiada' : 'Copiar chave' }}</span>

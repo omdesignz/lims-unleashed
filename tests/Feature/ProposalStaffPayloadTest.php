@@ -136,12 +136,24 @@ class ProposalStaffPayloadTest extends TestCase
     public function test_authoring_options_are_minimal_and_keep_the_selected_inactive_template(): void
     {
         $create = $this->get(route('vap-proposals.create'))->assertOk();
+        $this->assertNull($create->inertiaProps('warehouses'));
+        $this->assertNull($create->inertiaProps('selectedTemplateId'));
+        $shortcut = route('vap-proposals.create', ['template_id' => $this->template->id]);
+        $this->assertSame($this->template->id, $this->get($shortcut)->assertOk()->inertiaProps('selectedTemplateId'));
+        $this->assertNull($create->inertiaProps('nextProposalNo'));
+        $this->assertSame(today()->toDateString(), $create->inertiaProps('proposalDate'));
         $template = collect($create->inertiaProps('templates'))->firstWhere('id', $this->template->id);
         $this->assertIdentity($template['user'], $this->author);
         $this->assertArrayNotHasKey('layout_schema', $template);
         $this->assertSame($this->template->content, $template['content']);
         $this->template->update(['is_active' => false]);
+        $this->assertNull($this->get($shortcut)->assertOk()->inertiaProps('selectedTemplateId'));
         $edit = $this->get(route('vap-proposals.edit', $this->proposal))->assertOk();
+        $this->assertNull($edit->inertiaProps('warehouses'));
+        $this->assertNull($edit->inertiaProps('customers'));
+        $this->assertNull($edit->inertiaProps('departments'));
+        $this->assertSame($this->proposal->created_at->toDateString(), $edit->inertiaProps('proposalDate'));
+        $this->assertSame(64, strlen($edit->inertiaProps('revision')));
         $selected = collect($edit->inertiaProps('templates'))->firstWhere('id', $this->template->id);
         $this->assertFalse($selected['is_active']);
         $this->assertIdentity($selected['user'], $this->author);
@@ -149,6 +161,56 @@ class ProposalStaffPayloadTest extends TestCase
         $this->assertSame('Shown site address', $edit->inertiaProps('proposal.warehouse.address'));
         $this->assertSame($this->proposal->customer_id, $edit->inertiaProps('proposal.customer.id'));
         $this->assertSame($this->proposal->department_id, $edit->inertiaProps('proposal.department.id'));
+    }
+
+    public function test_template_report_and_order_cover_all_matching_pages_in_the_active_laboratory(): void
+    {
+        $marker = 'Group-'.str()->random(8);
+        $this->template->forceFill(['name' => $marker.' Z', 'created_at' => now()->subDay()])->save();
+        $this->proposal->update(['status' => 'ACCEPTED']);
+        $other = $this->proposal->replicate(['seq', 'proposal_no', 'unique_hash']);
+        $other->proposal_no = 'OTHER-'.str()->uuid();
+        $other->unique_hash = (string) str()->uuid();
+        $other->lab_id = VAPLab::factory()->create()->id;
+        $other->save();
+        foreach (range(1, 12) as $index) {
+            VAPProposalTemplate::create([
+                'name' => sprintf('A%02d', $index), 'description' => $marker, 'category' => 'custom', 'content' => '<p>Text</p>',
+                'is_active' => $index % 2 === 0, 'user_id' => $this->author->id,
+            ]);
+        }
+
+        $query = ['search' => strtolower($marker), 'report' => 1];
+        $response = $this->get(route('vap-proposals.templates.index', $query + ['sort' => 'name']))->assertOk();
+        $this->assertSame(['total' => 13, 'active' => 7, 'proposals' => 1, 'accepted' => 1], $response->inertiaProps('totals'));
+        $this->assertSame('A01', $response->inertiaProps('templates.data.0.name'));
+        $this->assertSame(2, $response->inertiaProps('templates.last_page'));
+        $this->assertContains('custom', $response->inertiaProps('categories'));
+        $this->assertStringContainsString('report=1', $response->inertiaProps('templates.next_page_url'));
+        $row = $this->get(route('vap-proposals.templates.index', $query + ['sort' => 'proposals_count']))->assertOk()
+            ->inertiaProps('templates.data.0');
+        $this->assertSame($this->template->id, $row['id']);
+        $this->assertSame(1, $row['accepted_proposals_count']);
+        foreach (['content', 'layout_schema', 'export_settings'] as $key) {
+            $this->assertArrayNotHasKey($key, $row);
+        }
+        $filtered = $this->get(route('vap-proposals.templates.index', $query + ['status' => 'inactive']))->assertOk();
+        $this->assertSame(['total' => 6, 'active' => 0, 'proposals' => 0, 'accepted' => 0], $filtered->inertiaProps('totals'));
+    }
+
+    public function test_template_activity_uses_the_same_end_of_day_expiry_as_the_proposal_queue(): void
+    {
+        foreach ([0 => 'PENDING', -1 => 'EXPIRED'] as $offset => $expected) {
+            $this->proposal->forceFill(['created_at' => today()->subDays(30 - $offset), 'tolerance_days' => 30])->save();
+            $details = $this->get(route('vap-proposals.templates.show', $this->template))->assertOk();
+            $this->assertSame($expected, $details->inertiaProps('recentProposals.0.status'));
+            $this->assertSame((int) ($offset === 0), $details->inertiaProps('template.pending_proposals_count'));
+            $this->assertSame((int) ($offset < 0), $details->inertiaProps('template.expired_proposals_count'));
+        }
+        $this->proposal->update(['status' => 'ACCEPTED']);
+        $details = $this->get(route('vap-proposals.templates.show', $this->template))->assertOk();
+        $this->assertSame('ACCEPTED', $details->inertiaProps('recentProposals.0.status'));
+        $this->assertSame(0, $details->inertiaProps('template.expired_proposals_count'));
     }
 
     public function test_template_management_retains_editor_settings_but_not_author_secrets(): void

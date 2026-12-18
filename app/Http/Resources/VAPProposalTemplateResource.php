@@ -24,13 +24,15 @@ class VAPProposalTemplateResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            ...$this->resource->only(['id', 'name', 'category', 'content', 'description', 'is_active', 'created_at', 'updated_at']),
+            ...$this->resource->only(['id', 'name', 'category', 'description', 'is_active', 'created_at', 'updated_at']),
+            'content' => $this->whenHas('content'),
             'theme_preset' => $this->when($this->includeLayout, fn () => $this->theme_preset),
             'layout_schema' => $this->when($this->includeLayout, fn () => $this->layout_schema),
             'export_settings' => $this->when($this->includeLayout, fn () => $this->export_settings),
             'user' => $this->whenLoaded('user', fn (): array => UserIdentityResource::make($this->user)->resolve($request)),
             'proposals_count' => $this->whenCounted('proposals'),
             'accepted_proposals_count' => $this->whenHas('accepted_proposals_count'),
+            'expired_proposals_count' => $this->whenHas('expired_proposals_count'),
             'pending_proposals_count' => $this->whenHas('pending_proposals_count'),
             'rejected_proposals_count' => $this->whenHas('rejected_proposals_count'),
         ];

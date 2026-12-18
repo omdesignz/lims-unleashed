@@ -32,7 +32,7 @@ class InventoryItemArchiveConcurrencyTest extends IsolatedPostgresTestCase
             $pid = $db->selectOne('SELECT pg_backend_pid() AS pid')->pid;
             $db->beforeExecuting(function (string $query) use ($argv, $pid): void {
                 if (str_contains($query, 'from "labs"') && str_contains($query, 'for update')) {
-                    file_put_contents($argv[2].'/boundary', (string) $pid);
+                    Tests\IsolatedPostgresTestCase::signalLockBoundary($argv[2].'/boundary', $pid);
                 }
             });
             try {
@@ -61,16 +61,7 @@ class InventoryItemArchiveConcurrencyTest extends IsolatedPostgresTestCase
                 usleep(10000);
             }
             $this->assertFileExists($barrier.'/boundary', $process->getErrorOutput().$process->getOutput());
-            $pid = (int) file_get_contents($barrier.'/boundary');
-            $waiting = false;
-            do {
-                DB::select('SELECT pg_stat_clear_snapshot()');
-                $waiting = DB::table('pg_stat_activity')->where('pid', $pid)->where('wait_event_type', 'Lock')->exists();
-                if (! $waiting) {
-                    usleep(10000);
-                }
-            } while (! $waiting && microtime(true) < $deadline);
-            $this->assertTrue($waiting, 'The lifecycle worker must actually wait on the lab-first boundary.');
+            $this->assertWorkersBlocked([$barrier.'/boundary'], $deadline, 'The lifecycle worker must actually wait on the lab-first boundary.');
             match ($change) {
                 'permission' => DB::table('model_has_permissions')->where('model_id', $user->id)->where('model_type', $user->getMorphClass())->delete(),
                 'membership' => DB::table('lab_user')->where('lab_id', $lab->id)->where('user_id', $user->id)->delete(),

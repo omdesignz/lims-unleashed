@@ -60,11 +60,7 @@ class TransportCategoryController extends Controller
     {
         abort_if(! auth()->user()->can('add_trans_types'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('TransportCategories/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -104,10 +100,7 @@ class TransportCategoryController extends Controller
         // Find the record
         $record = TransportCategory::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('TransportCategories/Edit', [
-            'record' => TransportCategoryResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', TransportCategoryResource::make($record));
     }
 
     /**

@@ -4,7 +4,7 @@
     <PageHeader :trail="[{ title: 'Não conformidades', url: route('vap_non_conformities.index') }, { title: $t('gestlab.general.labels.vap_non_conformities.edit_title') }]" :title="$t('gestlab.general.labels.vap_non_conformities.edit_title')">
       <template #lede>{{ $t('gestlab.general.labels.vap_non_conformities.edit_description') }} <span class="font-bold text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]">#{{ nonConformity.nc_number }}</span></template>
       <template #badges>
-        <span :class="['inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-black ring-1 ring-inset', statusChipClass]">
+        <span :class="['inline-flex items-center gap-2 rounded-full px-2 py-1 text-xs font-black ring-1 ring-inset', statusChipClass]">
           <span :class="['h-2 w-2 rounded-full', statusDotClass]"></span>
           {{ $t(`gestlab.general.labels.vap_non_conformities.status.${nonConformity.status}`) }}
         </span>

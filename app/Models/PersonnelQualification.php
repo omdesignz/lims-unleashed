@@ -56,7 +56,7 @@ class PersonnelQualification extends Model
             return 'scheduled';
         }
 
-        if ($this->authorized_until && $this->authorized_until->isPast()) {
+        if ($this->authorized_until && $this->authorized_until->lt(today())) {
             return 'expired';
         }
 

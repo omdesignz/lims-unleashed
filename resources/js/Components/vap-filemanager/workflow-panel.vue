@@ -6,7 +6,7 @@
           <dt>{{ card.label }}</dt>
           <dd>
             <span class="pl-num font-medium">{{ card.value }}</span>
-            <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ card.caption }}</span>
+            <span class="block text-xs text-[var(--pl-muted)]">{{ card.caption }}</span>
           </dd>
         </div>
       </dl>
@@ -27,7 +27,7 @@
 
           <div class="ds-field-group sm:col-span-2">
             <span class="ds-field-label">Responsável</span>
-            <comboboxEnhanced v-model="newTask.assignedTo" :load-options="loadUsers" :has-error="Boolean(taskError)" />
+            <Combobox input-label="Responsável" v-model="newTask.assignedTo" :load-options="loadUsers" :has-error="Boolean(taskError)" />
             <p v-if="taskError" class="ds-field-error" role="alert">{{ taskError }}</p>
           </div>
 
@@ -88,7 +88,7 @@ import { ref, computed, watch } from 'vue'
 import { useWorkflowStore, type WorkflowTask } from '../../Stores/workflowStore'
 import { useFileStore } from '../../Stores/fileStore'
 import TaskCard from './task-card.vue'
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 import DateTimePicker from '@/Components/base/DateTimePicker.vue'
 import { loadSelectOptions, optionMappers } from '@/Utils/selectOptions'
 

@@ -64,11 +64,7 @@ class DiscountCategoryController extends Controller
     {
         abort_if(! auth()->user()->can('add_discount_categories'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('DiscountCategories/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -108,10 +104,7 @@ class DiscountCategoryController extends Controller
         // Find the record
         $record = DiscountCategory::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('DiscountCategories/Edit', [
-            'record' => DiscountCategoryResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', DiscountCategoryResource::make($record));
     }
 
     /**

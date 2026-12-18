@@ -41,7 +41,7 @@ function onSubmit() {
     <h1
       ref="heading"
       :class="[isEditing ? 'absolute -left-[1000rem]': '']"
-      class="hover:bg-white/20 whitespace-pre-wrap break-all border border-transparent rounded-md cursor-pointer px-3 py-1.5 text-2xl text-white font-bold"
+      class="hover:bg-white/20 whitespace-pre-wrap break-all border border-transparent rounded-md cursor-pointer px-3 py-2 text-2xl text-white font-bold"
       @click="edit()"
     >{{ form.name ? form.name : ' ' }}</h1>
     <form
@@ -53,7 +53,7 @@ function onSubmit() {
       <BaseInput
         ref="input"
         v-model="form.name"
-        class="text-2xl max-w-full font-bold placeholder-gray-400 px-3 py-1.5 rounded-md focus:ring-2 focus:ring-blue-900"
+        class="text-2xl max-w-full font-bold placeholder-gray-400 px-3 py-2 rounded-md focus:ring-2 focus:ring-blue-900"
         placeholder="Nome do quadro"
         type="text" />
     </form>

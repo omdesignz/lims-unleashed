@@ -89,7 +89,7 @@ function statusClass(status) {
     </dl>
 
     <div v-if="!primarySite" class="ds-card flex items-start gap-3 px-5 py-4 text-amber-800 dark:text-amber-200">
-      <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 shrink-0" />
+      <ExclamationTriangleIcon class="mt-1 h-5 w-5 shrink-0" />
       <div>
         <p class="text-sm font-bold">Local principal por definir</p>
         <p class="mt-1 text-sm font-medium">O local operacional principal ainda não foi definido.</p>
@@ -119,7 +119,7 @@ function statusClass(status) {
                 </div>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]"><span class="font-mono">{{ sample.code || "Sem código" }}</span> / recebida {{ formatDate(sample.received_at) }}</p>
               </div>
-              <div class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ds-text-muted)]">
+              <div class="inline-flex items-center gap-2 text-xs font-semibold text-[var(--ds-text-muted)]">
                 <ClockIcon class="h-4 w-4" />
                 Fim: {{ formatDate(sample.analysis_end_date) }}
               </div>
@@ -180,10 +180,10 @@ function statusClass(status) {
             </h2>
           </header>
           <dl class="divide-y divide-[var(--ds-border)] px-5">
-            <div class="py-4"><dt class="ds-field-label">Nome legal</dt><dd class="mt-1.5 break-words text-sm font-bold text-[var(--ds-text)]">{{ customer.name }}</dd></div>
-            <div class="py-4"><dt class="ds-field-label">Código</dt><dd class="mt-1.5 break-words font-mono text-sm font-bold text-[var(--ds-text)]">{{ customer.code || "Não definido" }}</dd></div>
-            <div class="py-4"><dt class="ds-field-label">Categoria</dt><dd class="mt-1.5 break-words text-sm font-bold text-[var(--ds-text)]">{{ customer.category || "Não definida" }}</dd></div>
-            <div class="py-4"><dt class="ds-field-label">Descrição</dt><dd class="mt-1.5 whitespace-pre-line break-words text-sm font-semibold text-[var(--ds-text-muted)]">{{ customer.description || "Sem descrição" }}</dd></div>
+            <div class="py-4"><dt class="ds-field-label">Nome legal</dt><dd class="mt-2 break-words text-sm font-bold text-[var(--ds-text)]">{{ customer.name }}</dd></div>
+            <div class="py-4"><dt class="ds-field-label">Código</dt><dd class="mt-2 break-words font-mono text-sm font-bold text-[var(--ds-text)]">{{ customer.code || "Não definido" }}</dd></div>
+            <div class="py-4"><dt class="ds-field-label">Categoria</dt><dd class="mt-2 break-words text-sm font-bold text-[var(--ds-text)]">{{ customer.category || "Não definida" }}</dd></div>
+            <div class="py-4"><dt class="ds-field-label">Descrição</dt><dd class="mt-2 whitespace-pre-line break-words text-sm font-semibold text-[var(--ds-text-muted)]">{{ customer.description || "Sem descrição" }}</dd></div>
           </dl>
         </section>
 

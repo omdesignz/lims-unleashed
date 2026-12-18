@@ -3,14 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Actions\DownloadPublicProposalPdf;
+use App\Actions\RecordPublicProposalDecision;
 use App\Actions\RecordPublicProposalView;
 use App\Http\Resources\PublicProposalResource;
 use App\Models\VAPProposal;
 use App\Models\VAPProposalTemplate;
 use App\Services\PublicProposalAccess;
 use App\Settings\GeneralSettings;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class VAPPublicProposalController extends Controller
 {
@@ -36,7 +40,7 @@ class VAPPublicProposalController extends Controller
         return Inertia::render('Public/ProposalShow', [
             'proposal' => $publicProposal,
             'parsedTemplateContent' => $parsedTemplateContent,
-            'isExpired' => $proposal->expiry_date && now()->gt($proposal->expiry_date),
+            'isExpired' => $proposal->isExpired(),
             'company' => [
                 'name' => $settings->app_client_lab_name ?: $settings->app_client_name ?: $settings->app_name ?: config('app.name'),
                 'tagline' => $settings->app_client_lab_slogan ?: $settings->app_slogan,
@@ -54,6 +58,26 @@ class VAPPublicProposalController extends Controller
                 'bank_details' => $settings->app_bank_details,
                 'document_keywords' => $settings->app_document_keywords,
             ],
+        ]);
+    }
+
+    public function decide(Request $request, VAPProposal $proposal, RecordPublicProposalDecision $decision): JsonResponse
+    {
+        $accepted = $request->routeIs('proposals.api.accept');
+        try {
+            $recorded = $decision->execute($proposal, $accepted, $request->all(), $request->ip());
+        } catch (HttpException $exception) {
+            if (! in_array($exception->getStatusCode(), [400, 409], true)) {
+                throw $exception;
+            }
+
+            return response()->json(['success' => false, 'message' => $exception->getMessage()], $exception->getStatusCode());
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $accepted ? 'Proposta aceite com sucesso.' : 'Proposta rejeitada com sucesso.',
+            'redirect' => route('vap-proposals.public.thankyou', $recorded->unique_hash),
         ]);
     }
 

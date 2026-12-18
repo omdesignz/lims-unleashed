@@ -10,6 +10,7 @@ use App\Models\Warehouse;
 use App\Services\FinancialDocumentAssembly;
 use App\Services\IssuedFinancialDocumentIntegrity;
 use App\Services\LaboratoryWorkflowMutationAccess;
+use App\Support\DocumentAmount;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -38,10 +39,15 @@ class CreateReceipt
         ])->validate();
         Validator::make(['items' => $items], [
             'items' => ['required', 'array', 'list', 'min:1', 'max:100'],
-            'items.*.invoice_id' => ['required', 'integer', 'min:1', 'distinct:strict'],
-            'items.*.payment_id' => ['required', 'integer', 'exists:payment_categories,id'],
+            'items.*' => ['required', 'array'],
+            'items.*.invoice_id' => ['required', 'integer', 'min:1', 'distinct'],
+            'items.*.payment_id' => ['required', 'integer', 'min:1'],
             'items.*.paid_amount' => ['required', 'numeric', 'gt:0', 'regex:/^\d{1,8}(\.\d{1,2})?$/'],
             'items.*.obs' => ['nullable', 'string', 'max:5000'],
+        ], [
+            'items.*.invoice_id.distinct' => 'A mesma factura não pode ser liquidada duas vezes no recibo.',
+            'items.*.paid_amount.*' => 'Indique um montante positivo com até duas casas decimais.',
+            'items.*.payment_id.*' => 'Seleccione uma forma de pagamento activa.',
         ])->validate();
 
         return DB::transaction(function () use ($userId, $labId, $attributes, $items, $permission): Receipt {
@@ -49,22 +55,26 @@ class CreateReceipt
             $invoices = Invoice::query()->where('lab_id', $labId)->whereIn('id', array_column($items, 'invoice_id'))
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             abort_unless($invoices->count() === count($items), 404);
-            $customerId = (int) ($attributes['customer_id'] ?? 0);
-            $warehouseId = (int) ($attributes['warehouse_id'] ?? 0);
-            if (! Warehouse::query()->whereKey($warehouseId)->where('customer_id', $customerId)->exists()) {
+            $customerId = (int) $attributes['customer_id'];
+            $warehouseId = (int) $attributes['warehouse_id'];
+            if (! Warehouse::query()->whereKey($warehouseId)->where('customer_id', $customerId)->whereHas('customer')->exists()) {
                 throw ValidationException::withMessages(['warehouse_id' => 'O local deve pertencer ao cliente seleccionado.']);
             }
 
+            $payments = PaymentCategory::query()->whereKey(array_column($items, 'payment_id'))->orderBy('id')->sharedLock()->pluck('name', 'id');
             $allocations = [];
             $invoiceSnapshots = [];
             foreach ($items as $index => $item) {
                 $invoice = $invoices->get($item['invoice_id']);
+                if (! $payments->has($item['payment_id'])) {
+                    throw ValidationException::withMessages(["items.$index.payment_id" => 'Seleccione uma forma de pagamento activa.']);
+                }
                 if ((int) $invoice->customer_id !== $customerId || (int) $invoice->warehouse_id !== $warehouseId
                     || $invoice->status_code !== Invoice::STATUS_CODE_NORMAL) {
                     throw ValidationException::withMessages(["items.$index.invoice_id" => 'A factura não pode ser liquidada neste recibo.']);
                 }
-                $paid = $this->cents((string) $item['paid_amount']);
-                $due = $this->cents((string) $invoice->amount_due);
+                $paid = DocumentAmount::scaled((string) $item['paid_amount']);
+                $due = DocumentAmount::scaled((string) $invoice->amount_due);
                 if ($paid > $due) {
                     throw ValidationException::withMessages(["items.$index.paid_amount" => 'O pagamento excede o saldo actual da factura.']);
                 }
@@ -72,9 +82,9 @@ class CreateReceipt
                     'invoice_id' => $invoice->id,
                     'payment_id' => (int) $item['payment_id'],
                     'user_id' => $operator->id,
-                    'paid_amount' => $this->decimal($paid),
-                    'invoice_pending_amount' => $this->decimal($due),
-                    'pending_amount' => $this->decimal($due - $paid),
+                    'paid_amount' => DocumentAmount::decimal($paid),
+                    'invoice_pending_amount' => DocumentAmount::decimal($due),
+                    'pending_amount' => DocumentAmount::decimal($due - $paid),
                     'obs' => $item['obs'] ?? null,
                 ];
                 $invoiceSnapshots[$invoice->id] = Arr::except($invoice->getAttributes(), ['updated_at']);
@@ -116,7 +126,7 @@ class CreateReceipt
                 $settlement = [
                     'amount_due' => $allocation['pending_amount'], 'status' => $settled,
                     'paid_date' => $settled ? now()->toDateString() : null,
-                    'payment_method' => PaymentCategory::query()->findOrFail($allocation['payment_id'])->name,
+                    'payment_method' => $payments[$allocation['payment_id']],
                 ];
                 $invoiceSnapshots[$invoice->id] = [...$invoiceSnapshots[$invoice->id], ...$settlement];
                 abort_unless(app(FinancialDocumentAssembly::class)->withInvoiceState($invoice, ['amount_due', 'status', 'paid_date', 'payment_method'], fn (): bool => $invoice->update($settlement)), 409);
@@ -152,20 +162,5 @@ class CreateReceipt
 
             return $receipt->fresh();
         }, 3);
-    }
-
-    private function cents(string $amount): int
-    {
-        if (! preg_match('/^\d{1,8}(\.\d{1,2})?$/', $amount)) {
-            throw ValidationException::withMessages(['items' => 'O saldo ou montante da factura é inválido.']);
-        }
-        [$whole, $fraction] = array_pad(explode('.', $amount, 2), 2, '');
-
-        return (int) $whole * 100 + (int) str_pad($fraction, 2, '0');
-    }
-
-    private function decimal(int $cents): string
-    {
-        return intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
     }
 }

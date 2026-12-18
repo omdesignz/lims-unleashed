@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ConvertQuoteToInvoiceRequest extends FormRequest
 {
@@ -24,13 +25,13 @@ class ConvertQuoteToInvoiceRequest extends FormRequest
     {
         return [
             'quote_id' => ['required', 'integer', 'min:1'],
-            'type_id' => ['required', 'integer', 'exists:invoice_categories,id'],
+            'type_id' => ['required', 'integer', Rule::exists('invoice_categories', 'id')->whereNull('deleted_at')],
         ];
     }
 
     protected function prepareForValidation(): void
     {
         $type = $this->input('type_id');
-        $this->merge(['type_id' => is_array($type) ? data_get($type, 'value') : ($type ?? 1)]);
+        $this->merge(['type_id' => is_array($type) ? data_get($type, 'value') : $type]);
     }
 }

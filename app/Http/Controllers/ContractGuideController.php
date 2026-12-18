@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ContractGuideRequest;
 use App\Http\Resources\ContractGuideResource;
 use App\Models\ContractGuide;
+use App\Models\ContractGuideItem;
 use App\Settings\GeneralSettings;
 use App\Support\PdfResponse;
 use Illuminate\Http\JsonResponse;
@@ -13,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use Inertia\Response;
 use NumberToWords\NumberToWords;
 use PDF;
 
@@ -119,19 +121,18 @@ class ContractGuideController extends Controller
     /**
      * Show the form for editing the specified resource.
      */
-    public function edit($id)
+    public function edit(int $id): Response
     {
         abort_if(! auth()->user()->can('edit_contract_guides'), 403, '');
 
         // Find the record
-        $record = ContractGuide::with('items', 'customer', 'warehouse', 'user')->findOrFail($id);
+        $record = ContractGuide::with('items.product', 'items.country', 'customer', 'warehouse', 'user', 'collection')->findOrFail($id);
 
         // Return Inertia View with record data
         return Inertia::render('ContractGuides/Edit', [
 
             'record' => [
                 'id' => $record->id,
-                'user_id' => $record->user_id,
                 'guide_no' => $record->guide_no,
                 'ref_no' => $record->ref_no,
                 'entry_point' => $record->entry_point,
@@ -149,27 +150,27 @@ class ContractGuideController extends Controller
                 ],
                 'customer_id' => [
                     'value' => $record->customer_id,
-                    'label' => $record->customer->name,
+                    'label' => $record->customer?->name ?? 'Cliente indisponível',
                 ],
                 'user_id' => [
                     'value' => $record->user_id,
-                    'label' => $record->user->name,
+                    'label' => $record->user?->name ?? 'Utilizador indisponível',
                 ],
                 'warehouse_id' => [
-                    'value' => $record?->warehouse?->id,
-                    'label' => $record?->warehouse?->address,
+                    'value' => $record->warehouse_id,
+                    'label' => $record->warehouse?->address ?? 'Local indisponível',
                 ],
-                'items' => collect($record->items)->map(function ($item) {
+                'items' => $record->items->map(function (ContractGuideItem $item): array {
                     return [
                         'id' => $item->id ?? null,
                         'guide_id' => $item->guide_id ?? null,
                         'product_id' => [
                             'value' => $item->product_id,
-                            'label' => $item->product->name,
+                            'label' => $item->product?->name ?? 'Produto indisponível',
                         ],
                         'country_id' => [
                             'value' => $item->country_id,
-                            'label' => $item->country->name,
+                            'label' => $item->country?->name ?? 'País indisponível',
                         ],
                         'bl' => $item->bl ?? null,
                         'lot' => $item->lot ?? null,

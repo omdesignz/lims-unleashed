@@ -17,6 +17,8 @@ import { computed, ref } from "vue";
 defineOptions({ layout: Layout });
 
 const props = defineProps({
+  openCreate: Boolean,
+  initialRecord: Object,
   record: { type: Object, default: () => ({ data: [], meta: {} }) },
   fields: { type: Array, default: () => [] },
   model: String,
@@ -121,6 +123,9 @@ function executeBulkAction() {
     onFinish: closeActionConfirmation,
   });
 }
+
+if (props.openCreate) openCreatePanel()
+if (props.initialRecord) openEditPanel(props.initialRecord.data ?? props.initialRecord)
 </script>
 
 <template>
@@ -169,7 +174,7 @@ function executeBulkAction() {
 
           <div class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
             <div class="flex gap-3">
-              <KeyIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+              <KeyIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
               <div>
                 <h3 class="text-sm font-bold text-[var(--ds-text)]">Chave técnica estável</h3>
                 <p class="mt-1 text-sm leading-6 text-[var(--ds-text-muted)]">

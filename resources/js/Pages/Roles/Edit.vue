@@ -228,7 +228,7 @@ function submit() {
             >
               <CheckboxInput
                 type="checkbox"
-                class="mt-0.5 h-4 w-4 rounded border-[var(--ds-border-strong)] text-[rgb(var(--primary-700-rgb))] focus:ring-[rgb(var(--primary-600-rgb))]"
+                class="mt-1 h-4 w-4 rounded border-[var(--ds-border-strong)] text-[rgb(var(--primary-700-rgb))] focus:ring-[rgb(var(--primary-600-rgb))]"
                 :checked="selectedPermissionIds.has(permission.value)"
                 @change="togglePermission(permission)"
               />
@@ -256,7 +256,7 @@ function submit() {
       <aside class="space-y-4 xl:sticky xl:top-24">
         <section class="ds-panel p-5">
           <div class="flex items-start gap-3">
-            <UserGroupIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+            <UserGroupIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
             <div>
               <p class="ds-kicker">Resumo de acesso</p>
               <h2 class="ds-heading mt-2 text-base">{{ selectedPermissionsCount }} de {{ permissions.length }}</h2>
@@ -280,7 +280,7 @@ function submit() {
 
         <section class="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
           <div class="flex gap-3">
-            <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 shrink-0" />
+            <ExclamationTriangleIcon class="mt-1 h-5 w-5 shrink-0" />
             <div>
               <h2 class="text-sm font-bold">Princípio do menor privilégio</h2>
               <p class="mt-1 text-sm leading-6">Atribua apenas operações exigidas pela responsabilidade. As alterações afetam todos os utilizadores desta função.</p>
@@ -290,7 +290,7 @@ function submit() {
 
         <section class="ds-panel p-5">
           <div class="flex gap-3">
-            <KeyIcon class="mt-0.5 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
+            <KeyIcon class="mt-1 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
             <div>
               <h2 class="text-sm font-bold text-[var(--ds-text)]">Validação antes de guardar</h2>
               <p class="mt-1 text-sm leading-6 text-[var(--ds-text-muted)]">Nome, etiqueta, guard e pelo menos uma permissão são obrigatórios.</p>

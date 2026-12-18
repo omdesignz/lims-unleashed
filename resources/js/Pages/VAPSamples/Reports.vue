@@ -17,16 +17,16 @@
         <span class="pl-k pl-faint">{{ samples.total || 0 }} amostras</span>
       </header>
       <div class="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-5">
-        <combobox-enhanced v-model="sampleScopeSelection" title-label="Âmbito" placeholder="Todas as origens" :options="sampleScopeFilterOptions" :load-options="loadSampleScopes" />
-        <combobox-enhanced v-model="qcReleaseSelection" title-label="Decisão CQ" placeholder="Todas as decisões" :options="qcReleaseFilterOptions" :load-options="loadQcReleaseStatuses" />
-        <date-picker-enhanced v-model="form.date_from" label="Data inicial" :is-dark="isDark" />
-        <date-picker-enhanced v-model="form.date_to" label="Data final" :is-dark="isDark" />
-        <combobox-enhanced v-model="statusSelection" title-label="Estado" placeholder="Todos os estados" :options="statusFilterOptions" :load-options="loadStatuses" />
-        <combobox-enhanced v-model="sampleTypeSelection" title-label="Tipo de amostra" placeholder="Todos os tipos" :options="sampleTypeOptions" :load-options="loadSampleTypes" />
-        <combobox-enhanced v-model="customerSelection" title-label="Cliente" placeholder="Todos os clientes" :options="customerOptions" :load-options="loadCustomers" />
-        <combobox-enhanced v-model="labSelection" title-label="Laboratório" placeholder="Todos os laboratórios" :options="labOptions" :load-options="loadLabs" />
-        <combobox-enhanced v-model="departmentSelection" title-label="Departamento" placeholder="Todos os departamentos" :options="departmentOptions" :load-options="loadDepartments" />
-        <combobox-enhanced v-model="discardMethodSelection" title-label="Método de descarte" placeholder="Todos os métodos" :options="discardMethodOptions" :load-options="loadDiscardMethods" />
+        <Combobox v-model="sampleScopeSelection" title-label="Âmbito" placeholder="Todas as origens" :options="sampleScopeFilterOptions" :load-options="loadSampleScopes" />
+        <Combobox v-model="qcReleaseSelection" title-label="Decisão CQ" placeholder="Todas as decisões" :options="qcReleaseFilterOptions" :load-options="loadQcReleaseStatuses" />
+        <DateTimePicker v-model="form.date_from" label="Data inicial" />
+        <DateTimePicker v-model="form.date_to" label="Data final" />
+        <Combobox v-model="statusSelection" title-label="Estado" placeholder="Todos os estados" :options="statusFilterOptions" :load-options="loadStatuses" />
+        <Combobox v-model="sampleTypeSelection" title-label="Tipo de amostra" placeholder="Todos os tipos" :options="sampleTypeOptions" :load-options="loadSampleTypes" />
+        <Combobox v-model="customerSelection" title-label="Cliente" placeholder="Todos os clientes" :options="customerOptions" :load-options="loadCustomers" />
+        <Combobox v-model="labSelection" title-label="Laboratório" placeholder="Todos os laboratórios" :options="labOptions" :load-options="loadLabs" />
+        <Combobox v-model="departmentSelection" title-label="Departamento" placeholder="Todos os departamentos" :options="departmentOptions" :load-options="loadDepartments" />
+        <Combobox v-model="discardMethodSelection" title-label="Método de descarte" placeholder="Todos os métodos" :options="discardMethodOptions" :load-options="loadDiscardMethods" />
       </div>
       <div class="flex flex-wrap justify-end gap-2 border-t border-[var(--pl-line)] px-4 py-3">
         <button type="button" class="ds-button ds-button-quiet" @click="resetFilters">Redefinir</button>
@@ -77,7 +77,7 @@
     <section class="ds-panel overflow-hidden">
       <div class="flex flex-col gap-4 border-b border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-5 py-5 lg:flex-row lg:items-start lg:justify-between">
         <div class="flex items-start gap-3">
-          <BeakerIcon class="mt-0.5 h-5 w-5 text-emerald-700 dark:text-emerald-300" />
+          <BeakerIcon class="mt-1 h-5 w-5 text-emerald-700 dark:text-emerald-300" />
           <div class="max-w-3xl">
             <div class="flex flex-wrap items-center gap-2">
               <span class="ds-kicker">ISO 17025</span>
@@ -340,10 +340,8 @@ import { computed } from 'vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import PlanoChart from '@/Components/plano/PlanoChart.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue'
-import datePickerEnhanced from '@/Components/date-picker-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 import { Link, router, useForm } from '@inertiajs/vue3'
-import { useTheme } from '@/Composables/useTheme'
 import {
   Download as ArrowDownTrayIcon,
   FlaskConical as BeakerIcon,
@@ -439,7 +437,6 @@ const props = defineProps({
   },
 })
 
-const { isDark } = useTheme()
 
 const statusChartLabels = computed(() => props.statusBreakdown.map((item) => getStatusLabel(item.label)))
 const statusChartSeries = computed(() => props.statusBreakdown.map((item) => Number(item.total) || 0))

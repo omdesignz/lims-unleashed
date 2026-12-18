@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\VAPLab;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
+use App\Services\PortalDocumentAccess;
 use App\Support\ReportStudioPdfBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class PortalDocumentBoundaryTest extends TestCase
@@ -60,6 +62,53 @@ class PortalDocumentBoundaryTest extends TestCase
         $certificate->saveQuietly();
 
         return $certificate;
+    }
+
+    public function test_withdrawal_blocks_documents_until_an_authorised_reissue_and_revision_ids_are_bound_to_the_report(): void
+    {
+        $site = $this->site();
+        $certificate = $this->certificate($site);
+        $other = $this->certificate($site);
+        $actor = User::factory()->create(['is_active' => true]);
+        $labId = $certificate->collection->invoice->lab_id;
+        $actor->givePermissionTo(Permission::findOrCreate('view_quality_certificates', 'web'), Permission::findOrCreate('validate_quality_certificates', 'web'));
+        DB::table('lab_user')->insert(['user_id' => $actor->id, 'lab_id' => $labId]);
+        $other->collection->sampleEntry->forceFill(['lab_id' => $labId])->saveQuietly();
+        $documents = app(PortalDocumentAccess::class);
+        $this->assertTrue($documents->releasedCertificates($site)->whereKey($certificate->id)->exists());
+        $input = [
+            'change_reason' => 'Alteração solicitada pelo responsável técnico.',
+            'approved_by_id' => $actor->id, 'iso_section' => '7.8.8', 'risk_assessment' => 'HIGH',
+        ];
+        $store = route('qualitycertificates.iso-revisions.store', $certificate);
+        $this->actingAs($actor)->withSession(['active_lab_id' => $labId])
+            ->post($store, ['change_type' => 'WITHDRAWN'] + $input)->assertSessionHasNoErrors();
+        $withdrawal = $certificate->revisions()->sole();
+        $this->assertSame('WITHDRAWN', $withdrawal->change_type);
+        $this->get(route('qualitycertificates.index', ['state' => 'withdrawn']))->assertInertia(fn (Assert $page) => $page
+            ->where('counts.withdrawn', 1)->has('record.data', 1)->where('record.data.0.withdrawn', true));
+        $this->get(route('qualitycertificates.index', ['state' => 'validated']))->assertInertia(fn (Assert $page) => $page
+            ->where('counts.validated', 1)->has('record.data', 1)->where('record.data.0.id', $other->id));
+        $this->assertFalse($documents->releasedCertificates($site)->whereKey($certificate->id)->exists());
+        $this->get(route('qualitycertificates.getPDF', ['id' => $certificate->id]))->assertStatus(409);
+        $this->post($store, ['change_type' => 'UPDATED', 'fields' => ['obs' => 'Observação']] + $input)->assertSessionHasErrors('change_type');
+        $this->post(route('qualitycertificates.iso-revisions.store', $other), ['change_type' => 'CORRECTED', 'fields' => ['obs' => 'Actualização']] + $input)
+            ->assertSessionHasNoErrors();
+        $different = $other->revisions()->sole();
+        foreach (['show', 'snapshot'] as $page) {
+            $this->get(route('qualitycertificates.iso-revisions.'.$page, [$certificate, $different]))->assertNotFound();
+        }
+        $this->post(route('qualitycertificates.iso-revisions.restore', [$certificate, $different]))->assertNotFound();
+        foreach (['qualitycertificates.iso-revisions.compare-two', 'iso-revisions.export-comparison'] as $page) {
+            $this->get(route($page, [$certificate, $withdrawal, $different]))->assertNotFound();
+        }
+        $this->get(route('qualitycertificates.iso-revisions.compare', [
+            'certificate' => $certificate, 'revision_a' => $withdrawal, 'revision_b' => $different,
+        ]))->assertNotFound();
+        $this->actingAs($site, 'portal')->get(route('portal.qualitycertificates.getQualityCertificatePDF', ['id' => $certificate->id]))->assertNotFound();
+        $this->actingAs($actor, 'web')->withSession(['active_lab_id' => $labId])
+            ->post($store, ['change_type' => 'REISSUED'] + $input)->assertSessionHasNoErrors();
+        $this->assertTrue($documents->releasedCertificates($site)->whereKey($certificate->id)->exists());
     }
 
     /** @return array<string, array{class-string<Model>, string}> */
@@ -250,6 +299,36 @@ class PortalDocumentBoundaryTest extends TestCase
         $this->actingAs($site, 'portal')->get(route('portal.home'))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('stats.qualitycertificates', 1)
                 ->where('stats.invoices', 1)->where('stats.overdue', 'AOA 0.00'));
+    }
+
+    public function test_dashboard_sums_only_unpaid_invoices_past_the_luanda_due_date_and_labels_cancelled_records(): void
+    {
+        $this->travelTo(now()->startOfDay()->addMinute());
+        $site = $this->site();
+        $base = $this->certificate($site)->collection->invoice;
+        $base->forceFill([
+            'status' => false, 'status_code' => Invoice::STATUS_CODE_NORMAL,
+            'amount_due' => '1234.05', 'due_date' => today()->subDay(),
+        ])->saveQuietly();
+        foreach ([
+            ['amount_due' => '0.11', 'due_date' => today()->subDays(2)],
+            ['amount_due' => 10, 'due_date' => today()],
+            ['amount_due' => 20, 'due_date' => today()->addDay()],
+            ['amount_due' => 30, 'due_date' => null],
+            ['amount_due' => 0, 'status' => true],
+            ['amount_due' => 40, 'status_code' => Invoice::STATUS_CODE_CANCELED],
+        ] as $overrides) {
+            $record = $base->replicate();
+            $record->forceFill(['inv_no' => 'INV-'.Str::uuid(), ...$overrides])->saveQuietly();
+        }
+
+        $this->actingAs($site, 'portal')->get(route('portal.home'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('stats.invoices', 7)->where('stats.overdue', 'AOA 1,234.16'));
+        $this->get(route('portal.invoices'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('record.data', 7)->where('record.data.0.payment_status', 'canceled')
+            ->where('record.data.1.payment_status', 'paid')->where('record.data.2.payment_status', 'unpaid')
+            ->where('record.data.4.due_date', today()->toDateString())
+            ->where('record.data.6.payment_status', 'unpaid'));
     }
 
     public function test_owned_archived_invoice_references_remain_available_in_retained_documents(): void

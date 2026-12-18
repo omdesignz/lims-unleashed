@@ -8,6 +8,7 @@ use App\Models\Profile;
 use App\Models\Proposal;
 use App\Models\VAPSampleEntry;
 use App\Settings\GeneralSettings;
+use App\Support\SampleDecisionRuleAgreement;
 use App\Support\SampleEntryValidation;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
@@ -22,7 +23,7 @@ class PrepareSampleEntryPayload
         'batch_sample',
     ];
 
-    public const EVIDENCE_FIELDS = ['qc_release', 'qc_release_history', 'archived_by'];
+    public const EVIDENCE_FIELDS = ['qc_release', 'qc_release_history', 'archived_by', 'decision_rule_agreement'];
 
     public const BATCH_FIELDS = [
         'manual_batch', 'manual_batch_registered_at', 'manual_batch_registered_by_id',
@@ -32,6 +33,7 @@ class PrepareSampleEntryPayload
     public function __construct(
         private readonly GeneralSettings $settings,
         private readonly SampleEntryValidation $validation,
+        private readonly SampleDecisionRuleAgreement $decisionRuleAgreement,
     ) {}
 
     private function ensureExecutionIsAuthorized(array $validated, ?Proposal $proposal): void
@@ -166,6 +168,10 @@ class PrepareSampleEntryPayload
             $validated['sample_type'] ?? $sampleEntry?->sample_type
         );
 
+        $validated['client_submitted_info'] = $this->decisionRuleAgreement->prepare(
+            $validated['client_submitted_info'], array_replace($sampleEntry?->getAttributes() ?? [], $validated), $sampleEntry
+        );
+
         if (! $sampleEntry?->collection_product_id) {
             $validated['client_submitted_info'] = $this->attachAnalyticalScopeSnapshot(
                 $validated['client_submitted_info'],
@@ -175,9 +181,12 @@ class PrepareSampleEntryPayload
             $validated['client_submitted_info'] = array_replace(
                 $validated['client_submitted_info'],
                 Arr::only($sampleEntry->client_submitted_info ?? [], array_merge(self::SYSTEM_FIELDS, [
-                    'product_id', 'matrix_id', 'requested_profile_ids', 'collection_type', 'request_origin', 'analysis_discipline', 'batch_sample_index',
+                    'product_id', 'matrix_id', 'requested_profile_ids', 'collection_type', 'request_origin', 'analysis_discipline', 'batch_sample_index', 'decision_rule',
                 ]))
             );
+            if (! array_key_exists('decision_rule', $sampleEntry->client_submitted_info ?? [])) {
+                unset($validated['client_submitted_info']['decision_rule']);
+            }
         }
 
         $this->ensureExecutionIsAuthorized(array_replace($sampleEntry?->getAttributes() ?? [], $validated), $proposal);
@@ -251,6 +260,14 @@ class PrepareSampleEntryPayload
             ->all();
     }
 
+    /** @return array<string, mixed> */
+    public function proposedScopeForLegacyReview(array $clientSubmittedInfo, ?int $departmentId): array
+    {
+        return Arr::only($this->attachAnalyticalScopeSnapshot($clientSubmittedInfo, $departmentId), [
+            'resolved_profile_ids', 'resolved_profiles', 'required_parameters', 'required_parameter_count',
+        ]);
+    }
+
     private function attachAnalyticalScopeSnapshot(array $clientSubmittedInfo, ?int $departmentId): array
     {
         $productId = data_get($clientSubmittedInfo, 'product_id');
@@ -265,13 +282,13 @@ class PrepareSampleEntryPayload
                 'matrix.profiles' => function ($query) use ($departmentId) {
                     $query->with([
                         'type:id,name,department_id',
-                        'parameters:id,name,code,requires_calculation,result_is_qualitative,result_type,active,decimal_places,formula_expression,formula_id,calculation_parameters,optimal_analysis_time',
-                        'parameters.formula:id,name,code,expression,formula_expression,variables,decimal_places,output_unit',
-                        'parameters.pivot.unit:id,code',
-                        'parameters.pivot.protocol:id,code',
-                        'parameters.pivot.standard:id,code',
-                        'parameters.pivot.nwp:id,code',
-                        'parameters.pivot.category:id,name',
+                        'activeParameters:id,name,code,requires_calculation,result_is_qualitative,result_type,active,decimal_places,formula_expression,formula_id,calculation_parameters,optimal_analysis_time',
+                        'activeParameters.formula:id,name,code,expression,formula_expression,variables,decimal_places,output_unit',
+                        'activeParameters.pivot.unit:id,code',
+                        'activeParameters.pivot.protocol:id,code',
+                        'activeParameters.pivot.standard:id,code',
+                        'activeParameters.pivot.nwp:id,code',
+                        'activeParameters.pivot.category:id,name',
                     ]);
 
                     if ($departmentId) {
@@ -298,7 +315,7 @@ class PrepareSampleEntryPayload
             : $availableProfiles->values();
 
         $resolvedParameters = $resolvedProfiles
-            ->flatMap(fn (Profile $profile) => $profile->parameters->map(function ($parameter) use ($profile) {
+            ->flatMap(fn (Profile $profile) => $profile->activeParameters->map(function ($parameter) use ($profile) {
                 return [
                     'id' => $parameter->id,
                     'name' => $parameter->name,
@@ -391,7 +408,7 @@ class PrepareSampleEntryPayload
                     'name' => $profile->name,
                     'analysis_type' => $profile->type?->name,
                     'department_id' => $profile->type?->department_id,
-                    'parameter_count' => $profile->parameters->unique('id')->count(),
+                    'parameter_count' => $profile->activeParameters->unique('id')->count(),
                 ])->values()->all(),
                 'required_parameter_count' => $resolvedParameters->count(),
                 'required_parameters' => $resolvedParameters->all(),

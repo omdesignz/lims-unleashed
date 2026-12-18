@@ -4,6 +4,7 @@
       <template #badges><StatusChip :tone="statusTone(form.status)">{{ formatStatus(form.status) }}</StatusChip></template>
     </PageHeader>
 
+    <p v-if="form.hasErrors" id="order-errors" class="ds-field-error mb-4" tabindex="-1" role="alert">{{ Object.values(form.errors)[0] }}</p>
     <section class="pl-form-section">
       <header>
         <h2 class="pl-d3">Fornecedor e estado</h2>
@@ -11,7 +12,7 @@
       </header>
       <div class="pl-form-grid">
         <div class="ds-field-group">
-          <comboboxEnhanced
+          <Combobox
             v-model="selectedSupplierOption"
             title-label="Fornecedor"
             :disable-input="!canEditSupplier"
@@ -35,16 +36,17 @@
 
         <BaseInput
           id="reference"
-          v-model="form.reference"
+          :model-value="order?.reference"
+          readonly
           type="text"
           label="Número de referência"
           class="ds-field"
-          placeholder="Ex.: PC-2026-001"
+          placeholder="Gerada ao guardar"
           :error="form.errors.reference"
         />
 
         <div class="ds-field-group">
-          <comboboxEnhanced
+          <Combobox
             v-model="selectedStatusOption"
             title-label="Estado"
             :disable-input="!canEditStatus"
@@ -95,7 +97,7 @@
           <p class="text-sm text-[var(--pl-muted)]">Adicione itens para criar ou actualizar o pedido de compra.</p>
         </div>
 
-        <article v-for="(item, index) in form.order_items" :key="item.id || index" class="pl-panel" :aria-labelledby="`order-line-title-${index}`">
+        <article v-for="(item, index) in form.order_items" :key="item.lineKey" class="pl-panel" :aria-labelledby="`order-line-title-${index}`">
           <div class="pl-panel-head">
             <h3 :id="`order-line-title-${index}`" class="pl-k min-w-0 truncate">Linha {{ index + 1 }} · {{ getSelectedItemDetails(item.item_id)?.name || 'item por seleccionar' }}</h3>
             <div class="flex items-center gap-3">
@@ -114,7 +116,7 @@
 
           <div class="pl-form-grid p-4">
             <div class="ds-field-group pl-span-2">
-              <comboboxEnhanced
+              <Combobox
                 v-model="item.item_obj"
                 title-label="Item"
                 :disable-input="!canEditItems || Number(item.received_qty || 0) > 0"
@@ -124,7 +126,7 @@
                 @update:modelValue="onItemChange(index)"
               />
               <p v-if="itemErrors[index]?.item_id" class="ds-field-error" role="alert">{{ itemErrors[index].item_id }}</p>
-              <p v-if="Number(item.received_qty || 0) > 0" class="text-[12.5px] text-[var(--pl-muted)]">
+              <p v-if="Number(item.received_qty || 0) > 0" class="text-xs text-[var(--pl-muted)]">
                 Recebido: <span class="pl-num">{{ formatQuantity(item.received_qty) }}</span>
               </p>
             </div>
@@ -159,7 +161,7 @@
             />
 
             <div class="ds-field-group">
-              <comboboxEnhanced
+              <Combobox
                 v-model="item.warehouse_obj"
                 title-label="Armazém"
                 :disable-input="!canEditItems"
@@ -182,7 +184,7 @@
               :error="itemErrors[index]?.expected_date"
             />
 
-            <p v-if="getSelectedItemDetails(item.item_id)" class="pl-span-2 text-[12.5px] text-[var(--pl-muted)]">
+            <p v-if="getSelectedItemDetails(item.item_id)" class="pl-span-2 text-xs text-[var(--pl-muted)]">
               Código <span class="pl-num">{{ getSelectedItemDetails(item.item_id).internal_code || getSelectedItemDetails(item.item_id).code || '—' }}</span>
               · {{ getSelectedItemDetails(item.item_id).category?.name || 'Sem categoria' }}
               · unidade {{ getSelectedItemDetails(item.item_id).unit?.code || 'por definir' }}
@@ -217,7 +219,8 @@
 </template>
 
 <script setup>
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue'
+import { laboratoryDate } from '@/Utils/presentation.mjs'
+import Combobox from '@/Components/combobox.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
@@ -255,17 +258,18 @@ const props = defineProps({
   },
 })
 
-const today = new Date().toISOString().split('T')[0]
+const today = laboratoryDate(new Date())
 const minDate = today
 const maxDate = today
 
 const form = useForm({
+  currency: props.order?.currency || 'AOA',
   supplier_id: props.order?.supplier_id || '',
-  date: props.order?.date ? toInputDate(props.order.date) : today,
-  reference: props.order?.reference || '',
+  date: props.order?.date ? laboratoryDate(props.order.date) : today,
   status: props.order?.status || 'PENDING',
   obs: props.order?.obs || '',
   order_items: props.order?.items ? props.order.items.map((item) => ({
+    lineKey: `saved-${item.id}`,
     id: item.id,
     item_obj: item.item ? {
       value: item.item_id,
@@ -279,7 +283,7 @@ const form = useForm({
       label: item.warehouse.name,
     } : null,
     warehouse_id: item.warehouse_id,
-    expected_date: item.expected_date ? toInputDate(item.expected_date) : '',
+    expected_date: item.expected_date ? laboratoryDate(item.expected_date) : '',
     received_qty: item.received_qty || 0,
     status: item.status || 'PENDING',
   })) : [],
@@ -334,6 +338,7 @@ const warehouseOptions = computed(() => props.warehouses.map((warehouse) => ({
 
 watch(selectedSupplierOption, (supplier) => {
   form.supplier_id = supplier?.value || ''
+  if (form.supplier_id !== props.order?.supplier_id) form.currency = selectedSupplier.value?.currency || 'AOA'
 })
 
 watch(selectedStatusOption, (status) => {
@@ -431,16 +436,6 @@ function itemLabel(item) {
   return `${item.name}${item.internal_code || item.code ? ` (${item.internal_code || item.code})` : ''}${item.category?.name ? ` - ${item.category.name}` : ''}`
 }
 
-function toInputDate(dateString) {
-  const date = new Date(dateString)
-
-  if (Number.isNaN(date.getTime())) {
-    return today
-  }
-
-  return date.toISOString().split('T')[0]
-}
-
 function normalizeStatus(status) {
   return String(status || '').toUpperCase()
 }
@@ -472,7 +467,7 @@ function statusTone(status) {
 function formatCurrency(value) {
   return new Intl.NumberFormat('pt-PT', {
     style: 'currency',
-    currency: selectedSupplier.value?.currency || 'AOA',
+    currency: form.currency,
   }).format(Number(value || 0))
 }
 
@@ -532,8 +527,10 @@ function getCurrentStock(itemId, warehouseId) {
   return inventory ? inventory.qty_available : 0
 }
 
+let nextLine = 1
 function addOrderItem() {
   form.order_items.push({
+    lineKey: `new-${nextLine++}`,
     item_obj: null,
     item_id: '',
     qty: 1,
@@ -542,13 +539,13 @@ function addOrderItem() {
     expected_date: '',
     status: 'PENDING',
     unit_price: 0,
-    total_price: 0,
     received_qty: 0,
   })
   itemErrors.value.push({})
 }
 
 function removeOrderItem(index) {
+  form.clearErrors(...Object.keys(form.errors).filter(key => key.startsWith('order_items.')))
   form.order_items.splice(index, 1)
   itemErrors.value.splice(index, 1)
 }
@@ -559,7 +556,7 @@ function onItemChange(index) {
 
   const selectedItem = getSelectedItemDetails(orderItem.item_id)
 
-  if (selectedItem && Number(orderItem.unit_price || 0) === 0) {
+  if (selectedItem) {
     orderItem.unit_price = selectedItem.last_purchase_price || selectedItem.standard_cost || 0
   }
 }
@@ -609,19 +606,29 @@ function validateItems() {
 }
 
 function submit() {
-  if (!validateItems()) {
+  if (form.processing || !validateItems() || !isFormValid.value) {
     return
   }
 
   form.transform(payload)
+  const options = {
+    preserveScroll: true,
+    onError(errors) {
+      for (const [field, message] of Object.entries(errors)) {
+        const match = field.match(/^order_items\.(\d+)\.(\w+)$/)
+        if (match) itemErrors.value[match[1]][match[2]] = message
+      }
+      document.getElementById('order-errors')?.focus()
+    },
+  }
 
   if (props.mode === 'create') {
-    form.post(route('vap-inventory.orders.store'), { preserveScroll: true })
+    form.post(route('vap-inventory.orders.store'), options)
 
     return
   }
 
-  form.put(route('vap-inventory.orders.update', props.order.id), { preserveScroll: true })
+  form.put(route('vap-inventory.orders.update', props.order.id), options)
 }
 
 function saveAsDraft() {
@@ -633,9 +640,8 @@ function saveAsDraft() {
 function payload(data) {
   return {
     ...data,
-    order_items: data.order_items.map(({ item_obj, warehouse_obj, ...orderItem }) => ({
+    order_items: data.order_items.map(({ lineKey, item_obj, warehouse_obj, received_qty, ...orderItem }) => ({
       ...orderItem,
-      total_price: lineTotal(orderItem),
     })),
   }
 }

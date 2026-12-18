@@ -69,7 +69,7 @@ class SampleController extends Controller
         return Inertia::render('Samples/Index', [
             'record' => SampleResource::collection($records),
             'parameters' => $selectedParameters,
-            'query' => $request->only(['filter', 'sort', 'includes', 'globalFilter', 'parameters', 'per_page']),
+            'query' => $request->only(['filter', 'sort', 'includes', 'globalFilter', 'parameters', 'per_page']) + ['filter' => null],
             'initialFilters' => $input['filter'] ?? ['collection.code' => '', 'created_at' => '', 'globalFilter' => ''],
             'initialSortField' => $sort !== '' ? ($sort[0] === '-' ? ltrim($sort, '-') : $sort) : '',
             'initialSortDirection' => $sort !== '' ? ($sort[0] === '-' ? 'desc' : 'asc') : 'asc',

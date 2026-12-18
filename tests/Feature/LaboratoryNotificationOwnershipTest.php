@@ -379,7 +379,8 @@ class LaboratoryNotificationOwnershipTest extends TestCase
         $this->actingAs($this->local)->get(route('notifications.index'))
             ->assertOk()->assertInertia(fn (Assert $page) => $page
             ->has('notifications', 1)->where('notifications.0.id', $publicNotice->id)
-            ->has('auth.user.unread_notifications', 1)->where('pagination.total', 1));
+            ->where('auth.user.unread_notification_count', 1)
+            ->missing('auth.user.unread_notifications')->where('pagination.total', 1));
         $this->post(route('notifications.read', $localNotice))->assertForbidden();
         $this->delete(route('notifications.delete', $foreignNotice))->assertForbidden();
         $this->assertModelExists($localNotice);

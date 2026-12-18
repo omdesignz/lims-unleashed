@@ -1,5 +1,6 @@
 <script setup>
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import LaboratoryApprovalChain from '@/Components/LaboratoryApprovalChain.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import {
@@ -20,6 +21,7 @@ import { ref } from 'vue'
 const props = defineProps({
   lab: Object,
   stats: { type: Object, default: () => ({}) },
+  approvalFlows: { type: Object, default: null },
 })
 
 const isDeleteDialogOpen = ref(false)
@@ -63,6 +65,8 @@ function deleteLab() {
             <article class="flex items-center gap-3 p-5"><UserGroupIcon class="h-9 w-9 text-[var(--ds-text-soft)]" /><div class="min-w-0"><p class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">{{ $t('gestlab.general.labels.vap_labs.technical_head') }}</p><p class="mt-1 truncate text-sm font-bold text-[var(--ds-text)]">{{ lab.technical_head?.name || $t('gestlab.general.labels.vap_labs.not_assigned') }}</p><p v-if="lab.technical_head?.email" class="truncate text-xs font-semibold text-[var(--ds-text-muted)]">{{ lab.technical_head.email }}</p></div></article>
           </div>
         </section>
+
+        <LaboratoryApprovalChain v-if="approvalFlows" :lab="lab" :settings="approvalFlows" />
 
         <section v-if="lab.parent_lab || lab.sub_labs?.length" class="ds-panel overflow-hidden">
           <header class="border-b border-[var(--ds-border)] px-5 py-4"><p class="ds-kicker">{{ $t('gestlab.general.labels.vap_labs.lab_hierarchy') }}</p><h2 class="ds-heading mt-1 text-base">{{ $t('gestlab.general.labels.vap_labs.sub_labs') }}</h2></header>

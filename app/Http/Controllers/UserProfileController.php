@@ -34,7 +34,7 @@ class UserProfileController extends Controller
             // 'defaultPermissions' => ['read'],
             'mustVerifyEmail' => Features::enabled(Features::emailVerification()) && ! $request->user()->hasVerifiedEmail(),
             'status' => session('status'),
-            'confirmsTwoFactorAuthentication' => Features::enabled(Features::twoFactorAuthentication()) && $request->user()->two_factor_secret && $request->user()->two_factor_confirmed_at,
+            'confirmsTwoFactorAuthentication' => Features::canManageTwoFactorAuthentication() && $request->user()->hasEnabledTwoFactorAuthentication(),
         ]);
     }
 

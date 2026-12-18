@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Models\VAPLab;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
+use App\Support\ReportDecisionRule;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -202,6 +203,68 @@ class LaboratorySampleEntryCorrectionTest extends TestCase
             $this->assertSame($scope[$field], $entry->fresh()->client_submitted_info[$field]);
         }
         $this->assertSame([$this->profile->id], $entry->collectionProduct->code->analysis()->pluck('profile_id')->all());
+    }
+
+    #[DataProvider('decisionRuleChanges')]
+    public function test_issued_decision_rule_is_preserved_through_sample_corrections(?string $original, ?string $replacement): void
+    {
+        $entry = $this->intake('direct');
+        $legacyInfo = $entry->client_submitted_info;
+        if ($original === null) {
+            unset($legacyInfo['decision_rule']);
+        } else {
+            $legacyInfo['decision_rule'] = $original;
+        }
+        DB::table('sample_entries')->where('id', $entry->id)->update(['client_submitted_info' => json_encode($legacyInfo, JSON_THROW_ON_ERROR)]);
+        $entry->refresh();
+        $snapshot = $this->snapshot();
+
+        try {
+            app(UpdateSampleEntry::class)->execute($this->lab->id, $entry->id, $this->operator->id, [
+                'obs' => 'Must not change report interpretation',
+                'client_submitted_info' => ['decision_rule' => $replacement],
+            ]);
+            $this->fail('An ordinary correction action must not change the issued decision rule.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('client_submitted_info.decision_rule', $exception->errors());
+        }
+        $this->assertSame($snapshot, $this->snapshot());
+
+        $info = $entry->client_submitted_info;
+        if ($replacement === null) {
+            unset($info['decision_rule']);
+        } else {
+            $info['decision_rule'] = $replacement;
+        }
+        try {
+            $entry->update(['client_submitted_info' => $info]);
+            $this->fail('An issued decision rule must not change through a model write.');
+        } catch (LogicException) {
+            $this->assertSame($snapshot, $this->snapshot());
+        }
+
+        $this->putJson(route('vap_samples.samples.update', $entry), $this->payload($entry->fresh()) + [
+            'obs' => 'Permitted metadata correction',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame($original, data_get($entry->fresh()->client_submitted_info, 'decision_rule'));
+        $this->assertSame('Permitted metadata correction', $entry->fresh()->obs);
+    }
+
+    public function test_blank_default_rule_round_trips_preserve_the_original_metadata(): void
+    {
+        $entry = $this->intake('direct');
+        $legacyInfo = $entry->client_submitted_info;
+        unset($legacyInfo['decision_rule']);
+        DB::table('sample_entries')->where('id', $entry->id)->update(['client_submitted_info' => json_encode($legacyInfo, JSON_THROW_ON_ERROR)]);
+        $entry->refresh();
+        $original = $entry->client_submitted_info;
+        foreach ([null, ''] as $blank) {
+            app(UpdateSampleEntry::class)->execute($this->lab->id, $entry->id, $this->operator->id, [
+                'obs' => 'Default rule metadata correction', 'client_submitted_info' => ['decision_rule' => $blank],
+            ]);
+            $this->assertSame($original, $entry->fresh()->client_submitted_info);
+            $this->assertSame('Default rule metadata correction', $entry->fresh()->obs);
+        }
     }
 
     #[DataProvider('collectionTypes')]
@@ -609,6 +672,17 @@ class LaboratorySampleEntryCorrectionTest extends TestCase
         return ['direct' => ['direct'], 'programmed' => ['programmed']];
     }
 
+    /** @return array<string, array{?string, ?string}> */
+    public static function decisionRuleChanges(): array
+    {
+        return [
+            'replace implicit simple acceptance' => [null, ReportDecisionRule::GUARD_BAND],
+            'replace guard band with simple acceptance' => [ReportDecisionRule::GUARD_BAND, ReportDecisionRule::SIMPLE],
+            'remove guard band' => [ReportDecisionRule::GUARD_BAND, null],
+            'substitute unsupported rule' => [ReportDecisionRule::GUARD_BAND, 'Custom replacement rule'],
+        ];
+    }
+
     /** @return array<string, array{string}> */
     public static function identityChanges(): array
     {
@@ -624,7 +698,7 @@ class LaboratorySampleEntryCorrectionTest extends TestCase
     {
         $fields = ['code', 'customer_id', 'warehouse_id', 'department_id', 'sample_type', 'collection_product_id', 'requested_services',
             'product_id', 'matrix_id', 'requested_profile_ids', 'collection_type', 'request_origin', 'analysis_discipline', 'resolved_profile_ids',
-            'linked_lab_code_id', 'linked_sample_ids', 'linked_collection_type'];
+            'linked_lab_code_id', 'linked_sample_ids', 'linked_collection_type', 'decision_rule_agreement'];
 
         return array_combine($fields, array_map(fn (string $field): array => [$field], $fields));
     }

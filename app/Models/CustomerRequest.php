@@ -16,6 +16,39 @@ class CustomerRequest extends Model
 
     public const MENU_NAME = 'customer_requests';
 
+    public const PORTAL_SERVICES = [
+        [
+            'type' => 'analysis_request', 'label' => 'Análises', 'icon' => 'beaker',
+            'title' => 'Solicitar análise', 'description' => 'Indique o que pretende analisar e a data prevista.',
+        ],
+        [
+            'type' => 'collection_request', 'label' => 'Colheita', 'icon' => 'truck',
+            'title' => 'Solicitar colheita', 'description' => 'Indique o local e a data pretendida para a recolha.',
+        ],
+        [
+            'type' => 'certificate_support', 'label' => 'Certificados', 'icon' => 'certificate',
+            'title' => 'Apoio a certificados', 'description' => 'Peça uma revisão, segunda via ou esclarecimento.',
+        ],
+        [
+            'type' => 'document_request', 'label' => 'Documentos', 'icon' => 'document',
+            'title' => 'Pedir documentos', 'description' => 'Solicite guias, comprovativos ou outros documentos.',
+        ],
+        [
+            'type' => 'billing_support', 'label' => 'Facturação', 'icon' => 'currency',
+            'title' => 'Apoio de facturação', 'description' => 'Esclareça dúvidas sobre facturas, pagamentos ou notas de crédito.',
+        ],
+        [
+            'type' => 'complaint', 'label' => 'Reclamação', 'icon' => 'shield',
+            'title' => 'Registar reclamação', 'description' => 'Descreva o sucedido e acompanhe a resposta do laboratório.',
+        ],
+        [
+            'type' => 'general_support', 'label' => 'Suporte geral', 'icon' => 'support',
+            'title' => 'Suporte geral', 'description' => 'Envie uma questão à equipa do laboratório.',
+        ],
+    ];
+
+    public const PORTAL_STATUS_SQL = "COALESCE(NULLIF(status, ''), CASE WHEN answered THEN 'completed' ELSE 'pending' END)";
+
     /**
      * The attributes that are mass assignable.
      *

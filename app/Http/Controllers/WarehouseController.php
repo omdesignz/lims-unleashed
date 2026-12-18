@@ -7,14 +7,17 @@ use App\Http\Requests\WarehousePasswordRequest;
 use App\Http\Requests\WarehouseRequest;
 use App\Http\Resources\WarehouseLookupResource;
 use App\Http\Resources\WarehouseResource;
+use App\Models\Customer;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
 use App\Services\SampleLaboratoryAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,103 +26,54 @@ class WarehouseController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(): Response
     {
-        abort_if(! auth()->user()->can('view_warehouses'), 403, '');
+        abort_unless(auth()->user()->can('view_warehouses'), 403);
+        $search = request()->string('search')->trim()->toString();
+        $archived = request()->input('filter') === 'trashed';
+        $sites = Warehouse::with('customer.category')
+            ->when($archived, fn (Builder $query) => $query->onlyTrashed())
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $fields) => $fields
+                ->whereLike('name', "%{$search}%")->orWhereLike('code', "%{$search}%")
+                ->orWhereLike('email', "%{$search}%")->orWhereLike('address', "%{$search}%")
+                ->orWhereHas('customer', fn (Builder $customer) => $customer->whereLike('name', "%{$search}%"))))
+            ->latest()->orderByDesc('id')->paginate(10)->withQueryString();
 
         return Inertia::render('Warehouses/Index', [
-            'record' => WarehouseResource::collection(
-                Warehouse::query()->with('customer.category')
-                    ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('email', 'like', "%{$search}%");
-                    })
-                    ->when(request()->input('filter'), function ($query, $filter) {
-                        if ($filter === 'trashed') {
-                            $query->withTrashed();
-                        }
-                    })
-                    ->latest()
-                    ->paginate(10)
-                    ->withQueryString()
-            ),
-            'slideOverEdit' => true,
-            'fields' => [
-                [
-                    'name' => trans('gestlab.general.labels.warehouses.customer_id'),
-                    'value' => 'customer',
-                ],
-                [
-                    'name' => trans('gestlab.general.labels.warehouses.primary_phone'),
-                    'value' => 'primary_phone',
-                ],
-                [
-                    'name' => trans('gestlab.general.labels.warehouses.email'),
-                    'value' => 'email',
-                ],
-                [
-                    'name' => trans('gestlab.general.labels.customers.category_id'),
-                    'value' => 'customer_category',
-                ],
-                [
-                    'name' => trans('gestlab.general.labels.warehouses.focal_point'),
-                    'value' => 'focal_point',
-                ],
-                [
-                    'name' => trans('gestlab.general.labels.warehouses.focal_point_contact'),
-                    'value' => 'focal_point_contact',
-                ],
-                [
-                    'name' => trans('gestlab.general.labels.warehouses.focal_point_email'),
-                    'value' => 'focal_point_email',
-                ],
-                [
-                    'name' => trans('gestlab.general.labels.warehouses.name'),
-                    'value' => 'name',
-                ],
-                [
-                    'name' => trans('gestlab.general.labels.warehouses.address'),
-                    'value' => 'address',
-                ],
-
-            ],
+            'record' => WarehouseResource::collection($sites),
             'model' => Warehouse::MENU_NAME,
-            'abilities' => method_exists(Warehouse::class, 'getAbilities') ? collect(Warehouse::ABILITIES)->map(function ($item) {
-                return $item.'_'.Warehouse::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
-                return $item.'_'.Warehouse::MENU_NAME;
-            }),
-            'query' => request()->only(['search', 'trashed']),
+            'query' => ['search' => $search, 'filter' => $archived ? 'trashed' : null],
         ]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
+    public function create(): Response
     {
-        abort_if(! auth()->user()->can('add_warehouses'), 403, '');
+        abort_unless(auth()->user()->can('add_warehouses'), 403);
 
-        return Inertia::render('Warehouses/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(WarehouseRequest $request)
+    public function save(WarehouseRequest $request, ?int $id = null): RedirectResponse
     {
-        abort_if(! auth()->user()->can('add_warehouses'), 403, '');
+        DB::transaction(function () use ($request, $id): void {
+            $customer = Customer::query()->lockForUpdate()->findOrFail($request->validated('customer_id'));
+            $site = $id ? Warehouse::query()->lockForUpdate()->findOrFail($id) : new Warehouse;
+            if ($site->exists && (int) $site->customer_id !== $customer->id) {
+                throw ValidationException::withMessages(['customer_id' => 'Este local já pertence a outra conta. Crie um local para o novo cliente.']);
+            }
 
-        DB::transaction(function () use ($request): void {
-            $warehouse = Warehouse::create($request->validated());
+            $site->fill($request->validated());
+            if ($site->exists && $site->isDirty('email')) {
+                $site->email_verified_at = null;
+                $site->setRememberToken(null);
+            }
+            abort_unless($site->save(), 409);
         });
 
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
-            ],
+        return back()->with('toast', [
+            'title' => trans('gestlab.toasts.notification'),
+            'message' => trans($id ? 'gestlab.toasts.record_successfully_updated' : 'gestlab.toasts.record_successfully_created'),
         ]);
-
     }
 
     /**
@@ -177,67 +131,8 @@ class WarehouseController extends Controller
 
         // Find the record
         $record = Warehouse::with('customer.category')->findOrFail($id);
-        $relatedWarehouses = Warehouse::query()
-            ->where('customer_id', $record->customer_id)
-            ->latest('updated_at')
-            ->get();
 
-        // Return Inertia View with record data
-        return Inertia::render('Warehouses/Edit', [
-            // 'record' => WarehouseResource::make($record)
-            'record' => [
-                'id' => $record->id,
-                'name' => $record->name,
-                'code' => $record->code,
-                'description' => $record->description,
-                'category_id' => [
-                    'value' => $record->customer?->category?->id,
-                    'label' => $record->customer?->category?->code ?? $record->customer?->category?->name,
-                ],
-                'warehouses' => $relatedWarehouses->map(function ($item) {
-                    return [
-                        'id' => $item->id,
-                        'email' => $item->email,
-                        'invoicing_email' => $item->invoicing_email,
-                        'primary_phone' => $item->primary_phone,
-                        'alternative_phone' => $item->alternative_phone,
-                        'nif' => $item->nif,
-                        'address' => $item->address,
-                        'municipality' => $item->municipality,
-                        'province' => $item->province,
-                        'description' => $item->description,
-                        'code' => $item->code,
-                        'name' => $item->name,
-                        'focal_point' => $item->focal_point,
-                        'focal_point_email' => $item->focal_point_email,
-                        'focal_point_contact' => $item->focal_point_contact,
-                    ];
-                }),
-            ],
-        ]);
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(WarehouseRequest $request, $id)
-    {
-        abort_if(! auth()->user()->can('edit_warehouses'), 403, '');
-
-        // dd($request->all());
-
-        DB::transaction(function () use ($request, $id): void {
-
-            Warehouse::findOrFail($id)->update($request->validated());
-
-        });
-
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
-            ],
-        ]);
+        return $this->index()->with('initialRecord', WarehouseResource::make($record));
     }
 
     /**
@@ -289,49 +184,46 @@ class WarehouseController extends Controller
         ]);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy()
+    public function archive(): RedirectResponse
     {
-        abort_if(! auth()->user()->can('delete_warehouses'), 403, '');
+        $restore = request()->isMethod('patch');
+        $operator = request()->user();
+        abort_unless($operator->can($restore ? 'restore_warehouses' : 'delete_warehouses'), 403);
+        $ids = request()->validate([
+            'recordIds' => ['required', 'array', 'list', 'min:1'],
+            'recordIds.*' => ['required', 'integer', 'min:1', 'distinct'],
+        ])['recordIds'];
 
-        request()->validate([
-            'recordIds' => ['required', 'array'],
-        ]);
-        // Find and delete the record
-        foreach (Warehouse::withTrashed()->findOrFail(request('recordIds')) as $record) {
-            $record->delete();
-        }
+        DB::transaction(function () use ($ids, $restore, $operator): void {
+            $customers = Customer::query()->whereIn('id', Warehouse::withTrashed()
+                ->whereKey($ids)->select('customer_id'))->orderBy('id')->lockForUpdate()->get();
+            $sites = Warehouse::query()->when($restore, fn (Builder $query) => $query->onlyTrashed())
+                ->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+            if ($sites->count() !== count($ids) || $sites->pluck('customer_id')->diff($customers->modelKeys())->isNotEmpty()) {
+                throw ValidationException::withMessages(['recordIds' => 'A selecção mudou. Actualize a lista antes de continuar.']);
+            }
 
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
-            ],
-        ]);
-    }
+            foreach ($sites as $site) {
+                if ($restore) {
+                    abort_unless($site->restore(), 409);
 
-    /**
-     * restore the specified resource from storage.
-     */
-    public function restore()
-    {
-        abort_if(! auth()->user()->can('restore_warehouses'), 403, '');
+                    continue;
+                }
 
-        request()->validate([
-            'recordIds' => ['required', 'array'],
-        ]);
-        // Find and restore the record
-        foreach (Warehouse::withTrashed()->findOrFail(request('recordIds')) as $record) {
-            $record->restore();
-        }
+                $customer = $customers->find($site->customer_id);
+                if ((int) $customer->warehouse_id === $site->id) {
+                    if (! $operator->can('edit_customers')) {
+                        throw ValidationException::withMessages(['recordIds' => 'Peça a um gestor de clientes que altere o local principal antes de arquivar.']);
+                    }
+                    abort_unless($customer->update(['warehouse_id' => null]), 409);
+                }
+                abort_unless($site->delete(), 409);
+            }
+        });
 
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
-            ],
+        return back()->with('toast', [
+            'title' => trans('gestlab.toasts.notification'),
+            'message' => trans($restore ? 'gestlab.toasts.record_successfully_restored' : 'gestlab.toasts.record_successfully_deleted'),
         ]);
     }
 

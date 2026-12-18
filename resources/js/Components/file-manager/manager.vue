@@ -55,7 +55,7 @@
               <div class="ml-2 flex items-center space-x-4 sm:ml-6 sm:space-x-6">
                 <Menu as="div" class="relative flex-shrink-0">
                   <div>
-                    <MenuButton class="relative flex rounded-full bg-blue-900 p-1.5 text-white text-sm ffocus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-900">
+                    <MenuButton class="relative flex rounded-full bg-blue-900 p-2 text-white text-sm ffocus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-900">
                       <span class="absolute -inset-1.5" />
                       <span class="sr-only">Abrir menu do ficheiro</span>
                       <PlusIcon class="h-5 w-5" aria-hidden="true" />
@@ -76,16 +76,16 @@
   
         <!-- Main content -->
         <div class="flex flex-1 items-stretch overflow-hidden">
-          <main class="flex-1 overflow-y-auto">
+          <div class="flex-1 overflow-y-auto">
             <div class="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
               <div class="flex">
                 <h1 class="flex-1 text-2xl font-bold text-gray-900">{{ props.breadcrumbs.length }}</h1>
-                <div class="ml-6 flex items-center rounded-lg bg-gray-100 p-0.5 sm:hidden">
-                  <button type="button" class="rounded-md p-1.5 text-gray-400 hover:bg-white hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-900">
+                <div class="ml-6 flex items-center rounded-lg bg-gray-100 p-1 sm:hidden">
+                  <button type="button" class="rounded-md p-2 text-gray-400 hover:bg-white hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-900">
                     <Bars4Icon class="h-5 w-5" aria-hidden="true" />
                     <span class="sr-only">Usar vista em lista</span>
                   </button>
-                  <button type="button" class="ml-0.5 rounded-md bg-white p-1.5 text-gray-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-900">
+                  <button type="button" class="ml-1 rounded-md bg-white p-2 text-gray-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-900">
                     <Squares2X2IconMini class="h-5 w-5" aria-hidden="true" />
                     <span class="sr-only">Usar vista em grelha</span>
                   </button>
@@ -97,7 +97,7 @@
                 <div class="sm:hidden">
                   <label for="tabs" class="sr-only">Seleccionar um separador</label>
                   <!-- Use an "onChange" listener to redirect the user to the selected tab URL. -->
-                  <BaseSelect id="tabs" name="tabs" class="block w-full rounded-md border-0 py-1.5 pl-3 pr-10 text-gray-900 ring-1 ring-inset ring-gray-300 focus:border-indigo-500 focus:ring-2 focus:ring-inset focus:ring-indigo-600">
+                  <BaseSelect id="tabs" name="tabs" class="block w-full rounded-md border-0 py-2 pl-3 pr-10 text-gray-900 ring-1 ring-inset ring-gray-300 focus:border-indigo-500 focus:ring-2 focus:ring-inset focus:ring-indigo-600">
                     <option selected="">Vistos recentemente</option>
                     <option>Adicionados recentemente</option>
                     <option>Favorited</option>
@@ -108,12 +108,12 @@
                     <!-- <nav class="-mb-px flex flex-1 space-x-6 xl:space-x-8" aria-label="Tabs">
                       <a v-for="tab in tabs" :key="tab.name" :href="tab.href" :aria-current="tab.current ? 'page' : undefined" :class="[tab.current ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700', 'whitespace-nowrap border-b-2 px-1 py-4 text-sm font-medium']">{{ tab.name }}</a>
                     </nav> -->
-                    <div class="ml-6 hidden items-center rounded-lg bg-gray-100 p-0.5 sm:flex">
-                      <button type="button" class="rounded-md p-1.5 text-white hover:bg-blue-900 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
+                    <div class="ml-6 hidden items-center rounded-lg bg-gray-100 p-1 sm:flex">
+                      <button type="button" class="rounded-md p-2 text-white hover:bg-blue-900 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
                         <Bars4Icon class="h-5 w-5" aria-hidden="true" />
                         <span class="sr-only">Usar vista em lista</span>
                       </button>
-                      <button type="button" class="ml-0.5 rounded-md bg-blue-900 p-1.5 text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
+                      <button type="button" class="ml-1 rounded-md bg-blue-900 p-2 text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
                         <Squares2X2IconMini class="h-5 w-5" aria-hidden="true" />
                         <span class="sr-only">Usar vista em grelha</span>
                       </button>
@@ -174,7 +174,7 @@
 
               </section>
             </div>
-          </main>
+          </div>
         </div>
       </div>
     </div>

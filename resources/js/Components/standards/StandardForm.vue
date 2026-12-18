@@ -13,7 +13,7 @@ defineProps({
   <div class="divide-y divide-[var(--ds-border)]">
     <section class="px-5 py-5 sm:px-6">
       <div class="mb-5 flex items-start gap-3">
-        <BookOpenIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+        <BookOpenIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
         <div>
           <p class="ds-kicker">Identificação normativa</p>
           <h2 class="ds-heading mt-1 text-base">Código de referência</h2>
@@ -42,7 +42,7 @@ defineProps({
 
     <section class="px-5 py-5 sm:px-6">
       <div class="mb-5 flex items-start gap-3">
-        <DocumentTextIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+        <DocumentTextIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
         <div>
           <p class="ds-kicker">Contexto</p>
           <h2 class="ds-heading mt-1 text-base">Descrição e aplicabilidade</h2>

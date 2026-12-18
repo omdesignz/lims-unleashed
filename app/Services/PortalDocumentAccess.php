@@ -59,7 +59,7 @@ class PortalDocumentAccess
     public function releasedCertificates(Warehouse $site): Builder
     {
         return $this->query(QualityCertificate::class, $site)
-            ->whereNotNull('validated_at')
+            ->released()
             ->whereHas('lab_code', fn (Builder $code): Builder => $code
                 ->whereColumn('lab_codes.collection_id', 'quality_certificates.collection_id'))
             ->whereHas('collection', fn (Builder $collection): Builder => $collection

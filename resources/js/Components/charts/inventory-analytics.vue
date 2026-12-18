@@ -2,7 +2,7 @@
   <div class="space-y-8">
     <div>
       <form class="pl-filter" role="search" aria-label="Âmbito da análise" @submit.prevent>
-        <label for="analytics-period" class="pl-filter-prompt">Filtro://</label>
+        <label for="analytics-period" class="pl-filter-prompt">Período</label>
         <div class="w-48">
           <BaseSelect id="analytics-period" v-model="filters.dateRange" aria-label="Período analítico">
             <option value="7d">Últimos 7 dias</option>
@@ -40,7 +40,7 @@
           <dt>{{ card.label }}</dt>
           <dd>
             <span class="pl-num font-medium" :class="{ 'text-[var(--pl-bad)]': card.bad }">{{ card.value }}</span>
-            <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ card.detail }}</span>
+            <span class="block text-xs text-[var(--pl-muted)]">{{ card.detail }}</span>
           </dd>
         </div>
       </dl>
@@ -146,7 +146,7 @@
           <h2 id="analytics-history" class="pl-k">Histórico de consumo</h2>
           <span class="pl-k pl-faint">{{ consumptionHistory.length }} eventos</span>
         </div>
-        <div v-if="consumptionHistory.length" class="overflow-x-auto">
+        <div v-if="consumptionHistory.length" class="overflow-x-auto" role="group" aria-labelledby="analytics-history" tabindex="0">
           <DataTable>
             <thead>
               <tr>
@@ -164,8 +164,8 @@
                 <td class="pl-num whitespace-nowrap">{{ formatDate(event.date) }}</td>
                 <td>
                   <span class="font-medium">{{ event.reagent_name || 'Reagente não identificado' }}</span>
-                  <span class="pl-num block text-[12px] text-[var(--pl-muted)]">{{ event.item?.code || 'Sem código' }}</span>
-                  <span class="block max-w-xs text-[12.5px] text-[var(--pl-muted)]">{{ event.remarks || 'Sem observações.' }}</span>
+                  <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ event.item?.code || 'Sem código' }}</span>
+                  <span class="block max-w-xs text-xs text-[var(--pl-muted)]">{{ event.remarks || 'Sem observações.' }}</span>
                 </td>
                 <td>{{ event.warehouse?.name || 'N/D' }}</td>
                 <td class="pl-num text-right">{{ formatNumber(event.quantity_used) }}</td>
@@ -173,13 +173,13 @@
                 <td class="min-w-44">
                   <div class="flex items-center justify-between gap-3">
                     <StatusChip :tone="stockTone(event)">{{ stockLabel(event) }}</StatusChip>
-                    <span class="pl-num text-[12px] text-[var(--pl-muted)]">{{ formatNumber(event.current_stock) }} / {{ formatNumber(Number(event.min_level || 0) * 2) }}</span>
+                    <span class="pl-num text-xs text-[var(--pl-muted)]">{{ formatNumber(event.current_stock) }} / {{ formatNumber(Number(event.min_level || 0) * 2) }}</span>
                   </div>
                   <div class="pl-bar mt-2"><i :class="{ 'pl-bar-late': stockTone(event) !== 'ok' }" :style="{ width: `${stockPercentage(event)}%` }"></i></div>
                 </td>
                 <td class="whitespace-nowrap text-right">
                   <span class="pl-num block" :class="coverageTone(event)">{{ coverageLabel(event) }}</span>
-                  <span class="block text-[12px] text-[var(--pl-muted)]">{{ event.predicted_out_date ? `até ${formatDate(event.predicted_out_date)}` : 'sem previsão' }}</span>
+                  <span class="block text-xs text-[var(--pl-muted)]">{{ event.predicted_out_date ? `até ${formatDate(event.predicted_out_date)}` : 'sem previsão' }}</span>
                 </td>
               </tr>
             </tbody>
@@ -201,9 +201,9 @@
             <li v-for="(risk, index) in depletionRisks" :key="`${risk.id}-${index}`" class="pl-row">
               <span class="min-w-0">
                 <span class="block truncate font-medium">{{ risk.reagent_name || 'Reagente' }}</span>
-                <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ risk.warehouse?.name || 'Sem armazém' }}</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ risk.warehouse?.name || 'Sem armazém' }}</span>
               </span>
-              <span class="pl-num text-[12.5px]" :class="coverageTone(risk)">{{ coverageLabel(risk) }}</span>
+              <span class="pl-num text-xs" :class="coverageTone(risk)">{{ coverageLabel(risk) }}</span>
             </li>
           </ol>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem risco calculável no período.</p>
@@ -217,10 +217,10 @@
           <ol v-if="topReagents.length">
             <li v-for="(reagent, index) in topReagents.slice(0, 7)" :key="reagent.id || index" class="pl-row">
               <span class="flex min-w-0 items-center gap-3">
-                <span class="pl-num pl-faint w-5 shrink-0 text-[12px]">{{ String(index + 1).padStart(2, '0') }}</span>
+                <span class="pl-num pl-faint w-5 shrink-0 text-xs">{{ String(index + 1).padStart(2, '0') }}</span>
                 <span class="truncate font-medium">{{ reagent.name || 'Sem nome' }}</span>
               </span>
-              <span class="pl-num text-[12.5px]">{{ formatNumber(reagent.consumption) }}</span>
+              <span class="pl-num text-xs">{{ formatNumber(reagent.consumption) }}</span>
             </li>
           </ol>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem dados por reagente.</p>
@@ -263,7 +263,7 @@ import PlanoChart from '@/Components/plano/PlanoChart.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
-import { debounce } from 'lodash'
+import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'

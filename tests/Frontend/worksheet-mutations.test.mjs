@@ -93,10 +93,9 @@ test('archive restore uses POST, frozen identifiers, permission and processing g
 function inputComponent() {
   const { descriptor } = parse(read('Components/base/BaseInput.vue'));
   const code = compileScript(descriptor, { id: 'worksheet-input', inlineTemplate: true }).content
-    .replace(/import DateTimePicker[^\n]+\n/, '')
     .replace(/import \{([^}]+)\} from ['"]vue['"];?/g, (_, imports) => `const {${imports.replace(/\bas\b/g, ':')}} = Vue;`)
     .replace('export default', 'return');
-  return new Function('Vue', 'DateTimePicker', code)(Vue, { render: () => null });
+  return new Function('Vue', code)(Vue);
 }
 
 // The Plano page header, reduced to what the page hands it: title, sentence and slots.
@@ -136,6 +135,7 @@ async function renderEditor({ editable = false, processing = false, errors = {},
     };
   const app = Vue.createSSRApp(component, { can_edit: editable, worksheet });
   app.component('BaseInput', inputComponent());
+  app.component('DateTimePicker', { render: () => Vue.h('input', { type: 'date' }) });
   app.config.globalProperties.route = (name) => name;
   app.component('DataTable', { setup: (_, { slots }) => () => Vue.h('table', slots.default?.()) });
   return { html: await renderToString(app), form, worksheet };
@@ -202,6 +202,7 @@ async function renderIndex({ canRestore = true, processing = false, errors = {},
     worksheets: empty ? [] : [{ id: 7, name: 'Folha arquivada', deleted_at: '2026-09-28', worksheets: { sheets: [] } }],
   });
   app.component('BaseInput', inputComponent());
+  app.component('DateTimePicker', { render: () => Vue.h('input', { type: 'date' }) });
   app.component('DataTable', { setup: (_, { slots }) => () => Vue.h('table', slots.default?.()) });
   app.config.globalProperties.route = route;
   return renderToString(app);

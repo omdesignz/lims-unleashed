@@ -1,69 +1,46 @@
 import "./bootstrap";
 import "../css/app.css";
-import { createApp, h } from "vue";
+import { createApp, defineAsyncComponent, h } from "vue";
 import { createPinia } from 'pinia'
-import shortkey from 'vue-shortkey'
-import Toast from 'vue-toastification'
-import 'vue-toastification/dist/index.css'
 import { resolvePageComponent } from "laravel-vite-plugin/inertia-helpers";
 import { route, ZiggyVue } from 'ziggy-js'
-import Layout from "./Shared/Layouts/Layout.vue";
-import DateTimePicker from "./Components/base/DateTimePicker.vue";
 import BaseSelect from "./Components/base/BaseSelect.vue";
 import BaseInput from "./Components/base/BaseInput.vue";
 import CheckboxInput from "./Components/base/CheckboxInput.vue";
-import ColorInput from "./Components/base/ColorInput.vue";
 import FileInput from "./Components/base/FileInput.vue";
 import RadioInput from "./Components/base/RadioInput.vue";
 import RangeInput from "./Components/base/RangeInput.vue";
 import DataTable from "./Components/tables/DataTable.vue";
 import { createInertiaApp, Link, Head, router } from "@inertiajs/vue3";
-import { usePopstate } from "./Composables/usePopstate";
-import Vue3ColorPicker from "vue3-colorpicker";
-import "vue3-colorpicker/style.css";
-import { MotionPlugin } from "@vueuse/motion";
 import { i18nVue } from "laravel-vue-i18n";
-import { register } from "swiper/element/bundle";
 
 const appName =
   window.document.getElementsByTagName("title")[0]?.innerText || "Espaço laboratorial";
 
-register();
-
 import.meta.glob(["../images/**", "../fonts/**"]);
+
+const pages = import.meta.glob("./Pages/**/*.vue");
 
 createInertiaApp({
   title: (title) => `${title} - ${appName}`,
-  progress: {
-    // The delay after which the progress bar will appear, in milliseconds...
-    delay: 250,
-
-    // The color of the progress bar...
-    color: '#29d',
-
-    // Whether to include the default NProgress styles...
-    includeCSS: true,
-
-    // Whether the NProgress spinner will be shown...
-    showSpinner: true,
-  },
+  progress: false,
   resolve: (name) => {
     if (!name || typeof name !== 'string') {
       console.error('Inertia tried to resolve an invalid page component.', name);
 
       return resolvePageComponent(
         './Pages/Error.vue',
-        import.meta.glob('./Pages/**/*.vue'),
+        pages,
       );
     }
 
     return resolvePageComponent(
       `./Pages/${name}.vue`,
-      import.meta.glob("./Pages/**/*.vue"),
+      pages,
     )
-      .then((module) => {
+      .then(async (module) => {
         if (!Object.prototype.hasOwnProperty.call(module.default, 'layout')) {
-          module.default.layout = Layout;
+          module.default.layout = (await import('./Shared/Layouts/Layout.vue')).default;
         }
 
         return module;
@@ -73,33 +50,41 @@ createInertiaApp({
 
         return resolvePageComponent(
           './Pages/Error.vue',
-          import.meta.glob('./Pages/**/*.vue'),
+          pages,
         );
       });
   },
-  setup({ el, App, props, plugin }) {
-    const ziggyConfig = props.initialPage.props?.ziggy
-      ? {
-          ...props.initialPage.props.ziggy,
-          location: new URL(props.initialPage.props.ziggy.location),
-        }
-      : undefined;
+  async setup({ el, App, props, plugin }) {
+    const ziggyConfig = props.initialPage.props.ziggy
+    window.Ziggy = ziggyConfig
+    window.route = route
 
-    const routeWithConfig = (name, params, absolute, config) => route(
-      name,
-      params,
-      absolute,
-      config ?? ziggyConfig,
-    );
-
-    if (typeof window !== 'undefined') {
-      window.route = routeWithConfig;
-      window.Ziggy = ziggyConfig;
-    }
-
-    // The laboratory's colours arrive with the first page; after a visit that
-    // changes them (saving Settings), bring the stylesheet in step without a reload.
     if (typeof document !== 'undefined') {
+      const pending = new Set()
+      const progress = document.createElement('progress')
+      progress.className = 'pl-navigation-progress'
+      progress.setAttribute('aria-label', 'A carregar a página')
+      progress.max = 100
+      let showProgress
+
+      router.on('start', ({ detail: { visit } }) => {
+        if (!visit.showProgress) return
+        pending.add(visit)
+        if (pending.size === 1) showProgress = setTimeout(() => document.body.append(progress), 250)
+      })
+      router.on('progress', ({ detail }) => {
+        if (pending.size === 1 && Number.isFinite(detail.progress?.percentage)) {
+          progress.value = detail.progress.percentage
+        }
+      })
+      router.on('finish', ({ detail: { visit } }) => {
+        if (!pending.delete(visit)) return
+        progress.removeAttribute('value')
+        if (pending.size) return
+        clearTimeout(showProgress)
+        progress.remove()
+      })
+
       router.on('success', (event) => {
         const brandTheme = document.getElementById('brand-theme')
         const brandCss = event.detail.page.props?.settings?.brand_css
@@ -110,54 +95,43 @@ createInertiaApp({
       })
     }
 
-    createApp({ render: () => h(App, props) })
+    const app = createApp({ render: () => h(App, props) })
       .use(plugin)
       .use(ZiggyVue, ziggyConfig)
-      .use(i18nVue, {
+
+    const translations = import.meta.glob("../../lang/*.json");
+    await new Promise((ready) => {
+      app.use(i18nVue, {
         lang: props.initialPage.props?.language ?? "pt",
         fallbackLang: "pt",
-        resolve: async (lang) => {
-          const langs = import.meta.glob("../../lang/*.json");
-          return await langs[`../../lang/${lang}.json`]();
+        resolve: async (lang) => translations[`../../lang/${lang}.json`]?.() ?? {},
+        onLoad: (locale) => {
+          if (locale === "pt") document.documentElement.lang = "pt-AO"
+          ready()
         },
       })
-      .use(MotionPlugin)
-      .use(Vue3ColorPicker)
-      .use(shortkey)
-      .use(Toast, {
-        position: 'top-right',
-        timeout: 3000,
-        closeOnClick: true,
-        pauseOnFocusLoss: true,
-        pauseOnHover: true,
-        draggable: true,
-        draggablePercent: 0.6,
-        showCloseButtonOnHover: false,
-        hideProgressBar: true,
-        closeButton: 'button',
-        icon: true,
-        rtl: false
-      })
+    })
+
+    app
       .use(createPinia())
       .component("Link", Link)
       .component("Head", Head)
-      .component("DateTimePicker", DateTimePicker)
+      .component("DateTimePicker", defineAsyncComponent({
+        loader: () => import('./Components/base/DateTimePicker.vue'),
+        delay: 0,
+        loadingComponent: ({ label }) => h('div', { class: 'ds-field-group', 'aria-busy': true }, [
+          label && h('span', { class: 'ds-field-label' }, label),
+          h('span', { class: 'ds-field ds-skeleton', 'aria-hidden': true }),
+        ]),
+      }))
       .component("BaseSelect", BaseSelect)
       .component("BaseInput", BaseInput)
       .component("CheckboxInput", CheckboxInput)
-      .component("ColorInput", ColorInput)
+      .component("ColorInput", defineAsyncComponent(() => import('./Components/base/ColorInput.vue')))
       .component("FileInput", FileInput)
       .component("RadioInput", RadioInput)
       .component("RangeInput", RangeInput)
       .component("DataTable", DataTable)
-      .mixin({
-        methods: {
-          route(name, params, absolute, config) {
-            return routeWithConfig(name, params, absolute, config ?? this.$page.props.ziggy);
-          },
-        },
-      })
-      .use(usePopstate)
       .mount(el);
   },
 });

@@ -27,7 +27,7 @@ test('rating submit uses server-issued route parameters and prevents repeat or e
   assert.equal(calls.length, 1);
 });
 
-test('invitation issue and revocation are guarded POSTs with retained errors', () => {
+test('invitation issue and revocation are guarded POSTs with retained errors', async () => {
   const calls = [];
   let reset = 0;
   const form = { processing: false, post: (...args) => { calls.push(args); form.processing = true; }, reset: () => reset++ };
@@ -41,13 +41,13 @@ test('invitation issue and revocation are guarded POSTs with retained errors', (
   assert.equal(reset, 1);
   assert.equal(calls[0][1].preserveState, 'errors');
 
-  const revoke = new Function('revokeForm', 'window', 'route', 'invitation', body(indexSource, 'revokeInvitation'));
+  const revoke = new Function('revokeForm', 'confirm', 'route', 'invitation', `return (async () => {${body(indexSource, 'revokeInvitation')}})()`);
   form.processing = false;
   const route = (name, parameters) => ({ name, parameters });
-  revoke(form, { confirm: () => false }, route, { invitation: 'local-uuid' });
+  await revoke(form, async () => false, route, { invitation: 'local-uuid' });
   assert.equal(calls.length, 1);
-  revoke(form, { confirm: () => true }, route, { invitation: 'local-uuid' });
-  revoke(form, { confirm: () => true }, route, { invitation: 'local-uuid' });
+  await revoke(form, async () => true, route, { invitation: 'local-uuid' });
+  await revoke(form, async () => true, route, { invitation: 'local-uuid' });
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[1][0], { name: 'ratings.invitations.revoke', parameters: { invitation: 'local-uuid' } });
 });
@@ -60,7 +60,7 @@ test('rating form renders owner, score selection, associated errors, and locked 
   for (const processing of [false, true]) {
     const app = Vue.createSSRApp({
       setup: () => ({
-        commercialDocumentThemeClasses: [], laboratoryName: 'Owning lab', rateableLabel: 'Survey', ratingRequest: { status: 'pending' },
+        laboratoryName: 'Owning lab', rateableLabel: 'Survey', ratingRequest: { status: 'pending' },
         criteria: [{ id: 7, name: 'Communication', description: 'Clear information' }],
         form: { processing, criteria: { 7: 5 }, review: '', errors: { 'criteria.7': 'Choose a score', review: 'Review too long' } },
         submit: () => {}, route: (name) => `/${name}`, returnRoute: 'portal.home', trans: (key) => key,
@@ -111,6 +111,11 @@ test('modified rating pages and portal navigation compile', () => {
     const { descriptor, errors } = parse(read(name), { filename: name });
     assert.deepEqual(errors, []);
     const script = compileScript(descriptor, { id: name });
+    if (name === 'RateForm') {
+      assert.ok(script.bindings.trans, 'the rating form must supply the translator used in its template');
+      assert.match(script.content, /layout: .*storeRoute === 'portal.rating.store' \? PortalLayout : Layout/);
+      assert.doesNotMatch(descriptor.template.content, /gradient|text-slate|bg-slate/);
+    }
     const template = compileTemplate({ id: name, filename: name, source: descriptor.template.content, compilerOptions: { bindingMetadata: script.bindings } });
     assert.deepEqual(template.errors, [], name);
   }

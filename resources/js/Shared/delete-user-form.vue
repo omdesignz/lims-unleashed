@@ -38,7 +38,7 @@ function closeModal() {
   <div class="rounded-lg border border-rose-200 bg-rose-50/70 px-4 py-4 dark:border-rose-400/20 dark:bg-rose-500/10">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex min-w-0 items-start gap-3">
-        <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-300" />
+        <ExclamationTriangleIcon class="mt-1 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-300" />
         <div>
           <p class="text-sm font-bold text-rose-900 dark:text-rose-100">Eliminação permanente</p>
           <p class="mt-1 text-sm leading-6 text-rose-800 dark:text-rose-200">
@@ -65,7 +65,7 @@ function closeModal() {
 
       <template #content>
         <div class="flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-rose-900 dark:border-rose-400/20 dark:bg-rose-500/10 dark:text-rose-100">
-          <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 shrink-0" />
+          <ExclamationTriangleIcon class="mt-1 h-5 w-5 shrink-0" />
           <p class="text-sm font-semibold">Esta operação é permanente. Confirme a sua palavra-passe para continuar.</p>
         </div>
         <label class="ds-field-group mt-5">

@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Http\Requests\StoreAdminNotificationRequest;
+use App\Jobs\QueueLaboratoryAnnouncement;
 use App\Models\BroadcastNotification;
 use App\Models\User;
 use App\Models\VAPLab;
@@ -12,6 +13,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -61,16 +63,19 @@ class IssueLaboratoryNotification
                 throw ValidationException::withMessages(['recipients' => 'Os destinatários mudaram durante a emissão. Reveja a selecção.']);
             }
 
-            DB::afterCommit(function () use ($persisted, $intent, $recipientIds, $userId, $labId, &$dispatchFailed): void {
+            $deliveryIds = [];
+            foreach ($recipientIds as $recipientId) {
+                $deliveryIds[$recipientId] = (string) Str::uuid();
+            }
+            if (config('queue.default') === 'redis') {
+                QueueLaboratoryAnnouncement::dispatch($persisted->id, $intent, $deliveryIds);
+
+                return $persisted;
+            }
+
+            DB::afterCommit(function () use ($persisted, $intent, $deliveryIds, &$dispatchFailed): void {
                 try {
-                    $sender = $this->sender($userId, $labId);
-                    $current = $persisted->fresh();
-                    abort_unless($current && $current->only(array_keys($intent)) === $intent, 409);
-                    foreach ($this->ownership->eligibleUsers($labId)->whereKey($recipientIds)->orderBy('id')->get() as $recipient) {
-                        $recipient->notify(new GlobalNotification(
-                            $intent['title'], $intent['message'], $sender, $intent['type'], $intent['priority'], labId: $labId,
-                        ));
-                    }
+                    $this->deliver($persisted->id, $intent, $deliveryIds);
                 } catch (Throwable $exception) {
                     $dispatchFailed = true;
                     report($exception);
@@ -81,6 +86,25 @@ class IssueLaboratoryNotification
         }, 3);
 
         return ['notification' => $notification, 'dispatch_failed' => $dispatchFailed];
+    }
+
+    /**
+     * @param  array<string, mixed>  $intent
+     * @param  array<int, string>  $deliveryIds  Notification UUIDs keyed by recipient ID
+     */
+    public function deliver(int $announcementId, array $intent, array $deliveryIds): void
+    {
+        $labId = $intent['lab_id'];
+        $sender = $this->sender($intent['sender_id'], $labId);
+        $current = BroadcastNotification::query()->find($announcementId);
+        abort_unless($current && $current->only(array_keys($intent)) === $intent, 409);
+        foreach ($this->ownership->eligibleUsers($labId)->whereKey(array_keys($deliveryIds))->orderBy('id')->get() as $recipient) {
+            $notification = new GlobalNotification(
+                $intent['title'], $intent['message'], $sender, $intent['type'], $intent['priority'], labId: $labId,
+            );
+            $notification->id = $deliveryIds[$recipient->id];
+            $recipient->notify($notification);
+        }
     }
 
     private function sender(int $userId, int $labId): User

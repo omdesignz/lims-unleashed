@@ -21,6 +21,7 @@
     <env name="DB_PASSWORD" value="" force="true"/>
     <env name="DATABASE_URL" value="" force="true"/>
     <env name="CACHE_STORE" value="array" force="true"/>
+    <env name="BROADCAST_DRIVER" value="log" force="true"/>
     <env name="MAIL_MAILER" value="array"/>
     <env name="QUEUE_CONNECTION" value="sync"/>
     <env name="SESSION_DRIVER" value="array"/>

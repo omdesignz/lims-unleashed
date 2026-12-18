@@ -159,7 +159,7 @@ class InventoryReceivingConcurrencyTest extends IsolatedPostgresTestCase
         $pid = $connection->selectOne('select pg_backend_pid() as pid')->pid;
         $connection->beforeExecuting(function (string $query) use ($argv, $pid): void {
             if (str_contains($query, 'from "labs"') && str_contains($query, 'for update')) {
-                file_put_contents($argv[5].'/boundary-'.$argv[6], (string) $pid);
+                Tests\IsolatedPostgresTestCase::signalLockBoundary($argv[5].'/boundary-'.$argv[6], $pid);
             }
         });
         try {
@@ -191,17 +191,7 @@ class InventoryReceivingConcurrencyTest extends IsolatedPostgresTestCase
                 usleep(10000);
             }
             $this->assertCount(count($payloads), glob($barrier.'/boundary-*') ?: [], collect($processes)->map(fn (Process $process): string => $process->getErrorOutput().$process->getOutput())->implode(' | '));
-            $workerIds = array_map(fn (string $path): int => (int) file_get_contents($path), glob($barrier.'/boundary-*') ?: []);
-            $deadline = microtime(true) + 15;
-            do {
-                DB::select('select pg_stat_clear_snapshot()');
-                $waiting = DB::table('pg_stat_activity')->whereIn('pid', $workerIds)->where('wait_event_type', 'Lock')->pluck('pid')->all();
-                if (count($waiting) === count($payloads)) {
-                    break;
-                }
-                usleep(10000);
-            } while (microtime(true) < $deadline);
-            $this->assertCount(count($payloads), $waiting, 'Every receipt must actually wait on the held PostgreSQL laboratory boundary lock.');
+            $this->assertWorkersBlocked(glob($barrier.'/boundary-*') ?: [], microtime(true) + 15, 'Every receipt must actually wait on the held PostgreSQL laboratory boundary lock.');
             $beforeRelease?->__invoke();
             DB::commit();
             $results = [];

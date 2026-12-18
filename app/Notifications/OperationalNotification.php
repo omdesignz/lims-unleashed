@@ -9,6 +9,7 @@ use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\ProposalNotificationOwnership;
 use App\Services\RatingLaboratoryAccess;
 use App\Services\SharedDocumentDeliveryAccess;
+use App\Support\LiveNotificationWindow;
 use App\Support\WhiteLabelMessageDefaults;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -19,7 +20,7 @@ use Illuminate\Notifications\Notification;
 
 class OperationalNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, QueuesInboxDelivery;
 
     public bool $deleteWhenMissingModels = true;
 
@@ -35,7 +36,7 @@ class OperationalNotification extends Notification implements ShouldQueue
     /**
      * @return array<int, string>
      */
-    public function via(object $notifiable): array
+    public function deliveryChannels(object $notifiable): array
     {
         $channels = $this->payload['channels'] ?? ['database', 'broadcast'];
 
@@ -134,7 +135,15 @@ class OperationalNotification extends Notification implements ShouldQueue
 
     public function toBroadcast(object $notifiable): BroadcastMessage
     {
-        return (new BroadcastMessage($this->databasePayload()))->onQueue('broadcasts');
+        return $this->queueBroadcast($notifiable);
+    }
+
+    public function afterSending(object $notifiable, string $channel, mixed $response): void
+    {
+        if ($notifiable instanceof User && in_array($channel, ['broadcast', LaboratoryBroadcastChannel::class], true)
+            && ! in_array('database', $this->payload['channels'] ?? ['database'], true)) {
+            app(LiveNotificationWindow::class)->remember($notifiable, $this);
+        }
     }
 
     /**
@@ -150,8 +159,13 @@ class OperationalNotification extends Notification implements ShouldQueue
      */
     private function databasePayload(): array
     {
+        $channels = $this->payload['channels'] ?? ['database', 'broadcast'];
+
         return collect($this->payload)->only([
             'key', 'category', 'priority', 'title', 'message', 'action_label', 'action_url', 'sender_id', 'sender_name', 'context',
-        ])->all();
+        ])->all() + [
+            'realtime' => in_array('broadcast', $channels, true),
+            'stored' => in_array('database', $channels, true),
+        ];
     }
 }

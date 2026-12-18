@@ -1,5 +1,5 @@
 <script setup>
-import ComboboxEnhanced from '@/Components/combobox-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 import ToggleField from '@/Components/base/ToggleField.vue'
 import { Calculator as CalculatorIcon, CircleCheck as CheckCircleIcon, CircleDollarSign as CurrencyDollarIcon, BadgePercent as ReceiptPercentIcon } from '@lucide/vue'
 import { computed } from 'vue'
@@ -58,11 +58,11 @@ function onExemptionSelect(selectedExemption) {
           </div>
 
           <div v-if="form.charge_tax" class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
-            <div class="ds-field-group"><label class="ds-field-label">Tipo de imposto <span class="ds-field-required">*</span></label><ComboboxEnhanced v-model="form.tax_id" :load-options="loadTaxTypes" :has-error="Boolean(form.errors.tax_id)" placeholder="Seleccione o imposto" @update:model-value="onTaxTypeSelect" /><p v-if="form.errors.tax_id" class="ds-field-error">{{ form.errors.tax_id }}</p></div>
+            <div class="ds-field-group"><label class="ds-field-label">Tipo de imposto <span class="ds-field-required">*</span></label><Combobox v-model="form.tax_id" :load-options="loadTaxTypes" :has-error="Boolean(form.errors.tax_id)" placeholder="Seleccione o imposto" @update:model-value="onTaxTypeSelect" /><p v-if="form.errors.tax_id" class="ds-field-error">{{ form.errors.tax_id }}</p></div>
             <div class="ds-field-group"><label for="paid-service-tax" class="ds-field-label">Taxa (%)</label><BaseInput id="paid-service-tax" v-model="form.tax_percentage" type="number" min="0" step="0.01" readonly class="ds-field cursor-not-allowed bg-[var(--ds-panel-muted)] text-right tabular-nums" /></div>
           </div>
 
-          <div v-else class="ds-field-group"><label class="ds-field-label">Fundamento de isencao <span class="ds-field-required">*</span></label><ComboboxEnhanced v-model="form.exemption_id" :load-options="loadExemptions" :has-error="Boolean(form.errors.exemption_id)" placeholder="Seleccione o fundamento legal" @update:model-value="onExemptionSelect" /><p v-if="form.errors.exemption_id" class="ds-field-error">{{ form.errors.exemption_id }}</p><p v-if="form.errors.exemption_code" class="ds-field-error">{{ form.errors.exemption_code }}</p></div>
+          <div v-else class="ds-field-group"><label class="ds-field-label">Fundamento de isencao <span class="ds-field-required">*</span></label><Combobox v-model="form.exemption_id" :load-options="loadExemptions" :has-error="Boolean(form.errors.exemption_id)" placeholder="Seleccione o fundamento legal" @update:model-value="onExemptionSelect" /><p v-if="form.errors.exemption_id" class="ds-field-error">{{ form.errors.exemption_id }}</p><p v-if="form.errors.exemption_code" class="ds-field-error">{{ form.errors.exemption_code }}</p></div>
         </div>
       </section>
     </div>

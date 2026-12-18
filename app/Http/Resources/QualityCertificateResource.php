@@ -37,6 +37,7 @@ class QualityCertificateResource extends JsonResource
             'lab_code' => LabCodeResource::make($this->whenLoaded('lab_code'))?->code ?? null,
             'obs' => $this->obs,
             'status' => $this->status,
+            'withdrawn' => $this->relationLoaded('currentRevision') && $this->currentRevision?->change_type === 'WITHDRAWN',
             'deleted' => $this->deleted_at ? true : false,
             'validated_by_user' => UserResource::make($this->whenLoaded('validated_by_user'))?->name ?? null,
             'validated_by_id' => $this->validated_by_id,

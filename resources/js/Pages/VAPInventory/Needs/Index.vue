@@ -22,7 +22,7 @@
             <StatusChip :tone="urgencyTone(need)">{{ queueUrgencyLabel(need) }}</StatusChip>
             <StatusChip :tone="readinessTone(need.supplier_readiness)">{{ readinessLabel(need.supplier_readiness) }}</StatusChip>
           </span>
-          <span class="text-[12.5px] text-[var(--pl-muted)]">
+          <span class="text-xs text-[var(--pl-muted)]">
             {{ need.items_count }} {{ need.items_count === 1 ? 'item' : 'itens' }} · até {{ formatDate(need.needed_by_date) }} · {{ need.requested_by?.name || 'Solicitante por identificar' }}<template v-if="supplierSummaryText(need)"> · {{ supplierSummaryText(need) }}</template>
           </span>
         </span>
@@ -31,7 +31,7 @@
     </section>
 
     <form class="pl-filter" role="search" @submit.prevent="applyFilters">
-      <label for="needs-search" class="pl-filter-prompt">Filtro://</label>
+      <label for="needs-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
       <BaseInput id="needs-search" v-model="localFilters.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="referência, laboratório ou justificação" />
       <div class="w-56">
         <BaseSelect v-model="localFilters.department_id" aria-label="Departamento" @update:model-value="applyFilters">
@@ -59,15 +59,15 @@
           <tr v-for="need in needs.data" :key="need.id">
             <td class="!whitespace-normal">
               <Link :href="route('vap-inventory.needs.show', need.id)" class="pl-num font-medium hover:text-[var(--pl-accent-text)]">{{ need.reference }}</Link>
-              <span class="block max-w-72 truncate text-[12.5px] text-[var(--pl-muted)]">{{ need.justification || 'Sem justificação adicional.' }}</span>
+              <span class="block max-w-72 truncate text-xs text-[var(--pl-muted)]">{{ need.justification || 'Sem justificação adicional.' }}</span>
             </td>
             <td>
               {{ need.department?.name || 'Departamento por definir' }}
-              <span class="block text-[12.5px] text-[var(--pl-muted)]">{{ need.lab?.name || 'Laboratório não definido' }} · {{ need.items_count }} {{ need.items_count === 1 ? 'item' : 'itens' }}</span>
+              <span class="block text-xs text-[var(--pl-muted)]">{{ need.lab?.name || 'Laboratório não definido' }} · {{ need.items_count }} {{ need.items_count === 1 ? 'item' : 'itens' }}</span>
             </td>
             <td>
               <StatusChip :tone="statusTone(need.status)">{{ formatStatus(need.status) }}</StatusChip>
-              <span v-if="need.inventory_order" class="pl-num block pt-1 text-[12px] text-[var(--pl-muted)]">{{ need.inventory_order.reference || `Pedido #${need.inventory_order.id}` }}</span>
+              <span v-if="need.inventory_order" class="pl-num block pt-1 text-xs text-[var(--pl-muted)]">{{ need.inventory_order.reference || `Pedido #${need.inventory_order.id}` }}</span>
             </td>
             <td>{{ need.requested_by?.name || '—' }}</td>
             <td class="pl-num text-right">{{ formatDate(need.needed_by_date) }}</td>
@@ -94,6 +94,7 @@
 </template>
 
 <script setup>
+import { Search } from '@lucide/vue'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import Pagination from '@/Components/pagination.vue'
@@ -123,6 +124,11 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
+  // How many people approve a need in this laboratory: with 2, a review comes first.
+  approvalSteps: {
+    type: Number,
+    default: 1,
+  },
 })
 
 const localFilters = reactive({
@@ -135,7 +141,8 @@ const statusCount = (status) => Number(props.stats?.by_status?.[status] ?? 0)
 
 const cells = computed(() => [
   { key: '', label: 'Todas', value: props.stats?.total ?? 0 },
-  { key: 'submitted', label: 'Por aprovar', value: statusCount('submitted'), tone: statusCount('submitted') ? 'bad' : undefined },
+  { key: 'submitted', label: props.approvalSteps === 2 ? 'Por rever' : 'Por aprovar', value: statusCount('submitted'), tone: statusCount('submitted') ? 'bad' : undefined },
+  ...(props.approvalSteps === 2 || statusCount('reviewed') ? [{ key: 'reviewed', label: 'Aprovação final', value: statusCount('reviewed'), tone: statusCount('reviewed') ? 'bad' : undefined }] : []),
   { key: 'approved', label: 'Aprovadas', value: statusCount('approved') },
   { key: 'ordered', label: 'Em pedido', value: statusCount('ordered') },
   { key: 'rejected', label: 'Rejeitadas', value: statusCount('rejected') },
@@ -172,7 +179,8 @@ const resetFilters = () => {
 
 const formatStatus = (status) => ({
   draft: 'Rascunho',
-  submitted: 'Por aprovar',
+  submitted: props.approvalSteps === 2 ? 'Por rever' : 'Por aprovar',
+  reviewed: 'Aprovação final',
   approved: 'Aprovada',
   rejected: 'Rejeitada',
   ordered: 'Em pedido',
@@ -182,6 +190,7 @@ const formatStatus = (status) => ({
 
 const statusTone = (status) => ({
   submitted: 'wait',
+  reviewed: 'wait',
   approved: 'ok',
   rejected: 'bad',
   ordered: 'run',

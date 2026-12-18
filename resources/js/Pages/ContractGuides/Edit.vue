@@ -1,4 +1,5 @@
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import ContractGuideForm from "@/Pages/ContractGuides/ContractGuideForm.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import Layout from "@/Shared/Layouts/Layout.vue";
@@ -12,7 +13,7 @@ const props = defineProps({
 const guide = props.record?.data ?? props.record;
 
 function normalizedDate(value) {
-  return value ? String(value).slice(0, 10) : null;
+  return laboratoryDate(value) || null;
 }
 
 const form = useForm("ContractGuideEdit", {

@@ -22,6 +22,8 @@ import { computed, ref } from "vue";
 defineOptions({ layout: Layout });
 
 const props = defineProps({
+  openCreate: Boolean,
+  initialRecord: Object,
   record: { type: Object, default: () => ({ data: [], meta: {} }) },
   fields: { type: Array, default: () => [] },
   model: String,
@@ -157,6 +159,9 @@ function cancelAction() {
   pendingIDs.value = [];
   actionId.value = null;
 }
+
+if (props.openCreate) openCreateDrawer()
+if (props.initialRecord) openEditDrawer(props.initialRecord.data ?? props.initialRecord)
 </script>
 
 <template>
@@ -187,7 +192,7 @@ function cancelAction() {
 
     <SlideOver v-if="isDrawerOpen" :title="drawerTitle" :description="drawerDescription" @close="closeDrawer">
       <template #content>
-        <div class="space-y-7 px-6 py-6">
+        <div class="space-y-6 px-6 py-6">
           <div>
             <p class="ds-kicker">Identificação da zona</p>
             <h2 class="ds-heading mt-1 text-base">Localização e condições</h2>
@@ -214,11 +219,11 @@ function cancelAction() {
             <legend class="ds-field-label">Condições ambientais disponíveis</legend>
             <div class="mt-3 divide-y divide-[var(--ds-border)] overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)]">
               <label v-for="condition in storageConditions" :key="condition.key" class="flex cursor-pointer items-start gap-3 px-4 py-4">
-                <CheckboxInput v-model="form[condition.key]" type="checkbox" class="ds-checkbox mt-0.5" />
+                <CheckboxInput v-model="form[condition.key]" type="checkbox" class="ds-checkbox mt-1" />
                 <component :is="condition.icon" class="h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" aria-hidden="true" />
                 <span class="min-w-0 flex-1">
                   <span class="block text-sm font-semibold text-[var(--ds-text)]">{{ condition.label }}</span>
-                  <span class="mt-0.5 block text-xs leading-5 text-[var(--ds-text-muted)]">{{ condition.description }}</span>
+                  <span class="mt-1 block text-xs leading-5 text-[var(--ds-text-muted)]">{{ condition.description }}</span>
                 </span>
               </label>
             </div>

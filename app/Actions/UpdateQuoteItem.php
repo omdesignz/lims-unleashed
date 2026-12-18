@@ -30,6 +30,7 @@ class UpdateQuoteItem
             $operator = $this->access->operator($userId, $labId, 'edit_quotes');
             $item = QuoteItem::query()->where('lab_id', $labId)->findOrFail($itemId);
             $quote = Quote::query()->where('lab_id', $labId)->lockForUpdate()->findOrFail($item->quote_id);
+            $quote->assertEditableDraft($attributes['revision'] ?? null);
             $rootBefore = Arr::except($quote->getAttributes(), ['updated_at']);
             $retainedHistory = $this->revisions->history($quote, true);
             $retainedLines = $quote->items()->withTrashed()->orderBy('id')->lockForUpdate()->get();

@@ -6,7 +6,6 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
-use Inertia\Inertia;
 use Inertia\Response;
 use Inertia\ResponseFactory;
 
@@ -18,27 +17,13 @@ class ModalServiceProvider extends ServiceProvider
     public function register(): void
     {
         Request::macro('wantsModal', function () {
-            return $this->header('X-Modal') ? true : false;
-        });
-
-        ResponseFactory::macro('backFromModal', function () {
-            // Redirect back to base url
-            if ($baseUrl = request()->header('X-Modal-Base-Url')) {
-                return redirect($baseUrl);
-            }
-
-            // Fallback
-            return back();
+            return (bool) $this->header('X-Modal');
         });
 
         ResponseFactory::macro('modal', function (string $component, array $props, string $baseUrl) {
             if (request()->wantsModal()) {
                 return inertia()->render($component, $props);
             }
-
-            $baseUrl = request()->header('X-Modal-Base-Url')
-                ?: request()->header('referer')
-                ?: $baseUrl;
 
             $request = Request::create($baseUrl);
             $route = Route::getRoutes()->match($request);
@@ -61,13 +46,5 @@ class ModalServiceProvider extends ServiceProvider
 
             return $response;
         });
-    }
-
-    /**
-     * Bootstrap any application services.
-     */
-    public function boot(): void
-    {
-        //
     }
 }

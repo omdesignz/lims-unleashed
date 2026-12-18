@@ -11,7 +11,7 @@ defineProps({
   <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_19rem] xl:items-start">
     <section class="ds-panel p-5 sm:p-6">
       <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-        <ArchiveBoxIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+        <ArchiveBoxIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
         <div>
           <p class="ds-kicker">Registo de retenção</p>
           <h2 class="ds-heading mt-2 text-lg">Identidade e evidência</h2>
@@ -46,7 +46,7 @@ defineProps({
     <aside class="space-y-4 xl:sticky xl:top-24">
       <section class="ds-panel p-5">
         <div class="flex gap-3">
-          <DocumentArrowUpIcon class="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+          <DocumentArrowUpIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
           <div>
             <p class="ds-kicker">Checklist</p>
             <h2 class="ds-heading mt-2 text-base">Prontidão do arquivo</h2>
@@ -61,7 +61,7 @@ defineProps({
 
       <section class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
         <div class="flex gap-3">
-          <InformationCircleIcon class="mt-0.5 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
+          <InformationCircleIcon class="mt-1 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
           <div>
             <h2 class="text-sm font-bold text-[var(--ds-text)]">Retenção documental</h2>
             <p class="mt-1 text-sm leading-6 text-[var(--ds-text-muted)]">Este catálogo preserva documentos fora do circuito activo sem perder proveniência.</p>

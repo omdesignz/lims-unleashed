@@ -2,10 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\Analysis;
+use App\Models\CollectionProduct;
 use App\Models\Customer;
 use App\Models\Department;
+use App\Models\LabCode;
 use App\Models\PersonnelQualification;
 use App\Models\Role;
+use App\Models\Sample;
 use App\Models\User;
 use App\Models\VAPLab;
 use App\Models\VAPProposal;
@@ -24,6 +28,66 @@ use Tests\TestCase;
 class LaboratoryWorkflowTest extends TestCase
 {
     use DatabaseTransactions;
+
+    public function test_direct_analysis_work_links_to_the_next_pending_analysis(): void
+    {
+        $user = $this->verifiedAdmin();
+        $labId = (int) DB::table('lab_user')->where('user_id', $user->id)->value('lab_id');
+        $customer = Customer::create(['name' => 'Direct workflow QA']);
+        $site = Warehouse::create(['name' => 'Direct workflow site', 'customer_id' => $customer->id]);
+        $product = new CollectionProduct(['customer_id' => $customer->id, 'warehouse_id' => $site->id, 'owner_id' => $user->id]);
+        $product->saveQuietly();
+        $entry = VAPSampleEntry::factory()->create(['lab_id' => $labId, 'customer_id' => $customer->id,
+            'warehouse_id' => $site->id, 'collection_product_id' => $product->id]);
+        $code = new LabCode(['collection_id' => $product->id, 'code' => 'QA-'.Str::uuid(), 'cl_month' => now()->format('Y'), 'codeable_type' => 'analysis']);
+        $code->saveQuietly();
+        $sample = new Sample(['cl_id' => $code->id, 'code' => 'QA-'.Str::uuid(), 'sample_month' => now()->format('Y')]);
+        $sample->saveQuietly();
+        $analysis = new Analysis(['sample_id' => $sample->id, 'cl_id' => $code->id]);
+        $analysis->saveQuietly();
+        $this->actingAs($user)->get(route('laboratory-workflow.index'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('workSamples.total', 1)
+                ->where('workSamples.data.0.id', $entry->id)->where('workSamples.data.0.stage.key', 'results')
+                ->where('workSamples.data.0.analyses_count', 1)
+                ->where('workSamples.data.0.owner', $user->name)
+                ->where('workSamples.data.0.needs_scope_review', true)
+                ->where('workSamples.data.0.next_action.label', 'Rever âmbito')
+                ->where('workSamples.data.0.next_action.url', route('analysis.edit', $analysis)));
+    }
+
+    public function test_direct_and_internal_samples_are_visible_without_an_accepted_proposal(): void
+    {
+        $user = $this->verifiedAdmin();
+        $labId = (int) DB::table('lab_user')->where('user_id', $user->id)->value('lab_id');
+        $direct = VAPSampleEntry::factory()->create(['lab_id' => $labId, 'name' => 'Direct water QA', 'received_by_id' => $user->id]);
+        $internal = VAPSampleEntry::factory()->create(['lab_id' => $labId, 'client_submitted_info' => ['request_origin' => 'internal']]);
+        VAPSampleEntry::factory()->create(['name' => 'Peer confidential QA']);
+        VAPSampleEntry::factory()->create(['lab_id' => $labId, 'status' => 'CANCELADO']);
+
+        $this->actingAs($user)->get(route('laboratory-workflow.index'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('dossiers', 0)->where('workSamples.total', 2)
+                ->has('workSamples.data', 2));
+        $response = $this->get(route('laboratory-workflow.index', ['search' => $direct->code]));
+        $response->assertOk()->assertInertia(fn (Assert $page) => $page->where('workSamples.total', 1)
+            ->where('workSamples.data.0.id', $direct->id)
+            ->where('workSamples.data.0.received_by', $user->name)
+            ->where('workSamples.data.0.stage.key', 'intake')
+            ->where('workSamples.data.0.next_action.url', route('vap_samples.show', $direct)));
+        $this->get(route('laboratory-workflow.index', ['search' => $internal->code]))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('workSamples.data.0.origin', 'Controlo interno'));
+    }
+
+    public function test_all_sample_origins_share_one_paginated_operational_queue(): void
+    {
+        $user = $this->verifiedAdmin();
+        $proposal = $this->acceptedProposal($user);
+        VAPSampleEntry::factory()->create(['lab_id' => $proposal->lab_id, 'proposal_id' => $proposal->id]);
+        VAPSampleEntry::factory()->count(26)->create(['lab_id' => $proposal->lab_id]);
+        $this->actingAs($user)->get(route('laboratory-workflow.index'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('workSamples.total', 27)->has('workSamples.data', 25));
+        $this->get(route('laboratory-workflow.index', ['work_page' => 2]))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('workSamples.data', 2)->where('workSamples.current_page', 2));
+    }
 
     public function test_accepted_proposal_becomes_an_actionable_laboratory_dossier(): void
     {
@@ -194,8 +258,36 @@ class LaboratoryWorkflowTest extends TestCase
                 ->where('stats.total', 1)
             );
 
+        $this->get(route('vap_samples.index', ['proposal_id' => $peerProposal->id]))
+            ->assertInertia(fn (Assert $page) => $page->where('entryWorkflowDefaults.open_form', false)
+                ->where('entryWorkflowDefaults.proposal', null)->has('acceptedProposals', 1)
+                ->where('acceptedProposals.0.id', $proposal->id)
+                ->where('acceptedProposals.0.service_location', $proposal->service_location)
+                ->missing('acceptedProposals.0.total'));
+
         $this->post(route('laboratory-workflow.reports.store', $peerProposal))->assertNotFound();
         $this->assertModelExists($peerSample);
+    }
+
+    public function test_an_older_accepted_proposal_stays_selectable_in_the_same_laboratory(): void
+    {
+        $user = $this->verifiedAdmin();
+        $older = $this->acceptedProposal($user);
+        $attributes = $older->replicate(['expiry_date'])->getAttributes();
+        $later = [];
+        foreach (range(1, 100) as $index) {
+            $later[] = array_replace($attributes, [
+                'proposal_no' => 'RECENT-'.$index, 'unique_hash' => (string) Str::uuid(),
+                'seq' => $older->seq + $index, 'updated_at' => now()->addMinute(),
+            ]);
+        }
+        DB::table('proposals')->insert($later);
+
+        $this->actingAs($user)->get(route('vap_samples.index'))
+            ->assertInertia(fn (Assert $page) => $page->has('acceptedProposals', 100));
+        $this->get(route('vap_samples.index', ['proposal_id' => $older->id]))
+            ->assertInertia(fn (Assert $page) => $page->where('entryWorkflowDefaults.proposal.id', $older->id)
+                ->has('acceptedProposals', 101)->where('acceptedProposals.100.id', $older->id));
     }
 
     private function verifiedAdmin(): User

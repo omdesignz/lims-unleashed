@@ -9,9 +9,11 @@ use App\Models\QualityCertificate;
 use App\Models\QualityCertificateRevision;
 use App\Models\Result;
 use App\Models\User;
+use App\Models\VAPLab;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
 use App\Settings\GeneralSettings;
+use App\Support\ReportDecisionRule;
 use App\Support\ReportStudioDefaultTemplates;
 use App\Support\ReportStudioPdfBuilder;
 use App\Support\TestReportContent;
@@ -27,6 +29,53 @@ use Tests\TestCase;
 class TestReportContentTest extends TestCase
 {
     use DatabaseTransactions;
+
+    public function test_results_only_report_prints_results_without_a_conformity_claim(): void
+    {
+        $certificate = $this->certificate(entryAttributes: ['client_submitted_info' => ['decision_rule' => ReportDecisionRule::RESULTS_ONLY]]);
+        $this->analysisResult($certificate, ['parameter_label' => 'Chumbo', 'approved_value' => '9.8', 'max_ref_value' => '10']);
+        $content = $this->content($certificate);
+        $this->assertSame('', $content['{conformity_block}']);
+        $this->assertSame('', $content['{decision_rule}']);
+        $this->assertStringContainsString('Chumbo', $content['{results_table}']);
+        $this->assertNull(ReportDecisionRule::releaseIssue($certificate->fresh()));
+    }
+
+    public function test_guard_band_changes_the_verdict_at_the_acceptance_boundary(): void
+    {
+        $simple = $this->certificate();
+        $guarded = $this->certificate(entryAttributes: ['client_submitted_info' => ['decision_rule' => ReportDecisionRule::GUARD_BAND]], municipality: 'Benguela');
+        foreach ([$simple, $guarded] as $certificate) {
+            $this->analysisResult($certificate, ['parameter_label' => 'Chumbo', 'approved_value' => '9.8', 'max_ref_value' => '10',
+                'uncertainty_value' => '0.5', 'uncertainty_coverage_factor' => '2']);
+        }
+        $this->assertStringContainsString('Os resultados apreciados cumprem', $this->content($simple)['{conformity_block}']);
+        $this->assertStringContainsString('Não satisfazem o critério de aceitação da regra de decisão: Chumbo', $this->content($guarded)['{conformity_block}']);
+        $this->assertStringNotContainsString('Não cumprem os limites indicados:', $this->content($guarded)['{conformity_block}']);
+        $this->assertStringContainsString('resultado ± U', $this->content($guarded)['{decision_rule}']);
+        $this->assertNull(ReportDecisionRule::releaseIssue($guarded->fresh()));
+    }
+
+    public function test_unsupported_rule_never_prints_an_automatic_conformity_claim_and_blocks_release(): void
+    {
+        $certificate = $this->certificate(entryAttributes: ['client_submitted_info' => ['decision_rule' => '<b>regra especial</b>']]);
+        $this->analysisResult($certificate, ['parameter_label' => 'Chumbo', 'approved_value' => '9.8', 'max_ref_value' => '10']);
+        $content = $this->content($certificate);
+        $this->assertStringContainsString('requer avaliação técnica', $content['{conformity_block}']);
+        $this->assertStringNotContainsString('cumprem os limites', $content['{conformity_block}']);
+        $this->assertStringNotContainsString('Regra de decisão aplicada:', $content['{conformity_block}']);
+        $this->assertNotNull(ReportDecisionRule::releaseIssue($certificate->fresh()));
+    }
+
+    public function test_guard_band_requires_expanded_uncertainty_and_uses_the_same_metadata_as_the_report(): void
+    {
+        $certificate = $this->certificate(entryAttributes: ['client_submitted_info' => ['decision_rule' => ReportDecisionRule::GUARD_BAND]]);
+        $result = $this->analysisResult($certificate, ['parameter_label' => 'Chumbo', 'approved_value' => '5', 'max_ref_value' => '10']);
+        $this->assertNotNull(ReportDecisionRule::releaseIssue($certificate->fresh()));
+        $result->forceFill(['calculation_metadata' => ['uncertainty' => '0.5'], 'uncertainty_coverage_factor' => 2])->saveQuietly();
+        $this->assertNull(ReportDecisionRule::releaseIssue($certificate->fresh()));
+        $this->assertStringContainsString('Os resultados apreciados satisfazem o critério de aceitação', $this->content($certificate)['{conformity_block}']);
+    }
 
     /**
      * @param  array<string, mixed>  $certificateAttributes
@@ -173,6 +222,41 @@ class TestReportContentTest extends TestCase
         $this->assertStringNotContainsString('doc-auth-sign', $content['{authorisation_block}']);
     }
 
+    public function test_the_report_carries_one_signature_for_each_approval_the_laboratory_requires(): void
+    {
+        $threeApprovals = VAPLab::factory()->create(['approval_levels' => 3]);
+        $twoApprovals = VAPLab::factory()->create(['approval_levels' => 2]);
+        $verifiedReport = $this->certificate(['validated_at' => '2026-10-01 11:00:00', 'validated_by' => 'Ana Técnica'], entryAttributes: ['lab_id' => $threeApprovals->id]);
+        $this->analysisResult($verifiedReport, ['parameter_label' => 'pH', 'approved_value' => '7.1',
+            'inserted_by' => 'Rui Analista', 'verified_by' => 'Bruno Verificador', 'verified_date' => '2026-09-29 15:00:00', 'verified_value' => '7.1',
+            'approved_by' => 'Carla Aprovadora']);
+        $this->analysisResult($verifiedReport, ['parameter_label' => 'Turvação', 'approved_value' => '0.8',
+            'verified_by' => 'Diana Verificadora', 'verified_date' => '2026-09-29 16:00:00', 'verified_value' => '0.8',
+            'approved_by' => 'Carla Aprovadora']);
+        $approvedReport = $this->certificate(['validated_at' => '2026-10-01 11:00:00', 'validated_by' => 'Ana Técnica'], entryAttributes: ['lab_id' => $twoApprovals->id], municipality: 'Benguela');
+        $this->analysisResult($approvedReport, ['parameter_label' => 'pH', 'approved_value' => '7.1', 'approved_by' => 'Carla Aprovadora']);
+
+        $three = $this->content($verifiedReport)['{authorisation_block}'];
+        $two = $this->content($approvedReport)['{authorisation_block}'];
+
+        // Verification, approval and authorisation, in that order; the last verifier signs and the other is named.
+        $this->assertSame(3, substr_count($three, 'class="doc-auth-sign"'));
+        $this->assertStringContainsString('width:30%', $three);
+        $this->assertLessThan(strpos($three, 'Carla Aprovadora'), strpos($three, 'Diana Verificadora'));
+        $this->assertLessThan(strpos($three, 'Ana Técnica'), strpos($three, 'Carla Aprovadora'));
+        $this->assertStringContainsString('Com Bruno Verificador', $three);
+        $this->assertStringContainsString('Verificado em 29/09/2026', $three);
+        $this->assertStringNotContainsString('Rui Analista', $three);
+
+        // Without verification the report is signed by the approver and the authoriser only.
+        $this->assertSame(2, substr_count($two, 'class="doc-auth-sign"'));
+        $this->assertStringContainsString('width:45%', $two);
+        $this->assertStringNotContainsString('Verificação dos resultados', $two);
+        $this->assertStringContainsString('Aprovado em 30/09/2026', $two);
+        $this->assertStringContainsString('Carla Aprovadora', $two);
+        $this->assertStringContainsString('Ana Técnica', $two);
+    }
+
     public function test_sampling_by_the_customer_limits_the_results_to_the_item_as_received(): void
     {
         $certificate = $this->certificate(['validated_at' => now(), 'validated_by' => 'Ana Técnica'], ['collected_by_lab' => false]);
@@ -252,7 +336,7 @@ class TestReportContentTest extends TestCase
             ['lot' => '<script>alert(1)</script>'],
             ['client_submitted_info' => ['decision_rule' => 'banda de guarda igual à incerteza expandida']],
         );
-        $this->analysisResult($certificate, ['parameter_label' => 'Chumbo <Pb>', 'approved_value' => '0.004', 'max_ref_value' => '0.01']);
+        $this->analysisResult($certificate, ['parameter_label' => 'Chumbo <Pb>', 'approved_value' => '0.004', 'max_ref_value' => '0.01', 'uncertainty_value' => '0.001', 'uncertainty_coverage_factor' => '2']);
 
         $content = $this->content($certificate);
         $body = implode("\n", $content);

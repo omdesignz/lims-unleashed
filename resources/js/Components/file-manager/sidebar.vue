@@ -27,7 +27,7 @@
         </ul>
       </nav>
       <div class="px-2 py-2">
-        <button class="w-full rounded-xl bg-primary-700 py-2.5 font-semibold text-white transition-colors hover:bg-primary-800 dark:bg-primary-600 dark:hover:bg-primary-500">
+        <button class="w-full rounded-xl bg-primary-700 py-2 font-semibold text-white transition-colors hover:bg-primary-800 dark:bg-primary-600 dark:hover:bg-primary-500">
           Nova pasta
         </button>
       </div>

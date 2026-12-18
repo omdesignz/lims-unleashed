@@ -46,7 +46,7 @@
 
         <div class="ds-field-group">
           <span class="ds-field-label">Urgência calculada</span>
-          <p class="mt-1.5 flex items-center gap-3 text-sm">
+          <p class="mt-2 flex items-center gap-3 text-sm">
             <StatusChip :tone="urgencyTone">{{ urgencyLabel }}</StatusChip>
             <span class="text-[var(--pl-muted)]">Pela data necessária.</span>
           </p>
@@ -87,7 +87,7 @@
 
           <div class="pl-form-grid p-4">
             <div class="ds-field-group pl-span-2">
-              <comboboxEnhanced
+              <Combobox
                 :model-value="item.inventory_item_option"
                 :has-error="Boolean(form.errors[`items.${index}.inventory_item_id`])"
                 :options="itemOptions"
@@ -170,12 +170,13 @@
 </template>
 
 <script setup>
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 import { computed, watch } from 'vue'
 import { Link, useForm } from '@inertiajs/vue3'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
-import comboboxEnhanced from '@/Components/combobox-enhanced.vue'
+import Combobox from '@/Components/combobox.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
@@ -208,7 +209,7 @@ const props = defineProps({
 })
 
 let nextClientId = 2
-const minimumNeedDate = new Date().toISOString().split('T')[0]
+const minimumNeedDate = laboratoryDate(new Date())
 
 const form = useForm({
   department_id: '',

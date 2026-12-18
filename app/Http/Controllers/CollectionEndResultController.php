@@ -60,11 +60,7 @@ class CollectionEndResultController extends Controller
     {
         abort_if(! auth()->user()->can('add_collection_end_results'), 403, '');
 
-        // Get any required data
-
-        // Load form
-
-        return Inertia::render('CollectionEndResults/Create', []);
+        return $this->index()->with('openCreate', true);
     }
 
     /**
@@ -104,10 +100,7 @@ class CollectionEndResultController extends Controller
         // Find the record
         $record = CollectionEndResult::findOrFail($id);
 
-        // Return Inertia View with record data
-        return Inertia::render('CollectionEndResults/Edit', [
-            'record' => CollectionEndResultResource::make($record),
-        ]);
+        return $this->index()->with('initialRecord', CollectionEndResultResource::make($record));
     }
 
     /**

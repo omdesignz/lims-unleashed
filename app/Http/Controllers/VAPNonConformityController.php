@@ -14,6 +14,7 @@ use App\Http\Resources\NonConformityResource;
 use App\Models\Department;
 use App\Models\VAPLab;
 use App\Models\VAPNonConformity;
+use App\Services\LaboratoryApprovalChain;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\NonConformityLifecycleReport;
 use App\Support\NonConformityQuery;
@@ -87,6 +88,7 @@ class VAPNonConformityController extends Controller
 
         return Inertia::render('VAPNonConformities/Show', [
             'can' => $this->abilities(),
+            'closureSteps' => app(LaboratoryApprovalChain::class)->nonConformityClosure((int) $nonConformity->lab_id)->value,
             'nonConformity' => NonConformityResource::make($nonConformity)->resolve(),
             'labs' => VAPLab::query()->whereKey($nonConformity->lab_id)->get(['id', 'name']),
             'departments' => Department::all(['id', 'name']),

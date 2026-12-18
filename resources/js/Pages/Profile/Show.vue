@@ -73,7 +73,7 @@ const navigation = computed(() => [
             <li v-for="item in navigation" :key="item.id">
               <a
                 :href="`#${item.id}`"
-                class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold text-[var(--ds-text-muted)] transition hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--primary-500-rgb))]"
+                class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[var(--ds-text-muted)] transition hover:bg-[var(--ds-panel-subtle)] hover:text-[var(--ds-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--primary-500-rgb))]"
               >
                 <component :is="item.icon" class="h-4 w-4 shrink-0" />
                 {{ item.label }}

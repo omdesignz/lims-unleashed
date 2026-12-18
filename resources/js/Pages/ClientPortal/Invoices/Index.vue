@@ -1,4 +1,5 @@
 <script setup>
+import { formatCurrency, formatDate, paymentStatuses } from "@/Utils/presentation.mjs";
 import PortalDocumentLibrary from "@/Components/portal/PortalDocumentLibrary.vue";
 import PortalLayout from "@/Shared/Layouts/PortalLayout.vue";
 import { Banknote as BanknotesIcon } from "@lucide/vue";
@@ -11,26 +12,24 @@ defineProps({
 });
 
 function mapInvoice(invoice) {
-  const amountDue = Number(invoice.amount_due || 0);
+  const payment = paymentStatuses[invoice.payment_status];
 
   return {
     id: invoice.id,
     reference: invoice.inv_no,
     date: invoice.date,
     total: invoice.total,
-    status: amountDue > 0 ? "Pagamento pendente" : "Liquidada",
-    tone: amountDue > 0 ? "warning" : "success",
+    status: payment?.label ?? "Por confirmar",
+    tone: payment?.tone ?? "neutral",
     description: invoice.description,
     details: [
-      { label: "Em aberto", value: formatCurrency(amountDue) },
+      { label: "Vencimento", value: formatDate(invoice.due_date) },
+      { label: "Em aberto", value: invoice.payment_status === "unpaid" ? formatCurrency(invoice.amount_due) : null },
       { label: "Referência interna", value: invoice.internal_ref },
     ],
   };
 }
 
-function formatCurrency(value) {
-  return new Intl.NumberFormat("pt-PT", { style: "currency", currency: "AOA" }).format(Number(value || 0));
-}
 </script>
 
 <template>

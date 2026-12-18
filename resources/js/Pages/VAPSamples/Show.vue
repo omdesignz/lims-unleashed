@@ -22,6 +22,7 @@ const props = defineProps({
 const { hasPermission } = usePermission()
 const canEdit = computed(() => hasPermission('edit_samples'))
 const canDiscard = computed(() => hasPermission('delete_samples') && ['COMPLETADO', 'CANCELADO'].includes(props.sample.status) && !props.sample.discards?.length)
+const dossierReference = computed(() => props.workflowSummary.linked_lab_code || props.sample.collection_product?.code || '')
 const releaseGate = computed(() => props.workflowSummary.quality_control_release || {})
 const latestDecision = computed(() => releaseGate.value.current_decision)
 const resultCounts = computed(() => approvedResultCounts(props.analyses))
@@ -30,8 +31,7 @@ const isInternalQcSample = computed(() => props.sample.client_submitted_info?.re
 const qcDecisionForm = useForm({ decision: '', notes: '' })
 const releaseDecisionBlocked = computed(() => qcDecisionForm.decision === 'released' && !releaseGate.value.can_release)
 const gateTone = computed(() => ({ ready_for_release: 'ok', requires_review: 'wait', awaiting_approval: 'run' }[releaseGate.value.status] || 'neutral'))
-const chipTones = { received: 'neutral', analysis: 'run', review: 'wait', complete: 'ok', hold: 'done' }
-const statusTone = computed(() => chipTones[sampleStatusTones[props.sample.status]] || 'neutral')
+const statusTone = computed(() => sampleStatusTones[props.sample.status] || 'neutral')
 
 // The journey from the sample's own evidence: reception, the slowest analysis stage, the certificate.
 const stageOrder = ['pending_results', 'insertion', 'verification', 'approval', 'approved']
@@ -137,29 +137,29 @@ function submitQcDecision() {
           <TabPanels>
             <TabPanel>
               <div v-if="analyses.length" class="pl-panel" tabindex="0" aria-label="Análises da amostra">
-                <DataTable><thead><tr><th scope="col">Análise / perfil</th><th scope="col">Departamento</th><th scope="col">Resultados</th><th scope="col">Contra-análise</th></tr></thead><tbody>
+                <DataTable><thead><tr><th scope="col">Análise</th><th scope="col">Departamento</th><th scope="col">Resultados</th><th scope="col">Contra-análise</th></tr></thead><tbody>
                   <tr v-for="analysis in analyses" :key="analysis.id">
-                    <td><Link :href="analysis.analysis_url" class="pl-num font-medium hover:text-[var(--pl-accent-text)]">#{{ analysis.id }}</Link><span class="block text-[12.5px] text-[var(--pl-muted)]">{{ analysis.profile || 'Perfil por associar' }}</span></td>
+                    <td><Link :href="analysis.analysis_url" class="pl-acc font-medium hover:underline">{{ analysis.profile || 'Perfil por associar' }}</Link><span class="pl-num block text-xs text-[var(--pl-muted)]">Análise #{{ analysis.id }}</span></td>
                     <td>{{ analysis.department || 'Não associado' }}</td>
-                    <td><StatusChip :tone="analysis.workflow_stage === 'approved' ? 'ok' : analysis.workflow_stage === 'pending_results' ? 'neutral' : 'wait'">{{ resultStages[analysis.workflow_stage] || 'Estado por definir' }}</StatusChip><span v-if="analysis.results_summary?.total" class="pl-num mt-1 block text-[12px] text-[var(--pl-muted)]">{{ analysis.results_summary.approved }}/{{ analysis.results_summary.total }} aprovados · {{ analysis.results_summary.with_uncertainty }} com incerteza</span></td>
-                    <td><div v-for="item in analysis.counter_analysis_items || []" :key="item.result_id"><Link v-if="item.counter_analysis_url" :href="item.counter_analysis_url" class="pl-num pl-acc">#{{ item.counter_analysis_id }}</Link><StatusChip v-else tone="wait">Solicitada</StatusChip><span class="block text-[12px] text-[var(--pl-muted)]">{{ item.parameter || `Resultado #${item.result_id}` }}</span></div><span v-if="!analysis.counter_analysis_items?.length" class="text-[var(--pl-faint)]">Não solicitada</span></td>
+                    <td><StatusChip :tone="analysis.workflow_stage === 'approved' ? 'ok' : analysis.workflow_stage === 'pending_results' ? 'neutral' : 'wait'">{{ resultStages[analysis.workflow_stage] || 'Estado por definir' }}</StatusChip><span v-if="analysis.results_summary?.total" class="pl-num mt-1 block text-xs text-[var(--pl-muted)]">{{ analysis.results_summary.approved }}/{{ analysis.results_summary.total }} aprovados · {{ analysis.results_summary.with_uncertainty }} com incerteza</span></td>
+                    <td><div v-for="item in analysis.counter_analysis_items || []" :key="item.result_id"><Link v-if="item.counter_analysis_url" :href="item.counter_analysis_url" class="pl-num pl-acc">#{{ item.counter_analysis_id }}</Link><StatusChip v-else tone="wait">Solicitada</StatusChip><span class="block text-xs text-[var(--pl-muted)]">{{ item.parameter || `Resultado #${item.result_id}` }}</span></div><span v-if="!analysis.counter_analysis_items?.length" class="text-[var(--pl-faint)]">Não solicitada</span></td>
                   </tr>
                 </tbody></DataTable>
               </div>
               <div v-else class="ds-empty-state grid justify-items-start gap-2 p-6"><span class="pl-k">A análise começa aqui.</span><p class="text-sm text-[var(--pl-muted)]">Esta entrada ainda não tem análises ligadas. Consulte a recepção e o próximo passo.</p></div>
             </TabPanel>
-            <TabPanel class="grid gap-7">
+            <TabPanel class="grid gap-6">
               <section class="pl-panel"><div class="pl-panel-head"><h2 class="pl-k">Recepção e enquadramento</h2></div><dl class="pl-facts pl-facts-2"><div v-for="[label, value] in receptionFields" :key="label" class="pl-fact"><dt>{{ label }}</dt><dd>{{ sampleText(value) }}</dd></div></dl><div class="grid gap-2 border-t border-[var(--pl-line)] p-4"><h3 class="pl-k pl-muted">Serviços solicitados</h3><p class="text-sm">{{ sampleText(sample.requested_services, 'Sem serviços registados.') }}</p><h3 class="pl-k pl-muted mt-3">Observações</h3><p class="text-sm">{{ sample.obs || 'Sem observações de recepção.' }}</p></div></section>
               <section class="pl-panel"><div class="pl-panel-head"><h2 class="pl-k">Origem e condições de colheita</h2></div><dl class="pl-facts pl-facts-2"><div v-for="[label, value] in contextFields" :key="label" class="pl-fact"><dt>{{ label }}</dt><dd>{{ sampleText(value) }}</dd></div></dl><div v-if="sample.client_submitted_info?.chain_of_custody_notes" class="grid gap-2 border-t border-[var(--pl-line)] p-4"><h3 class="pl-k pl-muted">Cadeia de custódia</h3><p class="text-sm">{{ sample.client_submitted_info.chain_of_custody_notes }}</p></div></section>
             </TabPanel>
-            <TabPanel class="grid gap-7">
+            <TabPanel class="grid gap-6">
               <section class="pl-panel"><div class="pl-panel-head"><h2 class="pl-k">Retenção e rastreabilidade</h2></div><dl class="pl-facts pl-facts-2"><div v-for="[label, value] in retentionFields" :key="label" class="pl-fact"><dt>{{ label }}</dt><dd>{{ sampleText(value) }}</dd></div></dl></section>
-              <section class="pl-panel"><div class="pl-panel-head"><h2 class="pl-k">Histórico de descarte</h2></div><div v-if="sample.discards?.length"><article v-for="discard in sample.discards" :key="discard.id" class="pl-row"><span><strong class="font-semibold">{{ discard.discard_method }}</strong><span class="pl-num block text-[12.5px] text-[var(--pl-muted)]">{{ sampleDate(discard.discarded_at, true) }} · {{ discard.qty }} · {{ discard.discarded_by || 'Operador por registar' }}</span></span><a :href="route('vap_samples.discards.pdf', discard.id)" class="pl-k pl-acc" target="_blank" rel="noopener">Certificado →<span class="sr-only"> (abre noutra janela)</span></a></article></div><p v-else class="p-4 text-sm text-[var(--pl-muted)]">Nenhum descarte registado. A custódia continua acompanhada neste laboratório.</p></section>
+              <section class="pl-panel"><div class="pl-panel-head"><h2 class="pl-k">Histórico de descarte</h2></div><div v-if="sample.discards?.length"><article v-for="discard in sample.discards" :key="discard.id" class="pl-row"><span><strong class="font-semibold">{{ discard.discard_method }}</strong><span class="pl-num block text-xs text-[var(--pl-muted)]">{{ sampleDate(discard.discarded_at, true) }} · {{ discard.qty }} · {{ discard.discarded_by || 'Operador por registar' }}</span></span><a :href="route('vap_samples.discards.pdf', discard.id)" class="pl-k pl-acc" target="_blank" rel="noopener">Certificado →<span class="sr-only"> (abre noutra janela)</span></a></article></div><p v-else class="p-4 text-sm text-[var(--pl-muted)]">Nenhum descarte registado. A custódia continua acompanhada neste laboratório.</p></section>
             </TabPanel>
           </TabPanels>
         </TabGroup>
 
-        <section v-if="isInternalQcSample" class="pl-panel mt-7" aria-labelledby="qc-title">
+        <section v-if="isInternalQcSample" class="pl-panel mt-6" aria-labelledby="qc-title">
           <div class="pl-panel-head"><h2 id="qc-title" class="pl-k">Decisão de qualidade · controlo interno</h2><StatusChip :tone="gateTone">{{ releaseGate.label || 'Aguardar avaliação' }}</StatusChip></div>
           <p class="px-4 pt-4 text-sm text-[var(--pl-muted)]">{{ releaseGate.message || 'Valide os resultados antes de registar a decisão operacional.' }}</p>
           <dl class="pl-facts pl-facts-2 mt-3 border-y border-[var(--pl-line)]"><div class="pl-fact"><dt>Resultados aprovados</dt><dd class="pl-num">{{ releaseGate.totals?.approved || 0 }} / {{ releaseGate.totals?.results || 0 }}</dd></div><div class="pl-fact"><dt>Com incerteza</dt><dd class="pl-num">{{ releaseGate.totals?.with_uncertainty || 0 }}</dd></div><div class="pl-fact"><dt>Contra-análises</dt><dd class="pl-num">{{ releaseGate.totals?.counter_analysis_requested || 0 }}</dd></div><div class="pl-fact"><dt>Lote / fornecedor</dt><dd>{{ sampleText(sample.client_submitted_info?.lot) }} · {{ sampleText(sample.client_submitted_info?.supplier_name) }}</dd></div></dl>
@@ -175,9 +175,9 @@ function submitQcDecision() {
         </section>
       </div>
 
-      <aside class="grid content-start gap-7" aria-label="Contexto e documentos">
+      <aside class="grid content-start gap-6" aria-label="Contexto e documentos">
         <section class="pl-panel">
-          <div class="pl-panel-head"><h2 class="pl-k">Dossier</h2><span class="pl-k pl-faint">{{ workflowSummary.linked_lab_code || sample.collection_product?.code || 'Sem código' }}</span></div>
+          <div class="pl-panel-head"><h2 class="pl-k">Dossier</h2><span class="pl-k pl-faint"><template v-if="dossierReference"><abbr title="Referência" class="no-underline">Ref.</abbr> {{ dossierReference }}</template><template v-else>Sem referência</template></span></div>
           <dl class="pl-facts">
             <div class="pl-fact"><dt>Cliente</dt><dd>{{ sampleText(sample.customer?.name) }}</dd></div>
             <div class="pl-fact"><dt>Produto</dt><dd>{{ sampleText(sample.collection_product?.product || sample.client_submitted_info?.product_name) }}</dd></div>
@@ -201,7 +201,7 @@ function submitQcDecision() {
     <NextStepBar v-if="workflowSummary.next_action">
       <strong class="font-semibold">{{ workflowSummary.next_action.label }}.</strong> <span class="text-[var(--pl-muted)]">{{ workflowSummary.next_action.description }}</span>
       <template #actions>
-        <Link :href="route('vap_samples.queue')" class="ds-button ds-button-quiet">Voltar à fila</Link>
+        <Link :href="route('vap_samples.queue')" class="ds-button ds-button-quiet pl-nextbar-back">Voltar à fila</Link>
         <Link v-if="workflowSummary.next_action.url" :href="workflowSummary.next_action.url" class="ds-button ds-button-primary"><span>Continuar</span><ArrowRightIcon aria-hidden="true" /></Link>
       </template>
     </NextStepBar>

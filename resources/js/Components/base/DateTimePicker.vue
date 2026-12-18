@@ -1,240 +1,213 @@
 <script setup>
-import { CalendarDays as CalendarDaysIcon, Clock as ClockIcon, X as XMarkIcon } from '@lucide/vue'
-import { DatePicker as VDatePicker } from 'v-calendar'
-import { computed, onBeforeUnmount, onMounted, ref, useAttrs, useId } from 'vue'
-import 'v-calendar/dist/style.css'
+import { computed, nextTick, ref, useAttrs, useId, watch } from 'vue'
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, X } from '@lucide/vue'
+import { laboratoryDate, laboratoryInstant, laboratoryTimeZone, shiftCalendarDay } from '@/Utils/presentation.mjs'
 
-defineOptions({
-  inheritAttrs: false,
-})
-
-const attrs = useAttrs()
-const generatedId = useId()
-
+defineOptions({ inheritAttrs: false })
 const props = defineProps({
-  modelValue: {
-    type: [String, Date],
-    default: '',
-  },
-  type: {
-    type: String,
-    default: 'date',
-    validator: (value) => ['date', 'datetime-local', 'time'].includes(value),
-  },
-  label: {
-    type: String,
-    default: '',
-  },
-  placeholder: {
-    type: String,
-    default: '',
-  },
-  error: {
-    type: String,
-    default: '',
-  },
-  hint: {
-    type: String,
-    default: '',
-  },
-  required: {
-    type: Boolean,
-    default: false,
-  },
-  disabled: {
-    type: Boolean,
-    default: false,
-  },
-  clearable: {
-    type: Boolean,
-    default: true,
-  },
-  min: {
-    type: [String, Date],
-    default: null,
-  },
-  max: {
-    type: [String, Date],
-    default: null,
-  },
-  locale: {
-    type: String,
-    default: 'pt-PT',
-  },
+  modelValue: [String, Date],
+  type: { type: String, default: 'date', validator: value => ['date', 'datetime-local', 'time'].includes(value) },
+  label: String,
+  placeholder: String,
+  hint: String,
+  error: String,
+  required: Boolean,
+  disabled: Boolean,
+  clearable: { type: Boolean, default: true },
+  min: [String, Date],
+  max: [String, Date],
+  locale: { type: String, default: 'pt-AO' },
 })
-
 const emit = defineEmits(['update:modelValue', 'change'])
-const hasDarkClass = ref(false)
-let darkModeObserver
-
-const controlId = computed(() => attrs.id || attrs.name || `date-field-${generatedId}`)
-const hintId = computed(() => `${controlId.value}-hint`)
-const errorId = computed(() => `${controlId.value}-error`)
-const describedBy = computed(() => props.error ? errorId.value : (props.hint ? hintId.value : undefined))
-const pickerMode = computed(() => props.type === 'datetime-local' ? 'dateTime' : props.type)
-const pickerIcon = computed(() => props.type === 'date' ? CalendarDaysIcon : ClockIcon)
-const inputMask = computed(() => ({
-  date: 'DD/MM/YYYY',
-  'datetime-local': 'DD/MM/YYYY HH:mm',
-  time: 'HH:mm',
-}[props.type]))
-const resolvedPlaceholder = computed(() => props.placeholder || ({
-  date: 'dd/mm/aaaa',
-  'datetime-local': 'dd/mm/aaaa hh:mm',
-  time: 'hh:mm',
-}[props.type]))
-
-function parseModelValue(value) {
-  if (!value) {
-    return null
-  }
-
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value
-  }
-
-  if (props.type === 'time') {
-    const match = String(value).match(/^(\d{2}):(\d{2})/)
-
-    if (!match) {
-      return null
-    }
-
-    const date = new Date()
-    date.setHours(Number(match[1]), Number(match[2]), 0, 0)
-
-    return date
-  }
-
-  const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/)
-
-  if (!match) {
-    return null
-  }
-
-  const date = new Date(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-    Number(match[4] || 0),
-    Number(match[5] || 0),
-  )
-
-  return Number.isNaN(date.getTime()) ? null : date
-}
-
-function pad(value) {
-  return String(value).padStart(2, '0')
-}
-
-function formatModelValue(value) {
-  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
-    return ''
-  }
-
-  const date = `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-  const time = `${pad(value.getHours())}:${pad(value.getMinutes())}`
-
-  if (props.type === 'time') {
-    return time
-  }
-
-  return props.type === 'datetime-local' ? `${date}T${time}` : date
-}
-
-const dateValue = computed({
-  get: () => parseModelValue(props.modelValue),
-  set: (value) => {
-    const formattedValue = formatModelValue(value)
-    emit('update:modelValue', formattedValue)
-    emit('change', formattedValue)
-  },
+const attrs = useAttrs()
+const id = useId()
+const controlId = computed(() => attrs.id || attrs.name || `date-${id}`)
+const withTime = computed(() => props.type === 'datetime-local')
+const mask = computed(() => withTime.value ? 'dd/mm/aaaa hh:mm' : 'dd/mm/aaaa')
+const input = ref(null)
+const draft = ref(null)
+const invalid = ref('')
+const problem = computed(() => invalid.value || props.error)
+const describedBy = computed(() => [
+  attrs['aria-describedby'],
+  problem.value ? `${id}-error` : (props.hint && `${id}-hint`),
+].filter(Boolean).join(' ') || undefined)
+const selected = computed(() => laboratoryDate(props.modelValue, withTime.value))
+const display = computed(() => {
+  if (draft.value !== null) return draft.value
+  if (!selected.value) return ''
+  const [day, clock] = selected.value.split('T')
+  return day.split('-').reverse().join('/') + (clock ? ' ' + clock : '')
 })
 
-const minDate = computed(() => parseModelValue(props.min))
-const maxDate = computed(() => parseModelValue(props.max))
-
-function clearSelection() {
-  if (props.disabled) {
-    return
-  }
-
-  emit('update:modelValue', '')
-  emit('change', '')
+function resetDraft() {
+  draft.value = null
+  invalid.value = ''
+  input.value?.setCustomValidity('')
 }
 
-function syncDarkClass() {
-  hasDarkClass.value = document.documentElement.classList.contains('dark')
+watch(() => props.modelValue, resetDraft)
+
+function commit(value) {
+  resetDraft()
+  emit('update:modelValue', value)
+  emit('change', value)
 }
 
-onMounted(() => {
-  syncDarkClass()
-  darkModeObserver = new MutationObserver(syncDarkClass)
-  darkModeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['class'],
-  })
+const first = computed(() => laboratoryDate(props.min) || '0001-01-01')
+const last = computed(() => laboratoryDate(props.max) || '9999-12-31')
+const earliest = computed(() => withTime.value && (props.min instanceof Date || props.min?.length > 10)
+  ? laboratoryDate(props.min, true) : first.value)
+const latest = computed(() => withTime.value && (props.max instanceof Date || props.max?.length > 10)
+  ? laboratoryDate(props.max, true) : last.value + 'T23:59')
+
+function commitDraft() {
+  if (draft.value === null) return
+  const text = draft.value.trim()
+  if (!text) return commit('')
+  const parts = /^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}:\d{2}))?$/.exec(text)
+  const value = parts && Boolean(parts[4]) === withTime.value
+    ? `${parts[3]}-${parts[2]}-${parts[1]}${withTime.value ? 'T' + parts[4] : ''}` : ''
+  if (!laboratoryInstant(value)) invalid.value = `Indique uma data válida no formato ${mask.value}.`
+  else if (value < earliest.value || value > latest.value) invalid.value = 'A data está fora do intervalo permitido.'
+  else return commit(value)
+  input.value.setCustomValidity(invalid.value)
+}
+
+const dialog = ref(null)
+const cursor = ref('')
+const today = ref('')
+const clock = ref(['00', '00'])
+const minutes = computed(() => Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0')))
+const choice = computed(() => withTime.value ? `${cursor.value}T${clock.value.join(':')}` : cursor.value)
+const month = computed(() => cursor.value.slice(0, 7))
+const heading = computed(() => new Intl.DateTimeFormat(props.locale, {
+  month: 'long', year: 'numeric', timeZone: laboratoryTimeZone,
+}).format(new Date(cursor.value)))
+const dayName = computed(() => new Intl.DateTimeFormat(props.locale, {
+  dateStyle: 'full', timeZone: laboratoryTimeZone,
+}))
+const weeks = computed(() => {
+  const start = month.value + '-01'
+  const offset = (new Date(start).getUTCDay() + 6) % 7
+  return Array.from({ length: 6 }, (_, week) => Array.from({ length: 7 }, (_, day) => {
+    const date = shiftCalendarDay(start, week * 7 + day - offset)
+    return date.startsWith(month.value) && Number(date.slice(-2)) === week * 7 + day - offset + 1 ? date : ''
+  }))
 })
 
-onBeforeUnmount(() => darkModeObserver?.disconnect())
+async function move(day, focus = true) {
+  cursor.value = day < first.value ? first.value : day > last.value ? last.value : day
+  if (!focus) return
+  await nextTick()
+  dialog.value?.querySelector('[tabindex="0"]')?.focus({ preventScroll: true })
+}
+
+async function openCalendar() {
+  if (props.disabled) return
+  const now = laboratoryDate(new Date(), true)
+  today.value = now.slice(0, 10)
+  clock.value = (selected.value.slice(11) || now.slice(11)).split(':')
+  await move(selected.value.slice(0, 10) || today.value, false)
+  dialog.value.showModal()
+  await move(cursor.value)
+}
+
+function choose(day) {
+  cursor.value = day
+  if (choice.value < earliest.value || choice.value > latest.value) return
+  commit(choice.value)
+  dialog.value.close()
+}
+
+function navigate(event) {
+  const weekday = (new Date(cursor.value).getUTCDay() + 6) % 7
+  const days = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -weekday, End: 6 - weekday }
+  const months = { PageUp: -1, PageDown: 1 }
+  if (!Object.hasOwn(days, event.key) && !Object.hasOwn(months, event.key)) return
+  event.preventDefault()
+  move(shiftCalendarDay(cursor.value, days[event.key] || 0, (months[event.key] || 0) * (event.shiftKey ? 12 : 1)))
+}
 </script>
 
 <template>
-  <div class="ds-field-group">
+  <BaseInput
+    v-if="type === 'time'" v-bind="attrs" :id="controlId" type="time"
+    :model-value="modelValue instanceof Date ? laboratoryDate(modelValue, true).slice(11) : modelValue"
+    :label="label" :error="error" :hint="hint" :required="required"
+    :disabled="disabled" :min="min" :max="max" @update:model-value="commit"
+  />
+  <div v-else class="ds-field-group">
     <label v-if="label" :for="controlId" class="ds-field-label">
-      {{ label }}
-      <span v-if="required" class="ds-field-required" aria-hidden="true">*</span>
+      {{ label }} <span v-if="required" class="ds-field-required" aria-hidden="true">*</span>
     </label>
+    <div class="relative">
+      <input
+        v-bind="attrs" :id="controlId" ref="input" type="text" :value="display" :placeholder="placeholder || mask"
+        :disabled="disabled" :required="required" :aria-invalid="Boolean(problem)" :aria-describedby="describedBy"
+        aria-keyshortcuts="Alt+ArrowDown" autocomplete="off" class="ds-field pl-10 pr-10 tabular-nums"
+        @input="draft = $event.target.value" @blur="commitDraft"
+        @keydown.enter.prevent="$event.target.blur()" @keydown.esc="resetDraft" @keydown.alt.down.prevent="openCalendar"
+      />
+      <button type="button" class="ds-date-time-clear ds-calendar-trigger" aria-haspopup="dialog"
+        :aria-label="`Abrir calendário · ${label || attrs['aria-label'] || placeholder || 'Data'}`"
+        :disabled="disabled" @click="openCalendar">
+        <component :is="withTime ? Clock : CalendarDays" class="size-4" aria-hidden="true" />
+      </button>
+      <button v-if="clearable && display && !disabled" type="button" class="ds-date-time-clear"
+        :aria-label="`Limpar ${label || attrs['aria-label'] || placeholder || 'data'}`" @click="commit(''); input.focus()">
+        <X class="size-4" aria-hidden="true" />
+      </button>
+    </div>
+    <p v-if="hint && !problem" :id="`${id}-hint`" class="ds-field-hint">{{ hint }}</p>
+    <p v-if="problem" :id="`${id}-error`" class="ds-field-error" role="alert">{{ problem }}</p>
 
-    <VDatePicker
-      v-model="dateValue"
-      :mode="pickerMode"
-      :locale="locale"
-      :is-dark="hasDarkClass"
-      :is-required="required"
-      :min-date="minDate"
-      :max-date="maxDate"
-      :disabled="disabled"
-      :is24hr="true"
-      :time-accuracy="2"
-      :masks="{ input: inputMask }"
-      :popover="{ visibility: 'focus', placement: 'bottom-start' }"
-    >
-      <template #default="{ inputValue, inputEvents }">
-        <div class="relative">
-          <component
-            :is="pickerIcon"
-            class="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-[var(--ds-text-soft)]"
-            aria-hidden="true"
-          />
-          <input
-            v-bind="attrs"
-            :id="controlId"
-            :value="inputValue"
-            :placeholder="resolvedPlaceholder"
-            :disabled="disabled"
-            :required="required"
-            :aria-invalid="Boolean(error)"
-            :aria-describedby="describedBy"
-            autocomplete="off"
-            class="ds-field pl-10 pr-10 tabular-nums"
-            v-on="inputEvents"
-          />
-          <button
-            v-if="clearable && modelValue && !disabled"
-            type="button"
-            class="ds-date-time-clear"
-            title="Limpar valor"
-            @click.stop="clearSelection"
-          >
-            <XMarkIcon class="h-4 w-4" aria-hidden="true" />
-            <span class="sr-only">Limpar valor</span>
+    <dialog ref="dialog" class="ds-calendar" :aria-labelledby="`${id}-title`" closedby="any"
+      @close="cursor = ''" @keydown.esc.stop.prevent="dialog.close()">
+      <div v-if="cursor" class="grid gap-4">
+        <header class="flex items-center justify-between gap-2">
+          <h2 :id="`${id}-title`" class="font-semibold wrap-anywhere">{{ label || attrs['aria-label'] || 'Escolher data' }}</h2>
+          <button type="button" class="ds-icon-button" aria-label="Fechar calendário" @click="dialog.close()"><X class="size-4" aria-hidden="true" /></button>
+        </header>
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" class="ds-icon-button" aria-label="Mês anterior" :disabled="month <= first.slice(0, 7)" @click="move(shiftCalendarDay(cursor, 0, -1), false)">
+            <ChevronLeft class="size-5" aria-hidden="true" />
+          </button>
+          <p :id="`${id}-month`" aria-live="polite" class="text-base font-bold first-letter:uppercase">{{ heading }}</p>
+          <button type="button" class="ds-icon-button" aria-label="Mês seguinte" :disabled="month >= last.slice(0, 7)" @click="move(shiftCalendarDay(cursor, 0, 1), false)">
+            <ChevronRight class="size-5" aria-hidden="true" />
           </button>
         </div>
-      </template>
-    </VDatePicker>
-
-    <p v-if="hint && !error" :id="hintId" class="ds-field-hint">{{ hint }}</p>
-    <p v-if="error" :id="errorId" class="ds-field-error" role="alert">{{ error }}</p>
+        <div role="grid" :aria-labelledby="`${id}-month`" @keydown="navigate" @keydown.enter.prevent="choose(cursor)">
+          <div role="row">
+            <div role="columnheader" v-for="day in ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']" :key="day">
+              <abbr :title="day">{{ day.slice(0, 3) }}</abbr>
+            </div>
+          </div>
+          <div role="row" v-for="(week, row) in weeks" :key="row">
+            <div role="gridcell" v-for="(day, column) in week" :key="column" :aria-selected="day ? day === cursor : undefined">
+              <button v-if="day" type="button" :disabled="day < first || day > last" :aria-label="dayName.format(new Date(day))"
+                :aria-current="day === today ? 'date' : undefined" :tabindex="day === cursor ? 0 : -1"
+                @click="withTime ? move(day) : choose(day)">
+                {{ Number(day.slice(-2)) }}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div v-if="withTime" class="flex items-center justify-between gap-2 text-sm font-medium">
+          Hora de Luanda
+          <div class="flex items-center gap-1 tabular-nums">
+            <div class="w-20"><BaseSelect v-model="clock[0]" aria-label="Horas" :options="minutes.slice(0, 24)" /></div>
+            <span aria-hidden="true">:</span>
+            <div class="w-20"><BaseSelect v-model="clock[1]" aria-label="Minutos" :options="minutes" /></div>
+          </div>
+        </div>
+        <p v-if="withTime && (choice < earliest || choice > latest)" class="ds-field-error" role="alert">Indique uma hora dentro do intervalo permitido.</p>
+        <footer class="flex justify-between gap-2">
+          <button class="ds-button ds-button-secondary" type="button" :disabled="today < first || today > last" @click="move(today)">Hoje</button>
+          <button class="ds-button ds-button-primary" type="button" :disabled="choice < earliest || choice > latest" @click="choose(cursor)">Aplicar</button>
+        </footer>
+      </div>
+    </dialog>
   </div>
 </template>

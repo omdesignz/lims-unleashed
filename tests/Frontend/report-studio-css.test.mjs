@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { nextTick, ref } from 'vue'
+import { studioBlockDrag, studioBlockOptions, useStudioBlocks, useStudioPages } from '../../resources/js/Composables/useStudioBlocks.mjs'
 import {
   chartSvgPalette,
   generatedStudioChartSvg,
@@ -12,6 +14,9 @@ import {
 import { scopeReportStudioPreviewCss } from '../../resources/js/Support/report-studio-css.mjs'
 import {
   interpolateStudioPreviewHtml,
+  inlineStudioBlock,
+  proposalPreviewBody,
+  studioBlockContent,
   isStudioConditionalPlaceholderKey,
   normaliseStudioPreviewHexColor,
   normaliseStudioPreviewPlaceholderToken,
@@ -19,8 +24,9 @@ import {
   previewReplacementsByType,
   studioPreviewValueIsTruthy,
   studioThemeColorReplacements,
+  studioTemplateTables,
 } from '../../resources/js/Support/report-studio-preview-html.mjs'
-import { escapePreviewHtmlAttribute, escapePreviewHtmlText, safePreviewCssUrl, safePreviewMediaUrl } from '../../resources/js/Support/report-studio-preview-safety.mjs'
+import { safeCssColorValue, safeCssImageFitValue, safeCssPositionValue, safeCssRepeatValue, escapePreviewHtmlAttribute, escapePreviewHtmlText, safePreviewCssUrl, safePreviewMediaUrl } from '../../resources/js/Support/report-studio-preview-safety.mjs'
 import { buildReportStudioPreviewCss } from '../../resources/js/Support/report-studio-preview-styles.mjs'
 import { collectFlowBlocks, flowPages, paginateFlow } from '../../resources/js/Support/report-studio-pagination.mjs'
 import {
@@ -28,16 +34,41 @@ import {
   studioQrCodeErrorCorrectionLevel,
   studioQrCodeMargin,
 } from '../../resources/js/Support/report-studio-qr-code.mjs'
-import { imagePositionCoordinates, imagePositionStringFromCoordinates } from '../../resources/js/Support/report-studio-image-position.mjs'
-import { uploadedStudioAssetKind } from '../../resources/js/Support/report-studio-media-assets.mjs'
+import { mediaObjectFit, imagePositionCoordinates, imagePositionStringFromCoordinates } from '../../resources/js/Support/report-studio-image-position.mjs'
+import * as Vue from 'vue'
+import { mediaAssetDocumentUrl, uploadedStudioAssetKind } from '../../resources/js/Support/report-studio-media-assets.mjs'
 import {
-  proposalTemplatePreviewMarginStyle,
-  proposalTemplatePreviewPageDimensions,
-  proposalTemplatePreviewPageFormatLabel,
-} from '../../resources/js/Support/proposal-template-preview-geometry.mjs'
+  studioPageMargins,
+  studioPageDimensions,
+  studioPageFormatLabel,
+} from '../../resources/js/Support/studio-page.mjs'
 
+const blockEditor = readFileSync(new URL('../../resources/js/Components/report-studio/StudioBlockEditor.vue', import.meta.url), 'utf8')
 const proposalStudioWorkbenchSource = readFileSync(new URL('../../resources/js/Components/proposal-template/studio-workbench.vue', import.meta.url), 'utf8')
 const reportStudioWorkbenchSource = readFileSync(new URL('../../resources/js/Components/report-studio/studio-workbench.vue', import.meta.url), 'utf8')
+
+test('selecting a studio section reveals the workspace when its navigation is low on the screen', () => {
+  const handler = reportStudioWorkbenchSource.match(/function selectStudioPane\([\s\S]*?\n}/)?.[0]
+  assert.ok(handler)
+  assert.match(reportStudioWorkbenchSource, /@click="selectStudioPane\(pane.value, \$event\)"/)
+  const active = ref('setup')
+  const window = { innerHeight: 844 }
+  const calls = []
+  const navigation = {
+    getBoundingClientRect: () => ({ bottom: 584 }),
+    scrollIntoView: options => calls.push(options),
+  }
+  const event = { currentTarget: { closest: selector => selector === 'nav' ? navigation : null } }
+  const select = new Function('activeStudioPane', 'window', handler + '\nreturn selectStudioPane')(active, window)
+  select('compose', event)
+  assert.equal(active.value, 'compose')
+  assert.deepEqual(calls, [{ block: 'start', behavior: 'instant' }])
+  select('compose', event)
+  navigation.getBoundingClientRect = () => ({ bottom: 176 })
+  select('preview', event)
+  assert.equal(active.value, 'preview')
+  assert.equal(calls.length, 1)
+})
 
 test('scopes document root aliases and complex selector lists', () => {
   const scoped = scopeReportStudioPreviewCss(`
@@ -162,6 +193,25 @@ test('studio chart list parsing preserves decimal-comma values', () => {
   assert.deepEqual(normalizeStudioChartList(['1,5; 2,75', 3]), ['1,5', '2,75', '3'])
 })
 
+test('preview charts preserve zero, sign, label position and small decimal values just as the PDF does', () => {
+  assert.deepEqual(normalizeStudioChartList([0, 12.5, '0']), ['0', '12.5', '0'])
+  const interpolate = value => interpolateStudioPreviewHtml(value)
+  const bar = generatedStudioChartSvg({ chart_values: [-2, 0, 2], chart_labels: ['A', 'Zero', 'C'] }, { interpolate })
+  assert.match(bar, /<rect [^>]*y="136.0" [^>]*height="66.0"/)
+  assert.match(bar, /<rect [^>]*height="0.0".*?>0<\/text>.*?>Zero<\/text>/s)
+  assert.match(bar, /<rect [^>]*y="70.0" [^>]*height="66.0"/)
+  const line = generatedStudioChartSvg({ chart_type: 'line', chart_values: '-2; 0\n2' })
+  assert.match(line, /points="58.0,202.0 293.0,136.0 528.0,70.0"/)
+  assert.equal(generatedStudioChartSvg({ chart_values: [2, null, 7], chart_labels: ['A', 'B', 'C'] }), '')
+  const empty = generatedStudioChartSvg({ chart_type: 'doughnut', chart_values: '0; 0' })
+  assert.match(empty, />0<\/text>/)
+  assert.doesNotMatch(empty, /stroke-dasharray|NaN|Infinity/)
+  const ring = generatedStudioChartSvg({ chart_type: 'doughnut', chart_values: Array.from({ length: 12 }, (_, i) => i + 1), chart_labels: ['Um'] })
+  assert.match(ring, />S12<\/text>/)
+  assert.match(ring, /viewBox="0 0 560 (3[7-9]\d|[4-9]\d\d)"/)
+  assert.match(generatedStudioChartSvg({ chart_values: '0,0123; 0; 1,25' }), />0.0123<\/text>/)
+})
+
 test('studio generated charts interpolate preset placeholders before preview rendering', () => {
   const replacements = {
     '{analysis_chart_title}': 'Estado dos resultados analíticos',
@@ -278,9 +328,19 @@ test('studio generated qr codes interpolate content and keep print-safe defaults
 })
 
 test('studio qr previews are shared and proposal labels are escaped', () => {
-  assert.match(proposalStudioWorkbenchSource, /generatedStudioQrCodeDataUri/)
-  assert.match(reportStudioWorkbenchSource, /generatedStudioQrCodeDataUri/)
-  assert.match(proposalStudioWorkbenchSource, /escapePreviewHtmlText\(interpolatePreviewHtml\(block\.qr_label\)\)/)
+  for (const editor of [reportStudioWorkbenchSource, proposalStudioWorkbenchSource]) {
+    assert.match(editor, /studioBlockContent\(block, interpolatePreviewHtml, canvas.report\)/)
+    assert.doesNotMatch(editor, /function canvasBlockContentHtml/)
+  }
+  const interpolate = value => interpolateStudioPreviewHtml(value, { document_code: 'QA', proposal_number: 'PR', caption: '<nome>' })
+  for (const report of [true, false]) {
+    const html = studioBlockContent({ block_kind: 'qr_code', qr_label: '{caption}' }, interpolate, report)
+    assert.match(html, /<img src="data:image\//)
+    assert.match(html, /&lt;nome&gt;/)
+    assert.ok(html.includes('max-width:' + (report ? 148 : 112) + 'px'))
+    const signature = studioBlockContent({ block_kind: 'signature', signature_name: '{caption}' }, interpolate, report)
+    assert.match(signature, /&lt;nome&gt;/)
+  }
   assert.doesNotMatch(proposalStudioWorkbenchSource, /function qrCodePreviewDataUri/)
   assert.doesNotMatch(reportStudioWorkbenchSource, /function qrCodePreviewDataUri/)
   assert.doesNotMatch(proposalStudioWorkbenchSource, /createQrCode/)
@@ -288,16 +348,23 @@ test('studio qr previews are shared and proposal labels are escaped', () => {
 })
 
 test('proposal template studio uses shared chart and media preview hardening', () => {
-  assert.match(proposalStudioWorkbenchSource, /generatedStudioChartSvg/)
-  assert.match(proposalStudioWorkbenchSource, /sanitizeStudioChartSvg/)
-  assert.match(proposalStudioWorkbenchSource, /safePreviewMediaUrl/)
+  const html = studioBlockContent.toString()
+  assert.match(html, /generatedStudioChartSvg/)
+  assert.match(html, /sanitizeStudioChartSvg/)
+  assert.match(html, /safePreviewMediaUrl/)
   assert.match(proposalStudioWorkbenchSource, /safePreviewCssUrl/)
-  assert.match(proposalStudioWorkbenchSource, /const sanitizedChartSvg = sanitizeStudioChartSvg/)
-  assert.match(proposalStudioWorkbenchSource, /interpolate: interpolatePreviewHtml/)
+  assert.match(html, /const sanitizedChartSvg = sanitizeStudioChartSvg/)
+  assert.match(html, /interpolate: interpolatePreviewHtml/)
+  const chart = { block_kind: 'chart_snapshot', chart_title: 'Desvio', chart_type: 'doughnut', chart_values: [-2, 0, 2] }
+  const graphic = studioBlockContent(chart, String, false)
+  assert.match(graphic, /data-chart-type="bar"/)
+  assert.match(graphic, /Escala em barras/)
+  assert.equal(graphic.match(/>Desvio</g).length, 1)
+  assert.doesNotMatch(studioBlockContent({ ...chart, chart_image_url: '/images/test.png' }, String, true), /data-chart-type/)
   assert.doesNotMatch(proposalStudioWorkbenchSource, /function generatedChartSvg/)
   assert.doesNotMatch(reportStudioWorkbenchSource, /function generatedChartSvg/)
   assert.doesNotMatch(proposalStudioWorkbenchSource, /\.split\(\s*\/\\\[\\n,\;\]\+\//)
-  assert.doesNotMatch(proposalStudioWorkbenchSource, /\$\{interpolatePreviewHtml\(block\.chart_svg\)\}/)
+  assert.doesNotMatch(html, /\$\{interpolatePreviewHtml\(block\.chart_svg\)\}/)
 })
 
 test('studio preview media helpers reject executable urls and escape attributes', () => {
@@ -327,32 +394,54 @@ test('studio upload targets resolve to stable media asset roles', () => {
   assert.equal(uploadedStudioAssetKind(), 'uploaded_image')
 })
 
-test('report studio media picker uses the product shell and keeps manual urls advanced', () => {
-  const mediaPickerSource = reportStudioWorkbenchSource.slice(
-    reportStudioWorkbenchSource.indexOf('<div v-if="mediaPickerOpen"'),
-    reportStudioWorkbenchSource.indexOf('<div v-else class="mt-5 rounded-3xl border border-dashed', reportStudioWorkbenchSource.indexOf('<div v-if="mediaPickerOpen"')),
-  )
+const picker = readFileSync(new URL('../../resources/js/Components/report-studio/StudioMediaPicker.vue', import.meta.url), 'utf8')
+const blockLibrary = readFileSync(new URL('../../resources/js/Components/report-studio/StudioBlockLibrary.vue', import.meta.url), 'utf8')
+const studioMedia = readFileSync(new URL('../../resources/js/Composables/useStudioMedia.js', import.meta.url), 'utf8')
 
-  assert.match(mediaPickerSource, /bg-slate-950\/75/)
-  assert.match(mediaPickerSource, /max-w-6xl/)
-  assert.match(mediaPickerSource, /border-\[var\(--ds-border\)\]/)
-  assert.match(mediaPickerSource, /studioCopy\('media_picker\.eyebrow'\)/)
-  assert.match(mediaPickerSource, /studioCopy\('media_picker\.manual_advanced'\)/)
-  assert.match(mediaPickerSource, /<details class="mt-3/)
-  assert.match(reportStudioWorkbenchSource, /asset\.pdf_url,\n\s+asset\.url,/)
-  assert.doesNotMatch(mediaPickerSource, /Galeria documental/)
-  assert.doesNotMatch(mediaPickerSource, /Ligação manual avançada/)
-  assert.doesNotMatch(mediaPickerSource, /bg-primary|text-primary|border-primary|ring-primary/)
+test('both editors share a keyboard accessible dialog, upload limits and advanced manual urls', () => {
+  for (const source of [proposalStudioWorkbenchSource, reportStudioWorkbenchSource]) {
+    assert.match(source, /<StudioMediaPicker v-if="media.target" :media="media" :label="mediaPickerTargetLabel"/)
+    assert.match(source, /const mediaPickerTargetLabel = computed\(\(\) =>/)
+    assert.match(source, /<StudioBlockLibrary v-model="mediaAssetUrl" :canvas="canvas" :media="media"/)
+    assert.match(source, /const assetUrl = mediaAssetDocumentUrl\(asset\)/)
+    assert.match(source, /:snippets="snippetLibrary"/)
+    assert.match(blockLibrary, /media\.choose\(asset, item => insert\('saved', item\)\)/)
+    assert.doesNotMatch(source, /:value="(?:asset\.url|mediaAssetDocumentUrl\(asset\))"|studio-gallery-select|mediaPickerUpload/)
+  }
+  assert.match(picker, /<Modal show max-width="6xl" :closeable="!media.busy" @close="media.close"/)
+  assert.match(picker, /<DialogTitle/)
+  const modal = readFileSync(new URL('../../resources/js/Components/modal.vue', import.meta.url), 'utf8')
+  assert.match(modal, /onUnmounted\(restoreFocus\)/)
+  assert.match(modal, /target\?\.isConnected && document.activeElement === document.body/)
+  assert.match(modal, /target.focus\(\{ preventScroll: true \}\)/)
+  assert.match(picker, /<details .*?>[\s\S]*?copy\('manual_advanced'\)/)
+  assert.match(picker, /safePreviewMediaUrl\(manualUrl.value\)/)
+  assert.match(picker, /<StudioImageUpload v-if="media.limits" :limits="media.limits"/)
+  assert.match(picker, /role="alert"/)
+  assert.match(picker, /copy\('target_label'/)
+  assert.doesNotMatch(picker, /Galeria documental|Ligação manual avançada|bg-primary|text-primary|border-primary|ring-primary/)
+  for (const editor of [reportStudioWorkbenchSource, proposalStudioWorkbenchSource]) {
+    assert.match(editor, /disabled: Boolean\(media.target \|\| media.busy \|\|/)
+    assert.doesNotMatch(editor, /window.addEventListener\('keydown'|startInteraction|alignmentGuides/)
+  }
 })
 
 test('report studio inspector uses premium product controls for canvas editing', () => {
-  assert.match(reportStudioWorkbenchSource, /const textAlignmentOptions = \[/)
-  assert.match(reportStudioWorkbenchSource, /const signatureLineStyleOptions = \[/)
-  assert.match(reportStudioWorkbenchSource, /const qrErrorCorrectionOptions = \[/)
+  const options = studioBlockOptions()
+  assert.deepEqual(options.textAlignmentOptions.map(option => option.value), ['left', 'center', 'right', 'justify'])
+  assert.deepEqual(options.signatureLineStyleOptions.map(option => option.value), ['solid', 'dashed'])
+  assert.deepEqual(options.qrErrorCorrectionOptions.map(option => option.value), ['low', 'medium', 'quartile', 'high'])
   assert.match(reportStudioWorkbenchSource, /class="studio-inspector-select/)
-  assert.match(reportStudioWorkbenchSource, /class="studio-gallery-select"/)
+  for (const source of [proposalStudioWorkbenchSource, reportStudioWorkbenchSource]) {
+    assert.match(source, /<StudioBlockEditor :canvas="canvas" :options="blockOptions" :media="media" :errors=/)
+    assert.doesNotMatch(source, /Blocos posicionáveis|const canvasLayoutPresets = \[/)
+  }
+  for (const field of ['signature_image', 'image_url', 'chart_image_url', 'background_image']) {
+    assert.ok(blockEditor.includes(`media.open('selected-block', '${field}')`))
+  }
+  assert.match(blockEditor, /v-model="selectedCanvasBlock.background_image_fit"/)
   assert.match(reportStudioWorkbenchSource, /class="studio-media-picker-button/)
-  assert.match(reportStudioWorkbenchSource, /class="studio-inspector-tip"/)
+  assert.match(blockEditor, /Para sobrepor o carimbo à assinatura/)
   assert.match(reportStudioWorkbenchSource, /\.studio-inspector-select/)
   assert.match(reportStudioWorkbenchSource, /\.studio-media-picker-button--secondary/)
   assert.doesNotMatch(reportStudioWorkbenchSource, /<select v-model="selectedCanvasBlock[^>]*focus:border-primary-500/)
@@ -360,31 +449,90 @@ test('report studio inspector uses premium product controls for canvas editing',
   assert.doesNotMatch(reportStudioWorkbenchSource, /<select v-model="snippetTarget"[^>]*focus:border-primary-500/)
 })
 
-test('proposal studio media picker is searchable, filtered, and target aware', () => {
-  const mediaPickerSource = proposalStudioWorkbenchSource.slice(
-    proposalStudioWorkbenchSource.indexOf('<div v-if="mediaPickerOpen"'),
-    proposalStudioWorkbenchSource.indexOf('</template>', proposalStudioWorkbenchSource.indexOf('<div v-if="mediaPickerOpen"')),
-  )
+test('both studios search the image metadata and preserve the printable image for all targets', () => {
+  assert.match(picker, /const search = ref\(''\)/)
+  assert.match(picker, /const kind = ref\('all'\)/)
+  assert.match(picker, /asset.label, asset.source, asset.author, asset.mime_type, asset.url/)
+  assert.match(picker, /v-for="\(count, value\) in kinds"/)
+  assert.match(picker, /v-for="asset in filtered"/)
+  assert.match(picker, /copy\('search_placeholder'\)/)
+  assert.match(picker, /media.choose\(asset\)/)
+  assert.match(picker, /:aria-pressed="value === kind"/)
+  assert.doesNotMatch(picker, /v-for="asset in media.library"|asset.pdf_url/)
+  assert.equal(mediaAssetDocumentUrl({ pdf_url: 'embedded', url: 'thumbnail' }), 'embedded')
+  assert.equal(mediaAssetDocumentUrl({ url: 'manual' }), 'manual')
+  assert.equal(mediaAssetDocumentUrl(null), '')
+})
 
-  assert.match(proposalStudioWorkbenchSource, /const mediaPickerSearch = ref\(''\)/)
-  assert.match(proposalStudioWorkbenchSource, /const mediaPickerKind = ref\('all'\)/)
-  assert.match(proposalStudioWorkbenchSource, /function mediaAssetDocumentUrl\(asset\)/)
-  assert.match(proposalStudioWorkbenchSource, /return asset\?\.pdf_url \|\| asset\?\.url \|\| ''/)
-  assert.match(proposalStudioWorkbenchSource, /selectedCanvasBlock\.value\.signature_image = mediaAssetDocumentUrl\(asset\)/)
-  assert.match(proposalStudioWorkbenchSource, /const assetUrl = mediaAssetDocumentUrl\(asset\)/)
-  assert.match(proposalStudioWorkbenchSource, /:value="mediaAssetDocumentUrl\(asset\)"/)
-  assert.match(proposalStudioWorkbenchSource, /asset\.pdf_url,\n\s+asset\.url,/)
-  assert.match(proposalStudioWorkbenchSource, /const filteredMediaAssets = computed\(\(\) =>/)
-  assert.match(proposalStudioWorkbenchSource, /const mediaPickerTargetLabel = computed\(\(\) =>/)
-  assert.match(mediaPickerSource, /bg-\[#06100e\]\/80/)
-  assert.match(mediaPickerSource, /max-w-6xl/)
-  assert.match(mediaPickerSource, /border-\[var\(--ds-border\)\]/)
-  assert.match(mediaPickerSource, /media_picker\.search_placeholder/)
-  assert.match(mediaPickerSource, /media_picker\.target_label/)
-  assert.match(mediaPickerSource, /v-for="option in mediaKindOptions"/)
-  assert.match(mediaPickerSource, /v-for="asset in filteredMediaAssets"/)
-  assert.doesNotMatch(mediaPickerSource, /v-for="asset in assetLibraryItems"/)
-  assert.doesNotMatch(proposalStudioWorkbenchSource, /:value="asset\.url"/)
+test('the gallery resolves only the requested asset, rejects unavailable images and cancels on disposal', async () => {
+  const makeLibrary = new Function('Vue', 'usePage', 'useHttp', 'uploadedStudioAssetKind', 'route',
+    `const { computed, onScopeDispose, reactive, ref, watch } = Vue; ${studioMedia.slice(studioMedia.indexOf('export function')).replace('export ', '')};return useStudioMedia`)
+  let reads = 0
+  let cancelled = 0
+  let completed
+  const gallery = [{ id: 'first', kind: 'uploaded_stamp', studio_url: '/first' }]
+  const result = { ...gallery[0], pdf_url: 'data:image/png;base64,YQ==' }
+  const applied = []
+  const sent = []
+  const scope = Vue.effectScope()
+  const limits = Vue.ref(null)
+  const useHttp = fields => Vue.reactive({
+    ...fields, errors: {}, processing: false,
+    cancel() { cancelled++ },
+    async get(url) {
+      assert.equal(url, '/first')
+      this.processing = true
+      reads++
+      const data = await new Promise(resolve => { completed = resolve })
+      this.processing = false
+      return data
+    },
+    async post(url) {
+      sent.push([url, this.file, this.studio_asset_kind, this.studio_asset_context])
+      return { asset: { ...result, id: 'second', kind: this.studio_asset_kind } }
+    },
+    clearErrors() {},
+    defaults() { return this },
+    reset() { this.file = null },
+  })
+  const useMedia = makeLibrary(Vue, () => Vue.reactive({ props: { studioUpload: limits } }), useHttp, uploadedStudioAssetKind, name => name)
+  const media = scope.run(() => useMedia(() => gallery, 'report_studio', (image, target) => applied.push([image.id, target.scope])))
+  assert.equal(reads, 0)
+  await media.send(['one'])
+  assert.equal(sent.length, 0)
+  media.open('document-background')
+  const pending = media.choose(gallery[0])
+  media.open('asset-url')
+  await media.choose(gallery[0])
+  media.close()
+  assert.equal(reads, 1)
+  assert.equal(media.target.scope, 'document-background')
+  completed({ asset: { ...result, id: 'unrelated' } })
+  await pending
+  assert.ok(media.error)
+  assert.equal(applied.length, 0)
+  const loading = media.choose(gallery[0])
+  completed({ asset: result })
+  await loading
+  assert.equal(media.target, null)
+  assert.equal(media.error, '')
+  limits.value = { maxKilobytes: 5120 }
+  media.open('selected-block', 'signature_image')
+  await media.send(['one', 'two'])
+  assert.ok(media.error)
+  assert.equal(sent.length, 0)
+  await media.send(['one'])
+  assert.deepEqual(sent, [['media.store', 'one', 'uploaded_signature', 'report_studio']])
+  assert.equal(media.signatures[0].id, 'second')
+  assert.equal(gallery.length, 1)
+  assert.deepEqual(applied, [['first', 'document-background'], ['second', 'selected-block']])
+  media.open('asset-url')
+  const late = media.choose(gallery[0])
+  scope.stop()
+  completed({ asset: result })
+  await late
+  assert.equal(applied.length, 2)
+  assert.equal(cancelled, 2)
 })
 
 test('document studios expose page background color as a first-class surface control', () => {
@@ -394,7 +542,7 @@ test('document studios expose page background color as a first-class surface con
   assert.match(reportStudioWorkbenchSource, /colorInputValue\(props\.layoutSchema\.page_background_color, '#fffdf7'\)/)
   assert.match(proposalStudioWorkbenchSource, /page_background_color/)
   assert.match(proposalStudioWorkbenchSource, /Cor da página/)
-  assert.match(proposalStudioWorkbenchSource, /backgroundColor: safeCssColorValue\(props\.layoutSchema\.page_background_color, '#fffdf7'\)/)
+  assert.match(proposalStudioWorkbenchSource, /backgroundColor: safeCssColorValue\(form\.layout_schema\.page_background_color, '#fffdf7'\)/)
 })
 
 test('report studio exposes conditional snippets for optional PDF sections', () => {
@@ -451,18 +599,16 @@ test('document studios share preview interpolation instead of duplicating condit
 })
 
 test('document studios normalize canvas block placement before PDF preview and save', () => {
+  assert.match(reportStudioWorkbenchSource, /page: \(\) => currentPreviewSegment\.value/)
+  assert.match(proposalStudioWorkbenchSource, /page: \(\) => currentPreviewSegment\.value/)
   for (const source of [reportStudioWorkbenchSource, proposalStudioWorkbenchSource]) {
-    // The report studio counts explicit pages (segments); a flowed page is not a page a block can be pinned to.
-    assert.match(source, /function normalizeCanvasBlockPlacement\(block, fallbackPageNumber = current(PreviewSegment|PreviewPage)\.value \|\| 1\)/)
-    assert.match(source, /function normalizeSelectedCanvasBlockPlacement/)
-    assert.match(source, /function normalizeCanvasBlockPlacements\(\)[\s\S]*canvasBlocks\.value\.forEach\(\(block\) => normalizeCanvasBlockPlacement\(block\)\)/)
-    assert.match(source, /canvasSurfaceOptions\.some\(\(option\) => option\.value === block\.surface\)/)
-    assert.match(source, /block\.surface = 'content'/)
-    assert.match(source, /block\.surface !== 'content'[\s\S]*block\.page_scope = 'all'[\s\S]*block\.page_number = null/)
-    assert.match(source, /block\.page_scope === 'specific'[\s\S]*fallbackPageNumber/)
-    assert.match(source, /selectedCanvasBlock\.value\?\.surface[\s\S]*selectedCanvasBlock\.value\?\.page_scope[\s\S]*selectedCanvasBlock\.value\?\.page_number/)
-    assert.match(source, /normalizeCanvasBlockPlacements\(\)[\s\S]*props\.layoutSchema\.variable_catalog = translatedPlaceholders\.value/)
+    assert.match(source, /useStudioBlocks\(\{/)
+    assert.doesNotMatch(source, /function (normalizeCanvasBlockPlacement|duplicateCanvasBlock|removeCanvasBlock|addCanvasBlock)\(/)
   }
+  assert.match(reportStudioWorkbenchSource, /normalizeCanvasBlockPlacements\(\)[\s\S]*props\.layoutSchema\.variable_catalog = translatedPlaceholders\.value/)
+  assert.match(proposalStudioWorkbenchSource, /function documentPayload\(\) \{\s+normalizeCanvasBlockPlacements\(\)[\s\S]*variable_catalog: translatedPlaceholders\.value/)
+  assert.match(proposalStudioWorkbenchSource, /body: JSON\.stringify\(documentPayload\(\)\)/)
+  assert.match(proposalStudioWorkbenchSource, /form\.transform\(documentPayload\)/)
 })
 
 test('studio image focal helpers normalize keywords and percentage coordinates', () => {
@@ -475,7 +621,7 @@ test('studio image focal helpers normalize keywords and percentage coordinates',
   assert.equal(imagePositionStringFromCoordinates(135, -4), '100% 0%')
 })
 
-test('proposal template preview geometry mirrors custom PDF page settings', () => {
+test('report and proposal preview geometry mirrors custom PDF page settings', () => {
   const exportSettings = {
     paper_size: 'custom',
     custom_page_width: 250,
@@ -488,18 +634,18 @@ test('proposal template preview geometry mirrors custom PDF page settings', () =
     first_page_margin_top: 48,
   }
 
-  assert.deepEqual(proposalTemplatePreviewPageDimensions(exportSettings), {
+  assert.deepEqual(studioPageDimensions(exportSettings), {
     width: 250,
     height: 180,
   })
-  assert.equal(proposalTemplatePreviewPageFormatLabel(exportSettings), '250 × 180 mm · Paisagem')
-  assert.deepEqual(proposalTemplatePreviewMarginStyle(exportSettings, 1), {
+  assert.equal(studioPageFormatLabel(exportSettings), '250 × 180 mm · Paisagem')
+  assert.deepEqual(studioPageMargins(exportSettings, 1), {
     top: '26.666666666666668%',
     right: '4.8%',
     bottom: '8.88888888888889%',
     left: '4%',
   })
-  assert.deepEqual(proposalTemplatePreviewMarginStyle(exportSettings, 2), {
+  assert.deepEqual(studioPageMargins(exportSettings, 2), {
     top: '10%',
     right: '4.8%',
     bottom: '8.88888888888889%',
@@ -514,7 +660,7 @@ test('a new studio model starts from the system document of its type', () => {
   assert.match(page, /const systemPresetFor = \(studioType\) => props\.systemPresets\.find\(\(preset\) => preset\.category === studioType\)/)
   assert.match(page, /layout_schema: startingLayoutFor\('analysis'\),\s*export_settings: startingExportSettingsFor\('analysis'\)/)
   assert.match(page, /form\.layout_schema = startingLayoutFor\('analysis'\)\s*form\.export_settings = startingExportSettingsFor\('analysis'\)/)
-  assert.match(page, /\.\.\.startingLayoutFor\(template\.studio_type\),\s*\.\.\.\(template\.layout_schema \|\| \{\}\)/)
+  assert.match(page, /\.\.\.startingLayoutFor\(template\.studio_type\),\s*\.\.\.plainCopy\(template\.layout_schema\)/)
   assert.match(page, /form\.layout_schema = startingLayoutFor\(studioType\)/)
 
   // The last-resort layout carries no document of its own for the server to print.
@@ -546,6 +692,12 @@ test('application table styling stays out of the studio document canvas', () => 
   const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8')
   const tableRules = css.split('\n').filter((line) => line.includes('table:not(.lab-table, [data-bare]):not(:where('))
 
+  const themedTables = css.split('\n').filter(line => /^\..*:where\((?:table|thead|tbody tr|td\)|th\))/.test(line)
+    && (line.startsWith('.dark :where') || line.includes('.lims-backoffice-content :where(')))
+  assert.ok(themedTables.length >= 12)
+  for (const rule of themedTables) {
+    assert.ok(rule.includes(':not(:where(.pdf-document, .studio-preview, .studio-preview-document, .report-preview) *)'), rule)
+  }
   assert.equal(tableRules.length, 3)
   for (const rule of tableRules) {
     assert.match(rule, /\.pdf-document, \.studio-preview, \.studio-preview-document, \.report-preview\) \*\)/)
@@ -553,11 +705,14 @@ test('application table styling stays out of the studio document canvas', () => 
 })
 
 test('the studio shows the document body with document styles only', () => {
-  const workbench = readFileSync(new URL('../../resources/js/Components/report-studio/studio-workbench.vue', import.meta.url), 'utf8')
-
-  // Application typography forces its own table margins and sizes on a document.
-  assert.doesNotMatch(workbench, /class="prose[^"]*" v-html="(editorCanvasPage|previewPage)\.content"/)
-  assert.equal(workbench.match(/class="studio-preview-body" :style="flowBodyStyle\((editorCanvasPage|previewPage)\)" v-html="(editorCanvasPage|previewPage)\.content"/g)?.length, 2)
+  const paper = readFileSync(new URL('../../resources/js/Components/report-studio/StudioPaper.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(paper, /class="prose[^"]*" v-html="page\.content"/)
+  assert.match(paper, /class="studio-preview-body" .*v-html="page\.content"/)
+  for (const workbench of [reportStudioWorkbenchSource, proposalStudioWorkbenchSource]) {
+    assert.match(workbench, /<StudioPaper /)
+    assert.match(workbench, /buildReportStudioPreviewCss\(/)
+    assert.match(workbench, /<component :is="'style'" v-text="previewScopedCss"/)
+  }
 
   const css = buildReportStudioPreviewCss('ul{margin:0;}', '.doc-kv td{font-size:8.2pt;}')
   const defaults = css.indexOf(':where(.studio-preview-body) :where(ul){list-style:disc;')
@@ -596,8 +751,9 @@ test('QR codes are sized by width alone, so they stay square', () => {
   const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 
   // Studio canvases: the width may give way to the block, the height always follows it.
-  for (const path of ['resources/js/Components/report-studio/studio-workbench.vue', 'resources/js/Components/proposal-template/studio-workbench.vue']) {
-    const elements = read(path).match(/<img src="\$\{qrDataUri\}"[^>]*>/g) ?? []
+  for (const report of [true, false]) {
+    const path = report ? 'report' : 'proposal'
+    const elements = studioBlockContent({ block_kind: 'qr_code', qr_content: 'QA' }, String, report).match(/<img src="data:image\/[^>]*>/g) ?? []
 
     assert.ok(elements.length > 0, path)
     for (const element of elements) {
@@ -687,29 +843,545 @@ test('blocks that must stay whole are measured as one piece', () => {
     { top: 120, bottom: 300, heading: false },
   ])
   assert.deepEqual(collectFlowBlocks(null), [])
+  assert.deepEqual(collectFlowBlocks(root, 0.5), [
+    { top: 0, bottom: 40, heading: true },
+    { top: 40, bottom: 140, heading: false },
+    { top: 140, bottom: 240, heading: false },
+    { top: 240, bottom: 600, heading: false },
+  ])
+})
+
+test('both studios turn measured breaks into the same individual sheets and page controls', () => {
+  const segments = ref(['A', 'B'])
+  const active = ref(2)
+  const mode = ref('paged')
+  const pages = useStudioPages(segments, active, mode)
+  assert.equal(pages.editorCanvasPage.value.content, 'B')
+  pages.recordFlowBreaks('editor', [[0, 120], [0]])
+  assert.equal(pages.previewPages.value.length, 3)
+  assert.equal(pages.currentPreviewSegment.value, 1)
+  assert.deepEqual(pages.visiblePreviewPages.value, [
+    { pageNumber: 2, segmentNumber: 1, content: 'A', flowIndex: 1, offset: 120, limit: null },
+  ])
+  pages.recordFlowBreaks('preview', [[0, 110, 160], [0]])
+  assert.equal(pages.editorCanvasPage.value.limit, 50)
+  mode.value = 'all'
+  assert.deepEqual(pages.visiblePreviewPages.value.map(p => p.pageNumber), [1, 2, 3, 4])
+  pages.recordFlowBreaks('preview', null)
+  assert.deepEqual(pages.visiblePreviewPages.value.map(p => p.offset), [0, 120, 0])
+  active.value = 999
+  assert.equal(pages.currentPreviewPage.value, 3)
+  assert.equal(pages.currentPreviewSegment.value, 2)
+  segments.value = []
+  assert.equal(pages.currentPreviewPage.value, 1)
+  assert.equal(pages.editorCanvasPage.value.content, '')
 })
 
 test('the studio pages the body on both canvases and keeps the footer on the page', () => {
   const workbench = readFileSync(new URL('../../resources/js/Components/report-studio/studio-workbench.vue', import.meta.url), 'utf8')
   const measure = readFileSync(new URL('../../resources/js/Components/report-studio/studio-flow-measure.vue', import.meta.url), 'utf8')
 
-  assert.equal(workbench.match(/<StudioFlowMeasure/g)?.length, 2)
+  const paper = readFileSync(new URL('../../resources/js/Components/report-studio/StudioPaper.vue', import.meta.url), 'utf8')
+  assert.match(paper, /<StudioFlowMeasure/)
   assert.match(workbench, /@measured="recordFlowBreaks\('editor', \$event\)"/)
-  assert.match(workbench, /@measured="recordFlowBreaks\('preview', \$event\)"/)
-  assert.match(workbench, /const previewPages = computed\(\(\) => flowPages\(previewSegments\.value, flowBreaks\.value\)\)/)
-  assert.equal(workbench.match(/class="studio-preview-flow" :style="flowWindowStyle\((editorCanvasPage|previewPage)\)"/g)?.length, 2)
-  assert.equal(workbench.match(/data-canvas-surface="content" class="relative min-h-0 flex-1 /g)?.length, 2)
-
-  // The window always clips, so a page never shows what belongs to the one before.
-  assert.match(workbench, /page\.limit === null \? \{ overflow: 'hidden' \}/)
+  for (const studio of [workbench, proposalStudioWorkbenchSource]) {
+    assert.match(studio, /@measured="recordFlowBreaks\('preview', \$event\)"/)
+    assert.match(studio, /useStudioPages\(previewSegments, activePreviewPage, previewDisplayMode\)/)
+    assert.match(studio, /:segments="index === 0 \? previewSegments : undefined"/)
+  }
+  assert.match(paper, /class="studio-preview-flow" :style=".*page\.limit/)
+  assert.match(paper, /data-canvas-surface="content" class="relative min-h-0 flex-1"/)
+  assert.match(paper, /\.studio-preview-flow \{ overflow: hidden; \}/)
+  assert.match(paper, /marginTop: -page\.offset/)
+  assert.match(paper, /page\.flowIndex === 0/)
 
   // The skeleton measures with the spacing the canvas surfaces have.
-  assert.match(measure, /headerSurfaceStyle = \{ minHeight: '104px' \}/)
-  assert.match(measure, /footerSurfaceStyle = \{ minHeight: '96px' \}/)
   assert.match(measure, /emit\('measured', null\)/)
-  for (const [surface, minHeight] of [['header', '104px'], ['footer', '96px']]) {
-    assert.match(workbench, new RegExp(`data-canvas-surface="${surface}"[^>]*minHeight: '${minHeight}'`), surface)
+  for (const band of ['header', 'footer']) {
+    assert.equal(measure.match(new RegExp(`class="print-${band}"`, 'g'))?.length, 2)
+    assert.match(paper, new RegExp(`data-canvas-surface="${band}" class="print-${band} relative"`))
+    assert.ok(paper.includes(`min-height: var(--${band}-space)`))
   }
+  assert.match(paper, /'--header-space': parseFloat\(top\) \* pageHeight\.value \/ 100/)
+  assert.match(paper, /'--footer-space': parseFloat\(bottom\) \* pageHeight\.value \/ 100/)
+  assert.doesNotMatch(paper, /:style="margin\(page\.pageNumber\)"/)
 
   assert.match(buildReportStudioPreviewCss('', ''), /\.studio-preview-document \.studio-preview-body\{display:flow-root;\}/)
+})
+
+test('reports use a single keyboard-accessible native list for presets, content and files', () => {
+  const list = readFileSync(new URL('../../resources/js/Components/report-studio/StudioChoices.vue', import.meta.url), 'utf8')
+  assert.equal((reportStudioWorkbenchSource + picker + blockLibrary).match(/<StudioChoices /g).length, 3)
+  assert.match(picker, /<StudioChoices .*:count="filtered.length"/)
+  assert.match(picker, /:key="kind \+ search"/)
+  assert.match(picker, /<li v-for="asset in filtered"/)
+  for (const editor of [proposalStudioWorkbenchSource, reportStudioWorkbenchSource]) {
+    assert.match(blockLibrary, /<StudioImageSource v-model="mediaAssetUrl"/)
+    assert.doesNotMatch(editor, /min-w-\[280px\] snap-start/)
+    assert.match(blockEditor, /<StudioImageSource v-model="selectedCanvasBlock.signature_image"/)
+    assert.doesNotMatch(editor, /<BaseInput v-model="[^"]*background_image_path"/)
+  }
+  assert.ok(reportStudioWorkbenchSource.includes(':count="props.presets.length"'))
+  assert.ok(blockLibrary.includes(':count="snippets.length"'))
+  assert.doesNotMatch(reportStudioWorkbenchSource, /swiper/i)
+  assert.match(list, /scroll-snap-type: inline mandatory/)
+  assert.equal(list.match(/:aria-controls="id"/g).length, 2)
+  assert.match(list, /role="status"/)
+  assert.match(list, /@scroll.passive="measure"/)
+  assert.match(list, /useResizeObserver\(list, measure\)/)
+})
+
+test('the library counts active models and filters on document type independent of PDF renderer', () => {
+  const page = readFileSync(new URL('../../resources/js/Pages/ReportStudios/Index.vue', import.meta.url), 'utf8')
+  const props = {
+    templates: [
+      { status: 'draft', studio_type: 'analysis', renderer: 'chrome' },
+      { status: 'active', studio_type: 'analysis', renderer: 'internal' },
+      { status: 'archived', studio_type: 'invoice', renderer: 'canva' },
+    ], summary: {}, studioAssets: [],
+  }
+  const model = page.slice(page.indexOf('const studioSummaryCards'), page.indexOf('const filteredTemplates'))
+  const [summary, types] = new Function('props', 'computed', model + ';return [studioSummaryCards, templateTypeOptions]')(props, fn => fn())
+  assert.deepEqual(types, ['analysis', 'invoice'])
+  assert.equal(summary.find(card => card.key === 'active_models').value, 1)
+  assert.equal(page.match(/v-for="template in filteredTemplates"/g).length, 1)
+  assert.match(page, /if \(form.isDirty\) \{\s+pendingDraft.value/)
+  assert.match(page, /plainCopy\(template.export_settings\)/)
+  assert.match(page, /const archiveForm = useForm\(\{\}\)/)
+  assert.match(page, /:aria-pressed="studioWorkspaceView === 'editor'"/)
+  assert.doesNotMatch(reportStudioWorkbenchSource.split('<template>')[1], /<h1|:href="props.backHref"/)
+  assert.match(reportStudioWorkbenchSource, /if \(studioQualityIssues.value.length\) \{/)
+})
+
+test('selecting a model detaches nested reactive data and confirms before replacing a draft', async () => {
+  const { reactive } = await import('vue')
+  const source = reactive({ category: 'analysis', layout_schema: { canvas_blocks: [{ title: 'Logo' }] }, export_settings: { margin_left: 16 } })
+  const body = reportStudioWorkbenchSource.split('function applyBaseModelPreset(source) {')[1].split('const presetCanvasBlocks =')[0]
+  const props = { form: { isDirty: true } }
+  const pendingPreset = { value: null }
+  const apply = new Function('source', 'props', 'pendingPreset', body + 'return {layoutPreset, exportPreset}')
+  assert.equal(apply(source, props, pendingPreset), undefined)
+  assert.equal(pendingPreset.value, source)
+  const { layoutPreset, exportPreset } = apply(pendingPreset.value, props, pendingPreset)
+  layoutPreset.canvas_blocks[0].title = 'Outro'
+  exportPreset.margin_left = 20
+  assert.equal(pendingPreset.value, null)
+  assert.equal(source.layout_schema.canvas_blocks[0].title, 'Logo')
+  assert.equal(source.export_settings.margin_left, 16)
+})
+
+test('template forms preserve identity and detach layouts when confirming a new base', async () => {
+  const { reactive } = await import('vue')
+  const source = proposalStudioWorkbenchSource
+  const initial = reactive({ name: 'Modelo', is_active: false,
+    layout_schema: { canvas_blocks: [{ title: 'Cabeçalho' }] }, export_settings: { margin_top: 0 } })
+  const props = { template: initial }
+  const draft = new Function('props', source.slice(source.indexOf('function draft(source)'), source.indexOf('const form = useForm')) + 'return draft')(props)
+  const form = { ...draft(initial), clearErrors() {} }
+  form.layout_schema.canvas_blocks[0].title = 'Revisão'
+  assert.equal(initial.layout_schema.canvas_blocks[0].title, 'Cabeçalho')
+  assert.equal(form.export_settings.margin_top, 0)
+  const preset = reactive({ name: 'Base', content: '<p>Corpo</p>', is_active: true, layout_schema: { canvas_blocks: [{ title: 'Novo' }] } })
+  const state = { confirmation: {}, props, form, draft, selectedCanvasBlockId: {}, activePreviewPage: {}, mediaAssetUrl: {},
+    presetMenu: { value: { open: true } }, section: {}, nextTick() {} }
+  const selectPreset = new Function(...Object.keys(state),
+    source.slice(source.indexOf('function selectPreset(preset)'), source.indexOf('function confirmChange()')) + 'return selectPreset')(...Object.values(state))
+  selectPreset(preset)
+  assert.equal(form.layout_schema.canvas_blocks[0].title, 'Revisão')
+  state.confirmation.value.apply()
+  assert.equal(form.name, initial.name)
+  assert.equal(form.is_active, false)
+  assert.equal(form.content, preset.content)
+  assert.equal(form.layout_schema.canvas_blocks[0].title, 'Novo')
+  form.layout_schema.canvas_blocks[0].title = 'Outra revisão'
+  assert.equal(preset.layout_schema.canvas_blocks[0].title, 'Novo')
+  assert.equal(state.presetMenu.value.open, false)
+  assert.equal(state.section.value, 'document')
+})
+
+for (const report of [true, false]) {
+  const subject = report ? 'report' : 'proposal'
+  const surfaces = [{ value: 'content' }, { value: 'footer_html' }]
+  const editor = (layout = ref({})) => useStudioBlocks({
+    schema: () => layout.value, page: () => 3, surfaces, report, target: ref('content'),
+  })
+
+  test(subject + ' copies have a distinct ID and detached values even when duplicating a locked block', () => {
+    const { canvas, canvasBlocks, selectedCanvasBlock } = editor()
+    const original = canvas.add({
+      title: 'É'.repeat(255), is_locked: true, x: 100, y: 100, width: 42, chart_values: [1, 2],
+      ...(report && { is_hidden: true }),
+    })
+    assert.equal(original.qr_content, report ? '{{document_code}}' : '{proposal_number}')
+    const copy = canvas.duplicate(original)
+    assert.notEqual(original.id, copy.id)
+    assert.equal(selectedCanvasBlock.value, copy)
+    assert.equal(copy.title.length, 255)
+    assert.ok(copy.title.endsWith(' (cópia)'))
+    assert.ok(copy.x + copy.width <= 100 && copy.y < 100)
+    assert.equal(copy.is_locked, false)
+    assert.equal(copy.is_hidden, report ? false : undefined)
+    copy.chart_values[0] = 0
+    assert.deepEqual(original.chart_values, [1, 2])
+    canvas.remove(copy.id)
+    assert.equal(selectedCanvasBlock.value, report ? null : original)
+    assert.deepEqual(canvasBlocks.value, [original])
+    canvas.remove(original.id)
+    assert.equal(selectedCanvasBlock.value, null)
+  })
+
+  test(subject + ' keeps charts in the text flow unless positioned freely and counts empty pages', () => {
+    const { canvas, previewContentBlocksForPage } = editor()
+    const legacy = canvas.add({ block_kind: 'chart_snapshot', y: 42 })
+    const block = canvas.insert('chart_snapshot')
+    assert.equal(canvas.inline, true)
+    assert.deepEqual(previewContentBlocksForPage(1), [legacy])
+    assert.deepEqual(previewContentBlocksForPage(1, true), [block])
+    block.x = 92
+    block.page_scope = 'specific'
+    block.page_number = 3
+    const pages = canvas.pages('A<pagebreak/><pagebreak />Fim', item => inlineStudioBlock(item, {
+      canvas, interpolate: text => text, content: () => 'Gráfico',
+    }))
+    assert.deepEqual(pages.slice(0, 2), ['A', ''])
+    assert.match(pages[2], /studio-avoid-break.*margin-left:36%.*Gráfico.*Fim/)
+    block.flow_with_text = false
+    assert.equal(canvas.inline, false)
+    assert.deepEqual(previewContentBlocksForPage(3), [block])
+    assert.equal(legacy.y, 42)
+  })
+
+  test(subject + ' deleting the copy selects the adjacent original ahead of the letterhead', () => {
+    const { canvas, selectedCanvasBlock, canvasBlocks } = editor()
+    const letterhead = canvas.add({ surface: 'first_page_header_html', ...(report && { is_hidden: true }) })
+    const original = canvas.insert('qr_code')
+    const copy = canvas.duplicate(original)
+    canvas.remove(copy.id)
+    assert.equal(selectedCanvasBlock.value, original)
+    assert.deepEqual(canvasBlocks.value, [letterhead, original])
+    canvas.remove(original.id)
+    assert.equal(selectedCanvasBlock.value, report ? null : letterhead)
+  })
+
+  test(subject + ' library inserts a separate chart, image, signature, QR and stamp with the right fields', () => {
+    const { canvas } = editor()
+    const signature = canvas.insert('saved', { label: 'Directora', pdf_url: 'embedded', url: 'thumbnail' })
+    assert.equal(signature.signature_image, 'embedded')
+    assert.equal(signature.signature_name, 'Directora')
+    assert.equal(signature.signature_line_style, 'solid')
+    assert.equal(canvas.insert('lab').signature_title, 'Direcção técnica')
+    assert.equal(canvas.insert('approval').signature_name, '{{lab_name}}')
+    assert.equal(canvas.insert('client').signature_align, 'right')
+    assert.equal(canvas.insert('image', 'chosen').image_url, 'chosen')
+    assert.equal(canvas.insert('cover', 'chosen').image_fit, 'cover')
+    assert.equal(canvas.insert('stamp').rotation_deg, report ? -8 : undefined)
+    assert.equal(canvas.insert('qr_code').qr_content, report
+      ? '{{document_code}} · {{customer_name}} · {{issue_date}}' : '{proposal_number} · {customer_name} · {issue_date}')
+    const chart = canvas.insert('chart_snapshot', 'chosen')
+    assert.equal(chart.chart_image_url, report ? 'chosen' : '')
+    assert.deepEqual(chart.chart_values, report ? [18, 12, 9] : [3, 5, 8])
+    chart.chart_colors[0] = 'changed'
+    assert.notEqual(canvas.insert('chart_snapshot').chart_colors[0], 'changed')
+  })
+
+  test(subject + ' placement and layers preserve page scope, zero and identity across a draft replacement', async () => {
+    const layout = ref({ canvas_blocks: [{ id: 'first' }, { id: 'first' }, { title: 'Sem código' }] })
+    const { canvas, canvasBlocks, selectedCanvasBlock, normalizeCanvasBlockPlacements } = editor(layout)
+    const ids = canvasBlocks.value.map(block => block.id)
+    assert.equal(ids[0], 'first')
+    assert.ok(ids.every(Boolean))
+    assert.equal(new Set(ids).size, 3)
+    layout.value = { canvas_blocks: [{ id: 'label', surface: 'content', z_index: 1 }, { id: 'old', surface: 'obsolete' }] }
+    const block = canvas.add({ width: 32, page_scope: 'specific', page_number: 'bad' })
+    await nextTick()
+    assert.equal(block.page_number, 3)
+    block.page_number = '5'
+    await nextTick()
+    assert.equal(block.page_number, 5)
+    canvas.arrange('center')
+    assert.equal(block.x, 34)
+    canvas.arrange('wide')
+    assert.deepEqual([block.width, block.x], [84, 8])
+    canvas.arrange('bottom')
+    assert.equal(block.y, 72)
+    canvas.layer('back')
+    assert.equal(block.z_index, 0)
+    canvas.layer(1)
+    assert.equal(block.z_index, 1)
+    canvas.layer('front')
+    assert.equal(block.z_index, 2)
+    canvas.lockSurface('content', true)
+    assert.equal(block.is_locked, true)
+    assert.equal(canvasBlocks.value[0].is_locked, true)
+    block.surface = 'footer_html'
+    await nextTick()
+    assert.equal(block.page_scope, 'all')
+    assert.equal(block.page_number, null)
+    normalizeCanvasBlockPlacements()
+    assert.equal(canvasBlocks.value[1].surface, 'content')
+    assert.equal(canvasBlocks.value[1].page_scope, 'first')
+    layout.value = {}
+    assert.deepEqual(canvasBlocks.value, [])
+    assert.equal(selectedCanvasBlock.value, null)
+  })
+}
+
+test('document previews use the physical sheet, with an independent display scale and stable page breaks', () => {
+  const paper = readFileSync(new URL('../../resources/js/Components/report-studio/StudioPaper.vue', import.meta.url), 'utf8')
+  const flow = readFileSync(new URL('../../resources/js/Components/report-studio/studio-flow-measure.vue', import.meta.url), 'utf8')
+  assert.equal(reportStudioWorkbenchSource.match(/<StudioPaper/g).length, 2)
+  assert.equal(proposalStudioWorkbenchSource.match(/<StudioPaper/g).length, 1)
+  for (const editor of [reportStudioWorkbenchSource, proposalStudioWorkbenchSource]) {
+    assert.match(editor, /studioPageDimensions\(/)
+    assert.match(editor, /studioPageMargins\(/)
+  }
+  assert.match(paper, /props\.dimensions\.width \* 96 \/ 25\.4/)
+  assert.match(paper, /available\.value \/ pageWidth\.value/)
+  assert.match(paper, /'--studio-zoom': scale/)
+  assert.equal(reportStudioWorkbenchSource.match(/:rulers="view\.show_canvas_rulers"/g).length, 2)
+  assert.match(paper, /white-space: nowrap/)
+  assert.match(paper, /'--grid-step': grid \? grid \+ '%'/)
+  assert.match(paper, /background-size: var\(--grid-step\) var\(--grid-step\)/)
+  assert.doesNotMatch(reportStudioWorkbenchSource + proposalStudioWorkbenchSource, /previewGridStyle|canvasRulerMarks/)
+  assert.match(flow, /collectFlowBlocks\(segment, scale\)/)
+  assert.deepEqual(studioPageDimensions({ paper_size: 'custom', custom_page_width: '', custom_page_height: -1 }), { width: 210, height: 297 })
+  assert.deepEqual(studioPageDimensions({ paper_size: 'Legal', orientation: 'L' }), { width: 356, height: 216 })
+  assert.equal(studioPageMargins({ margin_top: 6, first_page_margin_top: null }, 1).top, studioPageMargins({ margin_top: 6 }, 2).top)
+  assert.equal(studioPageMargins({ margin_top: 0 }, 2).top, '0%')
+})
+
+test('printable snippets contain native table cells in the generated document', () => {
+  for (const [name, html] of Object.entries(studioTemplateTables)) {
+    assert.match(html, /^<table .*<tbody><tr><td.*<\/td><\/tr><\/tbody><\/table>$/, name)
+    assert.doesNotMatch(html, /DataTable/i)
+  }
+  const items = '<table><thead><tr><th>Serviço</th><th>Valor</th></tr></thead><tbody><tr><td>Ensaio</td><td>AOA 25.000,00</td></tr></tbody></table>'
+  const summary = '<table><tbody><tr><td>Total</td><td>AOA 25.000,00</td></tr></tbody></table>'
+  const layout = '{proposal_content}{ifnot:embedded_items_table}{items_table}{endif:embedded_items_table}{ifnot:embedded_summary_table}{summary_table}{endif:embedded_summary_table}'
+  const values = { items_table: items, summary_table: summary }
+  for (const body of ['{items_table}{{summary_table}}', '{if:missing}{items_table}{endif:missing}', '']) {
+    const actual = proposalPreviewBody(layout, body, values)
+    assert.equal(actual, items + summary)
+    assert.match(actual, /<th>Serviço<\/th><th>Valor<\/th>/)
+    assert.match(actual, /<td>Total<\/td><td>AOA 25\.000,00<\/td>/)
+  }
+  assert.equal(proposalPreviewBody('{proposal_content}{summary_table}', '{summary_table}', values), summary + summary)
+  assert.match(studioTemplateTables.proposalEvidence, /\{proposal_acceptance_evidence\}.*\{proposal_authenticity\}/)
+  for (const editor of [reportStudioWorkbenchSource, proposalStudioWorkbenchSource]) {
+    assert.doesNotMatch(editor.split('</script>')[0], /<DataTable\b/)
+  }
+})
+
+test('all canvas surfaces share focus-scoped keyboard and cancellable pointer controls', () => {
+  const layer = readFileSync(new URL('../../resources/js/Components/report-studio/StudioCanvasLayer.vue', import.meta.url), 'utf8')
+  const paper = readFileSync(new URL('../../resources/js/Components/report-studio/StudioPaper.vue', import.meta.url), 'utf8')
+  assert.equal(paper.match(/<StudioCanvasLayer /g).length, 3)
+  for (const studio of [reportStudioWorkbenchSource, proposalStudioWorkbenchSource]) {
+    assert.doesNotMatch(studio, /<StudioCanvasLayer /)
+    assert.match(studio, /layers: layerOptions\.value/)
+  }
+  assert.match(layer, /:inert="disabled"/)
+  assert.match(layer, /handle.setPointerCapture\(event.pointerId\)/)
+  assert.match(layer, /requestAnimationFrame\(update\)/)
+  assert.match(layer, /@pointercancel="finish\(\$event, true\)"/)
+  assert.match(layer, /@lostpointercapture="finish\(\$event, true\)"/)
+  assert.match(layer, /if \(cancel\) Object.assign\(drag.block, drag.origin\)/)
+  assert.match(layer, /event.key === 'Escape'/)
+  assert.equal(layer.match(/@keydown="keyboard\(\$event, block\)"/g).length, 2)
+  assert.match(layer, /:aria-label="'Redimensionar '/)
+  assert.doesNotMatch(layer, /window.addEventListener/)
+})
+
+const sheetGesture = {
+  origin: { x: 5, y: 5, width: 20, min_height: 40 },
+  peers: [], width: 500, height: 800, scale: 0.5, grid: 0, resize: false,
+}
+
+test('drag keeps document pixels distinct from percentages when zooming, fitting and resizing', () => {
+  const move = studioBlockDrag(sheetGesture)
+  assert.deepEqual(move(50, 40).values, { x: 15, y: 10 })
+  assert.deepEqual(move(-100, -100).values, { x: 0, y: 0 })
+  assert.deepEqual(move(700, 900).values, { x: 80, y: 97.5 })
+  const fit = studioBlockDrag({ ...sheetGesture, grid: 4, resize: true })
+  assert.deepEqual(fit(50, 20).values, { width: 32, min_height: 80 })
+  assert.deepEqual(fit(50, 20, true).values, { width: 30, min_height: 80 })
+  assert.deepEqual(fit(-500, -500).values, { width: 5, min_height: 0 })
+  assert.deepEqual(fit(2000, 5000).values, { width: 95, min_height: 4000 })
+  const full = studioBlockDrag({ ...sheetGesture, width: 1000, height: 1600, scale: 1, resize: true })
+  assert.deepEqual(full(100, 40).values, fit(50, 20, true).values)
+  assert.deepEqual(sheetGesture.origin, { x: 5, y: 5, width: 20, min_height: 40 })
+})
+
+test('snap compares all visible edges before moving and Alt releases either axis', () => {
+  const peers = [
+    { x: 17, y: 12, width: 20, min_height: 40 },
+    { x: 16, y: 9, width: 20, min_height: 40 },
+  ]
+  const move = studioBlockDrag({ ...sheetGesture, peers })
+  assert.deepEqual(move(50, 40), { values: { x: 16, y: 9 }, guides: { x: 16, y: 9 } })
+  assert.deepEqual(move(50, 40, true), { values: { x: 15, y: 10 }, guides: {} })
+  const resize = studioBlockDrag({ ...sheetGesture, peers, resize: true })
+  assert.deepEqual(resize(50, 14), { values: { width: 31, min_height: 64 }, guides: { x: 36, y: 9 } })
+})
+
+test('both document previews use the same supported paint values, including transparent overlays', () => {
+  assert.equal(safeCssColorValue('#fff8'), '#fff8')
+  assert.equal(safeCssColorValue('#0757B580'), '#0757B580')
+  assert.equal(safeCssColorValue('#12345', 'white'), 'white')
+  assert.equal(safeCssColorValue('url(x)'), '')
+  assert.equal(safeCssRepeatValue('repeat-y'), 'repeat-y')
+  assert.equal(safeCssPositionValue('10% 25%'), '10% 25%')
+  assert.equal(safeCssPositionValue('125% 5%'), 'center center')
+  assert.equal(safeCssPositionValue('100.2% 25%'), 'center center')
+  assert.equal(safeCssPositionValue('100.00% 25%'), '100.00% 25%')
+  assert.equal(safeCssImageFitValue('contain'), 'contain')
+  assert.equal(safeCssImageFitValue('unavailable'), 'cover')
+})
+
+test('editor view preferences belong to the active report and reset when replacing the schema', () => {
+  const layout = ref({ show_canvas_grid: false, page_safe_area: false, snap_grid_size: '8', canvas_blocks: [] })
+  const settings = { schema: () => layout.value, target: ref('content'), page: () => 1, surfaces: [{ value: 'content' }] }
+  const { view } = useStudioBlocks({ ...settings, report: true })
+  assert.equal(view.value.show_canvas_grid, false)
+  assert.equal(view.value.page_safe_area, false)
+  assert.equal(view.value.snap_grid_size, 8)
+  assert.equal(view.value.show_canvas_rulers, true)
+  view.value.snap_to_grid = false
+  assert.equal(layout.value.snap_to_grid, false)
+  const saved = layout.value
+  layout.value = { canvas_blocks: [], snap_grid_size: 76, show_canvas_rulers: false }
+  assert.equal(view.value.snap_grid_size, 24)
+  assert.equal(view.value.show_canvas_rulers, false)
+  assert.equal(view.value.snap_to_grid, true)
+  assert.equal(saved.snap_to_grid, false)
+  const proposal = useStudioBlocks(settings)
+  assert.equal(proposal.view.value.snap_grid_size, 4)
+  assert.equal('show_canvas_rulers' in proposal.view.value, false)
+  proposal.view.value.snap_grid_size = 12
+  assert.equal(layout.value.snap_grid_size, 24)
+})
+
+test('document panels use the native top layer with inline disclosure fallback and explicit focus return', () => {
+  const tools = readFileSync(new URL('../../resources/js/Components/report-studio/StudioToolbox.vue', import.meta.url), 'utf8')
+  assert.equal(reportStudioWorkbenchSource.match(/<StudioToolbox /g).length, 3)
+  assert.equal(proposalStudioWorkbenchSource.match(/<StudioToolbox /g).length, 1)
+  assert.match(tools, /Object.hasOwn\(HTMLElement.prototype, 'popover'\)/)
+  assert.match(tools, /:popovertarget="native \? id : undefined"/)
+  assert.match(tools, /:popover="native \? 'auto' : undefined"/)
+  assert.match(tools, /role="group"/)
+  assert.match(tools, /position-try-fallbacks: flip-block/)
+  assert.match(tools, /:hidden="!native && !expanded"/)
+  assert.match(tools, /trigger.value.focus\(\{ preventScroll: true \}\)/)
+  assert.doesNotMatch(reportStudioWorkbenchSource, /studio-toolbar-menu|syncEditorPreferencesFromLayout/)
+})
+
+test('report editing responds to the room left by the sidebar and keeps document decoration off controls', () => {
+  const [body, css] = reportStudioWorkbenchSource.split('<style>')
+  assert.match(css, /container: composition \/ inline-size/)
+  assert.match(css, /@container composition \(min-width: 1000px\)/)
+  assert.match(css, /@container stage \(max-width: 512px\)/)
+  assert.doesNotMatch(css, /#[\da-f]{3,8}\b|rgba?\(\s*\d|gradient\(|translateY|transition: all/i)
+  assert.match(body, /aria-label="Título do objecto"/)
+  assert.match(blockEditor, /canvas.report \? 'bloco' : 'objecto'/)
+  for (const name of ['Bloquear', 'Desbloquear', 'Duplicar', 'Apagar']) {
+    assert.match(blockEditor, new RegExp('aria-label="[^"]*'+name+' [^"]*\\+ noun'))
+  }
+  assert.match(body, /:aria-pressed="editorInspectorMode === mode.value"/)
+  const list = readFileSync(new URL('../../resources/js/Components/report-studio/StudioBlockList.vue', import.meta.url), 'utf8')
+  assert.match(list, /:aria-pressed="canvas.id === block.id"/)
+  assert.match(list, /role="group"[\s\S]*'Camadas em ' : 'Edição de blocos em '/)
+  assert.equal(body.match(/<StudioBlockList /g).length, 1)
+  assert.match(blockEditor, /<StudioBlockList :canvas="canvas" :scopes="options.canvasContentScopeOptions"/)
+  assert.match(body, /:aria-pressed="pdfWorkspaceSection === section.value"/)
+  assert.match(body, /:aria-pressed="props.form.status === option.value"/)
+  assert.equal(body.match(/:aria-pressed="preview(?:PageKind|DisplayMode)/g).length, 4)
+})
+
+test('variable and snippet insertion uses the selected section of the current document', () => {
+  assert.match(blockLibrary, /<Combobox v-model="variable"/)
+  assert.match(blockLibrary, /:disabled="!variable"/)
+  assert.match(blockLibrary, /canvas.append\(variable.value\)/)
+  for (const report of [true, false]) {
+    const target = ref('content')
+    const layout = ref({ canvas_blocks: [], body_html: 'Corpo' })
+    const proposal = { content: 'Proposta' }
+    const surfaces = studioBlockOptions().canvasSurfaceOptions
+    const { canvas } = useStudioBlocks({ schema: () => layout.value, target, page: () => 1, surfaces, report, proposal })
+    canvas.append('{customer_name}')
+    assert.equal(proposal.content, report ? 'Proposta' : 'Proposta\n\n{customer_name}')
+    assert.equal(layout.value.body_html, report ? 'Corpo\n\n{customer_name}' : 'Corpo')
+    for (const surface of ['first_page_header_html', 'default_header_html', 'footer_html', 'styles_css']) {
+      target.value = surface
+      canvas.append('A')
+      canvas.append('B')
+      assert.equal(layout.value[surface], 'A\n\nB')
+    }
+    target.value = 'unknown'
+    canvas.append('Ignore')
+    assert.equal(layout.value.unknown, undefined)
+    assert.deepEqual(layout.value.canvas_blocks, [])
+  }
+})
+
+test('studio layers preserve explicit zero, scope and visibility without rearranging stored blocks', () => {
+  const surfaces = ['content', 'first_page_header_html', 'default_header_html', 'footer_html'].map(value => ({ value }))
+  for (const report of [true, false]) {
+    const source = [
+      { id: 'one', surface: 'content', z_index: 0 },
+      { id: 'three', surface: 'content', page_scope: 'specific', page_number: 3 },
+      { id: 'every', surface: 'content', page_scope: 'all', z_index: 3 },
+      { id: 'next', surface: 'content', page_scope: 'following', z_index: 14 },
+      { id: 'first-head', surface: 'first_page_header_html' },
+      { id: 'next-head', surface: 'default_header_html' },
+      { id: 'footer', surface: 'footer_html' },
+    ]
+    const schema = ref({ canvas_blocks: structuredClone(source) })
+    const { canvas, previewContentBlocksForPage, previewFooterBlocks, previewHeaderBlocksForPage, selectedCanvasBlockId } =
+      useStudioBlocks({ schema: () => schema.value, target: ref('content'), page: () => 1, surfaces, report })
+    const ids = blocks => blocks.map(block => block.id)
+    assert.deepEqual(ids(canvas.groups[0].blocks), ['next', 'three', 'every', 'one'])
+    assert.deepEqual(ids(schema.value.canvas_blocks), ids(source))
+    assert.deepEqual(ids(previewContentBlocksForPage(1)), ['one', 'every'])
+    assert.deepEqual(ids(previewContentBlocksForPage(2)), ['every', 'next'])
+    assert.deepEqual(ids(previewContentBlocksForPage(3)), ['three', 'every', 'next'])
+    assert.deepEqual(ids(previewHeaderBlocksForPage(1)), ['first-head'])
+    assert.deepEqual(ids(previewHeaderBlocksForPage(2)), ['next-head'])
+    assert.deepEqual(ids(previewFooterBlocks.value), ['footer'])
+    canvas.id = 'one'
+    assert.equal(selectedCanvasBlockId.value, 'one')
+    canvas.layer(20)
+    assert.equal(canvas.groups[0].blocks[0].id, 'one')
+    canvas.lockSurface('content', true)
+    assert.ok(canvas.groups[0].blocks.every(block => block.is_locked))
+    assert.equal(canvas.groups[1].blocks[0].is_locked, undefined)
+    canvas.lockSurface('content', false)
+    assert.equal(canvas.selected.is_locked, false)
+    if (report) {
+      canvas.selected.is_hidden = true
+      assert.deepEqual(ids(previewContentBlocksForPage(1)), ['every'])
+      assert.deepEqual(ids(canvas.groups[0].blocks), ['one', 'next', 'three', 'every'])
+    }
+  }
+})
+
+test('both editors crop image, background and page independently and roll back interrupted gestures', () => {
+  assert.equal(mediaObjectFit('cover'), 'cover')
+  assert.equal(mediaObjectFit('auto'), 'scale-down')
+  assert.equal(mediaObjectFit('toString'), 'contain')
+  assert.deepEqual(imagePositionCoordinates('28% top'), { x: 28, y: 0 })
+  assert.deepEqual(imagePositionCoordinates('left 36%'), { x: 0, y: 36 })
+  assert.deepEqual(imagePositionCoordinates('30% 60% 10%'), { x: 50, y: 50 })
+  const focus = readFileSync(new URL('../../resources/js/Components/report-studio/StudioImageFocus.vue', import.meta.url), 'utf8')
+  assert.match(focus, /@pointercancel="end"/)
+  assert.match(focus, /@keydown.esc="end\(null\)"/)
+  assert.match(focus, /accept && image.value === gesture.image/)
+  assert.equal(focus.match(/<RangeInput /g).length, 2)
+  assert.equal(focus.match(/aria-label="Foco (horizontal|vertical)"/g).length, 2)
+  assert.match(blockEditor, /<StudioImageFocus [^>]*v-model="selectedCanvasBlock.image_position" :source="selectedCanvasBlock.image_url"/)
+  assert.match(blockEditor, /<StudioImageFocus [^>]*v-model="selectedCanvasBlock.background_image_position" :source="selectedCanvasBlock.background_image"/)
+  assert.match(blockEditor, /<BaseTextarea v-else v-model="selectedCanvasBlock.content_html" label="Conteúdo do bloco"/)
+  for (const editor of [proposalStudioWorkbenchSource, reportStudioWorkbenchSource]) {
+    assert.match(editor, /<StudioImageFocus [^>]*v-model="[^"]+\.background_position"/)
+    assert.doesNotMatch(editor, /function imagePositionCoordinates|window.addEventListener\('pointermove'|focalDragState/)
+  }
 })

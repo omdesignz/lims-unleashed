@@ -1,8 +1,8 @@
 <template>
     <div class="ds-empty-state grid justify-items-start gap-2 px-6 py-8">
-      <h3 class="pl-k">
+      <p class="pl-k">
           {{ name }}
-      </h3>
+      </p>
       <p v-if="description" class="ds-copy max-w-md text-sm">
         {{ description }}
       </p>

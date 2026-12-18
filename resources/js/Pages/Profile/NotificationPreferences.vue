@@ -1,80 +1,103 @@
 <script setup>
 import BaseInput from '@/Components/base/BaseInput.vue'
-import PageHeader from '@/Components/plano/PageHeader.vue'
 import CheckboxInput from '@/Components/base/CheckboxInput.vue'
+import NextStepBar from '@/Components/plano/NextStepBar.vue'
+import PageHeader from '@/Components/plano/PageHeader.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import { Head, useForm } from '@inertiajs/vue3'
-import { Mail as EnvelopeIcon, Inbox as InboxIcon, Signal as SignalIcon } from '@lucide/vue'
 
 defineOptions({ layout: Layout })
 
 const props = defineProps({
-  preferences: { type: Array, default: () => [] },
-})
-
-const form = useForm({
-  preferences: props.preferences.map((preference) => ({ ...preference })),
+  preferences: { type: Array, required: true },
 })
 
 const channels = [
-  { key: 'database_enabled', label: 'Caixa de entrada', icon: InboxIcon },
-  { key: 'broadcast_enabled', label: 'Tempo real', icon: SignalIcon },
-  { key: 'mail_enabled', label: 'Email', icon: EnvelopeIcon },
+  { key: 'database_enabled', label: 'Caixa de entrada' },
+  { key: 'broadcast_enabled', label: 'Tempo real' },
+  { key: 'mail_enabled', label: 'Email' },
 ]
 
-const save = () => form.put(route('notification-preferences.update'), { preserveScroll: true })
+const form = useForm({
+  preferences: props.preferences.map(({ label, description, ...settings }) => ({
+    ...settings,
+    quiet_hours_start: settings.quiet_hours_start ?? '',
+    quiet_hours_end: settings.quiet_hours_end ?? '',
+  })),
+})
+
+function save() {
+  if (!form.isDirty || form.processing) return
+
+  form.put(route('notification-preferences.update'), {
+    preserveScroll: true,
+    onSuccess: () => form.defaults(),
+    onError: () => document.querySelector('[aria-invalid="true"]')?.focus(),
+  })
+}
 </script>
 
 <template>
-  <Head title="Preferências de notificações" />
-
   <div class="pl-page w-full space-y-5">
-    <PageHeader :trail="[{ title: 'Conta e segurança', url: route('security') }, { title: 'Notificações' }]" title="Notificações" lede="Escolha como recebe alertas por área. Alertas urgentes ignoram o período de silêncio para proteger operações críticas." />
+    <Head title="Preferências de notificações" />
+    <PageHeader
+      :trail="[{ title: 'Conta e segurança', url: route('security') }, { title: 'Notificações' }]"
+      title="Notificações"
+      lede="Escolha os canais por área e as horas de silêncio. Os alertas urgentes chegam sempre, mesmo durante o silêncio."
+    />
 
-    <form class="space-y-5" @submit.prevent="save">
-      <section class="ds-panel overflow-hidden">
-        <div class="overflow-x-auto">
-          <DataTable class="min-w-full divide-y divide-[var(--ds-border)]">
-            <thead class="bg-[var(--ds-panel-subtle)]">
-              <tr>
-                <th class="px-5 py-3 text-left text-xs font-black uppercase text-[var(--ds-text-soft)]">Área operacional</th>
-                <th v-for="channel in channels" :key="channel.key" class="px-4 py-3 text-center text-xs font-black uppercase text-[var(--ds-text-soft)]">{{ channel.label }}</th>
-                <th class="px-4 py-3 text-left text-xs font-black uppercase text-[var(--ds-text-soft)]">Silêncio</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--ds-border)]">
-              <tr v-for="(preference, index) in form.preferences" :key="preference.category" class="align-top hover:bg-[var(--ds-panel-subtle)]">
-                <td class="min-w-64 px-5 py-4">
-                  <p class="text-sm font-bold text-[var(--ds-text)]">{{ preference.label }}</p>
-                  <p class="mt-1 text-xs font-semibold leading-5 text-[var(--ds-text-muted)]">{{ preference.description }}</p>
-                </td>
-                <td v-for="channel in channels" :key="channel.key" class="px-4 py-4 text-center">
-                  <label class="inline-flex cursor-pointer items-center justify-center" :title="channel.label">
-                    <CheckboxInput v-model="preference[channel.key]" class="peer sr-only" />
-                    <span class="grid h-9 w-9 place-items-center rounded-md border border-[var(--ds-border)] bg-[var(--ds-panel)] text-[var(--ds-text-soft)] transition peer-checked:border-[rgb(var(--primary-500-rgb)/0.5)] peer-checked:bg-[rgb(var(--primary-50-rgb))] peer-checked:text-[rgb(var(--primary-700-rgb))] dark:peer-checked:bg-[rgb(var(--primary-500-rgb)/0.12)]">
-                      <component :is="channel.icon" class="h-4 w-4" />
-                    </span>
-                  </label>
-                </td>
-                <td class="min-w-60 px-4 py-4">
-                  <div class="flex items-center gap-2">
-                    <BaseInput v-model="preference.quiet_hours_start" type="time" class="ds-field min-w-28" aria-label="Início do silêncio" />
-                    <span class="text-xs font-bold text-[var(--ds-text-soft)]">até</span>
-                    <BaseInput v-model="preference.quiet_hours_end" type="time" class="ds-field min-w-28" aria-label="Fim do silêncio" />
-                  </div>
-                  <input v-model="preference.timezone" type="hidden" />
-                  <p v-if="form.errors[`preferences.${index}.quiet_hours_start`]" class="ds-field-error mt-1">{{ form.errors[`preferences.${index}.quiet_hours_start`] }}</p>
-                </td>
-              </tr>
-            </tbody>
-          </DataTable>
-        </div>
-      </section>
+    <form @submit.prevent="save">
+      <p v-if="form.hasErrors" role="alert" class="ds-field-error mb-4">{{ Object.values(form.errors)[0] }}</p>
+      <div class="ds-panel divide-y divide-[var(--ds-border)]">
+        <fieldset
+          v-for="(preference, index) in form.preferences"
+          :key="preference.category"
+          :disabled="form.processing"
+          :aria-labelledby="`area-${preference.category}`"
+          class="grid min-w-0 items-center gap-3 p-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-[minmax(14rem,1fr)_19rem_19rem]"
+        >
+          <div class="sm:col-span-2 xl:col-span-1">
+            <h2 :id="`area-${preference.category}`" class="text-sm font-bold text-[var(--ds-text)]">{{ preferences[index].label }}</h2>
+            <p class="mt-1 text-xs leading-5 text-[var(--ds-text-muted)]">{{ preferences[index].description }}</p>
+          </div>
 
-      <div class="flex justify-end gap-2">
-        <button type="button" class="ds-button ds-button-secondary" :disabled="!form.isDirty" @click="form.reset()">Repor</button>
-        <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing || !form.isDirty">Guardar preferências</button>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label
+              v-for="channel in channels"
+              :key="channel.key"
+              class="flex min-h-12 cursor-pointer items-center gap-2 text-xs font-semibold"
+            >
+              <CheckboxInput v-model="preference[channel.key]" :aria-label="`${channel.label} · ${preferences[index].label}`" />
+              {{ channel.label }}
+            </label>
+          </div>
+
+          <div class="grid min-w-0 grid-cols-2 items-start gap-3">
+            <BaseInput
+              v-model="preference.quiet_hours_start"
+              type="time"
+              label="Silêncio das"
+              :error="form.errors[`preferences.${index}.quiet_hours_start`]"
+            />
+            <BaseInput
+              v-model="preference.quiet_hours_end"
+              type="time"
+              label="Até às"
+              :error="form.errors[`preferences.${index}.quiet_hours_end`]"
+            />
+          </div>
+        </fieldset>
       </div>
+
+      <NextStepBar label="Notificações">
+        <span role="status">{{ form.isDirty ? 'Alterações por guardar' : form.recentlySuccessful ? 'Preferências guardadas' : 'Sem alterações' }}</span>
+        <template #actions>
+          <button type="button" class="ds-button ds-button-secondary" :disabled="form.processing || !form.isDirty" @click="form.resetAndClearErrors()">Repor</button>
+          <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing || !form.isDirty">
+            {{ form.processing ? 'A guardar…' : 'Guardar preferências' }}
+          </button>
+        </template>
+      </NextStepBar>
     </form>
   </div>
 </template>

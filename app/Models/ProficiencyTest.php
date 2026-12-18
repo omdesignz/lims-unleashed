@@ -2,17 +2,27 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsQualityHistory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 class ProficiencyTest extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, KeepsQualityHistory;
 
     public const MENU_NAME = 'proficiency_tests';
+
+    public const LOG = 'proficiency_round';
+
+    public const REMINDER_DAYS = 14;
+
+    public const DEADLINE_SQL = 'COALESCE(submission_deadline_at, scheduled_at, date)';
+
+    public static function rowKey(?string $code, ?string $name): string
+    {
+        return mb_strtolower(trim(filled($code) ? $code : (string) $name));
+    }
 
     /**
      * The attributes that are mass assignable.
@@ -63,11 +73,6 @@ class ProficiencyTest extends Model
         'z_score' => 'decimal:2',
     ];
 
-    public function lab(): BelongsTo
-    {
-        return $this->belongsTo(VAPLab::class, 'lab_id');
-    }
-
     public function deadlineDate(): ?Carbon
     {
         return $this->submission_deadline_at ?? $this->scheduled_at ?? $this->date;
@@ -112,30 +117,21 @@ class ProficiencyTest extends Model
             ->all();
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    public static function scoreOutcome(float $score): string
+    {
+        return match (true) {
+            abs($score) >= 3 => 'unsatisfactory',
+            abs($score) >= 2 => 'questionable',
+            default => 'satisfactory',
+        };
+    }
+
+    /** @return array<string, mixed> */
     public function calculatePerformanceSummary(): array
     {
-        $participantResults = collect($this->participant_results ?? []);
-        $allResults = $participantResults
-            ->flatMap(fn (array $participant) => collect($participant['results'] ?? [])->map(function (array $result) use ($participant) {
-                return [
-                    ...$result,
-                    'participant_code' => $participant['code'] ?? null,
-                    'participant_name' => $participant['name'] ?? null,
-                ];
-            }))
-            ->values();
-
-        $zScores = $allResults
-            ->pluck('z_score')
-            ->filter(fn ($score) => is_numeric($score))
-            ->map(fn ($score) => (float) $score)
-            ->values();
-
-        $unsatisfactory = $zScores->filter(fn (float $score) => abs($score) >= 3)->count();
-        $questionable = $zScores->filter(fn (float $score) => abs($score) >= 2 && abs($score) < 3)->count();
+        $allResults = collect($this->participant_results ?? [])->pluck('results')->collapse();
+        $zScores = $allResults->pluck('z_score')->filter(fn ($score) => is_numeric($score))->map(fn ($score) => (float) $score);
+        $counts = $zScores->countBy(fn (float $score): string => self::scoreOutcome($score));
 
         return [
             'participants' => $this->participantCount(),
@@ -144,9 +140,9 @@ class ProficiencyTest extends Model
             'average_z_score' => $zScores->isEmpty() ? null : round($zScores->avg(), 2),
             'max_abs_z_score' => $zScores->isEmpty() ? null : round($zScores->map(fn (float $score) => abs($score))->max(), 2),
             'participant_statuses' => $this->participantStatusCounts(),
-            'satisfactory' => max($zScores->count() - $questionable - $unsatisfactory, 0),
-            'questionable' => $questionable,
-            'unsatisfactory' => $unsatisfactory,
+            'satisfactory' => $counts['satisfactory'] ?? 0,
+            'questionable' => $counts['questionable'] ?? 0,
+            'unsatisfactory' => $counts['unsatisfactory'] ?? 0,
         ];
     }
 
@@ -167,11 +163,11 @@ class ProficiencyTest extends Model
             return 'unscheduled';
         }
 
-        if ($deadline->isPast()) {
+        if ($deadline->isBefore(today())) {
             return 'overdue';
         }
 
-        if ($deadline->isBefore(now()->addDays(14))) {
+        if ($deadline->isBefore(today()->addDays(self::REMINDER_DAYS + 1))) {
             return 'due_soon';
         }
 

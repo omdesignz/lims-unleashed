@@ -1,3 +1,4 @@
+import { daysUntil } from '../../resources/js/Utils/presentation.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -350,9 +351,10 @@ test('item dossier derives stock, expiry and calibration state from what the pay
   assert.equal(stockStatus({ qty_available: '1.5', min_stock_level: '1', reorder_point: '2' }), 'low_stock');
   assert.equal(stockStatus({ qty_available: '2.25', min_stock_level: '1', reorder_point: '2' }), 'in_stock');
 
-  const daysUntil = new Function(`return ${dossier.match(/const daysUntil = (\(value\) => \{[\s\S]*?\n\})/)[1]}`)();
-  const inFiveDays = new Date(Date.now() + 5 * 86400000);
-  const iso = `${inFiveDays.getFullYear()}-${String(inFiveDays.getMonth() + 1).padStart(2, '0')}-${String(inFiveDays.getDate()).padStart(2, '0')}`;
-  assert.equal(daysUntil(iso), 5);
+  assert.match(dossier, /daysUntil\(props\.item\.next_calibration_date\)/);
+  assert.match(dossier, /daysUntil\(props\.item\.reagent_expiry_date\)/);
+  assert.equal(daysUntil('2027-01-06', '2026-12-31T23:30:00Z'), 5);
+  assert.equal(daysUntil('2027-01-05T23:00:00.000000Z', '2027-01-01'), 5);
+  assert.equal(daysUntil('2027-01-01', '2027-01-01T23:00:00Z'), -1);
   assert.equal(daysUntil(null), null);
 });

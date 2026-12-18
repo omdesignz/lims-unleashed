@@ -56,6 +56,7 @@ class ProposalTemplateValidationTest extends TestCase
             'block scalar' => [['layout_schema' => ['canvas_blocks' => ['invalid']]], 'layout_schema.canvas_blocks.0'],
             'block null' => [['layout_schema' => ['canvas_blocks' => [null]]], 'layout_schema.canvas_blocks.0'],
             'block empty' => [['layout_schema' => ['canvas_blocks' => [[]]]], 'layout_schema.canvas_blocks.0'],
+            'duplicate block ID' => [['layout_schema' => ['canvas_blocks' => [['id' => 'block'], ['id' => 'block']]]], 'layout_schema.canvas_blocks.1.id'],
             'block unknown' => [$block(['id' => 'block', 'server_only' => null]), 'layout_schema.canvas_blocks.0'],
             'variables map' => [['layout_schema' => ['variable_catalog' => ['named' => ['value' => '{name}']]]], 'layout_schema.variable_catalog'],
             'variable scalar' => [['layout_schema' => ['variable_catalog' => ['invalid']]], 'layout_schema.variable_catalog.0'],

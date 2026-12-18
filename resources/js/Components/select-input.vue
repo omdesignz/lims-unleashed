@@ -9,10 +9,10 @@
       {{ label }}
       <span v-if="required" class="ds-field-required" aria-hidden="true">*</span>
     </ListboxLabel>
-    <div class="relative" :class="label ? 'mt-1.5' : ''">
+    <div class="relative" :class="label ? 'mt-2' : ''">
       <ListboxButton
         :id="controlId"
-        class="ds-combobox-control group flex min-h-12 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm font-semibold focus:outline-none"
+        class="ds-combobox-control group flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm font-semibold focus:outline-none"
         :data-invalid="Boolean(error)"
         :data-disabled="disabled"
         :aria-invalid="Boolean(error)"
@@ -21,7 +21,7 @@
         <span class="block min-w-0 flex-1 truncate" :class="selectedOption ? 'text-[var(--ds-text)]' : 'text-[var(--ds-text-soft)]'">
           {{ selectedOption?.label || placeholder }}
         </span>
-        <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5">
+        <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
           <ChevronUpDownIcon class="h-5 w-5 text-[var(--ds-text-soft)] transition group-hover:text-[var(--ds-text-muted)]" aria-hidden="true" />
         </span>
       </ListboxButton>
@@ -34,7 +34,7 @@
         leave-from-class="scale-100 opacity-100"
         leave-to-class="scale-[0.97] opacity-0"
       >
-        <ListboxOptions class="ds-floating-panel absolute z-50 mt-2 max-h-72 w-full origin-top overflow-auto p-1.5 text-sm focus:outline-none">
+        <ListboxOptions class="ds-floating-panel absolute z-50 mt-2 max-h-72 w-full origin-top overflow-auto p-2 text-sm focus:outline-none">
           <li v-if="!options.length" class="px-3 py-3 text-sm font-semibold text-[var(--ds-text-soft)]">
             Sem opções disponíveis
           </li>
@@ -49,8 +49,8 @@
         </ListboxOptions>
       </transition>
     </div>
-    <p v-if="hint && !error" :id="hintId" class="ds-field-hint mt-1.5">{{ hint }}</p>
-    <p v-if="error" :id="errorId" class="ds-field-error mt-1.5" role="alert">{{ error }}</p>
+    <p v-if="hint && !error" :id="hintId" class="ds-field-hint mt-2">{{ hint }}</p>
+    <p v-if="error" :id="errorId" class="ds-field-error mt-2" role="alert">{{ error }}</p>
   </Listbox>
 </template>
 
