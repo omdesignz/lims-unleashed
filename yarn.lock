@@ -559,10 +559,10 @@
   resolved "https://registry.npmjs.org/@types/sortablejs/-/sortablejs-1.15.9.tgz"
   integrity sha512-7HP+rZGE2p886PKV9c9OJzLBI6BBJu1O7lJGYnPyG3fS4/duUCcngkNCjsLwIMV+WMqANe3tt4irrXHSIe68OQ==
 
-"@types/web-bluetooth@^0.0.20":
-  version "0.0.20"
-  resolved "https://registry.npmjs.org/@types/web-bluetooth/-/web-bluetooth-0.0.20.tgz"
-  integrity sha512-g9gZnnXVq7gM7v3tJCWV/qw7w+KeOlSHAhgF9RytFyifW6AF61hdT2ucrYhPq9hLs5JIryeupHV3qGk95dH9ow==
+"@types/web-bluetooth@^0.0.22":
+  version "0.0.22"
+  resolved "https://registry.npmjs.org/@types/web-bluetooth/-/web-bluetooth-0.0.22.tgz"
+  integrity sha512-4O7kU0Ut0irZvFyk3EvgDrzFYBQI80Puhkb65I7eV6WTZX4iOo5zoDrEfjDBRB7x5Stz31csoHO4hAjSiRTALw==
 
 "@vitejs/plugin-vue@^6.0.1":
   version "6.1.2"
@@ -724,27 +724,24 @@
   resolved "https://registry.npmjs.org/@vue/shared/-/shared-3.5.48.tgz"
   integrity sha512-ikUHOOKXU+tw2kbPWqEh++rIOXac/ruO7RCEn+iQV0QrtwZUTdBrfmx+i54QyNXLMx5FKxtXcX8jJolwA1WVgw==
 
-"@vueuse/core@^10.11.0":
-  version "10.11.1"
-  resolved "https://registry.npmjs.org/@vueuse/core/-/core-10.11.1.tgz"
-  integrity sha512-guoy26JQktXPcz+0n3GukWIy/JDNKti9v6VEMu6kV2sYBsWuGiTU8OWdg+ADfUbHg3/3DlqySDe7JmdHrktiww==
+"@vueuse/core@^15.1.0":
+  version "15.1.0"
+  resolved "https://registry.npmjs.org/@vueuse/core/-/core-15.1.0.tgz"
+  integrity sha512-OuZ5ecLw/sikX0HFjlJM/p/PkfL0567Ntfov9G0jYlw92QqZpPVikZOoB1Mpe4unZ+7E/QQ+uFpEgAjj2FYRbw==
   dependencies:
-    "@types/web-bluetooth" "^0.0.20"
-    "@vueuse/metadata" "10.11.1"
-    "@vueuse/shared" "10.11.1"
-    vue-demi ">=0.14.8"
+    "@types/web-bluetooth" "^0.0.22"
+    "@vueuse/metadata" "15.1.0"
+    "@vueuse/shared" "15.1.0"
 
-"@vueuse/metadata@10.11.1":
-  version "10.11.1"
-  resolved "https://registry.npmjs.org/@vueuse/metadata/-/metadata-10.11.1.tgz"
-  integrity sha512-IGa5FXd003Ug1qAZmyE8wF3sJ81xGLSqTqtQ6jaVfkeZ4i5kS2mwQF61yhVqojRnenVew5PldLyRgvdl4YYuSw==
+"@vueuse/metadata@15.1.0":
+  version "15.1.0"
+  resolved "https://registry.npmjs.org/@vueuse/metadata/-/metadata-15.1.0.tgz"
+  integrity sha512-yHKFelRTdQdp7vdjXXEw68Wh9v8OgyxWm1v1aHbGM6Z4qbqHhB6QgB8MTNB76pZYh22wPeALCdr8qjShlxPBHA==
 
-"@vueuse/shared@10.11.1":
-  version "10.11.1"
-  resolved "https://registry.npmjs.org/@vueuse/shared/-/shared-10.11.1.tgz"
-  integrity sha512-LHpC8711VFZlDaYUXEBbFBCQ7GS3dVU9mjOhhMhXP6txTV4EhYQg/KGnQuvt/sPAtoUKq7VVUnL6mVtFoL42sA==
-  dependencies:
-    vue-demi ">=0.14.8"
+"@vueuse/shared@15.1.0":
+  version "15.1.0"
+  resolved "https://registry.npmjs.org/@vueuse/shared/-/shared-15.1.0.tgz"
+  integrity sha512-JAbQLO+vOULt8MPR4oRbvstBuztTTMIX4LOfCGeBvp9JSgj5OppZDing3gKDrmlyUQvYYFSPIX4dxkfJgdsxWQ==
 
 acorn@^8.15.0:
   version "8.19.0"
@@ -1999,11 +1996,6 @@ vue-advanced-cropper@^2.8.9:
 vue-demi@^0.14.6:
   version "0.14.6"
 
-vue-demi@>=0.14.8:
-  version "0.14.10"
-  resolved "https://registry.npmjs.org/vue-demi/-/vue-demi-0.14.10.tgz"
-  integrity sha512-nMZBOwuzabUO0nLgIcc6rycZEebF6eeUfaiQx9+WSk8e29IbLvPU9feI6tqW4kTo3hvoYAJkMh8n8D0fuISphg==
-
 vue-draggable-next@^2.2.1:
   version "2.3.0"
   resolved "https://registry.npmjs.org/vue-draggable-next/-/vue-draggable-next-2.3.0.tgz"
@@ -2024,7 +2016,7 @@ vue-tsc@^3.3.14:
     "@volar/typescript" "2.4.34"
     "@vue/language-core" "3.4.3"
 
-"vue@^2.6.14 || ^3.2.0", "vue@^2.7.0 || ^3.0.0", vue@^3.0.0, "vue@^3.0.0-0 || ^2.6.0", vue@^3.0.5, vue@^3.2.0, vue@^3.2.20, "vue@^3.2.25 || ^3.6.0-rc.15", vue@^3.3.1, vue@^3.5.11, vue@^3.5.13, vue@^3.5.17, "vue@>= 3", vue@>=3.0.0, vue@>=3.0.1:
+"vue@^2.6.14 || ^3.2.0", "vue@^2.7.0 || ^3.0.0", vue@^3.0.0, "vue@^3.0.0-0 || ^2.6.0", vue@^3.0.5, vue@^3.2.0, vue@^3.2.20, "vue@^3.2.25 || ^3.6.0-rc.15", vue@^3.3.1, vue@^3.5.0, vue@^3.5.11, vue@^3.5.13, vue@^3.5.17, "vue@>= 3", vue@>=3.0.0, vue@>=3.0.1:
   version "3.5.48"
   resolved "https://registry.npmjs.org/vue/-/vue-3.5.48.tgz"
   integrity sha512-gKZNTRN5XnjUZsCxzP8FmJPh2CjeyQhigwnmCFugna0DrXhPFm6MQJvq2VBaE5sFcargITTOkpExdhUXzn6SOQ==
