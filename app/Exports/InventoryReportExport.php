@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
@@ -18,7 +19,7 @@ class InventoryReportExport implements FromCollection, WithHeadings, WithMapping
         $this->reportType = $reportType;
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         // For 'consumption', $this->data contains the trend/topItems arrays
         // We return the specific part we want to list in rows

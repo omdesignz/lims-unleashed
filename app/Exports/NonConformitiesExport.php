@@ -81,7 +81,7 @@ class NonConformitiesExport extends StringValueBinder implements FromCollection,
         ];
     }
 
-    public function styles(Worksheet $sheet)
+    public function styles(Worksheet $sheet): array
     {
         // Header style
         $sheet->getStyle('A1:U1')->applyFromArray([

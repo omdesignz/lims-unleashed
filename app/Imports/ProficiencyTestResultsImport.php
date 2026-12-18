@@ -5,6 +5,7 @@ namespace App\Imports;
 use App\Models\ProficiencyTest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Concerns\Import;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Exceptions\NoTypeDetectedException;
@@ -12,7 +13,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 use PhpOffice\PhpSpreadsheet\Exception;
 
-final class ProficiencyTestResultsImport extends StringValueBinder implements WithCustomValueBinder, WithHeadingRow
+final class ProficiencyTestResultsImport extends StringValueBinder implements Import, WithCustomValueBinder, WithHeadingRow
 {
     /** @return array{participants: list<array>, parameters: list<array>, participant_results: list<array>} */
     public function read(ProficiencyTest $test, UploadedFile $file): array
