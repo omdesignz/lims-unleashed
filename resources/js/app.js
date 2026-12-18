@@ -17,8 +17,6 @@ import { i18nVue } from "laravel-vue-i18n";
 const appName =
   window.document.getElementsByTagName("title")[0]?.innerText || "Espaço laboratorial";
 
-import.meta.glob(["../images/**", "../fonts/**"]);
-
 const pages = import.meta.glob("./Pages/**/*.vue");
 
 createInertiaApp({
