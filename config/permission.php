@@ -1,5 +1,9 @@
 <?php
 
+use Spatie\Permission\DefaultTeamResolver;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+
 return [
 
     'models' => [
@@ -13,7 +17,7 @@ return [
          * `Spatie\Permission\Contracts\Permission` contract.
          */
 
-        'permission' => Spatie\Permission\Models\Permission::class,
+        'permission' => Permission::class,
 
         /*
          * When using the "HasRoles" trait from this package, we need to know which
@@ -24,7 +28,21 @@ return [
          * `Spatie\Permission\Contracts\Role` contract.
          */
 
-        'role' => Spatie\Permission\Models\Role::class,
+        'role' => Role::class,
+
+        /*
+         * When using the "Teams" feature from this package, we need to know which
+         * Eloquent model should be used to retrieve your teams.
+         */
+
+        'team' => null,
+
+        /*
+         * When passing raw IDs to assignToModels, removeFromModels or syncModels,
+         * this model class resolves them. If null, the guard's model is used.
+         */
+
+        'default_model' => null,
 
     ],
 
@@ -75,8 +93,8 @@ return [
         /*
          * Change this if you want to name the related pivots other than defaults
          */
-        'role_pivot_key' => null, //default 'role_id',
-        'permission_pivot_key' => null, //default 'permission_id',
+        'role_pivot_key' => null, // default 'role_id',
+        'permission_pivot_key' => null, // default 'permission_id',
 
         /*
          * Change this if you want to name the related model primary key other than
@@ -104,6 +122,20 @@ return [
     'register_permission_check_method' => true,
 
     /*
+     * When set to true, an Octane OperationTerminated listener refreshes permissions after every
+     * request, task and tick. This is not needed in most cases.
+     */
+
+    'register_octane_reset_listener' => false,
+
+    /*
+     * When set to true, the package dispatches RoleAttachedEvent, RoleDetachedEvent,
+     * PermissionAttachedEvent and PermissionDetachedEvent.
+     */
+
+    'events_enabled' => false,
+
+    /*
      * When set to true the package implements teams using the 'team_foreign_key'. If you want
      * the migrations to register the 'team_foreign_key', you must set this to true
      * before doing the migration. If you already did the migration then you must make a new
@@ -112,6 +144,19 @@ return [
      */
 
     'teams' => false,
+
+    /*
+     * The class to use to resolve the permissions team id.
+     */
+
+    'team_resolver' => DefaultTeamResolver::class,
+
+    /*
+     * When set to true, the package uses Passport's client to check permissions for the
+     * client credentials grant.
+     */
+
+    'use_passport_client_credentials' => false,
 
     /*
      * When set to true, the required permission names are added to the exception
@@ -142,7 +187,7 @@ return [
          * When permissions or roles are updated the cache is flushed automatically.
          */
 
-        'expiration_time' => \DateInterval::createFromDateString('24 hours'),
+        'expiration_time' => DateInterval::createFromDateString('24 hours'),
 
         /*
          * The cache key used to store all permissions.
