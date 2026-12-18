@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\VAPProposalTemplate;
+use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
@@ -12,7 +13,7 @@ use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 
 class ProposalTemplatesExport extends StringValueBinder implements FromCollection, ShouldAutoSize, WithCustomValueBinder, WithHeadings, WithMapping
 {
-    public function collection()
+    public function collection(): Collection
     {
         return VAPProposalTemplate::query()
             ->with('user')

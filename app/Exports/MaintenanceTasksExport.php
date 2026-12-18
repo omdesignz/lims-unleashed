@@ -65,7 +65,7 @@ class MaintenanceTasksExport extends StringValueBinder implements FromCollection
         return array_map(fn ($value) => is_string($value) && preg_match('/^[\s]*[=+\-@]/', $value) ? "'".$value : $value, $values);
     }
 
-    public function styles(Worksheet $sheet)
+    public function styles(Worksheet $sheet): array
     {
         return [
             1 => [

@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Support\MaintenanceTaskQuery;
+use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -24,7 +25,7 @@ class MaintenanceCalendarExport extends StringValueBinder implements FromCollect
         $this->calendar = $this->buildCalendar();
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         return collect($this->calendar);
     }
@@ -80,7 +81,7 @@ class MaintenanceCalendarExport extends StringValueBinder implements FromCollect
         return array_map(fn ($value) => is_string($value) && preg_match('/^[\s]*[=+\-@]/', $value) ? "'".$value : $value, $values);
     }
 
-    public function styles(Worksheet $sheet)
+    public function styles(Worksheet $sheet): array
     {
         return [
             1 => [

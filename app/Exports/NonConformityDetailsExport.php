@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Models\VAPNonConformity;
 use App\Support\NonConformityLifecycleReport;
 use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -15,7 +16,7 @@ use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class NonConformityDetailsExport implements WithMultipleSheets
+class NonConformityDetailsExport implements Export, WithMultipleSheets
 {
     public function __construct(private readonly VAPNonConformity $nonConformity)
     {
