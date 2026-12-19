@@ -35,8 +35,8 @@ class QuoteController extends Controller
             'record' => QuoteResource::collection(
                 Quote::query()
                     ->with('warehouse', 'customer')
-                    ->withCount('activities as revision_count')
-                    ->withMax('activities as last_revision_at', 'created_at')
+                    ->withCount('activitiesAsSubject as revision_count')
+                    ->withMax('activitiesAsSubject as last_revision_at', 'created_at')
                     ->when(request()->input('search'), function ($query, $search) {
                         $query->where('quote_no', 'like', "%{$search}%");
                     })
@@ -117,8 +117,8 @@ class QuoteController extends Controller
     {
         abort_unless(auth()->user()->can('view_quotes'), 403);
         $record = Quote::with('items.itemable.code', 'customer', 'warehouse', 'user', 'discount_category')
-            ->withCount('activities as revision_count')
-            ->withMax('activities as last_revision_at', 'created_at')
+            ->withCount('activitiesAsSubject as revision_count')
+            ->withMax('activitiesAsSubject as last_revision_at', 'created_at')
             ->findOrFail($id);
 
         return Inertia::render('Quotes/Show', [

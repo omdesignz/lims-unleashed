@@ -49,8 +49,8 @@ class EnvironmentalConditionController extends Controller
                 'recorded_by' => $record->recordedBy?->name,
                 'revision' => $record->revision(),
                 'history' => $record->history->map(function (ISOActivityLog $event): array {
-                    $before = $event->properties['old'] ?? [];
-                    $after = $event->properties['attributes'] ?? [];
+                    $before = $event->attribute_changes['old'] ?? [];
+                    $after = $event->attribute_changes['attributes'] ?? [];
 
                     return [
                         'id' => $event->id,

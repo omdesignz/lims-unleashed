@@ -100,8 +100,8 @@ class QualityRegisterTest extends TestCase
             ->where('subject_id', $record->id)->orderBy('id')->get();
         $this->assertSame(['created', 'updated', 'archived'], $logs->pluck('event')->all());
         $this->assertSame([$this->operator->id], $logs->pluck('causer_id')->unique()->all());
-        $this->assertSame($fields[$name], $logs[1]->properties['old'][$name]);
-        $this->assertSame('Revisão', $logs[1]->properties['attributes'][$name]);
+        $this->assertSame($fields[$name], $logs[1]->attribute_changes['old'][$name]);
+        $this->assertSame('Revisão', $logs[1]->attribute_changes['attributes'][$name]);
         $this->assertSame($this->lab->id, $logs[1]->properties['lab_id']);
         $this->getJson(route('systemactivity.show', $logs[1]->id))->assertOk()->assertJsonPath('activity.is_retained', true);
         $this->delete(route('systemactivity.destroy', $logs[1]->id))->assertStatus(409);

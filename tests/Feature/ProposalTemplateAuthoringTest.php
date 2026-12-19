@@ -38,9 +38,9 @@ class ProposalTemplateAuthoringTest extends TestCase
         $this->assertSame($created->getMorphClass(), $audit->subject_type);
         $this->assertSame($actor->getMorphClass(), $audit->causer_type);
         $this->assertSame('criou o modelo de proposta', $audit->description);
-        $this->assertSame([], $audit->properties->get('old'));
-        $this->assertSame($payload['content'], $audit->properties->get('attributes')['content']);
-        $this->assertSame($actor->id, $audit->properties->get('attributes')['user_id']);
+        $this->assertSame([], $audit->attribute_changes->get('old'));
+        $this->assertSame($payload['content'], $audit->attribute_changes->get('attributes')['content']);
+        $this->assertSame($actor->id, $audit->attribute_changes->get('attributes')['user_id']);
         $before = $template->getAttributes();
         $this->putJson(route('vap-proposals.templates.update', $template), ['name' => 'Canonical revision', 'content' => '<p>Second</p>'])
             ->assertRedirect()->assertSessionHasNoErrors();
@@ -51,8 +51,8 @@ class ProposalTemplateAuthoringTest extends TestCase
             $this->assertSame($before[$field], $stored->getRawOriginal($field), $field);
         }
         $revision = $this->audit($stored, 'updated');
-        $this->assertSame(['name' => $template->name, 'content' => $template->content], $revision->properties->get('old'));
-        $this->assertSame(['name' => 'Canonical revision', 'content' => '<p>Second</p>'], $revision->properties->get('attributes'));
+        $this->assertSame(['name' => $template->name, 'content' => $template->content], $revision->attribute_changes->get('old'));
+        $this->assertSame(['name' => 'Canonical revision', 'content' => '<p>Second</p>'], $revision->attribute_changes->get('attributes'));
         foreach ($prior['history'] as $retained) {
             $this->assertSame($retained, ISOActivityLog::withoutGlobalScopes()->findOrFail($retained['id'])->getAttributes());
         }
@@ -85,7 +85,7 @@ class ProposalTemplateAuthoringTest extends TestCase
         $stored = VAPProposalTemplate::where('name', $payload['name'])->sole();
         $this->assertSame($active, $stored->is_active);
         $audit = $this->audit($stored, $mode === 'create' ? 'created' : 'updated');
-        $this->assertSame($active, $audit->properties->get('attributes')['is_active']);
+        $this->assertSame($active, $audit->attribute_changes->get('attributes')['is_active']);
     }
 
     public static function booleanInputs(): array

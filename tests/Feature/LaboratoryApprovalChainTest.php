@@ -124,9 +124,9 @@ class LaboratoryApprovalChainTest extends TestCase
             ->where('event', 'approval_flow_changed')->orderBy('id')->get();
         $this->assertSame(['results', 'inventory_needs'], $audits->map(fn (Activity $audit): string => $audit->properties['flow'])->all());
         $this->assertSame($manager->id, (int) $audits[0]->causer_id);
-        $this->assertSame(3, $audits[0]->properties['old']['approval_levels']);
-        $this->assertSame(['approved', 'authorised'], $audits[0]->properties['attributes']['signoffs']);
-        $this->assertSame(['reviewed', 'approved'], $audits[1]->properties['attributes']['signoffs']);
+        $this->assertSame(3, $audits[0]->attribute_changes['old']['approval_levels']);
+        $this->assertSame(['approved', 'authorised'], $audits[0]->attribute_changes['attributes']['signoffs']);
+        $this->assertSame(['reviewed', 'approved'], $audits[1]->attribute_changes['attributes']['signoffs']);
     }
 
     public function test_choosing_the_flows_already_in_force_records_nothing(): void

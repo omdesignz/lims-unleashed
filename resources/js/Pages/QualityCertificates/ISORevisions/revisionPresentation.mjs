@@ -20,6 +20,9 @@ export const fieldLabels = {
 
 const risk = { LOW: 'Baixo', MEDIUM: 'Médio', HIGH: 'Elevado', CRITICAL: 'Crítico' }
 
+// Activitylog 5 keeps before and after values (attributes, old) apart from the other properties of an event.
+export const auditValues = log => ({ ...(log.properties ?? {}), ...(log.attribute_changes ?? {}) })
+
 export function revisionValue(field, value) {
   if (value === null || value === '' || value === undefined) return '—'
   if (typeof value === 'boolean') return value ? 'Sim' : 'Não'

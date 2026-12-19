@@ -71,7 +71,7 @@ class QuoteAuthoringConcurrencyTest extends IsolatedPostgresTestCase
     /** @return list<array<string, mixed>> */
     private function signedPayloads(Quote $quote): array
     {
-        $history = $quote->activities()->where('event', 'signed_revision')->orderBy('id')->get();
+        $history = $quote->activitiesAsSubject()->where('event', 'signed_revision')->orderBy('id')->get();
         $payloads = [];
         $previous = null;
         foreach ($history as $audit) {
@@ -147,7 +147,7 @@ class QuoteAuthoringConcurrencyTest extends IsolatedPostgresTestCase
         $this->assertSame(20, $quote->items()->withTrashed()->count());
         $this->assertSame(4, $quote->items()->count());
         $this->assertSame(5, ISOActivityLog::withoutGlobalScopes()->where('event', 'authored')->count());
-        foreach ($quote->activities()->where('event', 'signed_revision')->orderBy('id')->skip(1)->get() as $audit) {
+        foreach ($quote->activitiesAsSubject()->where('event', 'signed_revision')->orderBy('id')->skip(1)->get() as $audit) {
             $signed = json_decode($audit->properties->get('signed_payload'), true, flags: JSON_THROW_ON_ERROR);
             $index = array_search((int) $audit->causer_id, array_map(fn (User $user): int => $user->id, $users), true);
             $this->assertNotFalse($index);

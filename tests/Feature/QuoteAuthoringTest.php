@@ -338,7 +338,7 @@ class QuoteAuthoringTest extends TestCase
         $updated = app(SaveQuote::class)->execute($editor->id, $lab->id, $payload, $quote->id);
         $this->assertSame($identity, Arr::only($updated->getAttributes(), array_keys($identity)));
         $this->assertNotSame($previousSignature, $updated->unique_hash);
-        $revision = $updated->activities()->where('event', 'signed_revision')->latest('id')->firstOrFail();
+        $revision = $updated->activitiesAsSubject()->where('event', 'signed_revision')->latest('id')->firstOrFail();
         $this->assertSame($previousSignature, $revision->properties->get('previous_signature'));
         $payloadEvidence = json_decode($revision->properties->get('signed_payload'), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame($before['unit_price'], $payloadEvidence['previous_snapshot']['lines'][0]['unit_price']);
@@ -467,7 +467,7 @@ class QuoteAuthoringTest extends TestCase
         $this->assertNotSame($previousSignature, $quote->unique_hash);
         $history = app(SignQuoteRevision::class)->history($quote);
         $this->assertCount(2, $history);
-        $revision = json_decode($quote->activities()->where('event', 'signed_revision')->latest('id')->firstOrFail()->properties->get('signed_payload'), true, flags: JSON_THROW_ON_ERROR);
+        $revision = json_decode($quote->activitiesAsSubject()->where('event', 'signed_revision')->latest('id')->firstOrFail()->properties->get('signed_payload'), true, flags: JSON_THROW_ON_ERROR);
         $this->assertNull($revision['previous_snapshot']['lines'][0]['obs']);
         $this->assertSame('Metadata correction', $revision['snapshot']['lines'][0]['obs']);
         $snapshot = app(SignQuoteRevision::class)->snapshot($quote, $quote->items()->get());

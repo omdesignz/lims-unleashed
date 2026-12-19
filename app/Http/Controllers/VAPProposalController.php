@@ -145,7 +145,7 @@ class VAPProposalController extends Controller
         $proposal->template?->load('user:id,name');
 
         // Get revision history
-        $revisions = $proposal->activities()
+        $revisions = $proposal->activitiesAsSubject()
             ->where(fn ($query) => $query->whereIn('event', ['updated', 'revised'])->orWhere('description', 'revised'))
             ->with('causer')
             ->latest()

@@ -293,8 +293,8 @@ class LaboratoryProposalAccessTest extends TestCase
         $user->givePermissionTo(Permission::findOrCreate('export_activity_log', 'web'));
         $local = $this->proposal($lab, $user);
         $peer = $this->proposal(VAPLab::factory()->create(), $user);
-        $localActivity = $local->activities()->firstOrFail();
-        $peerActivity = $peer->activities()->firstOrFail();
+        $localActivity = $local->activitiesAsSubject()->firstOrFail();
+        $peerActivity = $peer->activitiesAsSubject()->firstOrFail();
         $peerActivity->update(['updated_at' => now()->addDay()]);
         $this->actingAs($user)->getJson(route('systemactivity.show', $peerActivity->id))->assertNotFound();
         $this->getJson(route('systemactivity.show', $localActivity->id))->assertOk();

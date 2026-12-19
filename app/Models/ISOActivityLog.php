@@ -5,8 +5,10 @@ namespace App\Models;
 use App\Actions\SaveGeneralSettings;
 use App\Services\StaffAccountHistory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Models\Activity;
+use Spatie\Activitylog\Support\ActivityLogger;
 
 class ISOActivityLog extends Activity
 {
@@ -25,8 +27,8 @@ class ISOActivityLog extends Activity
         if ($reason !== null) {
             $properties['reason'] = $reason;
         }
-        $log = activity($record::LOG)->causedBy($actor)->performedOn($record)->event($event)
-            ->withProperties($properties)->log($description);
+        $log = self::withAuditValues(activity($record::LOG)->causedBy($actor)->performedOn($record)->event($event), $properties)
+            ->log($description);
         if (! self::matchesRecord($log, [
             'log_name' => $record::LOG, 'event' => $event, 'description' => $description,
             'causer_type' => $actor->getMorphClass(), 'causer_id' => $actor->id,
@@ -37,10 +39,48 @@ class ISOActivityLog extends Activity
         }
     }
 
+    /** Keys that hold before and after values in an entry written the way Activitylog's model events write them. */
+    public const CHANGE_KEYS = ['attributes', 'old'];
+
+    /**
+     * Activitylog 5 keeps before and after values in attribute_changes and the rest in properties. Entries the app
+     * writes itself follow the same split, the one the activity_log migration applied to older entries: `attributes`
+     * and `old` move unless `old` is paired with `new`, the app's own shape for a list of earlier records.
+     *
+     * @param  array<string, mixed>  $properties
+     * @return array{properties: array<string, mixed>, changes: array<string, mixed>}
+     */
+    public static function splitChanges(array $properties): array
+    {
+        $holdsChanges = array_key_exists('attributes', $properties)
+            || (array_key_exists('old', $properties) && ! array_key_exists('new', $properties));
+
+        return $holdsChanges
+            ? ['properties' => Arr::except($properties, self::CHANGE_KEYS), 'changes' => Arr::only($properties, self::CHANGE_KEYS)]
+            : ['properties' => $properties, 'changes' => []];
+    }
+
+    /** @param  array<string, mixed>  $properties */
+    public static function withAuditValues(ActivityLogger $logger, array $properties): ActivityLogger
+    {
+        ['properties' => $properties, 'changes' => $changes] = self::splitChanges($properties);
+
+        return $logger->withProperties($properties)->withChanges($changes);
+    }
+
     protected $table = 'activity_log';
+
+    /**
+     * Activitylog 4 set batch_uuid on every new entry; 5 dropped batches but the column stays. A null default keeps
+     * a new entry's attributes equal to its stored row, which several actions compare to prove the audit was kept.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['batch_uuid' => null];
 
     protected $casts = [
         'properties' => 'collection',
+        'attribute_changes' => 'collection',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
         'custom_fields' => 'array',
@@ -64,7 +104,11 @@ class ISOActivityLog extends Activity
         });
     }
 
-    /** @param array<string, mixed> $expected */
+    /**
+     * Expected properties are given as the writer passed them, before and after values included.
+     *
+     * @param  array<string, mixed>  $expected
+     */
     public static function matchesRecord(?Activity $activity, array $expected): bool
     {
         $stored = $activity?->exists ? $activity->newQueryWithoutScopes()->find($activity->id) : null;
@@ -75,7 +119,9 @@ class ISOActivityLog extends Activity
         $actual = $stored->only(array_keys($expected));
         $actual['subject_id'] = $stored->subject_id === null ? null : (int) $stored->subject_id;
         $actual['causer_id'] = (int) $stored->causer_id;
-        $actual['properties'] = $stored->properties?->all();
+        $actual['properties'] = $stored->properties || $stored->attribute_changes
+            ? [...($stored->properties?->all() ?? []), ...($stored->attribute_changes?->all() ?? [])]
+            : null;
 
         return self::canonical($actual) === self::canonical($expected);
     }

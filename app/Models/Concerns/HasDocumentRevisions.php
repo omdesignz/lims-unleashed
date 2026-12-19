@@ -2,8 +2,8 @@
 
 namespace App\Models\Concerns;
 
-use Spatie\Activitylog\LogOptions;
-use Spatie\Activitylog\Traits\LogsActivity;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 trait HasDocumentRevisions
 {
@@ -19,7 +19,7 @@ trait HasDocumentRevisions
         return LogOptions::defaults()
             ->logOnly($loggable)
             ->logOnlyDirty()
-            ->dontSubmitEmptyLogs()
+            ->dontLogEmptyChanges()
             ->setDescriptionForEvent(
                 fn (string $eventName) => 'Registo documental '.match ($eventName) {
                     'created' => 'criado',
@@ -37,7 +37,7 @@ trait HasDocumentRevisions
             return (int) $this->attributes['revision_count'];
         }
 
-        return $this->activities()->count();
+        return $this->activitiesAsSubject()->count();
     }
 
     public function getLastRevisionAtAttribute()
@@ -46,6 +46,6 @@ trait HasDocumentRevisions
             return $this->attributes['last_revision_at'];
         }
 
-        return optional($this->activities()->latest('created_at')->first())->created_at;
+        return optional($this->activitiesAsSubject()->latest('created_at')->first())->created_at;
     }
 }

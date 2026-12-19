@@ -77,7 +77,7 @@ class SaveProposalTemplate
             $auditExpected = ['log_name' => config('activitylog.default_log_name'), 'event' => $event,
                 'description' => $description, 'subject_type' => $template->getMorphClass(), 'subject_id' => (int) $template->id,
                 'causer_type' => $operator->getMorphClass(), 'causer_id' => $userId, 'properties' => $properties];
-            $audit = activity()->performedOn($template)->causedBy($operator)->event($event)->withProperties($properties)->log($description);
+            $audit = ISOActivityLog::withAuditValues(activity()->performedOn($template)->causedBy($operator)->event($event), $properties)->log($description);
             abort_unless($audit?->exists, 409, 'Não foi possível registar o histórico do modelo.');
 
             $this->operator($userId, $permission);
@@ -89,7 +89,9 @@ class SaveProposalTemplate
             $actual = $storedAudit->only(array_keys($auditExpected));
             $actual['subject_id'] = (int) $storedAudit->subject_id;
             $actual['causer_id'] = (int) $storedAudit->causer_id;
-            $actual['properties'] = $storedAudit->properties->all();
+            $actual['properties'] = [...$storedAudit->properties->all(), ...($storedAudit->attribute_changes?->all() ?? [])];
+            $intended = ISOActivityLog::splitChanges($properties);
+            $auditExpected['properties'] = [...$intended['properties'], ...$intended['changes']];
             abort_unless($actual === $auditExpected, 409, 'O histórico guardado não corresponde à operação.');
             $retained = $this->history($stored);
             unset($retained[$audit->id]);

@@ -12,8 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
-use Spatie\Activitylog\LogOptions;
-use Spatie\Activitylog\Traits\LogsActivity;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class VAPProposal extends Model
 {
@@ -82,7 +82,7 @@ class VAPProposal extends Model
         return LogOptions::defaults()
             ->logOnly(['status', 'obs', 'total', 'sub_total'])
             ->logOnlyDirty()
-            ->dontSubmitEmptyLogs()
+            ->dontLogEmptyChanges()
             ->setDescriptionForEvent(fn (string $eventName) => "Proposta {$this->proposal_number} ".match ($eventName) {
                 'created' => 'criada',
                 'updated' => 'actualizada',

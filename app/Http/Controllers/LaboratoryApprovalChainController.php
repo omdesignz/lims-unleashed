@@ -37,8 +37,8 @@ class LaboratoryApprovalChainController extends Controller
                     ->causedBy($request->user())
                     ->performedOn($lab)
                     ->event('approval_flow_changed')
-                    ->withProperties([
-                        'flow' => $flow,
+                    ->withProperties(['flow' => $flow])
+                    ->withChanges([
                         'old' => [$definition['column'] => $previous->value, 'signoffs' => array_column($previous->signoffs(), 'key')],
                         'attributes' => [$definition['column'] => $chosen->value, 'signoffs' => array_column($chosen->signoffs(), 'key')],
                     ])

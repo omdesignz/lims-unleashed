@@ -425,7 +425,7 @@ class SystemActivityController extends Controller
         // Property filter (search in properties JSON)
         if ($request->filled('property')) {
             $property = $request->get('property');
-            $query->where('properties', 'LIKE', '%'.$property.'%');
+            $query->where(fn ($query) => $query->where('properties', 'LIKE', '%'.$property.'%')->orWhere('attribute_changes', 'LIKE', '%'.$property.'%'));
         }
 
         // Description filter
@@ -645,6 +645,7 @@ class SystemActivityController extends Controller
                     $table->unsignedBigInteger('subject_id')->nullable();
                     $table->string('causer_type')->nullable();
                     $table->unsignedBigInteger('causer_id')->nullable();
+                    $table->json('attribute_changes')->nullable();
                     $table->json('properties')->nullable();
                     $table->string('batch_uuid')->nullable();
                     $table->string('event')->nullable();
@@ -672,6 +673,7 @@ class SystemActivityController extends Controller
                         'subject_id' => $activity->subject_id,
                         'causer_type' => $activity->causer_type,
                         'causer_id' => $activity->causer_id,
+                        'attribute_changes' => $activity->attribute_changes === null ? null : json_encode($activity->attribute_changes),
                         'properties' => json_encode($activity->properties),
                         'batch_uuid' => $activity->batch_uuid,
                         'event' => $activity->event,
@@ -734,6 +736,7 @@ class SystemActivityController extends Controller
                         'subject_id' => $activity->subject_id,
                         'causer_type' => $activity->causer_type,
                         'causer_id' => $activity->causer_id,
+                        'attribute_changes' => $activity->attribute_changes === null ? null : json_decode($activity->attribute_changes, true),
                         'properties' => json_decode($activity->properties, true),
                         'batch_uuid' => $activity->batch_uuid,
                         'event' => $activity->event,

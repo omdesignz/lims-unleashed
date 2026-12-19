@@ -370,7 +370,7 @@ class ProcessLaboratoryResults
                 throw new LogicException('Result audit was not persisted.');
             }
             $stored = (clone $intended)->setRawAttributes((array) $row, true);
-            foreach (['log_name', 'description', 'subject_type', 'subject_id', 'causer_type', 'causer_id', 'event', 'properties', 'batch_uuid'] as $field) {
+            foreach (['log_name', 'description', 'subject_type', 'subject_id', 'causer_type', 'causer_id', 'event', 'properties', 'attribute_changes', 'batch_uuid'] as $field) {
                 if ($this->evidenceValue($intended->getAttribute($field)) !== $this->evidenceValue($stored->getAttribute($field))) {
                     throw new LogicException('Persisted result audit differs from the intended audit.');
                 }
