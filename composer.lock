@@ -1229,21 +1229,21 @@
         },
         {
             "name": "endroid/qr-code",
-            "version": "6.1.3",
+            "version": "6.4.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/endroid/qr-code.git",
-                "reference": "5fa534856ed95649d67c0eab0cabc03ab1d8e0e2"
+                "reference": "a719d7069cdb5f11b2b3418ceaf9a8f8ac48d30a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/endroid/qr-code/zipball/5fa534856ed95649d67c0eab0cabc03ab1d8e0e2",
-                "reference": "5fa534856ed95649d67c0eab0cabc03ab1d8e0e2",
+                "url": "https://api.github.com/repos/endroid/qr-code/zipball/a719d7069cdb5f11b2b3418ceaf9a8f8ac48d30a",
+                "reference": "a719d7069cdb5f11b2b3418ceaf9a8f8ac48d30a",
                 "shasum": ""
             },
             "require": {
                 "bacon/bacon-qr-code": "^3.0",
-                "php": "^8.4"
+                "php": "^8.5"
             },
             "require-dev": {
                 "endroid/quality": "dev-main",
@@ -1289,7 +1289,7 @@
             ],
             "support": {
                 "issues": "https://github.com/endroid/qr-code/issues",
-                "source": "https://github.com/endroid/qr-code/tree/6.1.3"
+                "source": "https://github.com/endroid/qr-code/tree/6.4.0"
             },
             "funding": [
                 {
@@ -1297,8 +1297,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-02-05T07:01:58+00:00",
-            "published-time": "2026-02-05T07:02:58+00:00"
+            "time": "2026-12-15T08:03:40+00:00",
+            "published-time": "2026-12-15T08:04:33+00:00"
         },
         {
             "name": "evenement/evenement",
@@ -2840,16 +2840,16 @@
         },
         {
             "name": "laravel/passkeys",
-            "version": "v0.3.0",
+            "version": "v0.3.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laravel/passkeys-server.git",
-                "reference": "2e7f893429d35acff45ac16d05ddcf883372a20e"
+                "reference": "a87ef22ef8da85a536072569473b58084ef06ba7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laravel/passkeys-server/zipball/2e7f893429d35acff45ac16d05ddcf883372a20e",
-                "reference": "2e7f893429d35acff45ac16d05ddcf883372a20e",
+                "url": "https://api.github.com/repos/laravel/passkeys-server/zipball/a87ef22ef8da85a536072569473b58084ef06ba7",
+                "reference": "a87ef22ef8da85a536072569473b58084ef06ba7",
                 "shasum": ""
             },
             "require": {
@@ -2859,7 +2859,7 @@
                 "illuminate/routing": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
                 "php": "^8.2",
-                "web-auth/webauthn-lib": "5.3.x"
+                "web-auth/webauthn-lib": "~5.3.18"
             },
             "require-dev": {
                 "laravel/pint": "^1.28.0",
@@ -2904,8 +2904,8 @@
                 "issues": "https://github.com/laravel/passkeys-server/issues",
                 "source": "https://github.com/laravel/passkeys-server"
             },
-            "time": "2026-11-10T16:14:06+00:00",
-            "published-time": "2026-11-10T16:14:44+00:00"
+            "time": "2026-12-18T21:13:53+00:00",
+            "published-time": "2026-12-18T21:14:09+00:00"
         },
         {
             "name": "laravel/prompts",
@@ -6215,16 +6215,16 @@
         },
         {
             "name": "predis/predis",
-            "version": "v3.8.1",
+            "version": "v3.8.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/predis/predis.git",
-                "reference": "3eb6e58b2719ce9d0fe1b91e426b992f4756d339"
+                "reference": "8ff5e849413ea5891fe64582dcb070467adfb748"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/predis/predis/zipball/3eb6e58b2719ce9d0fe1b91e426b992f4756d339",
-                "reference": "3eb6e58b2719ce9d0fe1b91e426b992f4756d339",
+                "url": "https://api.github.com/repos/predis/predis/zipball/8ff5e849413ea5891fe64582dcb070467adfb748",
+                "reference": "8ff5e849413ea5891fe64582dcb070467adfb748",
                 "shasum": ""
             },
             "require": {
@@ -6266,7 +6266,7 @@
             ],
             "support": {
                 "issues": "https://github.com/predis/predis/issues",
-                "source": "https://github.com/predis/predis/tree/v3.8.1"
+                "source": "https://github.com/predis/predis/tree/v3.8.2"
             },
             "funding": [
                 {
@@ -6274,8 +6274,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-14T01:38:08+00:00",
-            "published-time": "2026-12-14T01:38:48+00:00"
+            "time": "2026-12-18T20:46:59+00:00",
+            "published-time": "2026-12-18T20:52:01+00:00"
         },
         {
             "name": "psr/clock",
