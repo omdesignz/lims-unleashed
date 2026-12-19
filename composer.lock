@@ -1229,21 +1229,21 @@
         },
         {
             "name": "endroid/qr-code",
-            "version": "6.4.0",
+            "version": "6.1.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/endroid/qr-code.git",
-                "reference": "a719d7069cdb5f11b2b3418ceaf9a8f8ac48d30a"
+                "reference": "5fa534856ed95649d67c0eab0cabc03ab1d8e0e2"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/endroid/qr-code/zipball/a719d7069cdb5f11b2b3418ceaf9a8f8ac48d30a",
-                "reference": "a719d7069cdb5f11b2b3418ceaf9a8f8ac48d30a",
+                "url": "https://api.github.com/repos/endroid/qr-code/zipball/5fa534856ed95649d67c0eab0cabc03ab1d8e0e2",
+                "reference": "5fa534856ed95649d67c0eab0cabc03ab1d8e0e2",
                 "shasum": ""
             },
             "require": {
                 "bacon/bacon-qr-code": "^3.0",
-                "php": "^8.5"
+                "php": "^8.4"
             },
             "require-dev": {
                 "endroid/quality": "dev-main",
@@ -1289,7 +1289,7 @@
             ],
             "support": {
                 "issues": "https://github.com/endroid/qr-code/issues",
-                "source": "https://github.com/endroid/qr-code/tree/6.4.0"
+                "source": "https://github.com/endroid/qr-code/tree/6.1.3"
             },
             "funding": [
                 {
@@ -1297,8 +1297,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-15T08:03:40+00:00",
-            "published-time": "2026-12-15T08:04:33+00:00"
+            "time": "2026-02-05T07:01:58+00:00",
+            "published-time": "2026-02-05T07:02:58+00:00"
         },
         {
             "name": "evenement/evenement",
