@@ -150,6 +150,7 @@ class ProposalTemplateArchiveIntegrityTest extends TestCase
     /** @return array{User,VAPProposalTemplate,VAPProposalTemplate} */
     private function fixture(): array
     {
+        $this->freezeTime();
         $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
         foreach (['delete_proposal_templates', 'restore_proposal_templates'] as $permission) {
             $actor->givePermissionTo(Permission::findOrCreate($permission, 'web'));

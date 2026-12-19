@@ -238,6 +238,7 @@ class StaffAccountLifecycleTest extends TestCase
     /** @return array{VAPLab,VAPLab,User,User} */
     private function fixture(string $operation): array
     {
+        $this->freezeTime();
         $lab = VAPLab::factory()->create();
         $peer = VAPLab::factory()->create();
         $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
