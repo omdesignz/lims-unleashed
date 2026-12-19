@@ -32,7 +32,7 @@
         "socialiteproviders/microsoft": "^4.9",
         "socialiteproviders/microsoft-azure": "^5.2",
         "spatie/array-to-xml": "^3.1",
-        "spatie/laravel-activitylog": "^4.7",
+        "spatie/laravel-activitylog": "^5.1",
         "spatie/laravel-backup": "^10.0",
         "spatie/laravel-medialibrary": "^11.23.15",
         "spatie/laravel-passkeys": "^1.7",

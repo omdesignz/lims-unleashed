@@ -416,15 +416,15 @@ class ControlChartController extends Controller
             ->latest('id')
             ->limit(50)
             ->get()
-            ->filter(fn (Activity $activity): bool => array_intersect(['centre_line', 'standard_deviation'], array_keys((array) $activity->properties->get('attributes', []))) !== [])
+            ->filter(fn (Activity $activity): bool => array_intersect(['centre_line', 'standard_deviation'], array_keys((array) $activity->attribute_changes?->get('attributes', []))) !== [])
             ->map(fn (Activity $activity): array => [
                 'id' => $activity->id,
                 'at' => $activity->created_at?->format('d/m/Y H:i'),
                 'by' => $activity->causer?->name,
-                'centre_line' => data_get($activity->properties, 'attributes.centre_line'),
-                'standard_deviation' => data_get($activity->properties, 'attributes.standard_deviation'),
-                'source' => ControlChart::LIMIT_SOURCES[data_get($activity->properties, 'attributes.limits_source')] ?? null,
-                'basis' => data_get($activity->properties, 'attributes.limits_basis'),
+                'centre_line' => data_get($activity->attribute_changes, 'attributes.centre_line'),
+                'standard_deviation' => data_get($activity->attribute_changes, 'attributes.standard_deviation'),
+                'source' => ControlChart::LIMIT_SOURCES[data_get($activity->attribute_changes, 'attributes.limits_source')] ?? null,
+                'basis' => data_get($activity->attribute_changes, 'attributes.limits_basis'),
             ])
             ->values()
             ->all();

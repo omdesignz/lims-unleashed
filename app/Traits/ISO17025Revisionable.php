@@ -4,8 +4,8 @@ namespace App\Traits;
 
 use App\Models\QualityCertificate;
 use App\Models\Result;
-use Spatie\Activitylog\LogOptions;
-use Spatie\Activitylog\Traits\LogsActivity;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 trait ISO17025Revisionable
 {
@@ -16,7 +16,7 @@ trait ISO17025Revisionable
         return LogOptions::defaults()
             ->logOnly($this->getLoggableAttributes())
             ->logOnlyDirty()
-            ->dontSubmitEmptyLogs()
+            ->dontLogEmptyChanges()
             ->setDescriptionForEvent(fn (string $eventName) => $this->getIsoDescription($eventName))
             ->useLogName($this->getLogName())
             ->dontLogIfAttributesChangedOnly(['updated_at']);

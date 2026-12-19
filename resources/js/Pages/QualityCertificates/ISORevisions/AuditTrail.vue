@@ -2,7 +2,7 @@
 import Layout from '@/Shared/Layouts/Layout.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import Pagination from '@/Components/pagination.vue'
-import { fieldLabels, revisionValue } from './revisionPresentation.mjs'
+import { auditValues, fieldLabels, revisionValue } from './revisionPresentation.mjs'
 import { formatDate } from '@/Utils/presentation.mjs'
 import { Link, useForm } from '@inertiajs/vue3'
 import { ChevronDown, Download, ListFilter, RefreshCw } from '@lucide/vue'
@@ -115,7 +115,7 @@ function applyFilters() {
         </summary>
         <dl class="space-y-2 bg-[var(--ds-panel-subtle)] p-4 text-sm sm:px-6">
           <div class="flex gap-2"><dt>Evento</dt><dd class="font-medium">#{{ log.id }}</dd></div>
-          <div v-for="(value, key) in log.properties" :key="key" class="grid gap-1 sm:grid-cols-[12rem_minmax(0,1fr)]">
+          <div v-for="(value, key) in auditValues(log)" :key="key" class="grid gap-1 sm:grid-cols-[12rem_minmax(0,1fr)]">
             <dt class="wrap-anywhere text-[var(--pl-muted)]">{{ fieldLabels[key] || key }}</dt>
             <dd class="whitespace-pre-wrap wrap-anywhere">{{ revisionValue(String(key), value) }}</dd>
           </div>

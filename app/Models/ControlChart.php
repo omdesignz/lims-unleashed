@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Spatie\Activitylog\LogOptions;
-use Spatie\Activitylog\Traits\LogsActivity;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 /**
  * A control chart of one test in one laboratory (ISO/IEC 17025:2017, 7.7.1).
@@ -74,7 +74,7 @@ class ControlChart extends Model
             ->logOnly(['name', 'chart_type', 'parameter_id', 'control_product_id', 'method', 'control_material', 'material_lot', 'unit',
                 'centre_line', 'standard_deviation', 'limits_source', 'limits_basis', 'limits_point_count', 'status'])
             ->logOnlyDirty()
-            ->dontSubmitEmptyLogs()
+            ->dontLogEmptyChanges()
             ->useLogName('control_charts');
     }
 

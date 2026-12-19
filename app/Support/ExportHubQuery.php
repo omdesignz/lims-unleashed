@@ -63,6 +63,7 @@ class ExportHubQuery
                 'activity_log.subject_type',
                 'activity_log.subject_id',
                 'activity_log.properties',
+                'activity_log.attribute_changes',
                 'activity_log.batch_uuid',
                 'activity_log.created_at',
                 'activity_log.updated_at',
@@ -90,7 +91,8 @@ class ExportHubQuery
                 $query->where('activity_log.causer_id', $causerId)
                     ->whereIn('activity_log.causer_type', ['user', User::class]);
             })
-            ->when($filters['property'] ?? null, fn (Builder $query, string $property) => $query->where('activity_log.properties', 'like', '%'.$property.'%'))
+            ->when($filters['property'] ?? null, fn (Builder $query, string $property) => $query->where(fn (Builder $query) => $query
+                ->where('activity_log.properties', 'like', '%'.$property.'%')->orWhere('activity_log.attribute_changes', 'like', '%'.$property.'%')))
             ->when($filters['batch_uuid'] ?? null, fn (Builder $query, string $batchUuid) => $query->where('activity_log.batch_uuid', $batchUuid));
 
         $this->applyDateRange($query, $filters, 'activity_log.created_at');

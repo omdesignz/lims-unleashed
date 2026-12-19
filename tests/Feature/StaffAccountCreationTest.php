@@ -68,9 +68,9 @@ class StaffAccountCreationTest extends TestCase
         $this->assertSame($target->id, (int) $global->subject_id);
         $this->assertSame($actor->id, (int) $global->causer_id);
         $this->assertSame($lab->id, $global->properties['origin_lab_id']);
-        $this->assertSame($payload['name'], $global->properties['attributes']['name']);
-        $this->assertSame([$department->id, $other->id], $global->properties['attributes']['departments']);
-        $this->assertFalse($global->properties['attributes']['email_verified']);
+        $this->assertSame($payload['name'], $global->attribute_changes['attributes']['name']);
+        $this->assertSame([$department->id, $other->id], $global->attribute_changes['attributes']['departments']);
+        $this->assertFalse($global->attribute_changes['attributes']['email_verified']);
         $this->assertSame('membership_added', $local->event);
         $this->assertSame($lab->id, (int) $local->subject_id);
         $this->assertSame(['joined' => true, 'lab_id' => $lab->id, 'target_user_id' => $target->id], $local->properties->sortKeys()->all());

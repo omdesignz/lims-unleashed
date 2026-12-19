@@ -35,8 +35,8 @@ class ReceiptController extends Controller
             'record' => ReceiptResource::collection(
                 Receipt::query()
                     ->with('warehouse', 'customer')
-                    ->withCount('activities as revision_count')
-                    ->withMax('activities as last_revision_at', 'created_at')
+                    ->withCount('activitiesAsSubject as revision_count')
+                    ->withMax('activitiesAsSubject as last_revision_at', 'created_at')
                     ->when(request()->input('search'), function ($query, $search) {
                         $query->where('rec_no', 'like', "%{$search}%");
                     })

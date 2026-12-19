@@ -4,7 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Spatie\Activitylog\Facades\CauserResolver;
+use Spatie\Activitylog\Facades\Activity;
 
 class EnsureISOCompliance
 {
@@ -12,7 +12,7 @@ class EnsureISOCompliance
     {
         // Always set the causer for activity logs
         if ($user = $request->user()) {
-            CauserResolver::setCauser($user);
+            Activity::defaultCauser($user);
         }
 
         // Add ISO compliance headers for audit trail

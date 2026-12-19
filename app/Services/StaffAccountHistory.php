@@ -41,7 +41,7 @@ class StaffAccountHistory
         $expected = ['log_name' => $logName, 'event' => $event, 'description' => $description,
             'subject_type' => $subject->getMorphClass(), 'subject_id' => (int) $subject->getKey(),
             'causer_type' => $actor->getMorphClass(), 'causer_id' => $actor->id, 'properties' => $properties];
-        $audit = activity($logName)->causedBy($actor)->performedOn($subject)->event($event)->withProperties($properties)->log($description);
+        $audit = ISOActivityLog::withAuditValues(activity($logName)->causedBy($actor)->performedOn($subject)->event($event), $properties)->log($description);
 
         return ['activity' => $audit, 'expected' => $expected];
     }

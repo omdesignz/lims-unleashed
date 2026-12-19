@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import { parse } from 'vue/compiler-sfc'
-import { revisionValue } from '../../resources/js/Pages/QualityCertificates/ISORevisions/revisionPresentation.mjs'
+import { auditValues, revisionValue } from '../../resources/js/Pages/QualityCertificates/ISORevisions/revisionPresentation.mjs'
 import { areaKeyForPath } from '../../resources/js/Support/navigationAreas.js'
 
 test('record searches drop old filters and pagination, retain category and only offer dates when supported', () => {
@@ -3620,6 +3620,11 @@ test('revision history preserves zero values, local time and explicit operationa
   assert.equal(revisionValue('risk_assessment', 'CRITICAL'), 'Crítico')
   assert.equal(revisionValue('changed_fields', ['obs', 'extra_data']), 'Observações, Dados adicionais')
   assert.match(revisionValue('timestamp', '2026-12-15T23:15:00Z'), /00:15/)
+  assert.deepEqual(auditValues({ properties: { lab_id: 3 }, attribute_changes: { attributes: { status: 'VALID' }, old: { status: 'DRAFT' } } }),
+    { lab_id: 3, attributes: { status: 'VALID' }, old: { status: 'DRAFT' } })
+  assert.deepEqual(auditValues({ properties: { reason: 'x' }, attribute_changes: null }), { reason: 'x' })
+  assert.deepEqual(auditValues({ properties: null }), {})
+  assert.match(isoRevisionAuditTrailSource, /v-for="\(value, key\) in auditValues\(log\)"/)
   assert.equal(revisionValue('metadata', { obs: 'Viana' }), '{"obs":"Viana"}')
 })
 

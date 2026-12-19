@@ -90,8 +90,8 @@ class InvoiceController extends Controller
             'record' => InvoiceResource::collection(
                 Invoice::query()
                     ->with('warehouse', 'customer')
-                    ->withCount('activities as revision_count')
-                    ->withMax('activities as last_revision_at', 'created_at')
+                    ->withCount('activitiesAsSubject as revision_count')
+                    ->withMax('activitiesAsSubject as last_revision_at', 'created_at')
                     ->when($request->input('search'), function ($query, $search) {
                         $query->where('inv_no', 'like', "%{$search}%");
                     })

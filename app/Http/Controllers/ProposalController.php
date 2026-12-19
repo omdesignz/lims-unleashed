@@ -26,8 +26,8 @@ class ProposalController extends Controller
         );
 
         return Proposal::query()->with(['customer:id,name', 'warehouse:id,address,name'])
-            ->withCount(['activities as revision_count' => $revisions])
-            ->withMax(['activities as last_revision_at' => $revisions], 'created_at');
+            ->withCount(['activitiesAsSubject as revision_count' => $revisions])
+            ->withMax(['activitiesAsSubject as last_revision_at' => $revisions], 'created_at');
     }
 
     public function index(Request $request): InertiaResponse

@@ -356,7 +356,7 @@ class ProficiencyManagementTest extends TestCase
         $logs = ISOActivityLog::withoutGlobalScopes()->where('subject_type', $round->getMorphClass())
             ->where('subject_id', $round->id)->orderBy('id')->get();
         $this->assertCount(2, $logs);
-        $this->assertSame('Primeira versão', $logs->first()->properties['old']['notes']);
+        $this->assertSame('Primeira versão', $logs->first()->attribute_changes['old']['notes']);
         $this->assertSame($operator->id, $logs->last()->causer_id);
         $this->assertSame('results', $logs->last()->event);
         activity()->disableLogging();

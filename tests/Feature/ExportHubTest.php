@@ -74,7 +74,8 @@ class ExportHubTest extends TestCase
             'causer_id' => $exporter->id,
             'subject_type' => Customer::class,
             'subject_id' => 987654,
-            'properties' => ['attributes' => ['reference' => 'EXPORT-HUB-ACTIVITY']],
+            'properties' => ['reference' => 'EXPORT-HUB-ACTIVITY'],
+            'attribute_changes' => ['attributes' => ['status' => 'EXPORT-HUB-CHANGE']],
             'batch_uuid' => $batchUuid,
             'created_at' => now(),
             'updated_at' => now(),
@@ -98,6 +99,10 @@ class ExportHubTest extends TestCase
         $this->assertNotNull($activityRow);
         $this->assertSame("'=WEBSERVICE(\"https://invalid.test\")", $activityRow[4]);
         $this->assertSame($exporter->name, $activityRow[6]);
+        $this->assertSame('Valores alterados', $sheet->getCell('M1')->getValue());
+        $this->assertStringContainsString('EXPORT-HUB-ACTIVITY', $activityRow[11]);
+        $this->assertStringContainsString('EXPORT-HUB-CHANGE', $activityRow[12]);
+        $this->assertSame('Última alteração', $sheet->getCell('N1')->getValue());
         $this->assertSame('A2', $sheet->getFreezePane());
         $this->assertNotSame('', $sheet->getAutoFilter()->getRange());
 
