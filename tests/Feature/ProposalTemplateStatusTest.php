@@ -194,6 +194,7 @@ class ProposalTemplateStatusTest extends TestCase
     /** @return array{User, VAPProposalTemplate} */
     private function fixture(bool $active): array
     {
+        $this->freezeTime();
         $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'last_activity_at' => now()]);
         $actor->givePermissionTo(Permission::findOrCreate('edit_proposal_templates', 'web'));
         $creator = User::factory()->create();

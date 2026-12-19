@@ -335,9 +335,15 @@ class InventoryItemCreationIntegrityTest extends TestCase
             'packaging type' => ['packaging_type_id', Models\PackagingCategory::class]];
     }
 
-    /** @return array{Models\VAPLab,Models\User,Models\InventoryItemWarehouse,array<string,mixed>} */
+    /**
+     * Time is frozen so the user's last_activity_at cannot go stale mid-test: UpdateUserActivity
+     * rewrites it after a minute, which would change the users row the snapshots compare.
+     *
+     * @return array{Models\VAPLab,Models\User,Models\InventoryItemWarehouse,array<string,mixed>}
+     */
     private function fixture(bool $admin = true): array
     {
+        $this->freezeTime();
         $lab = Models\VAPLab::factory()->create();
         $user = Models\User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'last_activity_at' => now()]);
         if ($admin) {

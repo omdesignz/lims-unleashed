@@ -243,6 +243,7 @@ class ProposalTemplateAuthoringTest extends TestCase
     /** @return array{User,VAPProposalTemplate} */
     private function fixture(): array
     {
+        $this->freezeTime();
         $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'last_activity_at' => now()]);
         $actor->givePermissionTo(Permission::findOrCreate('add_proposal_templates', 'web'), Permission::findOrCreate('edit_proposal_templates', 'web'));
         $creator = User::factory()->create();

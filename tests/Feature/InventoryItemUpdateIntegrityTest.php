@@ -475,6 +475,7 @@ class InventoryItemUpdateIntegrityTest extends TestCase
 
     private function fixture(): array
     {
+        $this->freezeTime();
         $lab = Models\VAPLab::factory()->create();
         $user = Models\User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'last_activity_at' => now()]);
         $user->givePermissionTo(Models\Permission::findOrCreate('edit_iitems', 'web'), Models\Permission::findOrCreate('view_iitems', 'web'));

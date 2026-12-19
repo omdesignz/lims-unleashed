@@ -336,6 +336,7 @@ class InventoryItemArchiveIntegrityTest extends TestCase
     /** @return array{User,InventoryItem} */
     private function fixture(string $kind, string $prefix): array
     {
+        $this->freezeTime();
         $lab = VAPLab::factory()->create();
         $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'last_activity_at' => now()]);
         foreach (['delete', 'restore'] as $ability) {
