@@ -49,7 +49,7 @@
     </dl>
 
     <div class="mb-8 grid gap-6 xl:grid-cols-2">
-      <section class="pl-panel min-w-0 xl:row-span-2" aria-labelledby="value-category-chart">
+      <section class="pl-panel min-w-0" aria-labelledby="value-category-chart">
         <div class="pl-panel-head">
           <h2 id="value-category-chart" class="pl-k">Valor por categoria</h2>
           <span class="pl-k pl-faint">{{ categoryValueTotal }} categorias</span>
@@ -67,7 +67,7 @@
           <PlanoChart kind="donut" label="Exposição por armazém" :categories="charts?.warehouse_value_breakdown?.labels || []" :series="[{ name: 'Valor', data: warehouseValueChartSeries }]" format="currency" />
         </div>
       </section>
-      <section class="pl-panel min-w-0" aria-labelledby="value-top-chart">
+      <section class="pl-panel min-w-0 xl:col-span-2" aria-labelledby="value-top-chart">
         <div class="pl-panel-head">
           <h2 id="value-top-chart" class="pl-k">Itens de maior valor</h2>
         </div>
@@ -106,9 +106,9 @@
               <td>{{ position.item?.category?.name || 'Sem categoria' }}</td>
               <td>
                 {{ position.warehouse?.name || 'N/D' }}
-                <span class="block text-xs text-[var(--pl-muted)]">{{ position.warehouse?.location?.name || 'Sem localização' }}</span>
+                <span v-if="position.warehouse?.location?.name" class="block text-xs text-[var(--pl-muted)]">{{ position.warehouse.location.name }}</span>
               </td>
-              <td class="pl-num text-right">{{ position.qty_available }} {{ position.item?.unit?.code || 'sem unidade' }}</td>
+              <td class="pl-num text-right">{{ withUnit(position.qty_available, position.item?.unit?.code) }}</td>
               <td class="text-right">
                 <span class="pl-num block font-medium">{{ positionValue(position) }}</span>
                 <span class="block text-xs text-[var(--pl-muted)]">{{ unitCost(position) === null ? 'Custo não definido' : `${formatCurrency(unitCost(position))} / ${position.item?.unit?.code || 'unidade'}` }}</span>
@@ -236,6 +236,7 @@
 </template>
 
 <script setup>
+import { withUnit } from '@/Support/inventory.mjs'
 import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'

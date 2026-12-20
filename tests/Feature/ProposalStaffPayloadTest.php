@@ -264,15 +264,15 @@ class ProposalStaffPayloadTest extends TestCase
         $legacy = activity()->performedOn($this->proposal)->causedBy($causer)
             ->withProperties(['reason' => 'Earlier revision', 'old_values' => ['total' => 10]])->log('revised');
         $response = $this->get(route('vap-proposals.show', $this->proposal))->assertOk();
-        $revisions = collect($response->inertiaProps('revisions'));
-        $revision = $revisions->firstWhere('id', $audit->id);
+        $history = collect($response->inertiaProps('history'));
+        $revision = $history->firstWhere('id', $audit->id);
         $this->assertIdentity($revision['causer'], $causer);
         $this->assertSame('revised', $revision['event']);
         $this->assertSame([
             'reason' => 'Changed technical scope', 'old_values' => ['total' => 20, 'items_count' => 2],
             'new_values' => ['total' => 25, 'items_count' => 1],
         ], $revision['properties']);
-        $this->assertSame('revised', $revisions->firstWhere('id', $legacy->id)['event']);
+        $this->assertSame('revised', $history->firstWhere('id', $legacy->id)['event']);
         $this->assertSame($properties, $audit->fresh()->properties->all());
     }
 
@@ -344,7 +344,7 @@ class ProposalStaffPayloadTest extends TestCase
         $this->assertSame([], $this->proposal->items()->first()->extra_data ?? []);
         $this->assertTrue($this->proposal->complianceAgreement->fresh()->confidentiality);
         $show = $this->get(route('vap-proposals.show', $this->proposal))->assertOk();
-        $revision = collect($show->inertiaProps('revisions'))->firstWhere('event', 'revised');
+        $revision = collect($show->inertiaProps('history'))->firstWhere('event', 'revised');
         $this->assertSame('Updated commercial quantity', $revision['properties']['reason']);
         $this->assertSame(1, $revision['properties']['new_values']['items_count']);
     }

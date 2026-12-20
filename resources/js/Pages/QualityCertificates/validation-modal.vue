@@ -7,6 +7,7 @@ import { computed } from "vue";
 import { Link, useForm } from "@inertiajs/vue3";
 import { DialogTitle } from "@headlessui/vue";
 import { sampleDate } from "@/Utils/samplePresentation";
+import { historyText, limitsText, unusual } from "@/Support/certificates.mjs";
 
 /**
  * Validating a certificate signs every result behind it, so the validator sees each
@@ -22,6 +23,8 @@ const props = defineProps({
   url: { type: String, required: true },
   release: { type: Object, default: () => ({}) },
   results: { type: Array, default: () => [] },
+  // What ISO/IEC 17025 asks the report to carry and is not there yet.
+  requirements: { type: Array, default: () => [] },
   validators: { type: Array, default: () => [] },
 });
 
@@ -31,6 +34,8 @@ const certificate = computed(() => props.record?.data ?? {});
 const validated = computed(() => Boolean(certificate.value.validated_at));
 const ready = computed(() => !validated.value && props.release.ready);
 const pending = computed(() => Math.max(0, (props.release?.results ?? 0) - (props.release?.approved ?? 0)));
+
+const odd = computed(() => unusual(props.results));
 
 const form = useForm({
   signature: null,
@@ -90,6 +95,14 @@ function submit() {
         <div v-for="[label, value] in identity" :key="label" class="pl-fact"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
       </dl>
 
+      <section v-if="!validated && (odd.length || requirements.length)" class="pl-panel" aria-labelledby="certificate-attention">
+        <div class="pl-panel-head"><h3 id="certificate-attention" class="pl-k">Veja antes de assinar</h3></div>
+        <ul class="text-sm">
+          <li v-for="result in odd" :key="`odd-${result.id}`" class="border-b border-[var(--pl-line)] px-4 py-3"><strong>{{ result.parameter }}: {{ result.value }} {{ result.unit }}</strong> está fora do habitual. {{ historyText(result.history) }}.</li>
+          <li v-for="one in requirements" :key="one.label" class="border-b border-[var(--pl-line)] px-4 py-3 last:border-b-0"><strong>{{ one.label }}</strong> <span class="pl-num text-xs text-[var(--pl-muted)]">{{ one.clause }}</span><span class="block" :class="one.state === 'missing' ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ one.detail }}</span></li>
+        </ul>
+      </section>
+
       <section class="pl-panel" tabindex="0" aria-labelledby="certificate-results">
         <div class="pl-panel-head">
           <h3 id="certificate-results" class="pl-k">{{ validated ? "Resultados do boletim" : "Resultados a validar" }}</h3>
@@ -100,6 +113,7 @@ function submit() {
             <tr>
               <th scope="col">Parâmetro</th>
               <th scope="col">Resultado</th>
+              <th scope="col">Limite</th>
               <th scope="col">Inserido</th>
               <th scope="col">Verificado</th>
               <th scope="col">Aprovado</th>
@@ -112,6 +126,7 @@ function submit() {
                 {{ result.value ?? "—" }}<template v-if="result.uncertainty"> ± {{ result.uncertainty }}</template>
                 <span v-if="result.unit" class="ml-1 text-[var(--pl-muted)]">{{ result.unit }}</span>
               </td>
+              <td><span v-if="limitsText(result)" class="pl-num">{{ limitsText(result) }}</span><span v-else class="text-[var(--pl-muted)]">Sem limite</span><span v-if="result.conforms === false" class="block text-xs font-semibold text-[var(--pl-bad)]">Não conforme</span></td>
               <td v-for="stage in ['inserted', 'verified', 'approved']" :key="stage">
                 <template v-if="result[stage]?.at">
                   <span class="block">{{ result[stage].by || "—" }}</span>

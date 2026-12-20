@@ -37,25 +37,25 @@ class QualityRegisterTest extends TestCase
         $this->actingAs($this->operator)->withSession(['active_lab_id' => $this->lab->id]);
     }
 
-    /** @return array<string,array{string,string,string,class-string<ResponsibilityMatrixEntry|UncertaintySource>,array<string,string>,string}> */
+    /** @return array<string,array{string,string,string,class-string<ResponsibilityMatrixEntry|UncertaintySource>,array<string,string>,string,string}> */
     public static function registers(): array
     {
         return [
-            'responsibilities' => ['responsibility-matrix', 'view_users', 'manage_responsibilities', ResponsibilityMatrixEntry::class, ['activity' => 'Confirmar o pedido', 'process_area' => 'Recepção'], 'entries'],
-            'uncertainty' => ['uncertainty-sources', 'view_parameters', 'manage_uncertainty_sources', UncertaintySource::class, ['title' => 'Registo 1', 'source_type' => 'method'], 'sources'],
+            'responsibilities' => ['responsibility-matrix', 'view_users', 'manage_responsibilities', ResponsibilityMatrixEntry::class, ['activity' => 'Confirmar o pedido', 'process_area' => 'Recepção'], 'entries', 'QMS/Responsibilities'],
+            'uncertainty' => ['uncertainty-sources', 'view_parameters', 'manage_uncertainty_sources', UncertaintySource::class, ['title' => 'Registo 1', 'source_type' => 'method'], 'sources', 'QMS/Uncertainty'],
         ];
     }
 
     /** @param array<string,string> $fields */
     #[DataProvider('registers')]
-    public function test_access_is_scoped_to_one_register_and_the_active_lab(string $route, string $read, string $write, string $model, array $fields, string $list): void
+    public function test_access_is_scoped_to_one_register_and_the_active_lab(string $route, string $read, string $write, string $model, array $fields, string $list, string $component): void
     {
         $local = $model::create($fields + ['lab_id' => $this->lab->id]);
         $foreign = $model::create($fields + ['lab_id' => $this->other->id]);
         $this->get(route($route.'.index'))->assertForbidden();
         $this->operator->givePermissionTo(Permission::findOrCreate($read, 'web'));
         $this->get(route($route.'.index'))->assertInertia(fn (Assert $page) => $page
-            ->component('QMS/Register')->where('canManage', false)->has($list, 1)->where($list.'.0.id', $local->id)
+            ->component($component)->where('canManage', false)->has($list, 1)->where($list.'.0.id', $local->id)
             ->missing('users')->missing('inventoryItems')->missing('labs'));
         $this->post(route($route.'.store'), $fields)->assertForbidden();
         $this->put(route($route.'.update', $local), $fields)->assertForbidden();
@@ -63,7 +63,7 @@ class QualityRegisterTest extends TestCase
         $this->operator->revokePermissionTo($read);
         $this->operator->givePermissionTo($write);
         $this->get(route($route.'.index'))->assertInertia(fn (Assert $page) => $page
-            ->component('QMS/Register')->where('canManage', true)->has($list, 1)->where($list.'.0.id', $local->id));
+            ->component($component)->where('canManage', true)->has($list, 1)->where($list.'.0.id', $local->id));
         $this->put(route($route.'.update', $local), $fields, ['X-Inertia' => 'true'])
             ->assertSessionHasErrors(['revision', 'context_lab_id']);
         $this->delete(route($route.'.destroy', $local), [], ['X-Inertia' => 'true'])
@@ -82,7 +82,7 @@ class QualityRegisterTest extends TestCase
 
     /** @param array<string,string> $fields */
     #[DataProvider('registers')]
-    public function test_mutations_retain_local_history_reject_stale_edits_and_archive_without_erasure(string $route, string $read, string $write, string $model, array $fields, string $list): void
+    public function test_mutations_retain_local_history_reject_stale_edits_and_archive_without_erasure(string $route, string $read, string $write, string $model, array $fields, string $list, string $component): void
     {
         $this->operator->assignRole(Role::findOrCreate('admin', 'web'));
         $this->post(route($route.'.store'), $fields)->assertSessionHasNoErrors()->assertRedirect();

@@ -1,8 +1,8 @@
 <script setup>
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { Link, usePage } from '@inertiajs/vue3'
 import { activeNavigationHref } from '@/Support/navigationAreas'
-import { Bell, BookOpen, CalendarDays, ChartColumn, CircleUser, ChevronDown, ClipboardList, Compass, FileCheck2, FlaskConical, Microscope, Network, Package, Settings, ShieldCheck, Users } from '@lucide/vue'
+import { Bell, BookOpen, CalendarDays, ChartColumn, CircleUser, ChevronDown, ClipboardList, Compass, FileCheck2, FileChartColumn, FlaskConical, Microscope, Network, Package, Settings, ShieldCheck, Users } from '@lucide/vue'
 
 const props = defineProps({
   area: { type: Object, default: null },
@@ -13,7 +13,7 @@ const page = usePage()
 const groupId = useId()
 
 const icons = {
-  '/dashboard': CalendarDays, '/analytics': ChartColumn, '/notifications': Bell, '/lab-networks': Network, '/primeiros-passos': Compass,
+  '/dashboard': CalendarDays, '/laboratory-reports': FileChartColumn, '/analytics': ChartColumn, '/notifications': Bell, '/lab-networks': Network, '/primeiros-passos': Compass,
   '/security': CircleUser, '/users/help': BookOpen, '/notification-preferences': Settings,
   '/vap-samples/queue': ClipboardList, '/vap-samples': FlaskConical, '/laboratory-workflow': ClipboardList, '/analysis': Microscope,
   '/qualitycertificates': FileCheck2, '/customers': Users, '/vap-inventory/items': Package,
@@ -37,10 +37,24 @@ function toggle(section) {
 }
 
 watch([() => props.area?.key, activeHref], resetClosed, { immediate: true })
+
+// A long area leaves the current page below the fold: bring its link into view without moving the page.
+const root = ref(null)
+async function revealActive() {
+  await nextTick()
+  const column = root.value?.closest('.pl-side')
+  const link = root.value?.querySelector('[aria-current="page"]')
+  if (!column || !link) return
+  const frame = column.getBoundingClientRect()
+  const place = link.getBoundingClientRect()
+  if (place.top < frame.top || place.bottom > frame.bottom) column.scrollTop += place.top - frame.top - (frame.height - place.height) / 2
+}
+onMounted(revealActive)
+watch(activeHref, revealActive)
 </script>
 
 <template>
-  <nav class="pl-side-nav" :aria-label="props.area?.label || 'Navegação'">
+  <nav ref="root" class="pl-side-nav" :aria-label="props.area?.label || 'Navegação'">
     <section v-for="section in props.area?.sections ?? []" :key="section.key" class="pl-side-group">
       <button
         v-if="section.collapsible"

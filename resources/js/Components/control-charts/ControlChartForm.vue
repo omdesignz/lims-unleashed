@@ -125,6 +125,23 @@ function loadParameters(query, setOptions) {
       </div>
     </fieldset>
 
+    <fieldset v-if="!isRange" class="space-y-4 border-t border-[var(--pl-line)] pt-5">
+      <legend class="pl-k">Valor de referência</legend>
+      <p class="text-sm text-[var(--pl-muted)]">O valor certificado ou atribuído do material. Com ele a carta mostra o viés do método e a incerteza da medição.</p>
+      <div class="grid gap-4 md:grid-cols-2">
+        <BaseInput v-model="form.reference_value" label="Valor do material" inputmode="decimal" :error="form.errors.reference_value" />
+        <BaseInput v-model="form.reference_uncertainty" label="Incerteza expandida (k = 2)" inputmode="decimal" :error="form.errors.reference_uncertainty" />
+      </div>
+    </fieldset>
+
+    <fieldset class="space-y-4 border-t border-[var(--pl-line)] pt-5">
+      <legend class="pl-k">Frequência</legend>
+      <div class="grid gap-4 md:grid-cols-2">
+        <BaseInput v-model="form.control_interval_days" label="Dias entre controlos" inputmode="numeric" :error="form.errors.control_interval_days" />
+      </div>
+      <p class="ds-field-hint">Passado este prazo, a carta aparece como controlo em atraso. Em branco, não há prazo.</p>
+    </fieldset>
+
     <BaseTextarea v-model="form.notes" label="Notas" :rows="2" :error="form.errors.notes" />
   </div>
 </template>

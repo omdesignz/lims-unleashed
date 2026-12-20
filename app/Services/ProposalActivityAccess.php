@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AuditCheck;
 use App\Models\CreditNote;
 use App\Models\CreditNoteItem;
 use App\Models\EnvironmentalCondition;
@@ -9,20 +10,27 @@ use App\Models\ExportCertificate;
 use App\Models\ExportCertificateItem;
 use App\Models\ImportCertificate;
 use App\Models\ImportCertificateItem;
+use App\Models\InternalAudit;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemWarehouse;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\InvoiceReceipt;
+use App\Models\MethodValidation;
+use App\Models\MethodValidationStudy;
 use App\Models\Occurrence;
 use App\Models\ProficiencyTest;
 use App\Models\Proposal;
 use App\Models\QualityCertificate;
 use App\Models\QualityCertificateRevision;
+use App\Models\QualityObjective;
+use App\Models\QualityObjectiveMeasurement;
+use App\Models\QualityRisk;
 use App\Models\Quote;
 use App\Models\QuoteItem;
 use App\Models\Receipt;
 use App\Models\ResponsibilityMatrixEntry;
+use App\Models\UncertaintyBudget;
 use App\Models\UncertaintySource;
 use App\Models\VAPLab;
 use App\Models\VAPProposal;
@@ -68,6 +76,14 @@ class ProposalActivityAccess
             ProficiencyTest::LOG => ['view_proficiency_tests'],
             ResponsibilityMatrixEntry::LOG => ResponsibilityMatrixEntry::READ,
             UncertaintySource::LOG => UncertaintySource::READ,
+            UncertaintyBudget::LOG => UncertaintyBudget::READ,
+            InternalAudit::LOG => InternalAudit::READ,
+            AuditCheck::LOG => InternalAudit::READ,
+            QualityRisk::LOG => QualityRisk::READ,
+            QualityObjective::LOG => QualityObjective::READ,
+            QualityObjectiveMeasurement::LOG => QualityObjective::READ,
+            MethodValidation::LOG => MethodValidation::READ,
+            MethodValidationStudy::LOG => MethodValidation::READ,
         ];
         $visible = $local ? array_keys(array_filter($access, fn (array $permissions) => $operator->canAny($permissions))) : [];
 

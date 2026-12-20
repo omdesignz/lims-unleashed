@@ -1,5 +1,5 @@
 <script setup>
-import { laboratoryDate } from '@/Utils/presentation.mjs'
+import { formatQuantity, laboratoryDate } from '@/Utils/presentation.mjs'
 import { computed, ref } from 'vue'
 import { Link, useForm } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
@@ -244,7 +244,7 @@ function printTransfer() {
               <tr>
                 <td>{{ transfer.item?.name || 'N/D' }}</td>
                 <td class="pl-num">{{ transfer.item?.internal_code || transfer.item?.code || 'Sem código interno' }}</td>
-                <td class="pl-num text-right">{{ transfer.qty }}</td>
+                <td class="pl-num text-right">{{ formatQuantity(transfer.qty) }}</td>
                 <td class="pl-num">{{ unit }}</td>
               </tr>
             </tbody>
@@ -331,7 +331,7 @@ function printTransfer() {
                       <div class="ds-field-group">
                         <label for="show-receive-qty" class="ds-field-label">Quantidade recebida <span class="ds-field-required">*</span></label>
                         <BaseInput id="show-receive-qty" v-model="receiveForm.actual_qty" type="number" min="0.0001" step="0.0001" :max="transfer.qty" class="ds-field" required />
-                        <span class="ds-field-hint">Máximo previsto: {{ transfer.qty }}</span>
+                        <span class="ds-field-hint">Máximo previsto: {{ formatQuantity(transfer.qty) }}</span>
                         <span v-if="receiveForm.errors.actual_qty" class="ds-field-error" role="alert">{{ receiveForm.errors.actual_qty }}</span>
                       </div>
                     </div>
@@ -370,7 +370,7 @@ function printTransfer() {
                   <div class="border-b border-[var(--pl-line)] p-5">
                     <DialogTitle class="pl-d3">Cancelar {{ code }}</DialogTitle>
                     <p class="mt-1 text-sm leading-6 text-[var(--pl-muted)]">
-                      {{ transfer.qty }} {{ unit }} serão devolvidas ao saldo de {{ transfer.source?.name }}.
+                      {{ formatQuantity(transfer.qty) }} {{ unit }} serão devolvidas ao saldo de {{ transfer.source?.name }}.
                     </p>
                   </div>
                   <div class="p-5">

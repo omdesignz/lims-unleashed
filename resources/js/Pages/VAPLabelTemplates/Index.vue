@@ -14,23 +14,21 @@
     </PageHeader>
 
     <section class="pl-panel">
-      <header class="pl-panel-head flex-wrap gap-3">
-        <div class="relative min-w-[14rem] flex-1">
-          <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--pl-faint)]" aria-hidden="true" />
-          <BaseInput v-model="filters.search" type="search" class="ds-field pl-10" :placeholder="$t('gestlab.general.labels.vap_labels.templates.search_placeholder')" :aria-label="$t('gestlab.general.labels.vap_labels.templates.search')" />
-        </div>
-        <BaseSelect v-model="filters.category" class="min-w-[12rem]" :aria-label="$t('gestlab.general.labels.vap_labels.templates.category')">
+      <form class="pl-filter border-x-0 border-t-0" role="search" @submit.prevent="applyFilters.flush()">
+        <label for="template-search" class="pl-filter-prompt"><MagnifyingGlassIcon aria-hidden="true" /><span class="sr-only">{{ $t('gestlab.general.labels.vap_labels.templates.search') }}</span></label>
+        <BaseInput id="template-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" :placeholder="$t('gestlab.general.labels.vap_labels.templates.search_placeholder')" />
+        <BaseSelect v-model="filters.category" class="w-52" :aria-label="$t('gestlab.general.labels.vap_labels.templates.category')">
           <option value="">{{ $t('gestlab.general.labels.vap_labels.templates.all_categories') }}</option>
           <option v-for="category in categoriesList" :key="category" :value="category">{{ categoryLabel(category) }}</option>
         </BaseSelect>
-        <div class="pl-segmented" role="radiogroup" :aria-label="$t('gestlab.general.labels.vap_labels.templates.status')">
-          <button v-for="option in statusOptions" :key="option.value" type="button" role="radio" :aria-checked="filters.status === option.value" @click="filters.status = option.value">{{ option.label }}</button>
-        </div>
-        <button type="button" class="pl-chip" :class="filters.featured === 'yes' ? 'pl-chip-wait' : ''" :aria-pressed="filters.featured === 'yes'" @click="filters.featured = filters.featured === 'yes' ? '' : 'yes'">
+        <BaseSelect v-model="filters.status" class="w-40" :aria-label="$t('gestlab.general.labels.vap_labels.templates.status')">
+          <option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+        </BaseSelect>
+        <button type="button" class="ds-chip" :aria-pressed="filters.featured === 'yes'" @click="filters.featured = filters.featured === 'yes' ? '' : 'yes'">
           <StarIcon class="h-3.5 w-3.5" aria-hidden="true" />
           {{ $t('gestlab.general.labels.vap_labels.templates.featured_only') }}
         </button>
-      </header>
+      </form>
 
       <ul v-if="templateRows.length" class="grid sm:grid-cols-2 xl:grid-cols-3" :aria-label="resultSummary">
         <li v-for="template in templateRows" :key="template.id" class="flex flex-col border-b border-r border-[var(--pl-line)]">
@@ -150,7 +148,12 @@ const resultSummary = computed(() => trans('gestlab.general.labels.vap_labels.te
   count: totalTemplates.value,
 }))
 
-const categoryLabel = (category) => trans(`gestlab.general.labels.vap_labels.templates.categories.${category}`) || category
+const categoryLabel = (category) => {
+  const key = `gestlab.general.labels.vap_labels.templates.categories.${category}`
+  const label = trans(key)
+
+  return label === key ? category : label
+}
 
 const statusOptions = computed(() => [
   { value: '', label: trans('gestlab.general.labels.vap_labels.templates.all_status') },

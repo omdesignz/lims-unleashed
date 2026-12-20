@@ -1,16 +1,13 @@
 <template>
-  <div class="pl-page space-y-6">
+  <div class="pl-page space-y-6" data-template="form">
+    <Head :title="form.name || pageTitle" />
     <PageHeader
       :trail="[{ title: 'Etiquetas', url: route('vap_labels.labels.index') }, { title: pageTitle }]"
       :title="form.name || pageTitle"
       :lede="pageDescription"
     >
       <template #actions>
-        <Link
-          :href="props.label ? route('vap_labels.labels.show', props.label.id) : route('vap_labels.labels.index')"
-          class="ds-button ds-button-secondary"
-        >
-          <ArrowLeftIcon class="h-4 w-4" aria-hidden="true" />
+        <Link :href="props.label ? route('vap_labels.labels.show', props.label.id) : route('vap_labels.labels.index')" class="ds-button ds-button-ghost">
           {{ $t('gestlab.general.labels.vap_labels.buttons.cancel') }}
         </Link>
         <button type="button" class="ds-button ds-button-primary" :disabled="form.processing" @click="submit">
@@ -20,15 +17,14 @@
       </template>
     </PageHeader>
 
+    <p v-if="form.hasErrors" role="alert" class="ds-alert ds-alert-danger">Reveja os campos assinalados. Nada foi guardado.</p>
+
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div class="min-w-0 space-y-6">
         <!-- The label itself, first and widest. -->
         <section class="pl-panel min-w-0" aria-label="Etiqueta">
           <header class="pl-panel-head flex-wrap gap-3">
-            <div>
-              <h2 class="pl-k">{{ $t('gestlab.general.labels.vap_labels.editor.preview_title') }}</h2>
-              <p class="mt-1 text-xs text-[var(--pl-muted)]">{{ labelWidth }} × {{ labelHeight }} mm · {{ zoomCaption }}</p>
-            </div>
+            <p class="pl-num text-xs text-[var(--pl-muted)]">{{ labelWidth }} × {{ labelHeight }} mm · {{ zoomCaption }}</p>
             <div class="pl-segmented" role="radiogroup" aria-label="Escala da etiqueta">
               <button v-for="option in zoomOptions" :key="option.value" type="button" role="radio" :aria-checked="zoom === option.value" @click="zoom = option.value">
                 {{ option.label }}
@@ -37,184 +33,112 @@
           </header>
 
           <div ref="stage" class="label-stage min-h-88 p-4">
-            <LabelPreview v-if="stageWidth" :label="form" :values="previewValues" :scale="stageScale" :title="form.name" empty-text="Escreva o conteúdo da etiqueta" />
+            <LabelPreview v-if="stageWidth" :label="form" :values="previewValues" :scale="stageScale" :title="form.name" empty-text="Escreva o conteúdo da etiqueta" movable @move="(field, position) => form[field] = position" @overflow="textOverflows = $event" />
           </div>
 
-          <footer class="border-t border-[var(--pl-line)] px-4 py-3 text-xs text-[var(--pl-muted)]">
-            <template v-if="props.sourcePreview">
-              Marcadores preenchidos com <strong class="text-[var(--pl-fg)]">{{ props.sourcePreview.code || props.sourcePreview.name }}</strong>.
-            </template>
-            <template v-else>
-              Marcadores preenchidos com valores de exemplo. Escolha um registo de origem para os ver com dados reais.
-            </template>
+          <ul v-if="issues.length" class="divide-y divide-[var(--pl-line)] border-t border-[var(--pl-line)] text-sm" role="status" aria-label="Problemas na impressão">
+            <li v-for="issue in issues" :key="issue" class="pl-label-issue">{{ issue }}</li>
+          </ul>
+
+          <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--pl-line)] px-4 py-3 text-xs text-[var(--pl-muted)]">
+            <p>
+              <template v-if="props.sourcePreview">Com os dados de <strong class="text-[var(--pl-fg)]">{{ props.sourcePreview.code || props.sourcePreview.name }}</strong>.</template>
+              <template v-else>Com valores de exemplo.</template>
+              Arraste os códigos para os mudar de lugar; o texto ocupa o espaço que sobra.
+            </p>
+            <button v-if="hasMovedParts" type="button" class="ds-link" @click="resetPositions">Repor os lugares</button>
           </footer>
         </section>
 
-        <!-- Where the label comes from: the record it labels and a model to start from. -->
-        <div class="grid gap-6 lg:grid-cols-2" aria-label="Origem e modelo">
-          <section class="pl-panel">
-            <header class="pl-panel-head"><h2 class="pl-k">{{ $t('gestlab.general.labels.vap_labels.editor.source_title') }}</h2></header>
-            <div class="space-y-4 p-4">
-              <div class="grid gap-2">
-                <button
-                  v-for="option in sourceTypeOptions"
-                  :key="option.value"
-                  type="button"
-                  class="border px-3 py-2 text-left"
-                  :class="form.source_type === option.value ? 'border-[var(--pl-accent)] bg-[var(--pl-layer)]' : 'border-[var(--pl-line)] hover:bg-[var(--pl-layer)]'"
-                  :aria-pressed="form.source_type === option.value"
-                  @click="selectSourceType(option.value)"
-                >
-                  <span class="block text-sm font-bold text-[var(--pl-fg)]">{{ option.label }}</span>
-                  <span class="mt-1 block text-xs text-[var(--pl-muted)]">{{ option.description }}</span>
+        <section class="pl-panel" aria-labelledby="label-content">
+          <header class="pl-panel-head"><h2 id="label-content">{{ $t('gestlab.general.labels.vap_labels.editor.content_title') }}</h2></header>
+          <div class="grid gap-6 p-4 lg:grid-cols-2">
+            <div class="space-y-3">
+              <BaseTextarea
+                v-model="form.content"
+                :rows="5"
+                :label="$t('gestlab.general.labels.vap_labels.content')"
+                :placeholder="$t('gestlab.general.labels.vap_labels.content_placeholder')"
+                :error="form.errors.content"
+                required
+              />
+              <div class="flex flex-wrap gap-2" role="group" :aria-label="$t('gestlab.general.labels.vap_labels.template_variables')">
+                <button v-for="placeholder in supportedPlaceholders" :key="placeholder" type="button" class="ds-chip" :title="`Inserir ${placeholder}`" @click="insertPlaceholder(placeholder)">
+                  {{ placeholderNames[placeholder] ?? placeholder }}
                 </button>
+              </div>
+            </div>
+            <div class="space-y-3">
+              <p class="ds-field-label">{{ $t('gestlab.general.labels.vap_labels.editor.source_title') }}</p>
+              <div class="pl-segmented" role="radiogroup" :aria-label="$t('gestlab.general.labels.vap_labels.editor.source_title')">
+                <button type="button" role="radio" :aria-checked="!form.source_type" @click="selectSourceType(null)">Nenhum</button>
+                <button v-for="option in sourceTypeOptions" :key="option.value" type="button" role="radio" :aria-checked="form.source_type === option.value" @click="selectSourceType(option.value)">{{ option.label }}</button>
               </div>
               <BaseSelect
                 v-if="availableSources.length"
                 v-model="form.source_id"
                 :label="$t('gestlab.general.labels.vap_labels.editor.source_record')"
+                :error="form.errors.source_id"
                 @update:model-value="loadSourcePreview"
               >
-                <option value="">{{ $t('gestlab.general.labels.vap_labels.editor.select_source') }}</option>
+                <option :value="null">{{ $t('gestlab.general.labels.vap_labels.editor.select_source') }}</option>
                 <option v-for="source in availableSources" :key="source.id" :value="source.id">{{ source.label }}</option>
               </BaseSelect>
-              <p v-else-if="form.source_type" class="text-xs text-[var(--pl-muted)]">Sem registos deste tipo neste laboratório.</p>
+              <p v-else-if="form.source_type" class="text-sm text-[var(--pl-muted)]">Sem registos deste tipo neste laboratório.</p>
+              <p class="text-xs text-[var(--pl-muted)]">O registo preenche os marcadores. Ao imprimir, a mesma etiqueta pode ser preenchida com outros registos.</p>
             </div>
-          </section>
+          </div>
+        </section>
 
-          <section class="pl-panel">
-            <header class="pl-panel-head">
-              <h2 class="pl-k">{{ $t('gestlab.general.labels.vap_labels.editor.template_title') }}</h2>
-              <span class="text-xs text-[var(--pl-muted)]">{{ templatesList.length }}</span>
-            </header>
-            <ul v-if="templatesList.length" class="max-h-80 divide-y divide-[var(--pl-line)] overflow-y-auto">
-              <li v-for="template in templatesList" :key="template.id">
-                <button
-                  type="button"
-                  class="w-full px-4 py-3 text-left hover:bg-[var(--pl-layer)]"
-                  :aria-pressed="selectedTemplate?.id === template.id"
-                  :class="selectedTemplate?.id === template.id ? 'bg-[var(--pl-layer)]' : ''"
-                  @click="applyTemplate(template)"
-                >
-                  <span class="flex items-start justify-between gap-2">
-                    <span class="text-sm font-bold text-[var(--pl-fg)]">{{ template.name }}</span>
-                    <StatusChip v-if="template.is_featured" tone="wait">{{ $t('gestlab.general.labels.vap_labels.featured') }}</StatusChip>
-                  </span>
-                  <span v-if="template.description" class="mt-1 block text-xs text-[var(--pl-muted)]">{{ template.description }}</span>
-                </button>
-              </li>
-            </ul>
-            <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem modelos activos.</p>
-          </section>
-
-        </div>
+        <section v-if="templatesList.length" class="pl-panel" aria-labelledby="label-templates">
+          <header class="pl-panel-head">
+            <h2 id="label-templates">{{ $t('gestlab.general.labels.vap_labels.editor.template_title') }}</h2>
+            <Link :href="route('vap_labels.label-templates.index')" class="ds-link text-sm">Gerir modelos</Link>
+          </header>
+          <ul class="label-templates">
+            <li v-for="template in templatesList" :key="template.id">
+              <button type="button" :aria-pressed="selectedTemplate?.id === template.id" :title="template.description" @click="applyTemplate(template)">
+                <span class="label-stage h-28 p-3"><LabelPreview :label="{ content: '{name}', ...template.template_data }" :values="previewValues" :scale="templateScale(template)" /></span>
+                <span class="block px-3 py-2 text-left text-sm font-semibold">{{ template.name }}</span>
+              </button>
+            </li>
+          </ul>
+        </section>
       </div>
 
-      <!-- Everything the label prints, in the order a person reads it. -->
+      <!-- What the label is, and how it looks. -->
       <aside class="pl-panel divide-y divide-[var(--pl-line)] xl:self-start" aria-label="Propriedades da etiqueta">
         <section class="space-y-4 p-4">
-          <h2 class="pl-k">{{ $t('gestlab.general.labels.vap_labels.editor.identity_title') }}</h2>
-          <BaseInput
-            v-model="form.name"
-            :label="$t('gestlab.general.labels.vap_labels.name')"
-            :placeholder="$t('gestlab.general.labels.vap_labels.name_placeholder')"
-            :error="form.errors.name"
-            required
-          />
+          <h2 class="text-sm font-semibold">{{ $t('gestlab.general.labels.vap_labels.editor.identity_title') }}</h2>
+          <BaseInput v-model="form.name" :label="$t('gestlab.general.labels.vap_labels.name')" :placeholder="$t('gestlab.general.labels.vap_labels.name_placeholder')" :error="form.errors.name" required />
           <BaseSelect v-model="form.type" :label="$t('gestlab.general.labels.vap_labels.type')" :error="form.errors.type" required>
-            <option value="equipment">{{ $t('gestlab.general.labels.vap_labels.types.equipment') }}</option>
-            <option value="material">{{ $t('gestlab.general.labels.vap_labels.types.material') }}</option>
-            <option value="sample">{{ $t('gestlab.general.labels.vap_labels.types.sample') }}</option>
-            <option value="custom">{{ $t('gestlab.general.labels.vap_labels.types.custom') }}</option>
+            <option v-for="type in ['sample', 'equipment', 'material', 'custom']" :key="type" :value="type">{{ $t(`gestlab.general.labels.vap_labels.types.${type}`) }}</option>
           </BaseSelect>
+          <BaseSelect v-model="form.department_id" :label="$t('gestlab.general.labels.vap_labels.department')" :hint="labsList[0]?.name" :error="form.errors.department_id">
+            <option :value="null">Todos os departamentos</option>
+            <option v-for="dept in departmentsList" :key="dept.id" :value="dept.id">{{ dept.name }}</option>
+          </BaseSelect>
+        </section>
+
+        <section class="space-y-4 p-4">
+          <h2 class="text-sm font-semibold">Tamanho</h2>
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Formatos comuns">
+            <button v-for="size in commonSizes" :key="size.label" type="button" class="ds-chip" :aria-pressed="Number(form.width) === size.width && Number(form.height) === size.height" @click="setSize(size)">{{ size.label }}</button>
+          </div>
           <div class="grid grid-cols-2 gap-3">
             <BaseInput v-model="form.width" type="number" step="0.1" min="1" max="1000" :label="`${$t('gestlab.general.labels.vap_labels.width')} (mm)`" :error="form.errors.width" required />
             <BaseInput v-model="form.height" type="number" step="0.1" min="1" max="1000" :label="`${$t('gestlab.general.labels.vap_labels.height')} (mm)`" :error="form.errors.height" required />
           </div>
-          <div class="flex flex-wrap gap-2" aria-label="Formatos comuns">
-            <button
-              v-for="size in commonSizes"
-              :key="size.label"
-              type="button"
-              class="pl-chip"
-              :class="Number(form.width) === size.width && Number(form.height) === size.height ? 'pl-chip-run' : ''"
-              @click="setSize(size)"
-            >
-              {{ size.label }}
-            </button>
-          </div>
-          <div class="grid gap-3 border-t border-[var(--pl-line)] pt-4">
-            <div>
-              <p class="ds-field-label">{{ $t('gestlab.general.labels.vap_labels.lab') }}</p>
-              <p class="mt-2 text-sm font-bold text-[var(--pl-fg)]">{{ labsList[0]?.name || 'Laboratório indisponível' }}</p>
-            </div>
-            <BaseSelect v-model="form.department_id" :label="$t('gestlab.general.labels.vap_labels.department')">
-              <option value="">{{ $t('gestlab.general.labels.vap_labels.select_department') }}</option>
-              <option v-for="dept in departmentsList" :key="dept.id" :value="dept.id">{{ dept.name }}</option>
-            </BaseSelect>
-          </div>
         </section>
 
         <section class="space-y-3 p-4">
-          <h2 class="pl-k">{{ $t('gestlab.general.labels.vap_labels.editor.content_title') }}</h2>
-          <BaseTextarea
-            v-model="form.content"
-            rows="4"
-            :label="$t('gestlab.general.labels.vap_labels.content')"
-            :placeholder="$t('gestlab.general.labels.vap_labels.content_placeholder')"
-            :error="form.errors.content"
-            required
-          />
-          <div class="flex flex-wrap gap-2" :aria-label="$t('gestlab.general.labels.vap_labels.template_variables')">
-            <button
-              v-for="placeholder in supportedPlaceholders"
-              :key="placeholder"
-              type="button"
-              class="pl-chip pl-chip-plain"
-              :title="`Inserir ${placeholder}`"
-              @click="insertPlaceholder(placeholder)"
-            >
-              {{ placeholder }}
-            </button>
-          </div>
-        </section>
-
-        <section class="space-y-4 p-4">
-          <h2 class="pl-k">{{ $t('gestlab.general.labels.vap_labels.editor.appearance_title') }}</h2>
-          <div class="grid gap-3">
-            <div v-for="colorControl in colorControls" :key="colorControl.field" class="flex items-center gap-3">
-              <ColorInput v-model="form[colorControl.field]" type="color" class="h-9 w-12 shrink-0 cursor-pointer border border-[var(--pl-line)] p-1" :aria-label="colorControl.label" />
-              <BaseInput v-model="form[colorControl.field]" class="flex-1" :label="colorControl.label" :placeholder="colorControl.placeholder" :error="form.errors[colorControl.field]" />
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="ds-field-label" for="label-font-size">{{ $t('gestlab.general.labels.vap_labels.font_size') }} · {{ form.font_size }} px</label>
-              <RangeInput id="label-font-size" v-model="form.font_size" type="range" min="6" max="72" class="mt-3 w-full" />
-            </div>
-            <div>
-              <label class="ds-field-label" for="label-border-width">{{ $t('gestlab.general.labels.vap_labels.border_width') }} · {{ form.border_width }} px</label>
-              <RangeInput id="label-border-width" v-model="form.border_width" type="range" min="0" max="10" class="mt-3 w-full" />
-            </div>
-          </div>
-          <div>
-            <p class="ds-field-label">{{ $t('gestlab.general.labels.vap_labels.text_alignment') }}</p>
-            <div class="pl-segmented mt-2" role="radiogroup" :aria-label="$t('gestlab.general.labels.vap_labels.text_alignment')">
-              <button v-for="align in alignmentOptions" :key="align.value" type="button" role="radio" :aria-checked="form.text_alignment === align.value" @click="form.text_alignment = align.value">
-                {{ align.label }}
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <section class="space-y-3 p-4">
-          <h2 class="pl-k">{{ $t('gestlab.general.labels.vap_labels.editor.traceability_title') }}</h2>
+          <h2 class="text-sm font-semibold">{{ $t('gestlab.general.labels.vap_labels.editor.traceability_title') }}</h2>
           <div v-for="element in advancedElements" :key="element.key" class="border border-[var(--pl-line)]">
             <ToggleField :id="`label-${element.key}`" v-model="form[element.enabledField]" :label="element.label" :description="element.description" />
             <div v-if="form[element.enabledField]" class="grid grid-cols-2 gap-3 border-t border-[var(--pl-line)] p-3">
-              <BaseInput v-model="form[element.contentField]" class="col-span-2" :label="element.contentLabel" :placeholder="element.placeholder" />
-              <BaseInput v-model="form[element.sizeField]" type="number" min="1" max="80" :label="`${element.sizeLabel} (mm)`" />
-              <BaseInput v-if="element.secondarySizeField" v-model="form[element.secondarySizeField]" type="number" min="1" max="80" :label="`${element.secondarySizeLabel} (mm)`" />
+              <BaseInput v-model="form[element.contentField]" class="col-span-2" :label="element.contentLabel" :placeholder="element.placeholder" :error="form.errors[element.contentField]" />
+              <BaseInput v-model="form[element.sizeField]" type="number" min="1" max="50" :label="`${element.sizeLabel} (mm)`" :error="form.errors[element.sizeField]" />
+              <BaseInput v-if="element.secondarySizeField" v-model="form[element.secondarySizeField]" type="number" min="1" max="50" :label="`${element.secondarySizeLabel} (mm)`" :error="form.errors[element.secondarySizeField]" />
             </div>
           </div>
           <div class="border border-[var(--pl-line)]">
@@ -226,9 +150,36 @@
               @update:model-value="form.logo_path = $event ? '' : null"
             />
             <div v-if="form.logo_path !== null" class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3 border-t border-[var(--pl-line)] p-3">
-              <BaseInput v-model="form.logo_path" :label="$t('gestlab.general.labels.vap_labels.logo_file')" placeholder="/storage/media/logo.png" />
-              <BaseInput v-model="form.logo_size" type="number" min="1" max="80" :label="`${$t('gestlab.general.labels.vap_labels.logo_size')} (mm)`" />
+              <BaseInput v-model="form.logo_path" :label="$t('gestlab.general.labels.vap_labels.logo_file')" placeholder="/storage/media/logo.png" :error="form.errors.logo_path" />
+              <BaseInput v-model="form.logo_size" type="number" min="1" max="50" :label="`${$t('gestlab.general.labels.vap_labels.logo_size')} (mm)`" :error="form.errors.logo_size" />
             </div>
+          </div>
+        </section>
+
+        <section class="space-y-4 p-4">
+          <h2 class="text-sm font-semibold">{{ $t('gestlab.general.labels.vap_labels.editor.appearance_title') }}</h2>
+          <div>
+            <label class="ds-field-label" for="label-font-size">{{ $t('gestlab.general.labels.vap_labels.font_size') }}: {{ form.font_size }} px</label>
+            <RangeInput id="label-font-size" v-model="form.font_size" type="range" min="6" max="72" class="mt-3 w-full" />
+          </div>
+          <div>
+            <p class="ds-field-label">{{ $t('gestlab.general.labels.vap_labels.text_alignment') }}</p>
+            <div class="pl-segmented mt-2" role="radiogroup" :aria-label="$t('gestlab.general.labels.vap_labels.text_alignment')">
+              <button v-for="align in alignmentOptions" :key="align.value" type="button" role="radio" :aria-checked="form.text_alignment === align.value" :aria-label="align.label" :title="align.label" @click="form.text_alignment = align.value">
+                <component :is="align.icon" class="mx-auto size-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <div>
+            <label class="ds-field-label" for="label-border-width">{{ $t('gestlab.general.labels.vap_labels.border_width') }}: {{ form.border_width }} px</label>
+            <RangeInput id="label-border-width" v-model="form.border_width" type="range" min="0" max="10" class="mt-3 w-full" />
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <label v-for="colorControl in colorControls" :key="colorControl.field" class="grid content-end gap-2 text-xs text-[var(--pl-muted)]">
+              {{ colorControl.label }}
+              <ColorInput v-model="form[colorControl.field]" type="color" class="h-10 w-full cursor-pointer border border-[var(--pl-line-strong)] p-1" />
+              <span v-if="form.errors[colorControl.field]" class="ds-field-error" role="alert">{{ form.errors[colorControl.field] }}</span>
+            </label>
           </div>
         </section>
       </aside>
@@ -238,17 +189,16 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Link, router, useForm } from '@inertiajs/vue3'
+import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { trans } from 'laravel-vue-i18n'
-import { ArrowLeft as ArrowLeftIcon, Check as CheckIcon } from '@lucide/vue'
+import { TextAlignCenter, TextAlignEnd, TextAlignJustify, TextAlignStart, Check as CheckIcon } from '@lucide/vue'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
 import ToggleField from '@/Components/base/ToggleField.vue'
 import LabelPreview from '@/Components/labels/LabelPreview.vue'
-import { labelExampleValues } from '@/Support/label-codes.mjs'
+import { labelExampleValues, labelIssues } from '@/Support/label-codes.mjs'
 import PageHeader from '@/Components/plano/PageHeader.vue'
-import StatusChip from '@/Components/plano/StatusChip.vue'
 
 const props = defineProps({
   templates: { type: Array, default: () => [] },
@@ -278,9 +228,9 @@ const submitLabel = computed(() => props.label
   : trans('gestlab.general.labels.vap_labels.buttons.save_label'))
 
 const sourceTypeOptions = computed(() => [
-  { value: 'sample_entry', label: trans('gestlab.general.labels.vap_labels.editor.source_sample'), description: trans('gestlab.general.labels.vap_labels.editor.source_sample_description') },
-  { value: 'equipment', label: trans('gestlab.general.labels.vap_labels.editor.source_equipment'), description: trans('gestlab.general.labels.vap_labels.editor.source_equipment_description') },
-  { value: 'reagent', label: trans('gestlab.general.labels.vap_labels.editor.source_reagent'), description: trans('gestlab.general.labels.vap_labels.editor.source_reagent_description') },
+  { value: 'sample_entry', label: trans('gestlab.general.labels.vap_labels.editor.source_sample') },
+  { value: 'equipment', label: trans('gestlab.general.labels.vap_labels.editor.source_equipment') },
+  { value: 'reagent', label: trans('gestlab.general.labels.vap_labels.editor.source_reagent') },
 ])
 
 const advancedElements = computed(() => [
@@ -311,16 +261,16 @@ const advancedElements = computed(() => [
 ])
 
 const alignmentOptions = computed(() => [
-  { value: 'left', label: trans('gestlab.general.labels.vap_labels.align_left') },
-  { value: 'center', label: trans('gestlab.general.labels.vap_labels.align_center') },
-  { value: 'right', label: trans('gestlab.general.labels.vap_labels.align_right') },
-  { value: 'justify', label: trans('gestlab.general.labels.vap_labels.align_justify') },
+  { value: 'left', icon: TextAlignStart, label: trans('gestlab.general.labels.vap_labels.align_left') },
+  { value: 'center', icon: TextAlignCenter, label: trans('gestlab.general.labels.vap_labels.align_center') },
+  { value: 'right', icon: TextAlignEnd, label: trans('gestlab.general.labels.vap_labels.align_right') },
+  { value: 'justify', icon: TextAlignJustify, label: trans('gestlab.general.labels.vap_labels.align_justify') },
 ])
 
 const colorControls = computed(() => [
-  { field: 'background_color', label: trans('gestlab.general.labels.vap_labels.background_color'), placeholder: '#ffffff' },
-  { field: 'text_color', label: trans('gestlab.general.labels.vap_labels.text_color'), placeholder: '#000000' },
-  { field: 'border_color', label: trans('gestlab.general.labels.vap_labels.border_color'), placeholder: '#000000' },
+  { field: 'background_color', label: trans('gestlab.general.labels.vap_labels.background_color') },
+  { field: 'text_color', label: trans('gestlab.general.labels.vap_labels.text_color') },
+  { field: 'border_color', label: trans('gestlab.general.labels.vap_labels.border_color') },
 ])
 
 // Formats sold for laboratory label printers, width × height in mm.
@@ -357,6 +307,9 @@ const form = useForm({
   barcode_type: props.label?.barcode_type || 'CODE128',
   barcode_width: props.label?.barcode_width || null,
   barcode_height: props.label?.barcode_height || null,
+  qr_code_position: props.label?.qr_code_position ?? null,
+  barcode_position: props.label?.barcode_position ?? null,
+  logo_position: props.label?.logo_position ?? null,
   is_active: props.label?.is_active ?? true,
   source_type: props.label?.template_data?.source_type || props.sourcePreview?.source_type || null,
   source_id: props.label?.template_data?.source_id || props.sourcePreview?.source_id || null,
@@ -418,6 +371,23 @@ const previewValues = computed(() => ({
   ...Object.fromEntries(Object.entries(props.sourcePreview || {}).filter(([, value]) => value !== null && value !== '')),
 }))
 
+// --- What would go wrong on paper -------------------------------------------
+const textOverflows = ref(false)
+const issues = computed(() => [
+  ...(textOverflows.value ? ['O texto não cabe no espaço livre e será cortado. Reduza a letra ou aumente a etiqueta.'] : []),
+  ...labelIssues(form, previewValues.value),
+])
+const positionFields = ['qr_code_position', 'barcode_position', 'logo_position']
+const hasMovedParts = computed(() => positionFields.some((field) => form[field]))
+const resetPositions = () => positionFields.forEach((field) => { form[field] = null })
+
+const placeholderNames = {
+  '{name}': 'Nome', '{code}': 'Código', '{type}': 'Tipo', '{customer}': 'Cliente', '{department}': 'Departamento', '{warehouse}': 'Armazém',
+  '{lot}': 'Lote', '{serial_number}': 'N.º de série', '{expiry_date}': 'Validade', '{received_at}': 'Recepção', '{date}': 'Data de hoje',
+  '{copy}': 'N.º da cópia', '{copies}': 'Total de cópias',
+}
+const templateScale = (template) => Math.min(170 / (Number(template.template_data?.width) || 50), 88 / (Number(template.template_data?.height) || 25), 4)
+
 const availableSources = computed(() => {
   if (form.source_type === 'sample_entry' || form.source_type === 'sample') {
     return props.sourceOptions?.samples ?? []
@@ -435,7 +405,7 @@ const availableSources = computed(() => {
 })
 
 const selectSourceType = (sourceType) => {
-  form.source_type = form.source_type === sourceType ? null : sourceType
+  form.source_type = sourceType
   form.source_id = null
 }
 

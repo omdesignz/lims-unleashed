@@ -4,6 +4,7 @@
     :items="items"
     :suppliers="suppliers"
     :warehouses="warehouses"
+    :prefill="prefill"
   />
 </template>
 
@@ -20,6 +21,10 @@ defineProps({
     default: () => [],
   },
   warehouses: {
+    type: Array,
+    default: () => [],
+  },
+  prefill: {
     type: Array,
     default: () => [],
   },

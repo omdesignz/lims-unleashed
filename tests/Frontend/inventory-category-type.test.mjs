@@ -68,7 +68,7 @@ test('catalogue controls honor server capabilities and retain the explicit kind 
 })
 
 test('detail classification and new-item links retain explicit kind, including archived categories', () => {
-  assert.match(read(paths[5]), /return props.item.category\?\.inventory_type === 'equipment'/)
+  assert.match(read(paths[5]), /const isEquipment = computed\(\(\) => props.item.category\?\.inventory_type === 'equipment'\)/)
   assert.doesNotMatch(read(paths[5]), /includes\('equipamento'\)/)
   assert.match(read(paths[5]), /<Link v-if="canEdit" :href="route\('vap-inventory.items.edit'/)
   const index = read(paths[4])

@@ -4,6 +4,13 @@ namespace App\Providers;
 
 use App\Jobs\ProcessNotificationOutbox;
 use App\Models\Analysis;
+use App\Models\AuditCheck;
+use App\Models\CalibrationCertificate;
+use App\Models\CalibrationInstrument;
+use App\Models\CalibrationJob;
+use App\Models\CalibrationProcedure;
+use App\Models\CalibrationStandard;
+use App\Models\CalibrationStandardCertificate;
 use App\Models\CollectionProduct;
 use App\Models\Complaint;
 use App\Models\ControlChart;
@@ -22,6 +29,7 @@ use App\Models\IntegrationConnector;
 use App\Models\IntegrationDelivery;
 use App\Models\IntegrationMapping;
 use App\Models\IntegrationTransmission;
+use App\Models\InternalAudit;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryOrder;
@@ -32,6 +40,8 @@ use App\Models\LabCode;
 use App\Models\MaintenanceTask;
 use App\Models\ManagementReview;
 use App\Models\Matrix;
+use App\Models\MethodValidation;
+use App\Models\MethodValidationStudy;
 use App\Models\Occurrence;
 use App\Models\PackagingCategory;
 use App\Models\PaidService;
@@ -41,6 +51,9 @@ use App\Models\Profile;
 use App\Models\ProgrammedCollection;
 use App\Models\QualityCertificate;
 use App\Models\QualityCertificateRevision;
+use App\Models\QualityObjective;
+use App\Models\QualityObjectiveMeasurement;
+use App\Models\QualityRisk;
 use App\Models\Quote;
 use App\Models\QuoteItem;
 use App\Models\ReagentConsumption;
@@ -48,6 +61,7 @@ use App\Models\Receipt;
 use App\Models\ResponsibilityMatrixEntry;
 use App\Models\Result;
 use App\Models\Sample;
+use App\Models\UncertaintyBudget;
 use App\Models\UncertaintySource;
 use App\Models\User;
 use App\Models\VAPFile;
@@ -64,6 +78,9 @@ use App\Observers\OperationalModelObserver;
 use App\Services\FinancialDocumentAssembly;
 use App\Services\LaboratoryApprovalChain;
 use App\Services\ProposalActivityAccess;
+use App\Support\Agents\AgentAccess;
+use App\Support\Agents\AgentSession;
+use App\Support\Agents\StaffRoute;
 use App\Support\ChromePdfSupport;
 use HeadlessChromium\BrowserFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -72,6 +89,8 @@ use Illuminate\Foundation\Vite as FoundationVite;
 use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 use ReflectionClass;
 use Spatie\Activitylog\Models\Activity;
 
@@ -91,6 +110,8 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->scoped(FinancialDocumentAssembly::class);
         $this->app->scoped(LaboratoryApprovalChain::class);
+        $this->app->scoped(AgentSession::class);
+        $this->app->scoped(StaffRoute::class);
         $this->app->bind(ChromePdfSupport::class, static function (): ChromePdfSupport {
             $binary = config('laravel-pdf.chrome.chrome_binary');
 
@@ -104,6 +125,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Queue::looping(ProcessNotificationOutbox::wake(...));
+
+        // An access made for an agent opens the agents' address and nothing else, and that address takes no other access.
+        Sanctum::authenticateAccessTokensUsing(static fn (PersonalAccessToken $token, bool $valid): bool => $valid
+            && AgentAccess::isAgent($token) === request()->is(AgentAccess::PATH));
 
         Activity::addGlobalScope('proposal_laboratory', function (Builder $query): void {
             ProposalActivityAccess::constrain($query->getQuery());
@@ -164,6 +189,14 @@ class AppServiceProvider extends ServiceProvider
             'environmental_condition' => EnvironmentalCondition::class,
             'responsibility_matrix_entry' => ResponsibilityMatrixEntry::class,
             'proficiency_test' => ProficiencyTest::class,
+            'internal_audit' => InternalAudit::class,
+            'audit_check' => AuditCheck::class,
+            'quality_risk' => QualityRisk::class,
+            'quality_objective' => QualityObjective::class,
+            'quality_objective_measurement' => QualityObjectiveMeasurement::class,
+            'method_validation' => MethodValidation::class,
+            'method_validation_study' => MethodValidationStudy::class,
+            'uncertainty_budget' => UncertaintyBudget::class,
             'uncertainty_source' => UncertaintySource::class,
             'occurrence' => Occurrence::class,
             'packaging_category' => PackagingCategory::class,
@@ -176,6 +209,12 @@ class AppServiceProvider extends ServiceProvider
             'vap_file' => VAPFile::class,
             'vap_non_conformity' => VAPNonConformity::class,
             'control_chart' => ControlChart::class,
+            'calibration_certificate' => CalibrationCertificate::class,
+            'calibration_instrument' => CalibrationInstrument::class,
+            'calibration_job' => CalibrationJob::class,
+            'calibration_procedure' => CalibrationProcedure::class,
+            'calibration_standard' => CalibrationStandard::class,
+            'calibration_standard_certificate' => CalibrationStandardCertificate::class,
             'reagent_consumption' => ReagentConsumption::class,
             'quality_certificate_revision' => QualityCertificateRevision::class,
             'paid_service' => PaidService::class,

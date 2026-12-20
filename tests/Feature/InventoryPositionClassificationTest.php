@@ -142,6 +142,22 @@ class InventoryPositionClassificationTest extends TestCase
         }
     }
 
+    public function test_the_register_is_searched_by_item_name_and_code_in_any_case(): void
+    {
+        $lab = VAPLab::factory()->create();
+        $this->operator($lab, ['view_inventory', 'view_iitems', 'view_iequipments']);
+        $stock = $this->stock($lab, 'material');
+        $peer = $this->stock(VAPLab::factory()->create(), 'material');
+        $stock->item->update(['name' => 'Ácido Nítrico Supra', 'internal_code' => 'AN-7731']);
+        $peer->item->update(['name' => 'Ácido Nítrico Supra', 'internal_code' => 'AN-7731']);
+
+        foreach (['nítrico supra', 'an-7731'] as $search) {
+            $this->get(route('inventory.index', ['search' => $search]))->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->has('record.data', 1)
+                ->where('record.data.0.id', $stock->id));
+        }
+    }
+
     #[DataProvider('searchCases')]
     public function test_search_matches_retained_category_labels_without_exposing_peer_stock(string $type, string $state): void
     {

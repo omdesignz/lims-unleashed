@@ -59,36 +59,6 @@
       </div>
     </dl>
 
-    <div class="mb-8 grid gap-6 xl:grid-cols-2">
-      <section class="pl-panel min-w-0 xl:row-span-2" aria-labelledby="low-stock-severity">
-        <div class="pl-panel-head">
-          <h2 id="low-stock-severity" class="pl-k">Severidade da fila</h2>
-          <span class="pl-k pl-faint">{{ severityMixTotal }} itens em atenção</span>
-        </div>
-        <div class="min-h-72 p-4">
-          <PlanoChart kind="bar" label="Itens por severidade" :categories="charts?.severity_mix?.labels || []" :series="severityMixChartSeries" empty-text="Nenhum item abaixo do mínimo." />
-        </div>
-      </section>
-      <section class="pl-panel min-w-0" aria-labelledby="low-stock-warehouses">
-        <div class="pl-panel-head">
-          <h2 id="low-stock-warehouses" class="pl-k">Exposição por armazém</h2>
-          <span class="pl-k pl-faint">{{ warehouseExposureTotal }} locais</span>
-        </div>
-        <div class="min-h-64 p-4">
-          <PlanoChart kind="donut" label="Itens em falta por armazém" :categories="charts?.warehouse_exposure?.labels || []" :series="[{ name: 'Itens', data: warehouseExposureChartSeries }]" />
-        </div>
-      </section>
-      <section class="pl-panel min-w-0" aria-labelledby="low-stock-gap">
-        <div class="pl-panel-head">
-          <h2 id="low-stock-gap" class="pl-k">Falta até à reposição</h2>
-          <span class="pl-k pl-faint">Maiores distâncias</span>
-        </div>
-        <div class="min-h-56 p-4">
-          <PlanoChart kind="bar" label="Cobertura do ponto de encomenda" :categories="charts?.replenishment_coverage?.labels || []" :series="charts?.replenishment_coverage?.series || []" format="percent" empty-text="Sem pontos de encomenda definidos." />
-        </div>
-      </section>
-    </div>
-
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
       <section class="pl-panel min-w-0" aria-labelledby="low-stock-items">
         <div class="pl-panel-head">
@@ -107,20 +77,20 @@
           </thead>
           <tbody>
             <tr v-for="item in inventoryRows" :key="item.id">
-              <td>
+              <td class="min-w-40 whitespace-normal">
                 <Link :href="route('vap-inventory.items.show', item.item_id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ item.item?.name || 'Item sem identificação' }}</Link>
-                <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ item.item?.internal_code || item.item?.code || 'Sem código' }}</span>
+                <span class="pl-num block text-xs text-[var(--pl-muted)] [overflow-wrap:anywhere]">{{ item.item?.internal_code || item.item?.code || 'Sem código' }}</span>
                 <span class="block text-xs text-[var(--pl-muted)]">{{ item.item?.category?.name || 'Sem categoria' }}</span>
               </td>
               <td>
                 {{ item.warehouse?.name || 'N/D' }}
-                <span class="block text-xs text-[var(--pl-muted)]">{{ item.warehouse?.location?.name || 'Sem localização' }}</span>
+                <span v-if="item.warehouse?.location?.name" class="block text-xs text-[var(--pl-muted)]">{{ item.warehouse.location.name }}</span>
               </td>
-              <td class="min-w-64">
-                <dl class="grid grid-cols-3 gap-3">
-                  <div><dt class="pl-k pl-faint">Actual</dt><dd class="pl-num mt-1">{{ item.qty_available }}</dd></div>
-                  <div><dt class="pl-k pl-faint">Reposição</dt><dd class="pl-num mt-1">{{ item.reorder_point }}</dd></div>
-                  <div><dt class="pl-k pl-faint">Falta</dt><dd class="pl-num mt-1 text-[var(--pl-bad)]">{{ reorderGap(item) }}</dd></div>
+              <td class="min-w-56">
+                <dl class="flex justify-between gap-3">
+                  <div><dt class="pl-k pl-faint">Actual</dt><dd class="pl-num mt-1">{{ formatQuantity(item.qty_available) }}</dd></div>
+                  <div><dt class="pl-k pl-faint">Reposição</dt><dd class="pl-num mt-1">{{ formatQuantity(item.reorder_point) }}</dd></div>
+                  <div><dt class="pl-k pl-faint">Falta</dt><dd class="pl-num mt-1 text-[var(--pl-bad)]">{{ formatQuantity(reorderGap(item)) }}</dd></div>
                 </dl>
                 <div class="pl-bar mt-3"><i :class="{ 'pl-bar-late': statusTone(item) === 'bad' }" :style="{ width: `${stockPercentage(item)}%` }"></i></div>
               </td>
@@ -166,8 +136,8 @@
           </div>
           <dl class="pl-facts">
             <div class="pl-fact"><dt>Itens sugeridos</dt><dd class="pl-num">{{ recommendedOrders.length }}</dd></div>
-            <div class="pl-fact"><dt>Unidades</dt><dd class="pl-num">{{ recommendedUnitTotal }}</dd></div>
-            <div class="pl-fact"><dt>Valor estimado</dt><dd class="pl-num">{{ formatMoney(recommendedValueTotal) }}</dd></div>
+            <div class="pl-fact"><dt>Unidades</dt><dd class="pl-num">{{ formatQuantity(recommendedUnitTotal) }}</dd></div>
+            <div class="pl-fact"><dt>Valor estimado</dt><dd class="pl-num">{{ recommendedValueTotal ? formatMoney(recommendedValueTotal) : 'Sem preços registados' }}</dd></div>
           </dl>
         </section>
 
@@ -180,19 +150,50 @@
               <span class="min-w-0">
                 <span class="block truncate font-medium">{{ item.name }}</span>
                 <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ item.code || 'Sem código' }}</span>
-                <span class="block text-xs text-[var(--pl-muted)]">{{ item.supplier?.name || 'Fornecedor por definir' }} · {{ formatMoney(item.recommended_qty * item.unit_price) }}</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ item.supplier?.name || 'Fornecedor por definir' }}<template v-if="item.unit_price"> · {{ formatMoney(item.recommended_qty * item.unit_price) }}</template></span>
               </span>
-              <span class="pl-num text-xs">+{{ item.recommended_qty }}</span>
+              <span class="pl-num text-xs">+{{ formatQuantity(item.recommended_qty) }}</span>
             </li>
           </ul>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem recomendações.</p>
         </section>
       </aside>
     </div>
+
+    <div class="mt-8 grid gap-6 xl:grid-cols-2">
+      <section class="pl-panel min-w-0" aria-labelledby="low-stock-severity">
+        <div class="pl-panel-head">
+          <h2 id="low-stock-severity" class="pl-k">Severidade da fila</h2>
+          <span class="pl-k pl-faint">{{ severityMixTotal }} itens em atenção</span>
+        </div>
+        <div class="min-h-72 p-4">
+          <PlanoChart kind="bar" label="Itens por severidade" :categories="charts?.severity_mix?.labels || []" :series="severityMixChartSeries" empty-text="Nenhum item abaixo do mínimo." />
+        </div>
+      </section>
+      <section class="pl-panel min-w-0" aria-labelledby="low-stock-warehouses">
+        <div class="pl-panel-head">
+          <h2 id="low-stock-warehouses" class="pl-k">Exposição por armazém</h2>
+          <span class="pl-k pl-faint">{{ warehouseExposureTotal }} locais</span>
+        </div>
+        <div class="min-h-64 p-4">
+          <PlanoChart kind="donut" label="Itens em falta por armazém" :categories="charts?.warehouse_exposure?.labels || []" :series="[{ name: 'Itens', data: warehouseExposureChartSeries }]" />
+        </div>
+      </section>
+      <section class="pl-panel min-w-0 xl:col-span-2" aria-labelledby="low-stock-gap">
+        <div class="pl-panel-head">
+          <h2 id="low-stock-gap" class="pl-k">Falta até à reposição</h2>
+          <span class="pl-k pl-faint">Maiores distâncias</span>
+        </div>
+        <div class="min-h-56 p-4">
+          <PlanoChart kind="bar" label="Cobertura do ponto de encomenda" :categories="charts?.replenishment_coverage?.labels || []" :series="charts?.replenishment_coverage?.series || []" format="percent" empty-text="Sem pontos de encomenda definidos." />
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
 <script setup>
+import { formatQuantity } from '@/Utils/presentation.mjs'
 import { computed, reactive, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
 import debounce from 'lodash-es/debounce.js'

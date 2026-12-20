@@ -47,6 +47,9 @@ class LabelStudioSourceResolver
             '{expiry_date}',
             '{received_at}',
             '{date}',
+            // Filled while printing: "Frasco {copy} de {copies}".
+            '{copy}',
+            '{copies}',
         ];
     }
 
@@ -57,10 +60,12 @@ class LabelStudioSourceResolver
             ->with(['customer:id,name', 'department:id,name', 'warehouse:id,name'])
             ->find($sampleEntryId);
 
-        if (! $sample) {
-            return null;
-        }
+        return $sample ? $this->samplePayload($sample) : null;
+    }
 
+    /** @return array<string, mixed> */
+    public function samplePayload(VAPSampleEntry $sample): array
+    {
         return [
             'source_type' => 'sample_entry',
             'source_id' => $sample->id,
@@ -87,10 +92,12 @@ class LabelStudioSourceResolver
             ->with(['category:id,name', 'supplier:id,name'])
             ->find($itemId);
 
-        if (! $item) {
-            return null;
-        }
+        return $item ? $this->inventoryPayload($item, $reagentMode) : null;
+    }
 
+    /** @return array<string, mixed> */
+    public function inventoryPayload(InventoryItem $item, bool $reagentMode): array
+    {
         return [
             'source_type' => $reagentMode ? 'reagent' : 'equipment',
             'source_id' => $item->id,
@@ -117,10 +124,12 @@ class LabelStudioSourceResolver
             ->with(['product:id,name', 'customer:id,name', 'warehouse:id,name'])
             ->find($collectionProductId);
 
-        if (! $collectionProduct) {
-            return null;
-        }
+        return $collectionProduct ? $this->collectionPayload($collectionProduct) : null;
+    }
 
+    /** @return array<string, mixed> */
+    public function collectionPayload(CollectionProduct $collectionProduct): array
+    {
         return [
             'source_type' => 'collection_product',
             'source_id' => $collectionProduct->id,

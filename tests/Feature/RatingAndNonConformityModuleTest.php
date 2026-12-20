@@ -430,7 +430,7 @@ class RatingAndNonConformityModuleTest extends TestCase
                 'assigned_to_id' => $user->id,
                 'reported_at' => now()->toDateTimeString(),
             ])
-            ->assertRedirect(route('vap_non_conformities.index'));
+            ->assertRedirectContains(route('vap_non_conformities.index').'/');
 
         $nonConformity = VAPNonConformity::query()->where('nc_number', 'NC-NOTIFY-001')->firstOrFail();
         Notification::assertSentTo($user, OperationalNotification::class, fn (OperationalNotification $notification): bool => $notification->payload['key'] === 'quality.nonconformity.created'
@@ -459,7 +459,7 @@ class RatingAndNonConformityModuleTest extends TestCase
                     UploadedFile::fake()->create('evidencia.pdf', 128, 'application/pdf'),
                 ],
             ])
-            ->assertRedirect(route('vap_non_conformities.index'));
+            ->assertRedirectContains(route('vap_non_conformities.index').'/');
 
         $nonConformity = VAPNonConformity::query()
             ->where('nc_number', 'NC-ATTACH-001')

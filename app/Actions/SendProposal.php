@@ -63,6 +63,7 @@ class SendProposal
     {
         abort_unless(in_array($proposal->status, ['PENDING', 'REVISED'], true), 409,
             'A proposta só pode ser enviada quando estiver pendente ou revista.');
+        abort_if($proposal->isExpired(), 409, 'A validade desta proposta terminou e o cliente já não a poderia aceitar. Prepare uma nova proposta.');
         abort_unless(filled($proposal->unique_hash), 409, 'A proposta não tem uma ligação pública válida.');
     }
 }

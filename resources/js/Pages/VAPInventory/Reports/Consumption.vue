@@ -61,7 +61,7 @@
     </dl>
 
     <div class="mb-8 grid gap-6 xl:grid-cols-2">
-      <section class="pl-panel min-w-0 xl:row-span-2" aria-labelledby="consumption-items-chart">
+      <section class="pl-panel min-w-0" aria-labelledby="consumption-items-chart">
         <div class="pl-panel-head">
           <h2 id="consumption-items-chart" class="pl-k">Reagentes mais consumidos</h2>
           <span class="pl-k pl-faint">{{ itemConsumptionTotal }} reagentes</span>
@@ -79,7 +79,7 @@
           <PlanoChart kind="donut" label="Registos de consumo por utilizador" :categories="charts?.user_records?.labels || []" :series="[{ name: 'Registos', data: charts?.user_records?.series || [] }]" />
         </div>
       </section>
-      <section class="pl-panel min-w-0" aria-labelledby="consumption-daily-chart">
+      <section class="pl-panel min-w-0 xl:col-span-2" aria-labelledby="consumption-daily-chart">
         <div class="pl-panel-head">
           <h2 id="consumption-daily-chart" class="pl-k">Ritmo diário</h2>
           <span class="pl-k pl-faint">{{ filterPeriod || 'Período completo' }}</span>
@@ -121,7 +121,7 @@
               <td>{{ event.warehouse?.name || 'N/D' }}</td>
               <td class="pl-num text-right">{{ formatQuantity(event.quantity_used) }}</td>
               <td>{{ event.used_by || event.user?.name || 'N/D' }}</td>
-              <td class="max-w-xs text-xs text-[var(--pl-muted)]">{{ event.remarks || 'Sem observações.' }}</td>
+              <td class="max-w-xs text-xs text-[var(--pl-muted)]">{{ event.remarks || '—' }}</td>
             </tr>
           </tbody>
         </DataTable>

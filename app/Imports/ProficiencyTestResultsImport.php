@@ -64,7 +64,7 @@ final class ProficiencyTestResultsImport extends StringValueBinder implements Im
                 throw ValidationException::withMessages(['file' => "A linha {$line} repete um resultado da linha {$seen[$person][$key]}."]);
             }
             $seen[$person][$key] = $line;
-            foreach (['assigned_value', 'standard_deviation', 'z_score'] as $field) {
+            foreach (['assigned_value', 'assigned_uncertainty', 'standard_deviation', 'uncertainty', 'z_score'] as $field) {
                 if (isset($row[$field])) {
                     $row[$field] = str_replace(',', '.', $row[$field]);
                     if (! is_numeric($row[$field]) || ! is_finite((float) $row[$field])) {
@@ -73,12 +73,12 @@ final class ProficiencyTestResultsImport extends StringValueBinder implements Im
                 }
             }
 
-            foreach (['participant_name', 'participant_contact', 'participant_status', 'parameter_name', 'standard_deviation'] as $field) {
+            foreach (['participant_name', 'participant_contact', 'participant_status', 'parameter_name', 'standard_deviation', 'assigned_uncertainty'] as $field) {
                 if (! isset($row[$field])) {
                     continue;
                 }
                 $id = str_starts_with($field, 'participant_') ? $person : $key;
-                $value = $field === 'standard_deviation' ? (float) $row[$field] : mb_strtolower($row[$field]);
+                $value = in_array($field, ['standard_deviation', 'assigned_uncertainty'], true) ? (float) $row[$field] : mb_strtolower($row[$field]);
                 if (isset($declarations[$field][$id]) && $declarations[$field][$id] !== $value) {
                     throw ValidationException::withMessages(['file' => "Linha {$line} com dados contraditórios para o mesmo código ({$field})."]);
                 }
@@ -94,6 +94,7 @@ final class ProficiencyTestResultsImport extends StringValueBinder implements Im
                 'name' => $row['participant_name'] ?? $participants[$person]['name'] ?? '',
                 'contact' => $row['participant_contact'] ?? $participants[$person]['contact'] ?? '',
                 'status' => strtolower($row['participant_status'] ?? $participants[$person]['status'] ?? 'pending'),
+                ...array_intersect_key($participants[$person] ?? [], ['own' => true]),
             ];
             $parameters[$key] = $parameter = [
                 'code' => $row['parameter_code'] ?? $parameters[$key]['code'] ?? '',
@@ -101,13 +102,14 @@ final class ProficiencyTestResultsImport extends StringValueBinder implements Im
                 'unit' => $parameters[$key]['unit'] ?? $row['unit'] ?? '',
                 'assigned_value' => $parameters[$key]['assigned_value'] ?? $row['assigned_value'] ?? null,
                 'standard_deviation' => $row['standard_deviation'] ?? $parameters[$key]['standard_deviation'] ?? null,
+                ...array_filter(['assigned_uncertainty' => $row['assigned_uncertainty'] ?? $parameters[$key]['assigned_uncertainty'] ?? null], filled(...)),
             ];
             $previous = $cells[$person][$key] ?? [];
             $defaults = $previous + $parameter;
             $score = $row['z_score'] ?? $previous['z_score'] ?? null;
             $outcome = $previous['outcome'] ?? 'pending';
             if (isset($row['z_score'])) {
-                $outcome = ProficiencyTest::scoreOutcome((float) $score);
+                $outcome = ProficiencyTest::scoreOutcome((float) $score, $test->scoring_method ?? 'z');
             }
             $groups[$person] = ['code' => $participant['code'], 'name' => $participant['name']];
             $cells[$person][$key] = [
@@ -117,6 +119,7 @@ final class ProficiencyTestResultsImport extends StringValueBinder implements Im
                 'value' => $row['value'] ?? $previous['value'] ?? '',
                 'z_score' => $score, 'outcome' => strtolower($row['outcome'] ?? $outcome),
                 'notes' => $row['notes'] ?? $previous['notes'] ?? '',
+                ...array_filter(['uncertainty' => $row['uncertainty'] ?? $previous['uncertainty'] ?? null], filled(...)),
             ];
         }
         if (! $reported) {

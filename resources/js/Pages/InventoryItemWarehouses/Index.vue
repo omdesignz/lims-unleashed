@@ -188,7 +188,11 @@ if (props.initialRecord) openEditDrawer(props.initialRecord.data ?? props.initia
       @execute-action="requestBulkAction"
       @create-record="openCreateDrawer"
       @slideover-on="openEditDrawer"
-    />
+    >
+      <template v-for="condition in storageConditions" #[`cell-${condition.key}`]="{ value }">
+        <span :class="{ 'pl-faint': !value }">{{ value ? 'Sim' : 'Não' }}</span>
+      </template>
+    </RecordsTable>
 
     <SlideOver v-if="isDrawerOpen" :title="drawerTitle" :description="drawerDescription" @close="closeDrawer">
       <template #content>

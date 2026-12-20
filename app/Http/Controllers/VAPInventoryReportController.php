@@ -117,7 +117,7 @@ class VAPInventoryReportController extends Controller
             ->pluck('total', 'itransaction_types.code');
 
         return Inertia::render('VAPInventory/Reports/StockMovement', [
-            'transactions' => $query->paginate($request->validated('per_page') ?? 50)->withQueryString()
+            'transactions' => $query->paginate($request->validated('per_page') ?? 25)->withQueryString()
                 ->through(fn ($row): array => (new InventoryOperationalReportResource($row))->resolve($request)),
             'summary' => $summary,
             'charts' => [

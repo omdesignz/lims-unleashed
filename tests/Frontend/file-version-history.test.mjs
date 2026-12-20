@@ -3,16 +3,17 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { compileTemplate, parse } from '@vue/compiler-sfc';
 
-const source = readFileSync(new URL('../../resources/js/Components/vap-filemanager/file-version-history.vue', import.meta.url), 'utf8');
-const store = readFileSync(new URL('../../resources/js/Stores/fileStore.ts', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../../resources/js/Pages/VAPFileManager/partials/RevisionList.vue', import.meta.url), 'utf8');
+const library = readFileSync(new URL('../../resources/js/Pages/VAPFileManager/Index.vue', import.meta.url), 'utf8');
+const pages = readFileSync(new URL('../../app/Http/Controllers/DocumentLibraryController.php', import.meta.url), 'utf8');
 
 test('version history compiles and never treats storage paths as version text', () => {
   const { descriptor } = parse(source);
-  const template = compileTemplate({ id: 'file-version-history', source: descriptor.template.content, filename: 'file-version-history.vue' });
+  const template = compileTemplate({ id: 'file-version-history', source: descriptor.template.content, filename: 'RevisionList.vue' });
 
   assert.deepEqual(template.errors, []);
   assert.doesNotMatch(source, /TextDecoder|version\.content/);
-  assert.doesNotMatch(store.match(/export interface FileVersion \{([\s\S]*?)\n\}/)[1], /content/);
+  assert.doesNotMatch(pages.match(/'versions' => \(\$full[\s\S]*?->values\(\)/)[0], /'content'/);
   assert.match(source, /files\.versions\.compare/);
   assert.match(source, /:disabled="isComparing"/);
   assert.match(source, /role="alert"/);
@@ -21,14 +22,14 @@ test('version history compiles and never treats storage paths as version text', 
 test('revision order stays correct when database timestamps are identical', () => {
   const comparatorBody = source.match(/\.sort\(\(a, b\) => \{([\s\S]*?)\n  \}\)/)[1];
   const compare = new Function('a', 'b', comparatorBody);
-  const createdAt = new Date('2026-09-30T07:00:00Z');
-  const versions = ['R01', 'R11', 'R02'].map((revision_code) => ({ revision_code, createdAt }));
+  const created_at = '2026-09-30T07:00:00Z';
+  const versions = ['R01', 'R11', 'R02'].map((revision_code) => ({ revision_code, created_at }));
 
   assert.deepEqual(versions.sort(compare).map((version) => version.revision_code), ['R11', 'R02', 'R01']);
 });
 
 test('comparison fetches authorized text, reports errors, and suppresses repeat requests', async () => {
-  const body = source.match(/async function compareVersions\([^)]*\): Promise<void> \{([\s\S]*?)\n\}\n\nfunction closeComparison/)[1];
+  const body = source.match(/async function compareVersions\([^)]*\) \{([\s\S]*?)\n\}\n\nfunction closeComparison/)[1];
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   const compare = new AsyncFunction(
     'newer', 'older', 'isComparing', 'comparisonError', 'route', 'props', 'fetch',
@@ -79,15 +80,8 @@ test('comparison fetches authorized text, reports errors, and suppresses repeat 
   assert.equal(isComparing.value, false);
 });
 
-test('file store excludes stale peer-lab records and scopes remembered folders by user and lab', () => {
-  const body = store.match(/function belongsToActiveLab\(file: File\): boolean \{([\s\S]*?)\n  \}/)[1];
-  const belongsToActiveLab = new Function('file', 'activeLabId', body);
-
-  assert.equal(belongsToActiveLab({ lab_id: 7 }, { value: 7 }), true);
-  assert.equal(belongsToActiveLab({ lab_id: 8 }, { value: 7 }), false);
-  assert.equal(belongsToActiveLab({ lab_id: 7 }, { value: null }), false);
-  assert.match(store, /watch\(activeContextKey,[\s\S]*?files\.value = \[\]/);
-  assert.match(store, /currentFolder:\$\{activeContextKey\.value\}/);
-  assert.doesNotMatch(store, /localStorage\.getItem\('currentFolder'\)/);
-  assert.match(store, /replaceFileCollection\(collection: any\)[\s\S]*?filter\(belongsToActiveLab\)/);
+test('the library keeps nothing in the browser: what is listed comes from the active laboratory each time', () => {
+  assert.doesNotMatch(library, /localStorage|sessionStorage|defineStore|fileStore/);
+  assert.match(library, /router\.get\(route\('file-manager'\)/);
+  assert.match(pages, /function files\([\s\S]*?where\('lab_id', \$this->laboratory->activeLabId\(\)\)[\s\S]*?visibleTo\(\$user\)/);
 });

@@ -140,4 +140,17 @@ class ControlChartEvaluationTest extends TestCase
         $this->expectExceptionMessage('dispersão');
         Chart::computeLimits(Chart::MEAN, array_fill(0, 12, 10.0));
     }
+
+    /** The screen judges a value before it is recorded; both must agree with the same cases. */
+    public function test_the_rules_agree_with_the_cases_shared_with_the_screen(): void
+    {
+        $cases = json_decode((string) file_get_contents(dirname(__DIR__).'/Frontend/control-chart-cases.json'), true);
+        $this->assertCount(8, $cases);
+
+        foreach ($cases as $case) {
+            $limits = Chart::limits($case['type'], $case['centre_line'], $case['standard_deviation']);
+            $judged = array_map(fn (array $point): array => ['state' => $point['state'], 'rules' => $point['rules']], Chart::evaluate($case['points'], $limits));
+            $this->assertSame($case['expected'], $judged, $case['name']);
+        }
+    }
 }

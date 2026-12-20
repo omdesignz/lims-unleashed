@@ -2,6 +2,7 @@
 import Modal from "@/Components/modal.vue";
 import { ResultsDataService } from "@/Services/ResultsDataService.js";
 import ResultEquipmentField from "@/Components/results/ResultEquipmentField.vue";
+import ResultUncertaintyOffer from "@/Components/results/ResultUncertaintyOffer.vue";
 import { equipmentOfResult } from "@/Support/resultEquipment";
 import { isOutsideReference } from "@/Support/resultLimits";
 import { computed, ref, watch } from "vue";
@@ -383,6 +384,7 @@ function saveIndividualResult() {
                 inputmode="decimal"
                 placeholder="Ex.: 0.1"
               />
+              <ResultUncertaintyOffer v-model="uncertaintyValue" :parameter-id="selectedParameter.parameter_id?.value" :value="resultValue" :unit="selectedParameter.unit_id?.code || selectedParameter.unit_label" :coverage-factor="selectedParameter.uncertainty_coverage_factor" />
             </div>
             <div class="ds-field-group">
               <label class="ds-field-label" for="individual-notes">Observações</label>

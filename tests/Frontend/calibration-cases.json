@@ -1,0 +1,799 @@
+[
+ {
+  "name": "Balança: pesos somados, excentricidade e repetibilidade",
+  "procedure": {
+   "model": "indication",
+   "configuration": {
+    "repetitions": 3,
+    "decision_rule": "guard_conditional",
+    "tolerance": {
+     "absolute": 0.001
+    },
+    "cmc": {
+     "absolute": 0.0002,
+     "percent_reading": 2e-05
+    },
+    "components": [
+     {
+      "key": "rep",
+      "label": "Repetibilidade",
+      "source": "repeatability"
+     },
+     {
+      "key": "res",
+      "label": "Resolução",
+      "source": "resolution"
+     },
+     {
+      "key": "zero",
+      "label": "Resolução do zero",
+      "source": "resolution"
+     },
+     {
+      "key": "std",
+      "label": "Padrão",
+      "source": "standard"
+     },
+     {
+      "key": "drift",
+      "label": "Deriva",
+      "source": "drift"
+     },
+     {
+      "key": "ecc",
+      "label": "Excentricidade",
+      "source": "eccentricity"
+     },
+     {
+      "key": "air",
+      "label": "Impulsão do ar",
+      "source": "fixed",
+      "value": 1e-05,
+      "value_unit": "percent",
+      "distribution": "rectangular"
+     }
+    ]
+   }
+  },
+  "instrument": {
+   "unit": "g",
+   "resolution": 0.0001,
+   "range_min": 0,
+   "range_max": 220
+  },
+  "standards": {
+   "7": {
+    "kind": "set",
+    "coverage_factor": 2,
+    "values": [
+     {
+      "nominal": 100,
+      "value": 100.00012,
+      "uncertainty": 0.00016,
+      "drift": 3e-05
+     },
+     {
+      "nominal": "50",
+      "value": "50,00003",
+      "uncertainty": 0.0001,
+      "drift": 2e-05
+     }
+    ]
+   }
+  },
+  "run": {
+   "points": [
+    {
+     "nominal": 200,
+     "references": [
+      {
+       "standard_id": 7,
+       "nominal": 100
+      },
+      {
+       "standard_id": 7,
+       "nominal": 100
+      }
+     ],
+     "readings": [
+      "200,0003",
+      200.0005,
+      200.0004
+     ]
+    },
+    {
+     "nominal": 50,
+     "references": [
+      {
+       "standard_id": 7,
+       "nominal": 50
+      }
+     ],
+     "readings": [
+      50.0001,
+      50.0001,
+      50.0003,
+      ""
+     ]
+    }
+   ],
+   "checks": {
+    "repeatability": {
+     "load": 100,
+     "readings": [
+      100.0001,
+      100.0002,
+      100.0002,
+      100.0003,
+      100.0001
+     ]
+    },
+    "eccentricity": {
+     "load": 100,
+     "readings": [
+      100.0002,
+      100.0004,
+      100.0001,
+      100.0005,
+      100.0002
+     ]
+    }
+   }
+  },
+  "expected": {
+   "points": [
+    {
+     "error": 0.00016000000002236447,
+     "combined": 0.0002488642313628061,
+     "degrees_of_freedom": 690.4344127142665,
+     "coverage_factor": 2.025,
+     "expanded": 0.0005039500685096823,
+     "decimals": 5,
+     "uncertainty": 0.0005,
+     "reported_error": 0.00016,
+     "cmc_applied": false,
+     "reference": 200.00024,
+     "mean": 200.0004,
+     "tolerance": 0.001,
+     "conformity": "pass"
+    },
+    {
+     "error": 0.00013666666666978244,
+     "combined": 0.00010309112492210274,
+     "degrees_of_freedom": 11.436157988752118,
+     "coverage_factor": 2.25,
+     "expanded": 0.00023195503107473116,
+     "decimals": 5,
+     "uncertainty": 0.00023,
+     "reported_error": 0.00014,
+     "cmc_applied": false,
+     "reference": 50.00003,
+     "tolerance": 0.001,
+     "conformity": "pass"
+    }
+   ],
+   "conformity": "pass"
+  }
+ },
+ {
+  "name": "Termómetro em banho: correcção interpolada",
+  "procedure": {
+   "model": "comparison",
+   "configuration": {
+    "repetitions": 4,
+    "decision_rule": "simple",
+    "tolerance": {
+     "absolute": 0.5
+    },
+    "components": [
+     {
+      "key": "rep",
+      "label": "Repetibilidade",
+      "source": "repeatability"
+     },
+     {
+      "key": "res",
+      "label": "Resolução",
+      "source": "resolution"
+     },
+     {
+      "key": "std",
+      "label": "Padrão",
+      "source": "standard"
+     },
+     {
+      "key": "drift",
+      "label": "Deriva",
+      "source": "drift"
+     },
+     {
+      "key": "bath",
+      "label": "Banho",
+      "source": "fixed",
+      "value": 0.05,
+      "distribution": "rectangular"
+     },
+     {
+      "key": "cmp",
+      "label": "Certificado do indicador",
+      "source": "fixed",
+      "value": 0.02,
+      "distribution": "normal"
+     }
+    ]
+   }
+  },
+  "instrument": {
+   "unit": "°C",
+   "resolution": 0.1
+  },
+  "standards": {
+   "3": {
+    "kind": "scale",
+    "coverage_factor": 2,
+    "values": [
+     {
+      "nominal": 0,
+      "value": 0.02,
+      "uncertainty": 0.03,
+      "drift": 0.01
+     },
+     {
+      "nominal": 50,
+      "value": 49.97,
+      "uncertainty": 0.04,
+      "drift": 0.02
+     }
+    ]
+   }
+  },
+  "run": {
+   "points": [
+    {
+     "nominal": 25,
+     "references": [
+      {
+       "standard_id": 3
+      }
+     ],
+     "readings": [
+      25.2,
+      25.3,
+      25.2,
+      25.3
+     ],
+     "reference_readings": [
+      25.01,
+      25.03,
+      25.02,
+      25.02
+     ]
+    }
+   ],
+   "checks": {}
+  },
+  "expected": {
+   "points": [
+    {
+     "error": 0.23501999999999867,
+     "combined": 0.05462111938923786,
+     "degrees_of_freedom": 57.164833306608685,
+     "coverage_factor": 2.05,
+     "expanded": 0.1119732947479376,
+     "decimals": 2,
+     "uncertainty": 0.11,
+     "reported_error": 0.24,
+     "cmc_applied": false,
+     "reference": 25.01498,
+     "mean": 25.25,
+     "tolerance": 0.5,
+     "conformity": "pass"
+    }
+   ],
+   "conformity": "pass"
+  }
+ },
+ {
+  "name": "Micropipeta: massa convertida em volume",
+  "procedure": {
+   "model": "measure",
+   "configuration": {
+    "repetitions": 10,
+    "conversion_factor": 1.0029,
+    "decision_rule": "guard",
+    "tolerance": {
+     "percent_reading": 0.8
+    },
+    "components": [
+     {
+      "key": "rep",
+      "label": "Repetibilidade",
+      "source": "repeatability"
+     },
+     {
+      "key": "std",
+      "label": "Balança",
+      "source": "standard"
+     },
+     {
+      "key": "z",
+      "label": "Factor Z",
+      "source": "fixed",
+      "value": 0.01,
+      "value_unit": "percent",
+      "distribution": "rectangular"
+     }
+    ]
+   }
+  },
+  "instrument": {
+   "unit": "µL"
+  },
+  "standards": {
+   "9": {
+    "kind": "scale",
+    "coverage_factor": 2,
+    "values": [
+     {
+      "nominal": 0,
+      "value": 0,
+      "uncertainty": 0.02
+     },
+     {
+      "nominal": 2000,
+      "value": 2000.1,
+      "uncertainty": 0.1
+     }
+    ]
+   }
+  },
+  "run": {
+   "points": [
+    {
+     "nominal": 1000,
+     "references": [
+      {
+       "standard_id": 9
+      }
+     ],
+     "readings": [
+      989.1,
+      990.2,
+      988.7,
+      989.9,
+      990.4,
+      989.0,
+      989.6,
+      990.1,
+      988.9,
+      989.5
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "points": [
+    {
+     "error": -7.540713516700066,
+     "combined": 0.2045279148952614,
+     "degrees_of_freedom": 12.129152138570237,
+     "coverage_factor": 2.23,
+     "expanded": 0.45609725021643294,
+     "decimals": 2,
+     "uncertainty": 0.46,
+     "reported_error": -7.54,
+     "cmc_applied": false,
+     "reference": 992.4592864832999,
+     "tolerance": 8.0,
+     "conformity": "pass"
+    }
+   ],
+   "conformity": "pass"
+  }
+ },
+ {
+  "name": "Manómetro: histerese e tolerância sobre a escala",
+  "procedure": {
+   "model": "indication",
+   "configuration": {
+    "repetitions": 2,
+    "decision_rule": "guard_conditional",
+    "tolerance": {
+     "percent_span": 1
+    },
+    "components": [
+     {
+      "key": "rep",
+      "label": "Repetibilidade",
+      "source": "repeatability"
+     },
+     {
+      "key": "res",
+      "label": "Resolução",
+      "source": "resolution",
+      "value": 0.02
+     },
+     {
+      "key": "hys",
+      "label": "Histerese",
+      "source": "hysteresis"
+     },
+     {
+      "key": "std",
+      "label": "Padrão",
+      "source": "standard"
+     }
+    ]
+   }
+  },
+  "instrument": {
+   "unit": "bar",
+   "resolution": 0.1,
+   "range_min": 0,
+   "range_max": 10
+  },
+  "standards": {
+   "4": {
+    "kind": "scale",
+    "coverage_factor": 2,
+    "values": [
+     {
+      "nominal": 0,
+      "value": 0,
+      "uncertainty": 0.004
+     },
+     {
+      "nominal": 10,
+      "value": 10,
+      "uncertainty": 0.004
+     }
+    ]
+   }
+  },
+  "run": {
+   "points": [
+    {
+     "nominal": 5,
+     "direction": "up",
+     "references": [
+      {
+       "standard_id": 4,
+       "nominal": 5
+      }
+     ],
+     "readings": [
+      5.02,
+      5.04
+     ]
+    },
+    {
+     "nominal": 5,
+     "direction": "down",
+     "references": [
+      {
+       "standard_id": 4,
+       "nominal": 5
+      }
+     ],
+     "readings": [
+      5.09,
+      5.11
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "points": [
+    {
+     "error": 0.02999999999999936,
+     "combined": 0.023359509127262812,
+     "degrees_of_freedom": 29.77521111110923,
+     "coverage_factor": 2.11,
+     "expanded": 0.04928856425852453,
+     "decimals": 3,
+     "uncertainty": 0.049,
+     "reported_error": 0.03,
+     "cmc_applied": false,
+     "tolerance": 0.1,
+     "conformity": "pass"
+    },
+    {
+     "error": 0.09999999999999964,
+     "combined": 0.023359509127262812,
+     "degrees_of_freedom": 29.77521111110923,
+     "coverage_factor": 2.11,
+     "expanded": 0.04928856425852453,
+     "decimals": 3,
+     "uncertainty": 0.049,
+     "reported_error": 0.1,
+     "cmc_applied": false,
+     "tolerance": 0.1,
+     "conformity": "conditional_pass"
+    }
+   ],
+   "conformity": "conditional_pass"
+  }
+ },
+ {
+  "name": "Faltas assinaladas em vez de preenchidas",
+  "procedure": {
+   "model": "indication",
+   "configuration": {
+    "repetitions": 3,
+    "components": [
+     {
+      "key": "rep",
+      "label": "Repetibilidade",
+      "source": "repeatability"
+     },
+     {
+      "key": "res",
+      "label": "Resolução",
+      "source": "resolution"
+     }
+    ]
+   }
+  },
+  "instrument": {
+   "unit": "g",
+   "resolution": 0.1
+  },
+  "standards": {
+   "7": {
+    "kind": "set",
+    "coverage_factor": 2,
+    "values": [
+     {
+      "nominal": 100,
+      "value": 100,
+      "uncertainty": 0.0001
+     }
+    ]
+   }
+  },
+  "run": {
+   "points": [
+    {
+     "nominal": 100,
+     "references": [
+      {
+       "standard_id": 7,
+       "nominal": 100
+      }
+     ],
+     "readings": []
+    },
+    {
+     "nominal": 70,
+     "references": [
+      {
+       "standard_id": 7,
+       "nominal": 70
+      }
+     ],
+     "readings": [
+      70,
+      70,
+      70
+     ]
+    },
+    {
+     "nominal": 100,
+     "references": [
+      {
+       "standard_id": 7,
+       "nominal": 100
+      }
+     ],
+     "readings": [
+      100.1
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "points": [
+    {
+     "error": null,
+     "conformity": null,
+     "issues": []
+    },
+    {
+     "error": null,
+     "issues": [
+      "outside_standard"
+     ]
+    },
+    {
+     "issues": [
+      "few_readings",
+      "missing_repeatability"
+     ],
+     "combined": 0.02886751345948129,
+     "coverage_factor": 2.0
+    }
+   ],
+   "conformity": null
+  }
+ },
+ {
+  "name": "Peso por substituição num comparador",
+  "procedure": {
+   "model": "substitution",
+   "configuration": {
+    "repetitions": 3,
+    "conversion_factor": 1,
+    "decision_rule": "guard",
+    "tolerance": {
+     "absolute": 0.003
+    },
+    "components": [
+     {
+      "key": "rep",
+      "label": "Repetibilidade",
+      "source": "repeatability"
+     },
+     {
+      "key": "res",
+      "label": "Comparador",
+      "source": "resolution",
+      "value": 1e-05
+     },
+     {
+      "key": "std",
+      "label": "Padrão",
+      "source": "standard"
+     },
+     {
+      "key": "drift",
+      "label": "Deriva",
+      "source": "drift"
+     },
+     {
+      "key": "air",
+      "label": "Impulsão",
+      "source": "fixed",
+      "value": 3e-05,
+      "distribution": "standard"
+     }
+    ]
+   }
+  },
+  "instrument": {
+   "unit": "g"
+  },
+  "standards": {
+   "2": {
+    "kind": "set",
+    "coverage_factor": 2,
+    "values": [
+     {
+      "nominal": 200,
+      "value": 200.00021,
+      "uncertainty": 0.0001,
+      "drift": 4e-05
+     }
+    ]
+   }
+  },
+  "run": {
+   "conversion_factor": "1,0002",
+   "points": [
+    {
+     "nominal": 200,
+     "references": [
+      {
+       "standard_id": 2,
+       "nominal": 200
+      }
+     ],
+     "readings": [
+      0.00051,
+      0.00052,
+      0.00049
+     ],
+     "reference_readings": [
+      0.00012,
+      0.0001,
+      0.00013
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "points": [
+    {
+     "error": 0.0006000780000192663,
+     "combined": 6.51290002891697e-05,
+     "degrees_of_freedom": 399.51927151457835,
+     "coverage_factor": 2.025,
+     "expanded": 0.00013188622558556862,
+     "decimals": 5,
+     "uncertainty": 0.00013,
+     "reported_error": 0.0006,
+     "cmc_applied": false,
+     "reference": 200.00060007800002,
+     "tolerance": 0.003,
+     "conformity": "pass"
+    }
+   ],
+   "conformity": "pass"
+  }
+ },
+ {
+  "name": "Duas peças com o mesmo nominal",
+  "procedure": {
+   "model": "indication",
+   "configuration": {
+    "repetitions": 1,
+    "components": [
+     {
+      "key": "std",
+      "label": "Padrão",
+      "source": "standard"
+     }
+    ]
+   }
+  },
+  "instrument": {
+   "unit": "g"
+  },
+  "standards": {
+   "5": {
+    "kind": "set",
+    "coverage_factor": 2,
+    "values": [
+     {
+      "nominal": 2,
+      "value": 2.00001,
+      "uncertainty": 2e-05
+     },
+     {
+      "nominal": 2,
+      "mark": "*",
+      "value": 1.99996,
+      "uncertainty": 4e-05
+     }
+    ]
+   }
+  },
+  "run": {
+   "points": [
+    {
+     "nominal": 4,
+     "references": [
+      {
+       "standard_id": 5,
+       "nominal": 2
+      },
+      {
+       "standard_id": 5,
+       "nominal": 2,
+       "mark": "*"
+      }
+     ],
+     "readings": [
+      4.0002
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "points": [
+    {
+     "error": 0.0002300000000006186,
+     "combined": 3e-05,
+     "degrees_of_freedom": null,
+     "coverage_factor": 2.0,
+     "expanded": 6e-05,
+     "decimals": 6,
+     "uncertainty": 6e-05,
+     "reported_error": 0.00023,
+     "cmc_applied": false,
+     "reference": 3.99997
+    }
+   ],
+   "conformity": null
+  }
+ }
+]

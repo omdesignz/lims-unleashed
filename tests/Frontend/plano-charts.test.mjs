@@ -26,7 +26,7 @@ const chartPages = [
   'resources/js/Components/charts/inventory-analytics.vue',
   'resources/js/Pages/VAPNonConformities/Index.vue',
   'resources/js/Pages/ProficiencyTest/Index.vue',
-  'resources/js/Pages/ProficiencyTest/Show.vue',
+  'resources/js/Pages/ProficiencyTest/partials/RankedScores.vue',
   'resources/js/Pages/Ratings/Index.vue',
   'resources/js/Pages/VAPMaintenance/Dashboard.vue',
   'resources/js/Pages/Proposals/Show.vue',
@@ -102,9 +102,28 @@ test('values read in Portuguese, axis ticks stay compact and whole counts never 
 
   for (const peak of [1, 2, 3, 12]) {
     const horizontal = planoChartOptions({ kind: 'bar', categories: ['a', 'b'], series: [{ name: 'Rondas', data: [peak, 0] }] })
-    assert.equal(horizontal.xaxis.tickAmount, Math.min(4, peak))
+    const step = horizontal.xaxis.max / horizontal.xaxis.tickAmount
+    assert.ok(Number.isInteger(step) && horizontal.xaxis.tickAmount <= 5, 'whole steps, never crowded')
+    assert.ok(horizontal.xaxis.max > peak, 'the longest bar leaves room for its value')
     assert.equal(horizontal.xaxis.decimalsInFloat, 0)
+
+    const compared = planoChartOptions({ kind: 'bar', categories: ['a', 'b'], series: [{ name: 'A', data: [peak, 0] }, { name: 'B', data: [0, 0] }] })
+    assert.equal(compared.xaxis.tickAmount, Math.min(4, peak))
   }
+
+  // Money in full does not fit at a bar end or inside a ring; the tooltip and the table keep every digit.
+  const money = planoChartOptions({ kind: 'bar', categories: ['a'], series: [{ name: 'Valor', data: [143000] }], format: 'currency' })
+  assert.match(money.dataLabels.formatter(143000), /^143\smil$/u)
+
+  // A share stops at 100 %: the room left for the label has no tick of its own.
+  const shares = planoChartOptions({ kind: 'bar', categories: ['a'], series: [{ name: 'No prazo', data: [100] }], format: 'percent' })
+  assert.ok(shares.xaxis.max > 100)
+  assert.equal(shares.xaxis.labels.formatter(shares.xaxis.max), '')
+  assert.equal(shares.xaxis.labels.formatter(100), '100 %')
+
+  // With a limit on the plot the value axis still ends on a round number.
+  const limited = planoChartOptions({ kind: 'area', categories: ['a', 'b'], series: [{ name: 'Saldo', data: [1250, 1180] }], reference: { value: 2000, label: 'Reposição' }, format: 'decimal' })
+  assert.deepEqual([limited.yaxis.min, limited.yaxis.max, limited.yaxis.tickAmount], [0, 2500, 5])
 })
 
 test('the chart chrome follows the Plano language and never needs a second axis', () => {

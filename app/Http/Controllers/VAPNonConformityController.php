@@ -5,23 +5,31 @@ namespace App\Http\Controllers;
 use App\Actions\ArchiveNonConformity;
 use App\Actions\SaveNonConformity;
 use App\Actions\TransitionNonConformity;
+use App\Actions\TriageNonConformity;
 use App\Exports\NonConformitiesExport;
 use App\Exports\NonConformityDetailsExport;
 use App\Http\Requests\NonConformityFilterRequest;
 use App\Http\Requests\SaveNonConformityRequest;
 use App\Http\Requests\TransitionNonConformityRequest;
+use App\Http\Requests\TriageNonConformityRequest;
 use App\Http\Resources\NonConformityResource;
+use App\Models\AgentRequest;
 use App\Models\Department;
+use App\Models\User;
 use App\Models\VAPLab;
 use App\Models\VAPNonConformity;
 use App\Services\LaboratoryApprovalChain;
+use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\NonConformityLifecycleReport;
+use App\Support\NonConformityPrefill;
 use App\Support\NonConformityQuery;
 use App\Support\PdfResponse;
 use App\Support\QualityModuleNotifier;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
 use PDF;
@@ -41,28 +49,38 @@ class VAPNonConformityController extends Controller
         $labId = $this->access->activeLabId();
         $filters = $request->validated();
         $query = $this->query->query($labId, $filters);
+        // The counters choose the scope, so they keep counting everything the other filters let through.
+        $unscoped = $this->query->query($labId, Arr::except($filters, ['scope']));
 
         return Inertia::render('VAPNonConformities/Index', [
-            'nonConformities' => (clone $query)->with(['lab:id,name', 'department:id,name'])
-                ->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->withQueryString(),
+            'nonConformities' => (clone $query)->with('assignedToUser:id,name')->withCount('actions')
+                ->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->withQueryString()
+                ->through(fn (VAPNonConformity $record): array => $this->query->card($record)),
+            'board' => $this->query->board($query),
             'filters' => $filters,
             'can' => $this->abilities(),
-            'stats' => $this->query->stats($query),
+            'closureSteps' => app(LaboratoryApprovalChain::class)->nonConformityClosure($labId)->value,
+            'stats' => $this->query->stats($unscoped),
             'charts' => $this->query->charts($query),
+            'recurring' => $this->query->recurring($query),
+            'team' => $this->team($labId),
         ]);
     }
 
     /**
      * Show the form for creating a new resource.
      */
-    public function create()
+    public function create(Request $request, NonConformityPrefill $prefill): \Inertia\Response
     {
         $labId = $this->access->activeLabId();
+        $sources = $request->validate(array_fill_keys(['environmental_condition', 'inventory_item', 'complaint', 'occurrence', 'control_point', 'proficiency_test', 'audit_check', 'repeats'], ['nullable', 'integer', 'min:1']));
 
         return Inertia::render('VAPNonConformities/Create', [
             'labs' => VAPLab::query()->whereKey($labId)->get(['id', 'name']),
             'departments' => Department::all(['id', 'name']),
             'defaultNcNumber' => (new VAPNonConformity)->generateNcNumber($labId),
+            'prefill' => $prefill->for($request->user(), $labId, $sources),
+            'team' => $this->team($labId),
         ]);
     }
 
@@ -75,7 +93,7 @@ class VAPNonConformityController extends Controller
         $nonConformity->load(['assignedToUser', 'reportedByUser']);
         app(QualityModuleNotifier::class)->notifyNonConformityCreated($nonConformity);
 
-        return to_route('vap_non_conformities.index')->with('success', 'Não conformidade criada com sucesso.');
+        return to_route('vap_non_conformities.show', $nonConformity)->with('success', 'Não conformidade registada.');
     }
 
     /**
@@ -84,14 +102,15 @@ class VAPNonConformityController extends Controller
     public function show(VAPNonConformity $nonConformity)
     {
         $this->assertOwned($nonConformity);
-        $nonConformity->load(['lab', 'department', 'actions' => fn ($query) => $query->withTrashed()->orderBy('id'), 'reportedByUser', 'assignedToUser', 'media']);
+        $nonConformity->load(['lab:id,name', 'department:id,name', 'actions' => fn ($query) => $query->withTrashed()->orderBy('id'), 'assignedToUser:id,name', 'media']);
 
         return Inertia::render('VAPNonConformities/Show', [
             'can' => $this->abilities(),
             'closureSteps' => app(LaboratoryApprovalChain::class)->nonConformityClosure((int) $nonConformity->lab_id)->value,
             'nonConformity' => NonConformityResource::make($nonConformity)->resolve(),
-            'labs' => VAPLab::query()->whereKey($nonConformity->lab_id)->get(['id', 'name']),
-            'departments' => Department::all(['id', 'name']),
+            'agent' => AgentRequest::agentOf($nonConformity),
+            'related' => $this->query->related($nonConformity),
+            'team' => $this->team((int) $nonConformity->lab_id),
         ]);
     }
 
@@ -107,6 +126,7 @@ class VAPNonConformityController extends Controller
             'nonConformity' => NonConformityResource::make($nonConformity)->resolve(),
             'labs' => VAPLab::query()->whereKey($nonConformity->lab_id)->get(['id', 'name']),
             'departments' => Department::all(['id', 'name']),
+            'team' => $this->team((int) $nonConformity->lab_id),
         ]);
     }
 
@@ -138,6 +158,25 @@ class VAPNonConformityController extends Controller
         $archive->execute($request->user()->id, $this->access->activeLabId(), $nonConformity->id, true);
 
         return to_route('vap_non_conformities.show', $nonConformity)->with('success', 'Não conformidade restaurada.');
+    }
+
+    /**
+     * Sets the owner, the deadline and the priority of an open record.
+     */
+    public function triage(TriageNonConformityRequest $request, VAPNonConformity $nonConformity, TriageNonConformity $triage): RedirectResponse
+    {
+        $before = $nonConformity->only(['status', 'severity']);
+        $nonConformity = $triage->execute($request->user()->id, $this->access->activeLabId(), $nonConformity->id, $request->validated());
+        $nonConformity->load(['assignedToUser', 'reportedByUser']);
+        app(QualityModuleNotifier::class)->notifyNonConformityUpdated($nonConformity, $before);
+
+        return back()->with('success', "{$nonConformity->nc_number} atribuída a {$nonConformity->assigned_to}.");
+    }
+
+    /** @return Collection<int, User> */
+    private function team(int $labId): Collection
+    {
+        return app(LaboratoryWorkflowOwnership::class)->eligibleUsers($labId)->orderBy('name')->get(['users.id', 'name']);
     }
 
     private function abilities(): array

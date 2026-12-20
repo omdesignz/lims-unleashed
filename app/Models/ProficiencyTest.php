@@ -3,11 +3,14 @@
 namespace App\Models;
 
 use App\Models\Concerns\KeepsQualityHistory;
+use App\Models\Concerns\QualityRecord;
+use App\Support\ProficiencyPerformance;
+use App\Support\ProficiencyScore;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
-class ProficiencyTest extends Model
+class ProficiencyTest extends Model implements QualityRecord
 {
     use HasFactory, KeepsQualityHistory;
 
@@ -16,6 +19,17 @@ class ProficiencyTest extends Model
     public const LOG = 'proficiency_round';
 
     public const REMINDER_DAYS = 14;
+
+    /** @var array<string, string> Stages of a round, in order. */
+    public const STAGES = [
+        'planned' => 'Planeado',
+        'in_progress' => 'Em curso',
+        'completed' => 'Concluído',
+        'reviewed' => 'Revisto',
+        'closed' => 'Fechado',
+    ];
+
+    public const ACTION_NEEDED = 'Escreva o que foi feito sobre o resultado antes de fechar a ronda.';
 
     public const DEADLINE_SQL = 'COALESCE(submission_deadline_at, scheduled_at, date)';
 
@@ -35,6 +49,7 @@ class ProficiencyTest extends Model
         'date',
         'scheme_type',
         'role',
+        'scoring_method',
         'provider_name',
         'organizer_name',
         'participants',
@@ -117,13 +132,63 @@ class ProficiencyTest extends Model
             ->all();
     }
 
-    public static function scoreOutcome(float $score): string
+    public static function scoreOutcome(float $score, string $method = 'z'): string
     {
-        return match (true) {
-            abs($score) >= 3 => 'unsatisfactory',
-            abs($score) >= 2 => 'questionable',
-            default => 'satisfactory',
-        };
+        return ProficiencyScore::outcome($score, $method);
+    }
+
+    /**
+     * The row of this laboratory in the round: the one marked as its own or,
+     * when it takes part and only one is listed, that one.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function ownParticipant(): ?array
+    {
+        $participants = collect($this->participants ?? []);
+
+        return $participants->firstWhere('own', true)
+            ?? (! $this->isOrganizer() && $participants->count() === 1 ? $participants->first() : null);
+    }
+
+    /**
+     * This laboratory's results in the round, with the parameter each belongs to.
+     *
+     * @return list<array{name: string, name_key: string, unit: ?string, value: ?float, assigned_value: ?float, assigned_uncertainty: ?float, score: ?float, outcome: string}>
+     */
+    public function ownResults(): array
+    {
+        $own = $this->ownParticipant();
+        if ($own === null) {
+            return [];
+        }
+
+        $person = self::rowKey($own['code'] ?? null, $own['name'] ?? null);
+        $parameters = collect($this->parameters ?? [])->keyBy(fn (array $row): string => self::rowKey($row['code'] ?? null, $row['name'] ?? null));
+        $group = collect($this->participant_results ?? [])->first(fn (array $row): bool => self::rowKey($row['code'] ?? null, $row['name'] ?? null) === $person);
+
+        return collect($group['results'] ?? [])->map(function (array $cell) use ($parameters): array {
+            $parameter = $parameters->get(self::rowKey($cell['parameter_code'] ?? null, $cell['parameter'] ?? null), []);
+            $name = ($parameter['name'] ?? null) ?: ($cell['parameter'] ?? null) ?: ($cell['parameter_code'] ?? '');
+
+            return [
+                'name' => (string) $name,
+                'name_key' => ProficiencyPerformance::nameKey($name),
+                'unit' => $cell['unit'] ?? $parameter['unit'] ?? null,
+                'value' => ProficiencyScore::number($cell['value'] ?? null),
+                'assigned_value' => ProficiencyScore::number($cell['assigned_value'] ?? null) ?? ProficiencyScore::number($parameter['assigned_value'] ?? null),
+                'assigned_uncertainty' => ProficiencyScore::number($parameter['assigned_uncertainty'] ?? null),
+                'score' => ProficiencyScore::number($cell['z_score'] ?? null),
+                'outcome' => $cell['outcome'] ?? 'pending',
+            ];
+        })->all();
+    }
+
+    /** Works out the scores that were not given. */
+    public function fillScores(): void
+    {
+        $parameters = collect($this->parameters ?? [])->keyBy(fn (array $row): string => self::rowKey($row['code'] ?? null, $row['name'] ?? null))->all();
+        $this->participant_results = ProficiencyScore::fill($this->participant_results ?? [], $parameters, $this->scoring_method ?? 'z', self::rowKey(...));
     }
 
     /** @return array<string, mixed> */
@@ -131,7 +196,7 @@ class ProficiencyTest extends Model
     {
         $allResults = collect($this->participant_results ?? [])->pluck('results')->collapse();
         $zScores = $allResults->pluck('z_score')->filter(fn ($score) => is_numeric($score))->map(fn ($score) => (float) $score);
-        $counts = $zScores->countBy(fn (float $score): string => self::scoreOutcome($score));
+        $counts = $zScores->countBy(fn (float $score): string => self::scoreOutcome($score, $this->scoring_method ?? 'z'));
 
         return [
             'participants' => $this->participantCount(),
@@ -146,6 +211,12 @@ class ProficiencyTest extends Model
         ];
     }
 
+    /** A round that did not go well is closed with what was done about it. */
+    public function closesWithoutAction(string $status): bool
+    {
+        return $status === 'closed' && in_array($this->outcome, ['questionable', 'unsatisfactory'], true) && blank($this->corrective_actions);
+    }
+
     public function isClosed(): bool
     {
         return $this->status === 'closed';
@@ -155,6 +226,11 @@ class ProficiencyTest extends Model
     {
         if ($this->isClosed()) {
             return 'closed';
+        }
+
+        // The deadline is for handing the results in; after that the round waits for its report.
+        if (in_array($this->status, ['completed', 'reviewed'], true)) {
+            return 'sent';
         }
 
         $deadline = $this->deadlineDate();

@@ -21,6 +21,7 @@ class ProficiencyTestResource extends JsonResource
             'date' => $this->date?->toDateString(),
             'scheme_type' => $this->scheme_type,
             'role' => $this->role ?? 'participant',
+            'scoring_method' => $this->scoring_method ?? 'z',
             'provider_name' => $this->provider_name,
             'organizer_name' => $this->organizer_name,
             'participants' => $this->participants ?? [],

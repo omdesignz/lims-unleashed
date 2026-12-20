@@ -3,6 +3,7 @@ import Combobox from "@/Components/combobox.vue";
 import { ResultsDataService } from "@/Services/ResultsDataService.js";
 import { loadSelectOptions, optionMappers } from "@/Utils/selectOptions";
 import ResultEquipmentField from "@/Components/results/ResultEquipmentField.vue";
+import ResultUncertaintyOffer from "@/Components/results/ResultUncertaintyOffer.vue";
 import { equipmentOfResult } from "@/Support/resultEquipment";
 import { computed } from "vue";
 import {
@@ -329,6 +330,7 @@ function handleParameterSelect(selected) {
           :disabled="isReadOnly"
           inputmode="decimal"
         />
+        <ResultUncertaintyOffer v-if="!isReadOnly && !isInputVariable" v-model="result.uncertainty_value" :parameter-id="result.parameter_id?.value" :value="result.inserted_value" :unit="result.unit_id?.code" :coverage-factor="result.uncertainty_coverage_factor" />
       </div>
 
       <div class="ds-field-group lg:col-span-2">

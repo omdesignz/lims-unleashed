@@ -12,6 +12,8 @@ use App\Models\VAPLab;
 use App\Models\VAPLabel;
 use App\Models\VAPLabelTemplate;
 use App\Models\VAPSampleEntry;
+use App\Support\Code128;
+use App\Support\LabelSheet;
 use App\Support\LabelStudioSourceResolver;
 use App\Support\VAPLabelPdfRenderer;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -199,9 +201,8 @@ class LabelStudioWorkflowTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('VAPLabels/Show')
                 ->has('templates')
-                ->has('pdfRenderer.chrome.available')
-                ->has('pdfRenderer.fallback.available')
                 ->has('printSettings')
+                ->has('records.data')
             );
 
         $templateNames = collect($response->inertiaProps('templates'))
@@ -907,19 +908,11 @@ class LabelStudioWorkflowTest extends TestCase
         $response->assertHeader('X-Label-Pdf-Renderer', 'mpdf');
         $this->assertStringStartsWith('%PDF-', (string) $response->baseResponse->getContent());
 
-        // The views the label renderer loads; `pdf.blade.php` had no caller and was removed.
-        foreach (['preview.blade.php', 'generate.blade.php', 'batch.blade.php', 'chrome-sheet.blade.php'] as $view) {
-            $source = file_get_contents(resource_path('views/PDFs/labels/'.$view));
-
-            $this->assertIsString($source);
-            $this->assertStringNotContainsString('would go here', $source);
-            $this->assertStringNotContainsString('>LOGO<', $source);
-        }
-
-        $this->assertStringContainsString(
-            'qr_code_image',
-            (string) file_get_contents(resource_path('views/PDFs/labels/batch.blade.php'))
-        );
+        // Chrome and mPDF draw the same view, so a label does not change with the printer driver.
+        preg_match_all("/PDFs\.labels\.[a-z-]+/", file_get_contents(app_path('Support/VAPLabelPdfRenderer.php')), $views);
+        $this->assertSame(['PDFs.labels.sheet'], array_values(array_unique($views[0])));
+        // Calibration labels are drawn from a certificate, not from the studio. No other label view exists.
+        $this->assertSame(['calibration.blade.php', 'sheet.blade.php'], array_map('basename', glob(resource_path('views/PDFs/labels/*.blade.php'))));
     }
 
     public function test_label_generation_pdf_embeds_real_qr_and_barcode_payloads(): void
@@ -1112,5 +1105,141 @@ class LabelStudioWorkflowTest extends TestCase
 
         $label->qr_code_content = '{code}';
         $this->assertNull($renderer->codeContent($label, 'qr', null, $resolver), 'an unfilled placeholder is never encoded');
+    }
+
+    public function test_the_text_of_a_label_never_prints_over_its_codes(): void
+    {
+        foreach (json_decode((string) file_get_contents(base_path('tests/Frontend/label-layout.json')), true) as $case) {
+            $label = new VAPLabel($case['label']);
+
+            $this->assertEquals(
+                $case['text'],
+                LabelSheet::textBox((float) $label->width, (float) $label->height, LabelSheet::parts($label)),
+                $case['name'],
+            );
+        }
+    }
+
+    public function test_labels_fill_the_sheet_after_the_positions_already_used(): void
+    {
+        foreach (json_decode((string) file_get_contents(base_path('tests/Frontend/label-sheets.json')), true) as $case) {
+            $this->assertEquals($case['places'], LabelSheet::place($case['sizes'], LabelSheet::paper($case['sizes'], $case['settings'])), $case['name']);
+        }
+    }
+
+    public function test_one_sheet_prints_different_labels_and_fills_one_label_with_many_records(): void
+    {
+        config()->set('laravel-pdf.chrome.chrome_binary', '/missing/chrome');
+        $user = $this->verifiedAdmin();
+        $first = VAPSampleEntry::factory()->create(['lab_id' => $this->lab->id, 'name' => 'Água do furo']);
+        $second = VAPSampleEntry::factory()->create(['lab_id' => $this->lab->id, 'name' => 'Água da rede']);
+        $this->actingAs($user)->post(route('vap_labels.labels.store'), $this->labelPayload(['content' => '{name} {copy}/{copies}', 'source_type' => 'sample_entry', 'source_id' => $first->id]));
+        $sample = VAPLabel::query()->latest('id')->firstOrFail();
+        $other = $this->createLabel(['user_id' => $user->id, ...$this->labelPayload(['name' => 'Frágil', 'content' => 'Frágil', 'width' => 70, 'height' => 40])]);
+        $changedAt = $sample->updated_at;
+        $this->travel(5)->minutes();
+
+        // The renderer receives each record's own text and code, not those saved with the label.
+        $resolver = app(LabelStudioSourceResolver::class);
+        $entry = app(VAPLabelPdfRenderer::class)->entry($sample, $resolver, $resolver->resolve('sample_entry', $second->id, $this->lab->id));
+        $this->assertSame('Água da rede {copy}/{copies}', $entry['content']);
+        $this->assertSame($second->code, $entry['qr_content']);
+
+        $this->actingAs($user)->post(route('vap_labels.print-sheet'), $sheet = [
+            'items' => [
+                ['label_id' => $sample->id, 'copies' => 2, 'source_type' => 'sample_entry', 'source_id' => $second->id],
+                ['label_id' => $sample->id, 'copies' => 1],
+                ['label_id' => $other->id, 'copies' => 3],
+            ],
+            'page_size' => 'A4', 'orientation' => 'portrait', 'margin' => 8, 'spacing' => 2, 'start_at' => 3, 'include_cutouts' => true,
+        ])->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Label-Pdf-Renderer', 'mpdf');
+
+        $sample->refresh();
+        $this->assertSame(3, data_get($sample->template_data, 'printing.count'));
+        $this->assertSame($user->name, data_get($sample->template_data, 'printing.last_by'));
+        $this->assertSame(8, data_get($sample->template_data, 'print_settings.margin'));
+        $this->assertTrue($changedAt->equalTo($sample->updated_at), 'printing is not a change of the label');
+        $this->assertSame(3, data_get($other->refresh()->template_data, 'printing.count'));
+
+        // A roll carries one size only.
+        $this->actingAs($user)->post(route('vap_labels.print-sheet'), [...$sheet, 'page_size' => 'Label'])->assertSessionHasErrors('page_size');
+        $this->actingAs($user)->post(route('vap_labels.print-sheet'), [...$sheet, 'items' => [['label_id' => $sample->id, 'copies' => 2]], 'page_size' => 'Label'])->assertOk();
+
+        // Nothing from another laboratory is printed, neither the label nor the record.
+        $foreignLab = VAPLab::factory()->create();
+        $foreignSample = VAPSampleEntry::factory()->create(['lab_id' => $foreignLab->id]);
+        $foreignLabel = VAPLabel::query()->create(['lab_id' => $foreignLab->id, 'user_id' => $user->id, ...$this->labelPayload()]);
+        $this->actingAs($user)->post(route('vap_labels.print-sheet'), [...$sheet, 'items' => [['label_id' => $foreignLabel->id, 'copies' => 1]]])->assertSessionHasErrors('items.0.label_id');
+        $this->actingAs($user)->post(route('vap_labels.print-sheet'), [...$sheet, 'items' => [['label_id' => $sample->id, 'copies' => 1, 'source_type' => 'sample_entry', 'source_id' => $foreignSample->id]]])
+            ->assertSessionHasErrors('items.0.source_id');
+        $this->actingAs($user)->post(route('vap_labels.print-sheet'), [...$sheet, 'items' => array_fill(0, 3, ['label_id' => $sample->id, 'copies' => 200])])->assertSessionHasErrors('items');
+        $this->assertSame(5, data_get($sample->refresh()->template_data, 'printing.count'));
+    }
+
+    public function test_the_label_page_finds_the_records_it_can_be_printed_for(): void
+    {
+        $user = $this->verifiedAdmin();
+        $sample = VAPSampleEntry::factory()->create(['lab_id' => $this->lab->id, 'name' => 'Água do furo', 'received_at' => now()]);
+        VAPSampleEntry::factory()->create(['lab_id' => $this->lab->id, 'name' => 'Solo agrícola', 'received_at' => now()->subWeek()]);
+        VAPSampleEntry::factory()->create(['lab_id' => VAPLab::factory()->create()->id, 'name' => 'Água alheia']);
+        $label = $this->createLabel(['user_id' => $user->id, ...$this->labelPayload()]);
+
+        $this->actingAs($user)->get(route('vap_labels.labels.show', $label))
+            ->assertInertia(fn (Assert $page) => $page->where('records.kind', 'sample_entry')->has('records.data', 2));
+        $this->actingAs($user)->get(route('vap_labels.labels.show', ['label' => $label, 'find' => 'água']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('records.data', 1)
+                ->where('records.data.0.id', $sample->id)
+                ->where('records.data.0.received_today', true)
+                ->where('records.data.0.values.code', $sample->code));
+        $this->actingAs($user)->get(route('vap_labels.labels.show', ['label' => $label, 'records' => 'equipment']))
+            ->assertInertia(fn (Assert $page) => $page->where('records.kind', 'equipment')->has('records.data', 0));
+    }
+
+    public function test_records_chosen_on_another_screen_arrive_at_the_label_ready_to_print(): void
+    {
+        $user = $this->verifiedAdmin();
+        $samples = VAPSampleEntry::factory()->count(2)->create(['lab_id' => $this->lab->id]);
+        $foreign = VAPSampleEntry::factory()->create(['lab_id' => VAPLab::factory()->create()->id]);
+        $label = $this->createLabel(['user_id' => $user->id, ...$this->labelPayload()]);
+        $query = ['records' => 'sample_entry', 'pick' => $samples->pluck('id')->push($foreign->id, 'x')->join(',')];
+
+        $this->actingAs($user)->get(route('vap_labels.labels.index', $query))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('picking.records', 'sample_entry')
+                ->where('picking.pick', [...$samples->modelKeys(), $foreign->id]));
+        $picked = $this->actingAs($user)->get(route('vap_labels.labels.show', ['label' => $label, ...$query]))
+            ->assertOk()->viewData('page')['props']['picked'];
+
+        $this->assertEqualsCanonicalizing($samples->modelKeys(), array_column($picked['data'], 'id'), 'A record of another laboratory never reaches the label.');
+        $this->actingAs($user)->get(route('vap_labels.labels.index', ['records' => 'users', 'pick' => '1']))
+            ->assertInertia(fn (Assert $page) => $page->where('picking', null));
+    }
+
+    public function test_the_place_of_each_code_is_kept_when_a_label_is_changed(): void
+    {
+        $user = $this->verifiedAdmin();
+        $label = $this->createLabel(['user_id' => $user->id, ...$this->labelPayload()]);
+
+        $this->actingAs($user)->put(route('vap_labels.labels.update', $label), $this->labelPayload(['qr_code_position' => ['top' => 4.5, 'left' => 30]]))->assertRedirect();
+        $this->assertEquals(['top' => 4.5, 'left' => 30], $label->refresh()->qr_code_position);
+
+        $this->actingAs($user)->put(route('vap_labels.labels.update', $label), $this->labelPayload(['qr_code_position' => ['top' => 'x']]))
+            ->assertSessionHasErrors(['qr_code_position.top', 'qr_code_position.left']);
+        $this->actingAs($user)->put(route('vap_labels.labels.update', $label), $this->labelPayload(['qr_code_position' => null]))->assertRedirect();
+        $this->assertNull($label->refresh()->qr_code_position);
+    }
+
+    public function test_barcodes_hold_the_same_symbols_the_screen_draws(): void
+    {
+        // Start B, "A", "1", checksum, stop: (104 + 33·1 + 17·2) mod 103 = 68.
+        $this->assertSame([104, 33, 17, 68, 106], Code128::symbols('A1'));
+        $this->assertNull(Code128::symbols('Água'));
+        $this->assertNull(Code128::symbols(''));
+
+        $png = imagecreatefromstring(base64_decode(str_replace('data:image/png;base64,', '', (string) Code128::png('A1'))));
+        // Four symbols of 11 modules, the stop of 13 and 10 blank modules on each side, 6 pixels each.
+        $this->assertSame((4 * 11 + 13 + 20) * 6, imagesx($png));
+        $this->assertNull(Code128::png('Água'));
     }
 }

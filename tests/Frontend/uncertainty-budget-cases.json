@@ -1,0 +1,217 @@
+[
+  {
+    "name": "absolute sources with degrees of freedom",
+    "budget": {
+      "level": 10,
+      "expression": "absolute",
+      "target_uncertainty": 0.4
+    },
+    "sources": [
+      {
+        "id": 1,
+        "value": 0.12,
+        "distribution": "standard",
+        "degrees_of_freedom": 9
+      },
+      {
+        "id": 2,
+        "value": 0.2,
+        "distribution": "normal"
+      },
+      {
+        "id": 3,
+        "value": 0.05,
+        "distribution": "rectangular",
+        "sensitivity": -1.5
+      }
+    ],
+    "expected": {
+      "basis": "absolute",
+      "combined": 0.16209565077447327,
+      "degrees_of_freedom": 29.96421983506945,
+      "coverage_factor": 2.11,
+      "absolute": 0.3420218231341386,
+      "relative": 3.4202182313413863,
+      "reported": 0.3420218231341386,
+      "meets_target": true,
+      "missing": 0
+    },
+    "shares": [
+      0.5480494766888677,
+      0.38058991436726936,
+      0.07136060894386298
+    ]
+  },
+  {
+    "name": "every source in percent and no level",
+    "budget": {
+      "level": null,
+      "expression": "relative",
+      "target_uncertainty": 9
+    },
+    "sources": [
+      {
+        "id": 1,
+        "value": 3,
+        "is_relative": true,
+        "distribution": "standard"
+      },
+      {
+        "id": 2,
+        "value": 8,
+        "is_relative": true,
+        "distribution": "normal",
+        "coverage_factor": 2
+      }
+    ],
+    "expected": {
+      "basis": "relative",
+      "combined": 5.0,
+      "degrees_of_freedom": null,
+      "coverage_factor": 2.0,
+      "absolute": null,
+      "relative": 10.0,
+      "reported": 10.0,
+      "meets_target": false,
+      "missing": 0
+    },
+    "shares": [
+      0.36,
+      0.64
+    ]
+  },
+  {
+    "name": "percent and unit together at a level",
+    "budget": {
+      "level": -50,
+      "expression": "relative"
+    },
+    "sources": [
+      {
+        "id": 1,
+        "value": 2,
+        "is_relative": true,
+        "distribution": "standard"
+      },
+      {
+        "id": 2,
+        "value": 1.2,
+        "distribution": "triangular"
+      },
+      {
+        "id": 3,
+        "value": null,
+        "distribution": "rectangular"
+      }
+    ],
+    "expected": {
+      "basis": "absolute",
+      "combined": 1.1135528725660044,
+      "degrees_of_freedom": null,
+      "coverage_factor": 2.0,
+      "absolute": 2.227105745132009,
+      "relative": 4.454211490264018,
+      "reported": 4.454211490264018,
+      "meets_target": null,
+      "missing": 1
+    },
+    "shares": [
+      0.8064516129032259,
+      0.19354838709677424,
+      null
+    ]
+  },
+  {
+    "name": "percent and unit together with no level",
+    "budget": {
+      "level": 0,
+      "expression": "absolute"
+    },
+    "sources": [
+      {
+        "id": 1,
+        "value": 2,
+        "is_relative": true,
+        "distribution": "standard"
+      },
+      {
+        "id": 2,
+        "value": 3,
+        "distribution": "ushaped"
+      }
+    ],
+    "expected": {
+      "basis": "absolute",
+      "combined": 2.1213203435596424,
+      "degrees_of_freedom": null,
+      "coverage_factor": 2.0,
+      "absolute": 4.242640687119285,
+      "relative": null,
+      "reported": 4.242640687119285,
+      "meets_target": null,
+      "missing": 1
+    },
+    "shares": [
+      null,
+      1.0
+    ]
+  },
+  {
+    "name": "no figures yet",
+    "budget": {
+      "level": 5,
+      "expression": "absolute",
+      "target_uncertainty": 1
+    },
+    "sources": [
+      {
+        "id": 1,
+        "value": null,
+        "distribution": null
+      }
+    ],
+    "expected": {
+      "basis": "absolute",
+      "combined": null,
+      "degrees_of_freedom": null,
+      "coverage_factor": null,
+      "absolute": null,
+      "relative": null,
+      "reported": null,
+      "meets_target": null,
+      "missing": 1
+    },
+    "shares": [
+      null
+    ]
+  },
+  {
+    "name": "judged as it is written, with two significant digits",
+    "budget": {
+      "level": null,
+      "expression": "absolute",
+      "target_uncertainty": 2
+    },
+    "sources": [
+      {
+        "id": 1,
+        "value": 1.02,
+        "distribution": "standard"
+      }
+    ],
+    "expected": {
+      "basis": "absolute",
+      "combined": 1.02,
+      "degrees_of_freedom": null,
+      "coverage_factor": 2.0,
+      "absolute": 2.04,
+      "relative": null,
+      "reported": 2.04,
+      "meets_target": true,
+      "missing": 0
+    },
+    "shares": [
+      1.0
+    ]
+  }
+]

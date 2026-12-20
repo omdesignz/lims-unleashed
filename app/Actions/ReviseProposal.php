@@ -39,6 +39,10 @@ class ReviseProposal
             if (isset($validated['revision']) && $validated['revision'] !== ProposalAuthoringPayload::revision($proposal)) {
                 throw ValidationException::withMessages(['revision' => 'A proposta foi alterada entretanto. Reveja a versão mais recente antes de guardar.']);
             }
+            $lastDay = $proposal->created_at->copy()->startOfDay()->addDays((int) $validated['tolerance_days']);
+            if ($lastDay->isBefore(today())) {
+                throw ValidationException::withMessages(['tolerance_days' => "Com esta validade a proposta já teria terminado a {$lastDay->format('d/m/Y')}. Aumente o número de dias."]);
+            }
             $oldItemSnapshots = $oldItems->map(fn (VAPProposalItem $item): array => $item->getRawOriginal())->all();
             $oldValues = $proposal->only(['obs', 'service_location', 'tolerance_days', 'total', 'sub_total', 'tax', 'discount', 'withhold_tax', 'use_matrix_price']);
             $previousPath = $proposal->file_path;

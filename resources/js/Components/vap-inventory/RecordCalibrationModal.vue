@@ -1,480 +1,120 @@
 <template>
-  <Modal :show="show" @close="close" max-width="lg">
-    <div class="space-y-6 p-6">
-      <div class="flex items-center justify-between gap-4 border-b border-[var(--ds-border)] pb-5">
-        <h3 class="ds-heading flex items-center gap-2 text-lg">
-          <WrenchScrewdriverIcon class="h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-          Registrar Calibração de Equipamento
-        </h3>
-        <button type="button" @click="close" class="ds-icon-button" aria-label="Fechar">
-          <XMarkIcon class="h-5 w-5" />
-        </button>
+  <SlideOver v-if="show" size="narrow" title="Registar calibração" :description="item.name" :disabled="form.processing" @closed="emit('close')">
+    <template #content>
+      <div v-if="!kinds.length" class="space-y-4 p-6 text-sm">
+        <p class="pl-banner pl-banner-warn">As calibrações ficam no registo de manutenção, numa categoria com o código CAL_EXT (externa) ou CAL_INT (interna). Nenhuma existe ainda.</p>
+        <Link :href="route('vap-maintenance.categories')" class="ds-button ds-button-secondary">Abrir categorias de manutenção</Link>
       </div>
-
-      <div class="space-y-6">
-        <!-- EQUIPMENT INFO -->
-        <div class="ds-card p-4">
-          <div class="flex items-center gap-3">
-            <div class="flex-shrink-0">
-              <div class="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)]">
-                <WrenchScrewdriverIcon class="h-6 w-6 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-              </div>
-            </div>
-            <div>
-              <div class="text-sm font-bold text-[var(--ds-text)]">{{ item.name }}</div>
-              <div class="text-sm font-semibold text-[var(--ds-text-muted)]">{{ item.internal_code || 'Sem Código Interno' }}</div>
-              <div class="text-xs font-semibold text-[var(--ds-text-soft)]">{{ item.category?.name || 'Sem Categoria' }}</div>
-                <span v-if="item.next_calibration_date" 
-                  :class="getCalibrationStatusClass(item)">
-                  • Próxima Data de Calibração: {{ formatDate(item.next_calibration_date) }}
-                </span>
-                <span v-if="item.days_to_calibration !== null" 
-                  :class="getDaysClass(item.days_to_calibration)">
-                  • {{ Math.abs(item.days_to_calibration) }} dias {{ item.days_to_calibration < 0 ? 'atrasado' : 'restantes' }}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- CALIBRATION DETAILS -->
-        <div class="grid grid-cols-2 gap-6">
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700">
-              Data de Calibração
-              <span class="text-red-500">*</span>
+      <form v-else id="calibration-form" class="space-y-6 p-6" @submit.prevent="submit">
+        <fieldset class="min-w-0">
+          <legend class="ds-field-label">Resultado</legend>
+          <div class="pl-choices mt-2 sm:grid-cols-3">
+            <label v-for="outcome in outcomes" :key="outcome.value" class="pl-choice">
+              <RadioInput v-model="form.outcome" name="outcome" :value="outcome.value" />
+              <span><strong>{{ outcome.label }}</strong><small>{{ outcome.guidance }}</small></span>
             </label>
-            <DateTimePicker
-              v-model="form.calibration_date"
-              type="date"
-              :max="laboratoryDate(new Date())"
-              required
-              :class="[
-                'ds-field',
-                form.errors.calibration_date ? 'border-[var(--color-danger-500)]' : 'border-[var(--ds-border)]'
-              ]" />
-            <p v-if="form.errors.calibration_date" class="text-xs text-red-600">
-              {{ form.errors.calibration_date }}
-            </p>
           </div>
+        </fieldset>
 
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700">
-              Data de Próxima Calibração
-              <span class="text-red-500">*</span>
-            </label>
-            <DateTimePicker
-              v-model="form.next_calibration_date"
-              type="date"
-              :min="form.calibration_date || laboratoryDate(new Date())"
-              required
-              :class="[
-                'ds-field',
-                form.errors.next_calibration_date ? 'border-[var(--color-danger-500)]' : 'border-[var(--ds-border)]'
-              ]" />
-            <p v-if="form.errors.next_calibration_date" class="text-xs text-red-600">
-              {{ form.errors.next_calibration_date }}
-            </p>
-            <div class="text-xs text-gray-500">
-              Recomendado: {{ formatDate(recommendedNextDate) }}
+        <div class="grid gap-4 sm:grid-cols-2">
+          <DateTimePicker v-model="form.calibration_date" label="Data da calibração" required :max="laboratoryDate(new Date())" :error="form.errors.calibration_date" />
+          <div v-if="form.outcome !== 'failed'">
+            <DateTimePicker v-model="form.next_calibration_date" label="Válida até" required :min="form.calibration_date" :error="form.errors.next_calibration_date" />
+            <div class="mt-2 flex gap-2">
+              <button v-for="months in [6, 12, 24]" :key="months" type="button" class="ds-chip" :aria-pressed="form.next_calibration_date === monthsAfter(months)" @click="form.next_calibration_date = monthsAfter(months)">{{ months }} meses</button>
             </div>
           </div>
         </div>
+        <p v-if="form.outcome === 'failed'" class="pl-banner pl-banner-bad text-sm">O equipamento fica bloqueado para ensaios a partir desta data, até registar uma calibração aprovada.</p>
 
-        <!-- CALIBRATION TYPE -->
-        <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">
-            Tipo de Calibração
-            <span class="text-red-500">*</span>
-          </label>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <button
-              type="button"
-              v-for="type in calibrationTypes"
-              :key="type.value"
-              @click="form.calibration_type = type.value"
-              :class="[
-                'rounded-lg border p-2 text-xs font-medium transition-all',
-                form.calibration_type === type.value
-                  ? 'border-purple-900 bg-purple-50 text-purple-900'
-                  : 'border-[var(--ds-border)] bg-[var(--ds-panel-raised)] text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)]'
-              ]"
-            >
-              {{ type.label }}
-            </button>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <BaseSelect v-model="form.kind" label="Tipo" required :error="form.errors.kind">
+            <option v-for="kind in kinds" :key="kind.value" :value="kind.value">{{ kind.label }}</option>
+          </BaseSelect>
+          <BaseInput v-model="form.performed_by" label="Executada por" required maxlength="255" :error="form.errors.performed_by" />
+          <BaseSelect v-if="form.kind === 'external'" v-model="form.supplier_id" label="Prestador" :error="form.errors.supplier_id">
+            <option value="">Sem fornecedor registado</option>
+            <option v-for="supplier in calibration.suppliers" :key="supplier.id" :value="supplier.id">{{ supplier.name }}</option>
+          </BaseSelect>
+          <BaseInput v-model="form.certificate_number" label="Número do certificado" maxlength="255" :error="form.errors.certificate_number" />
+        </div>
+
+        <fieldset class="min-w-0">
+          <legend class="text-sm font-semibold">Medições</legend>
+          <div class="mt-3 grid gap-4 sm:grid-cols-2">
+            <BaseInput v-model="form.measurement_before" label="Erro encontrado" maxlength="255" placeholder="−0,5 mg" :error="form.errors.measurement_before" />
+            <BaseInput v-if="form.outcome === 'adjusted'" v-model="form.measurement_after" label="Erro depois do ajuste" maxlength="255" placeholder="+0,1 mg" :error="form.errors.measurement_after" />
+            <BaseInput v-model="form.tolerance" label="Erro máximo admissível" maxlength="255" placeholder="±0,5 mg" :error="form.errors.tolerance" />
+            <BaseInput v-model="form.range" label="Gama calibrada" maxlength="255" placeholder="0 a 220 g" :error="form.errors.range" />
           </div>
-          <p v-if="form.errors.calibration_type" class="text-xs text-red-600">
-            {{ form.errors.calibration_type }}
-          </p>
-        </div>
-
-        <!-- PERFORMED BY -->
-        <div class="grid grid-cols-2 gap-6">
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700">
-              Realizado Por
-              <span class="text-red-500">*</span>
-            </label>
-            <BaseInput
-              v-model="form.performed_by"
-              type="text"
-              required
-              :class="[
-                'ds-field',
-                form.errors.performed_by ? 'border-[var(--color-danger-500)]' : 'border-[var(--ds-border)]'
-              ]"
-              placeholder="Digite o nome do técnico"
-            />
-            <p v-if="form.errors.performed_by" class="text-xs text-red-600">
-              {{ form.errors.performed_by }}
-            </p>
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700">
-              Empresa / Fornecedor de Serviço
-            </label>
-            <BaseInput
-              v-model="form.service_provider"
-              type="text"
-              class="ds-field"
-              placeholder="Digite o nome da empresa"
-            />
-          </div>
-        </div>
-
-        <!-- CALIBRATION RESULTS -->
-        <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">
-            Resultados da Calibração
-            <span class="text-red-500">*</span>
-          </label>
-          <div class="grid grid-cols-3 gap-3">
-            <button
-              type="button"
-              v-for="result in calibrationResults"
-              :key="result.value"
-              @click="form.result = result.value"
-              :class="[
-                'rounded-lg border p-3 text-sm font-medium transition-all',
-                form.result === result.value
-                  ? result.borderClass + ' ' + result.bgClass + ' ' + result.textClass
-                  : 'border-[var(--ds-border)] bg-[var(--ds-panel-raised)] text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)]'
-              ]"
-            >
-              <div class="flex items-center justify-center gap-2">
-                <component :is="result.icon" class="h-4 w-4" />
-                {{ result.label }}
-              </div>
-            </button>
-          </div>
-          <p v-if="form.errors.result" class="text-xs text-red-600">
-            {{ form.errors.result }}
-          </p>
-        </div>
-
-        <!-- MEASUREMENT DATA -->
-        <div class="space-y-4">
-          <h4 class="text-sm font-semibold text-gray-900">Dados de Medição</h4>
-          <div class="grid grid-cols-3 gap-4">
-            <div class="space-y-2">
-              <label class="block text-sm font-medium text-gray-700">
-                Antes da Calibração
-              </label>
-              <BaseInput
-                v-model="form.measurement_before"
-                type="text"
-                class="ds-field"
-                placeholder="Ex.: -0,5%"
-              />
-            </div>
-            <div class="space-y-2">
-              <label class="block text-sm font-medium text-gray-700">
-                Depois da Calibração
-              </label>
-              <BaseInput
-                v-model="form.measurement_after"
-                type="text"
-                class="ds-field"
-                placeholder="Ex.: +0,1%"
-              />
-            </div>
-            <div class="space-y-2">
-              <label class="block text-sm font-medium text-gray-700">
-                Tolerância
-              </label>
-              <BaseInput
-                v-model="form.tolerance"
-                type="text"
-                class="ds-field"
-                placeholder="Ex.: ±0,5%"
-              />
-            </div>
-          </div>
-        </div>
-
-        <!-- CALIBRATION STANDARDS -->
-        <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">
-            Normativas Usadas
-          </label>
-          <BaseInput
-            v-model="form.standards_used"
-            type="text"
-            class="ds-field"
-            placeholder="Indique as normas ou padrões de calibração utilizados"
-          />
-        </div>
-
-        <!-- CERTIFICATE INFORMATION -->
-        <div class="grid grid-cols-2 gap-6">
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700">
-              Número do Certificado
-            </label>
-            <BaseInput
-              v-model="form.certificate_number"
-              type="text"
-              class="ds-field"
-              placeholder="Indique o número do certificado"
-            />
-          </div>
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700">
-              Data do Certificado
-            </label>
-            <DateTimePicker
-              v-model="form.certificate_date"
-              type="date"
-              class="ds-field" />
-          </div>
-        </div>
-
-        <!-- ATTACHMENTS -->
-        <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">
-            Anexos
-          </label>
-          <div class="rounded-lg border-2 border-dashed border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4 text-center">
-            <DocumentArrowUpIcon class="mx-auto h-8 w-8 text-gray-400" />
-            <p class="mt-2 text-sm text-gray-500">
-              Arraste e solte certificados de calibração ou fotos aqui, ou
-              <button type="button" class="text-blue-900 hover:text-blue-800">
-                navegue
-              </button>
-            </p>
-            <p class="text-xs text-gray-400 mt-1">
-              Suporta PDF, JPG, PNG até 10MB
-            </p>
-          </div>
-        </div>
-
-        <!-- NOTES -->
-        <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">
-            Observações / Notas
-          </label>
-          <textarea
-            v-model="form.notes"
-            rows="3"
-            class="ds-field"
-            placeholder="Adicione observações relevantes sobre a calibração..."
-          ></textarea>
-          <p v-if="form.errors.notes" class="text-xs text-red-600">
-            {{ form.errors.notes }}
-          </p>
-        </div>
-
-        <!-- CALIBRATION SUMMARY -->
-        <div v-if="form.calibration_date && form.next_calibration_date" class="ds-card p-4">
-          <h4 class="mb-2 text-sm font-bold text-[var(--ds-text)]">Resumo da Calibração</h4>
-          <div class="space-y-1 text-sm text-[var(--ds-text-muted)]">
-            <div class="flex items-center justify-between">
-              <span>Equipamento:</span>
-              <span class="font-medium">{{ item.name }}</span>
-            </div>
-            <div class="flex items-center justify-between">
-              <span>Data de Calibração:</span>
-              <span class="font-medium">{{ formatDate(form.calibration_date) }}</span>
-            </div>
-            <div class="flex items-center justify-between">
-              <span>Próxima Data de Calibração:</span>
-              <span class="font-medium">{{ formatDate(form.next_calibration_date) }}</span>
-            </div>
-            <div v-if="form.performed_by" class="flex items-center justify-between">
-              <span>Realizado Por:</span>
-              <span class="font-medium">{{ form.performed_by }}</span>
-            </div>
-            <div v-if="form.result" class="flex items-center justify-between">
-              <span>Resultado:</span>
-              <span :class="getResultClass(form.result)">
-                {{ getResultLabel(form.result) }}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <!-- ACTIONS -->
-        <div class="flex items-center justify-end gap-3 border-t border-[var(--ds-border)] pt-6">
-          <button
-            type="button"
-            @click="close"
-            class="ds-button ds-button-secondary"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            @click="submit"
-            :disabled="form.processing || !isFormValid"
-            :class="[
-              'ds-button',
-              form.processing || !isFormValid
-                ? 'ds-button-secondary'
-                : 'ds-button-primary'
-            ]"
-          >
-            <span v-if="form.processing">Processando...</span>
-            <span v-else>Registrar Calibração</span>
-          </button>
-        </div>
+        </fieldset>
+        <BaseTextarea v-model="form.standards_used" label="Padrões usados" :rows="2" :error="form.errors.standards_used" />
+        <BaseTextarea v-model="form.notes" label="Observações" :rows="2" :error="form.errors.notes" />
+      </form>
+    </template>
+    <template v-if="kinds.length" #action_buttons>
+      <div class="flex justify-end gap-3">
+        <button type="button" class="ds-button ds-button-secondary" :disabled="form.processing" @click="emit('close')">Cancelar</button>
+        <button type="submit" form="calibration-form" class="ds-button ds-button-primary" :disabled="form.processing || !isFormValid">{{ form.processing ? 'A guardar…' : 'Registar calibração' }}</button>
       </div>
-    
-  </Modal>
+    </template>
+  </SlideOver>
 </template>
 
 <script setup>
-import { formatDate, laboratoryDate } from '@/Utils/presentation.mjs'
-import { ref, computed } from 'vue'
-import { useForm } from '@inertiajs/vue3'
-import {
-  Wrench as WrenchScrewdriverIcon,
-  X as XMarkIcon,
-  CircleCheck as CheckCircleIcon,
-  TriangleAlert as ExclamationTriangleIcon,
-  CircleX as XCircleIcon,
-  FileUp as DocumentArrowUpIcon,
-} from '@lucide/vue'
-import Modal from '@/Components/modal.vue'
+import { computed, watch } from 'vue'
+import { Link, useForm } from '@inertiajs/vue3'
+import BaseInput from '@/Components/base/BaseInput.vue'
+import BaseSelect from '@/Components/base/BaseSelect.vue'
+import BaseTextarea from '@/Components/base/BaseTextarea.vue'
+import DateTimePicker from '@/Components/base/DateTimePicker.vue'
+import RadioInput from '@/Components/base/RadioInput.vue'
+import SlideOver from '@/Components/slide-over.vue'
+import { addMonths } from '@/Support/inventory.mjs'
+import { laboratoryDate } from '@/Utils/presentation.mjs'
 
 const props = defineProps({
   show: Boolean,
-  item: Object,
+  item: { type: Object, default: () => ({}) },
+  /** { kinds: { external, internal }, suppliers, history } */
+  calibration: { type: Object, default: () => ({}) },
 })
-
 const emit = defineEmits(['close', 'success'])
 
-const calibrationTypes = [
-  { value: 'internal', label: 'Interno' },
-  { value: 'external', label: 'Externo' },
-  { value: 'on_site', label: 'Em Sitio' },
-  { value: 'in_house', label: 'Localmente' },
+const outcomes = [
+  { value: 'passed', label: 'Aprovada', guidance: 'Dentro do erro admissível, sem mexer.' },
+  { value: 'adjusted', label: 'Aprovada com ajuste', guidance: 'Ficou dentro do erro depois de ajustar.' },
+  { value: 'failed', label: 'Reprovada', guidance: 'Fora do erro admissível. Bloqueia o uso.' },
 ]
-
-const calibrationResults = [
-  { 
-    value: 'passed', 
-    label: 'Aceite',
-    icon: CheckCircleIcon,
-    borderClass: 'border-green-900',
-    bgClass: 'bg-green-50',
-    textClass: 'text-green-900'
-  },
-  { 
-    value: 'passed_with_adjustment', 
-    label: 'Aceite com Ajuste',
-    icon: CheckCircleIcon,
-    borderClass: 'border-yellow-900',
-    bgClass: 'bg-yellow-50',
-    textClass: 'text-yellow-900'
-  },
-  { 
-    value: 'failed', 
-    label: 'Falhou',
-    icon: XCircleIcon,
-    borderClass: 'border-red-900',
-    bgClass: 'bg-red-50',
-    textClass: 'text-red-900'
-  },
-]
+const kinds = computed(() => [{ value: 'external', label: 'Externa' }, { value: 'internal', label: 'Interna' }].filter(kind => props.calibration?.kinds?.[kind.value]))
 
 const form = useForm({
-  calibration_date: laboratoryDate(new Date()),
-  next_calibration_date: '',
-  calibration_type: 'external',
-  performed_by: '',
-  service_provider: '',
-  result: 'passed',
-  measurement_before: '',
-  measurement_after: '',
-  tolerance: '',
-  standards_used: '',
-  certificate_number: '',
-  certificate_date: '',
-  notes: '',
+  kind: 'external', outcome: 'passed', calibration_date: laboratoryDate(new Date()), next_calibration_date: '', performed_by: '', supplier_id: '',
+  certificate_number: '', range: '', tolerance: '', standards_used: '', measurement_before: '', measurement_after: '', notes: '',
 })
+const monthsAfter = months => addMonths(form.calibration_date, months)
+const isFormValid = computed(() => Boolean(form.calibration_date && form.performed_by && (form.outcome === 'failed' || form.next_calibration_date)))
 
-const isFormValid = computed(() => {
-  return form.calibration_date && 
-         form.next_calibration_date && 
-         form.performed_by && 
-         form.result
+watch(() => props.show, (show) => {
+  if (!show) return
+  form.reset()
+  form.clearErrors()
+  form.calibration_date = laboratoryDate(new Date())
+  form.kind = kinds.value[0]?.value ?? 'external'
+  form.range = props.item?.range ?? ''
+  form.next_calibration_date = monthsAfter(12)
 })
-
-const recommendedNextDate = computed(() => {
-  if (!form.calibration_date) return ''
-  const calibrationDate = new Date(form.calibration_date)
-  calibrationDate.setUTCFullYear(calibrationDate.getUTCFullYear() + 1)
-  return laboratoryDate(calibrationDate)
-})
-
-const getCalibrationStatusClass = (item) => {
-  if (item.needs_calibration) return 'text-red-900'
-  if (item.days_to_calibration <= 30) return 'text-orange-900'
-  if (item.days_to_calibration <= 90) return 'text-yellow-900'
-  return 'text-green-900'
-}
-
-const getDaysClass = (days) => {
-  if (days <= 0) return 'text-red-900'
-  if (days <= 30) return 'text-orange-900'
-  if (days <= 90) return 'text-yellow-900'
-  return 'text-green-900'
-}
-
-const getResultClass = (result) => {
-  switch (result) {
-    case 'passed': return 'text-green-900 font-semibold'
-    case 'passed_with_adjustment': return 'text-yellow-900 font-semibold'
-    case 'failed': return 'text-red-900 font-semibold'
-    default: return 'text-gray-900'
-  }
-}
-
-const getResultLabel = (result) => {
-  switch (result) {
-    case 'passed': return 'Passed'
-    case 'passed_with_adjustment': return 'Passed with Adjustment'
-    case 'failed': return 'Failed'
-    default: return result
-  }
-}
 
 const submit = () => {
   if (!isFormValid.value) return
 
-  form.put(route('vap-inventory.calibration.record', props.item.id), {
+  form.transform(data => ({
+    ...data,
+    supplier_id: data.kind === 'external' && data.supplier_id ? data.supplier_id : null,
+    measurement_after: data.outcome === 'adjusted' ? data.measurement_after : null,
+  })).post(route('vap-inventory.calibration.record', props.item.id), {
     preserveScroll: true,
-    onSuccess: () => {
-      emit('success')
-      close()
-    },
+    onSuccess: () => emit('success'),
   })
-}
-
-const close = () => {
-  form.reset()
-  form.calibration_date = laboratoryDate(new Date())
-  emit('close')
 }
 </script>

@@ -65,6 +65,7 @@ class VAPProposal extends Model
         'converted_to_invoice' => 'boolean',
         'deleted_at' => 'datetime',
         'expiry_date' => 'date',
+        'stage_at' => 'datetime',
     ];
 
     protected $appends = ['proposal_number', 'status_badge', 'days_until_expiry', 'tax', 'discount'];

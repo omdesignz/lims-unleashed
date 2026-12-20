@@ -2,11 +2,13 @@
     use App\Models\ControlChart;
     use App\Support\ControlChartDocument;
     use App\Support\ControlChartEvaluation;
+    use App\Support\ControlChartPerformance;
     use App\Support\ControlledDocument;
 
     $limits = $chart->limits();
     $points = $document->points();
     $statistics = $document->statistics();
+    $performance = ControlChartPerformance::of($chart, $points);
     $number = fn (?float $value): string => ControlChartDocument::number($value);
 
     $documentTitle = 'Carta de Controlo';
@@ -66,6 +68,22 @@
         ['label' => 'Fora de controlo sem acção registada', 'value' => $limits === null ? null : (string) $statistics['open_actions']],
     ]);
 
+    $percent = fn (?float $value): string => $value === null ? ControlledDocument::NOT_RECORDED : str_replace('.', ',', (string) round($value, 1)).' %';
+    $unit = $chart->unit ? ' '.$chart->unit : '';
+    $methodRows = [];
+    if ($precision = $performance['precision']) {
+        $methodRows[] = ['label' => $chart->isRange() ? 'Repetibilidade (s = R̄ / 1,128)' : 'Precisão intermédia (s)', 'value' => $number($precision['standard_deviation']).$unit.' · '.$percent($precision['relative'])];
+    }
+    if ($bias = $performance['bias']) {
+        $methodRows[] = ['label' => 'Valor de referência', 'value' => $number($bias['reference']).($bias['has_reference_uncertainty'] ? ' ± '.$number($chart->reference_uncertainty).' (k = 2)' : '').$unit];
+        $methodRows[] = ['label' => 'Viés', 'value' => ($bias['difference'] > 0 ? '+' : '').$number($bias['difference']).$unit.' · '.$percent($bias['relative'])];
+    }
+    if ($uncertainty = $performance['uncertainty']) {
+        $methodRows[] = ['label' => 'Incerteza expandida (k = 2)', 'value' => '± '.$number($uncertainty['expanded']).$unit.' · '.$percent($uncertainty['relative'])];
+    }
+    $methodHtml = $methodRows === [] ? '' : ControlledDocument::keyValueGrid($methodRows)
+        .($performance['uncertainty'] ? '<p class="doc-notes">Incerteza a partir do controlo interno: precisão intermédia e viés contra o valor de referência do material (Nordtest TR 537).</p>' : '');
+
     $rows = collect($points)->map(fn (array $point): string => '<tr>'
         .'<td class="doc-num">'.$point['sequence'].'</td>'
         .'<td>'.e((string) $point['measured_at']).'</td>'
@@ -103,6 +121,7 @@
         ['Limites de controlo', $limitsHtml],
         ['Carta', $chartHtml, true],
         ['Resumo', $statisticsHtml],
+        ['Desempenho do método', $methodHtml],
         ['Pontos', $pointsHtml],
         ['Acções sobre pontos fora de controlo', ControlledDocument::keyValueGrid($actionRows)],
         ['Regras de interpretação', '<p class="doc-text">Um ponto está fora de controlo quando:</p>'.$rulesHtml],

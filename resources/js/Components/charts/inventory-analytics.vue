@@ -105,7 +105,7 @@
       </section>
     </div>
 
-    <div class="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(22rem,0.75fr)]">
+    <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(22rem,0.75fr)]">
       <section class="pl-panel min-w-0" aria-labelledby="analytics-suppliers">
         <div class="pl-panel-head">
           <h2 id="analytics-suppliers" class="pl-k">Desempenho de fornecedores</h2>
@@ -165,7 +165,7 @@
                 <td>
                   <span class="font-medium">{{ event.reagent_name || 'Reagente não identificado' }}</span>
                   <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ event.item?.code || 'Sem código' }}</span>
-                  <span class="block max-w-xs text-xs text-[var(--pl-muted)]">{{ event.remarks || 'Sem observações.' }}</span>
+                  <span v-if="event.remarks" class="block max-w-xs text-xs text-[var(--pl-muted)]">{{ event.remarks }}</span>
                 </td>
                 <td>{{ event.warehouse?.name || 'N/D' }}</td>
                 <td class="pl-num text-right">{{ formatNumber(event.quantity_used) }}</td>
@@ -195,7 +195,7 @@
         <section class="pl-panel" aria-labelledby="analytics-depletion">
           <div class="pl-panel-head">
             <h2 id="analytics-depletion" class="pl-k">Cobertura mais curta</h2>
-            <span class="pl-k pl-faint">Predição de rutura</span>
+            <span class="pl-k pl-faint">Dias</span>
           </div>
           <ol v-if="depletionRisks.length">
             <li v-for="(risk, index) in depletionRisks" :key="`${risk.id}-${index}`" class="pl-row">
@@ -267,6 +267,7 @@ import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
+import { counted } from '@/Utils/presentation.mjs'
 import {
   RefreshCw as ArrowPathIcon,
   ShoppingCart as ShoppingCartIcon,
@@ -334,7 +335,7 @@ const metricCards = computed(() => [
   {
     label: 'Alertas activos',
     value: formatNumber(totalAlerts.value),
-    detail: `${metrics.value.criticalAlerts || 0} ocorrências críticas`,
+    detail: counted(Number(metrics.value.criticalAlerts || 0), 'crítico'),
     bad: Number(metrics.value.criticalAlerts || 0) > 0,
   },
   {
@@ -365,8 +366,10 @@ const alertGroups = computed(() => [
   },
 ])
 
-const depletionRisks = computed(() => consumptionHistory.value
+// The history has one row per use: each reagent in a warehouse counts once here.
+const depletionRisks = computed(() => [...new Map(consumptionHistory.value
   .filter((event) => event.days_remaining !== null && event.days_remaining !== undefined)
+  .map((event) => [`${event.item?.id ?? event.reagent_name}-${event.warehouse?.id ?? event.warehouse?.name}`, event])).values()]
   .sort((a, b) => Number(a.days_remaining) - Number(b.days_remaining))
   .slice(0, 7))
 

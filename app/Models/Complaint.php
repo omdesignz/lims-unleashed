@@ -50,6 +50,12 @@ class Complaint extends Model
         });
     }
 
+    /** Changes with every save, so two people cannot overwrite each other unnoticed. */
+    public function revision(): string
+    {
+        return hash('sha256', json_encode($this->only(['status', 'assigned_to_id', 'root_cause', 'corrective_action', 'follow_up_notes', 'updated_at'])));
+    }
+
     public function lab(): BelongsTo
     {
         return $this->belongsTo(VAPLab::class, 'lab_id');

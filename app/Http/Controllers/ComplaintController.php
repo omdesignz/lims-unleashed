@@ -2,73 +2,79 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\UpdateComplaint;
+use App\Http\Requests\ComplaintFilterRequest;
+use App\Http\Requests\StoreComplaintRequest;
+use App\Http\Requests\UpdateComplaintRequest;
+use App\Models\AgentRequest;
 use App\Models\Complaint;
 use App\Models\User;
+use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
+use App\Support\ComplaintQuery;
 use App\Support\NotificationTemplateService;
+use App\Support\RelatedNonConformities;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class ComplaintController extends Controller
 {
-    public function __construct(private readonly SampleLaboratoryAccess $laboratoryAccess) {}
+    public function __construct(private readonly SampleLaboratoryAccess $laboratoryAccess, private readonly ComplaintQuery $complaints) {}
 
-    public function index(Request $request): Response
+    public function index(ComplaintFilterRequest $request): Response
     {
         $labId = $this->laboratoryAccess->activeLabId();
-        $query = Complaint::query()
-            ->where('lab_id', $labId)
-            ->with(['customer', 'assignedTo'])
-            ->when($request->search, function ($builder, $search) {
-                $builder->where(function ($nested) use ($search) {
-                    $nested->where('reference', 'like', '%'.$search.'%')
-                        ->orWhere('title', 'like', '%'.$search.'%')
-                        ->orWhere('description', 'like', '%'.$search.'%');
-                });
-            })
-            ->when($request->status, fn ($builder, $status) => $builder->where('status', $status))
-            ->latest();
+        $filters = $request->validated();
+        $query = $this->complaints->query($labId, $filters);
 
         return Inertia::render('Complaints/Index', [
-            'complaints' => $query->paginate(15)->withQueryString(),
-            'filters' => $request->only(['search', 'status']),
-            'stats' => [
-                'total' => Complaint::where('lab_id', $labId)->count(),
-                'open' => Complaint::where('lab_id', $labId)->whereIn('status', ['open', 'in_review'])->count(),
-                'resolved' => Complaint::where('lab_id', $labId)->whereIn('status', ['resolved', 'closed'])->count(),
-            ],
+            'complaints' => (clone $query)->with(['customer:id,name', 'assignedTo:id,name'])
+                ->orderByRaw('coalesce(received_at, created_at) desc')->orderByDesc('id')->paginate(15)->withQueryString()
+                ->through(fn (Complaint $complaint): array => $this->complaints->card($complaint)),
+            'board' => $this->complaints->board($query),
+            'filters' => $filters,
+            // The counters choose the scope, so they keep counting what the other filters let through.
+            'stats' => $this->complaints->stats($this->complaints->query($labId, Arr::except($filters, ['scope']))),
+            'performance' => $this->complaints->performance($labId),
         ]);
     }
 
-    public function store(Request $request, NotificationTemplateService $templates): RedirectResponse
+    public function create(Request $request): Response
+    {
+        abort_unless($request->user()->can('add_occurrences'), 403);
+
+        return Inertia::render('Complaints/Create', [
+            'team' => $this->team($this->laboratoryAccess->activeLabId()),
+        ]);
+    }
+
+    public function store(StoreComplaintRequest $request, NotificationTemplateService $templates): RedirectResponse
     {
         $labId = $this->laboratoryAccess->activeLabId();
-        $validated = $request->validate([
-            'title' => 'required|string|max:255',
-            'description' => 'required|string|max:5000',
-            'severity' => 'required|in:low,medium,high,critical',
-            'confidentiality_level' => 'required|in:public,internal,confidential,restricted',
-            'reported_by_name' => 'required|string|max:255',
-            'reported_by_email' => 'nullable|email|max:255',
-            'customer_id' => 'nullable|exists:customers,id',
-            'warehouse_id' => 'nullable|exists:warehouses,id',
-            'assigned_to_id' => ['nullable', Rule::exists('lab_user', 'user_id')->where('lab_id', $labId)],
-            'related_request_id' => ['prohibited'],
-        ]);
 
-        $complaint = Complaint::create(array_merge($validated, [
-            'lab_id' => $labId,
-            'status' => 'open',
-            'received_at' => now(),
-        ]));
+        $complaint = DB::transaction(function () use ($request, $labId): Complaint {
+            $validated = $request->validated();
+            $complaint = Complaint::query()->create([
+                ...$validated,
+                'lab_id' => $labId,
+                'status' => 'open',
+                'received_at' => $validated['received_at'] ?? now(),
+            ]);
+            $complaint->update(['reference' => 'CMP-'.now()->format('Y').'-'.str_pad((string) $complaint->id, 6, '0', STR_PAD_LEFT)]);
 
-        $complaint->update([
-            'reference' => 'CMP-'.now()->format('Y').'-'.str_pad((string) $complaint->id, 6, '0', STR_PAD_LEFT),
-        ]);
+            activity()->causedBy($request->user())->performedOn($complaint)->withProperties([
+                'complaint_reference' => $complaint->reference,
+                'status' => $complaint->status,
+                'owner' => $complaint->assignedTo?->name,
+            ])->log('Registou uma reclamação ISO 17025');
+
+            return $complaint;
+        });
 
         $targets = User::role('admin')->whereIn('id', DB::table('lab_user')->where('lab_id', $labId)->select('user_id'))->get()
             ->merge($complaint->assignedTo ? collect([$complaint->assignedTo]) : collect())
@@ -79,54 +85,45 @@ class ComplaintController extends Controller
                 'lab_id' => $labId,
                 'document_number' => $complaint->reference,
                 'severity' => $complaint->severity,
-                'document_url' => route('complaints.index'),
+                'document_url' => route('complaints.show', $complaint),
             ]);
         }
 
-        activity()
-            ->causedBy(auth()->user())
-            ->performedOn($complaint)
-            ->withProperties([
-                'complaint_reference' => $complaint->reference,
-                'status' => $complaint->status,
-            ])
-            ->log('Registou uma reclamação ISO 17025');
-
-        return redirect()->back()->with('success', 'Reclamação registada com sucesso.');
+        return redirect()->route('complaints.show', $complaint)->with('success', 'Reclamação registada com sucesso.');
     }
 
-    public function update(Request $request, Complaint $complaint): RedirectResponse
+    public function show(Request $request, Complaint $complaint, RelatedNonConformities $related): Response
     {
-        $labId = $this->laboratoryAccess->activeLabId();
-        abort_unless($complaint->lab_id === $labId, 404);
+        abort_unless((int) $complaint->lab_id === $this->laboratoryAccess->activeLabId(), 404);
+        abort_unless($request->user()->can('view_occurrences'), 403);
 
-        $validated = $request->validate([
-            'status' => 'required|in:open,in_review,resolved,closed',
-            'assigned_to_id' => ['nullable', Rule::exists('lab_user', 'user_id')->where('lab_id', $labId)],
-            'root_cause' => 'nullable|string',
-            'corrective_action' => 'nullable|string',
-            'follow_up_notes' => 'nullable|string',
+        $complaint->load(['customer:id,name', 'warehouse:id,name,address', 'assignedTo:id,name']);
+
+        return Inertia::render('Complaints/Show', [
+            'complaint' => [
+                ...$this->complaints->card($complaint),
+                ...$complaint->only(['description', 'confidentiality_level', 'reported_by_email', 'customer_id', 'root_cause', 'corrective_action', 'follow_up_notes']),
+                'warehouse' => $complaint->warehouse?->name ?? $complaint->warehouse?->address,
+                'acknowledged_at' => $complaint->acknowledged_at?->toIso8601String(),
+            ],
+            'agent' => AgentRequest::agentOf($complaint),
+            'revision' => $complaint->revision(),
+            'history' => $this->complaints->history($complaint),
+            'nonConformities' => $related->mentioning((int) $complaint->lab_id, $complaint->reference),
+            'team' => $this->team($complaint->lab_id),
         ]);
+    }
 
-        if ($validated['status'] === 'in_review' && ! $complaint->acknowledged_at) {
-            $validated['acknowledged_at'] = now();
-        }
-
-        if (in_array($validated['status'], ['resolved', 'closed'], true)) {
-            $validated['resolved_at'] = now();
-        }
-
-        $complaint->update($validated);
-
-        activity()
-            ->causedBy(auth()->user())
-            ->performedOn($complaint)
-            ->withProperties([
-                'complaint_reference' => $complaint->reference,
-                'status' => $complaint->status,
-            ])
-            ->log('Atualizou uma reclamação ISO 17025');
+    public function update(UpdateComplaintRequest $request, Complaint $complaint, UpdateComplaint $update): RedirectResponse
+    {
+        $update->execute($request->user(), $complaint, $request->validated());
 
         return redirect()->back()->with('success', 'Reclamação actualizada com sucesso.');
+    }
+
+    /** @return Collection<int, User> */
+    private function team(int $labId): Collection
+    {
+        return app(LaboratoryWorkflowOwnership::class)->eligibleUsers($labId)->orderBy('name')->get(['users.id', 'name']);
     }
 }

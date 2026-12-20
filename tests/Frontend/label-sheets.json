@@ -1,0 +1,8 @@
+[
+  { "name": "as many as fit across", "sizes": [[70, 40], [70, 40], [70, 40]], "settings": { "page_size": "A4", "margin": 5, "spacing": 5 }, "places": [{ "page": 0, "left": 5, "top": 5 }, { "page": 0, "left": 80, "top": 5 }, { "page": 0, "left": 5, "top": 50 }] },
+  { "name": "fixed grid turns the page", "sizes": [[50, 25], [50, 25], [50, 25]], "settings": { "page_size": "A4", "margin": 10, "spacing": 2, "columns": 1, "rows": 2 }, "places": [{ "page": 0, "left": 10, "top": 10 }, { "page": 0, "left": 10, "top": 37 }, { "page": 1, "left": 10, "top": 10 }] },
+  { "name": "a used sheet starts further on", "sizes": [[60, 30], [60, 30]], "settings": { "page_size": "A4", "margin": 10, "spacing": 5, "start_at": 3 }, "places": [{ "page": 0, "left": 140, "top": 10 }, { "page": 0, "left": 10, "top": 45 }] },
+  { "name": "different sizes share a row", "sizes": [[70, 40], [50, 25], [70, 40]], "settings": { "page_size": "A4", "margin": 5, "spacing": 5 }, "places": [{ "page": 0, "left": 5, "top": 5 }, { "page": 0, "left": 80, "top": 5 }, { "page": 0, "left": 135, "top": 5 }] },
+  { "name": "a roll has one label per page", "sizes": [[50, 25], [50, 25]], "settings": { "page_size": "Label", "margin": 9 }, "places": [{ "page": 0, "left": 0, "top": 0 }, { "page": 1, "left": 0, "top": 0 }] },
+  { "name": "fully used sheets are not printed again", "sizes": [[180, 120]], "settings": { "page_size": "A4", "margin": 5, "spacing": 5, "start_at": 4 }, "places": [{ "page": 0, "left": 5, "top": 130 }] }
+]

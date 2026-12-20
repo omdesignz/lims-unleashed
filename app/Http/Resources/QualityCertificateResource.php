@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Carbon;
 
 class QualityCertificateResource extends JsonResource
 {
@@ -39,6 +40,9 @@ class QualityCertificateResource extends JsonResource
             'status' => $this->status,
             'withdrawn' => $this->relationLoaded('currentRevision') && $this->currentRevision?->change_type === 'WITHDRAWN',
             'deleted' => $this->deleted_at ? true : false,
+            'results_count' => $this->whenCounted('results'),
+            'approved_results_count' => $this->whenCounted('approved_results_count'),
+            'last_sent_at' => $this->whenHas('last_sent_at', fn (?string $at): ?string => $at === null ? null : Carbon::parse($at)->toIso8601String()),
             'validated_by_user' => UserResource::make($this->whenLoaded('validated_by_user'))?->name ?? null,
             'validated_by_id' => $this->validated_by_id,
             'validated_on_behalf_of_user' => UserResource::make($this->whenLoaded('validated_on_behalf_of_user'))?->name ?? null,

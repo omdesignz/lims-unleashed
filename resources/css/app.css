@@ -682,6 +682,95 @@ select {
 .pl-chart-tip-row span:last-child { overflow: hidden; color: var(--pl-muted); text-overflow: ellipsis; white-space: nowrap; }
 .pl-chart-tip-key { width: 12px; height: 2px; }
 
+/* --- Sparkline: one line inside its allowed band --- */
+.pl-spark { position: relative; display: block; height: 44px; }
+.pl-spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pl-spark path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.pl-spark-band { fill: color-mix(in srgb, var(--pl-ok) 10%, transparent); }
+.pl-spark i { position: absolute; width: 6px; height: 6px; background: currentColor; translate: -50% -50%; }
+.pl-spark i[data-bad] { background: var(--pl-bad); }
+
+/* --- Monitored areas: each tile is a place, its last reading and its trend --- */
+.pl-monitors { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr)); border: 1px solid var(--pl-line); }
+/* Cells that draw their own lines: a last row that is not full ends where its cells end. */
+:is(.pl-ruled, .pl-monitors) { display: grid; gap: 1px; }
+:is(.pl-ruled, .pl-monitors) > :not(:focus-visible) { outline: 1px solid var(--pl-line); }
+.pl-monitor { display: grid; grid-template-rows: 1fr auto auto auto; gap: 12px; min-width: 0; background: var(--pl-bg); padding: 16px; text-align: left; transition: background-color 120ms var(--pl-ease); }
+.pl-monitor:hover { background: var(--pl-layer); }
+.pl-monitor:focus-visible { outline-offset: -3px; }
+.pl-monitor[aria-pressed="true"] { box-shadow: inset 0 3px var(--pl-accent-text); background: color-mix(in srgb, var(--pl-accent-text) 6%, var(--pl-bg)); }
+.pl-monitor-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.pl-monitor-head strong { display: block; font-size: var(--type-lead); font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; overflow-wrap: anywhere; }
+.pl-monitor-head small { color: var(--pl-muted); font-size: var(--type-caption); }
+.pl-monitor-values { display: flex; align-items: baseline; gap: 20px; }
+.pl-monitor-values b { font: 700 var(--type-title)/1 var(--pl-sans); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.pl-monitor-values b + b { color: var(--pl-muted); font-size: var(--type-section); }
+.pl-monitor-values b[data-bad] { color: var(--pl-bad); }
+.pl-monitor-values small { margin-left: 4px; font-size: var(--type-caption); font-weight: 500; letter-spacing: 0; }
+.pl-monitor .pl-spark { color: var(--pl-accent-text); }
+.pl-monitor[data-state="idle"] .pl-spark { color: var(--pl-faint); }
+.pl-monitor-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; color: var(--pl-muted); font-size: var(--type-caption); }
+
+/* --- Lanes: records laid out by the stage they are in --- */
+.pl-lanes { display: grid; grid-auto-columns: minmax(216px, 1fr); grid-auto-flow: column; overflow-x: auto; border: 1px solid var(--pl-line); scrollbar-width: thin; }
+.pl-lanes:focus-visible { outline-offset: -3px; }
+.pl-lane { display: grid; align-content: start; min-width: 0; border-right: 1px solid var(--pl-line); background: var(--pl-layer); }
+.pl-lane:last-child { border-right: 0; }
+.pl-lane-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 12px; border-top: 3px solid var(--pl-line-strong); border-bottom: 1px solid var(--pl-line); background: var(--pl-bg); padding: 12px 16px; }
+.pl-lane[data-tone="run"] .pl-lane-head { border-top-color: var(--pl-accent-text); }
+.pl-lane[data-tone="ok"] .pl-lane-head { border-top-color: var(--pl-ok); }
+.pl-lane[data-tone="bad"] .pl-lane-head { border-top-color: var(--pl-bad); }
+.pl-lane[data-tone="done"] .pl-lane-head { border-top-color: var(--pl-fg); }
+.pl-lane-head h3 { font-size: var(--type-body); font-weight: 600; letter-spacing: 0; }
+.pl-lane-head .pl-num { font-size: var(--type-section); font-weight: 600; }
+.pl-lane-head p { grid-column: 1 / -1; color: var(--pl-muted); font-size: var(--type-caption); }
+.pl-lane > ul { display: grid; gap: 8px; margin: 0; padding: 8px; list-style: none; }
+.pl-lane-empty { padding: 24px 16px; color: var(--pl-muted); font-size: var(--type-body); }
+.pl-lane-more { min-height: 44px; border-top: 1px solid var(--pl-line); background: var(--pl-bg); color: var(--pl-accent-text); font-size: var(--type-body); font-weight: 600; }
+.pl-lane-more:hover { background: var(--pl-raised); }
+@media (max-width: 767px) {
+  .pl-lanes { grid-auto-columns: 84%; scroll-snap-type: x proximity; }
+  .pl-lane { scroll-snap-align: start; }
+}
+
+/* A record in a lane: what it is, then who and when. */
+.pl-ticket { display: grid; gap: 8px; border: 1px solid var(--pl-line); background: var(--pl-bg); padding: 12px; transition: border-color 120ms var(--pl-ease); }
+.pl-ticket:hover { border-color: var(--pl-line-strong); }
+.pl-ticket[data-tone="bad"] { border-left: 3px solid var(--pl-bad); padding-left: 10px; }
+.pl-ticket-title { color: var(--pl-fg); font-size: var(--type-body); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+a.pl-ticket-title:hover { color: var(--pl-accent-text); }
+.pl-ticket-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; color: var(--pl-muted); font-size: var(--type-caption); }
+
+/* --- Level: how much there is against the point where it must be replenished --- */
+.pl-level { position: relative; display: block; height: 6px; background: var(--pl-raised); }
+.pl-level > i { position: absolute; inset: 0 auto 0 0; background: var(--pl-ok); }
+.pl-level[data-level="low"] > i { background: var(--pl-warn); }
+.pl-level[data-level="out"] > i, .pl-level[data-level="critical"] > i { background: var(--pl-bad); }
+.pl-level > b { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--pl-fg); }
+
+/* --- File input: the button fills the field, the file name follows --- */
+@layer base {
+  input[type="file"].ds-field { height: auto !important; min-height: 44px; padding: 0 12px 0 0 !important; line-height: 42px !important; }
+  input[type="file"].ds-field::file-selector-button { height: 42px; margin-right: 12px; border: 0; border-right: 1px solid var(--pl-line-strong); background: var(--pl-layer); padding: 0 16px; color: var(--pl-fg); font: 600 var(--type-body)/1 var(--pl-sans); cursor: pointer; }
+}
+
+/* --- Choices that need a word of guidance --- */
+.pl-choices { display: flex; flex-wrap: wrap; gap: 1px; border: 1px solid var(--pl-line-strong); background: var(--pl-line); }
+.pl-choice { display: flex; min-width: 0; flex: 1 1 var(--choice, 200px); gap: 12px; align-items: flex-start; background: var(--pl-bg); padding: 14px 16px; cursor: pointer; transition: background-color 120ms var(--pl-ease); }
+.pl-choice:hover { background: var(--pl-layer); }
+.pl-choice:has(input:checked) { background: color-mix(in srgb, var(--pl-accent-text) 8%, var(--pl-bg)); box-shadow: inset 0 3px var(--pl-accent-text); }
+.pl-choice:has(input:focus-visible) { outline: 2px solid var(--pl-accent-text); outline-offset: -2px; }
+.pl-choice strong { display: block; font-size: var(--type-body); font-weight: 600; }
+.pl-choice small { display: block; margin-top: 2px; color: var(--pl-muted); font-size: var(--type-caption); line-height: 1.45; }
+
+/* --- Long text of a dossier: the question, then the answer --- */
+.pl-prose-row { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: 8px 24px; border-bottom: 1px solid var(--pl-line); padding: 20px 16px; }
+.pl-prose-row:last-child { border-bottom: 0; }
+.pl-prose-row > :is(h3, dt) { font-size: var(--type-body); font-weight: 600; letter-spacing: 0; }
+.pl-prose-row p, .pl-prose-row dd { max-width: 72ch; white-space: pre-line; font-size: var(--type-body); line-height: 1.6; overflow-wrap: anywhere; }
+.pl-prose-row .pl-prose-none { color: var(--pl-muted); }
+@media (max-width: 767px) { .pl-prose-row { grid-template-columns: minmax(0, 1fr); padding: 16px; } }
+
 /* Analytics board and chart builder */
 .pl-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .pl-board-card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
@@ -770,17 +859,36 @@ select {
 /* The 1px gap shows the container's line colour, so wrapped rows keep their dividers. */
 /* Label Studio: a label drawn at a chosen scale, laid out like the print sheet. */
 .label-preview { position: relative; flex: none; box-sizing: border-box; overflow: hidden; font-family: "DejaVu Sans", "Noto Sans", Arial, sans-serif; }
-.label-preview-text { position: absolute; inset: 0; display: flex; align-items: center; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.18; }
-.label-preview-part { position: absolute; z-index: 2; object-fit: contain; }
+.label-preview-text { position: absolute; display: grid; align-items: safe center; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.18; }
+.label-preview-part { position: absolute; z-index: 2; display: block; border: 0; background: none; padding: 0; color: black; }
+.label-preview-movable { cursor: grab; touch-action: none; }
+.label-preview-movable:hover, .label-preview-movable:focus-visible { outline: 1px dashed var(--pl-accent); outline-offset: 2px; }
+.label-preview-movable:active { cursor: grabbing; }
+.label-preview-logo { display: block; width: 100%; height: 100%; object-fit: contain; }
+.label-preview-border { position: absolute; inset: 0; pointer-events: none; }
 .label-preview-code, .label-preview-code > svg { display: block; width: 100%; height: 100%; }
+.label-pick { position: absolute; inset: 0 auto auto 0; z-index: 4; display: grid; width: 44px; height: 44px; place-items: center; cursor: pointer; }
+.label-chosen { box-shadow: inset 0 0 0 2px var(--pl-accent-text); }
+.pl-label-issue { display: flex; gap: 10px; padding: 10px 16px; color: var(--pl-warn); }
+.pl-label-issue::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 6px; background: currentColor; }
+.label-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.label-templates > li { border: solid var(--pl-line); border-width: 0 1px 1px 0; }
+.label-templates button { display: block; width: 100%; height: 100%; }
+.label-templates button:hover { background: var(--pl-layer); }
+.label-templates button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--pl-accent-text); }
+.label-sheet { position: relative; flex: none; background: white; outline: 1px solid var(--pl-line-strong); }
+.label-sheet-position { position: absolute; z-index: 3; border: 0; background: none; transition: background-color 120ms var(--pl-ease); }
+.label-sheet-position:hover { background: color-mix(in srgb, var(--pl-accent) 14%, transparent); outline: 1px solid var(--pl-accent); }
+.label-sheet-position:focus-visible { outline: 2px solid var(--pl-accent); }
+.label-sheet-position[data-used] { background: color-mix(in srgb, black 12%, transparent); }
 .label-preview-empty { color: var(--pl-muted); background: var(--pl-bg); font-style: italic; }
 .label-preview-missing { display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border: 1px dashed currentColor; font-size: var(--type-caption); opacity: 0.6; }
 .label-stage { display: grid; place-items: center; overflow: auto; background-color: var(--pl-layer); background-image: var(--pl-tex-dots); }
 
 .pl-segmented { display: flex; flex-wrap: wrap; gap: 1px; border: 1px solid var(--pl-line-strong); background: var(--pl-line); }
 .pl-segmented > button { min-height: 36px; flex: 1 1 auto; background: var(--pl-bg); padding: 0 12px; color: var(--pl-muted); font: 500 var(--type-caption)/1 var(--pl-mono); letter-spacing: 0.08em; text-transform: uppercase; transition: background-color 120ms var(--pl-ease), color 120ms var(--pl-ease); }
-.pl-segmented > button:hover:not(:disabled):not([aria-checked="true"]) { background: var(--pl-layer); color: var(--pl-fg); }
-.pl-segmented > button[aria-checked="true"] { background: var(--pl-accent); color: var(--pl-accent-ink); }
+.pl-segmented > button:hover:not(:disabled):not([aria-checked="true"], [aria-pressed="true"]) { background: var(--pl-layer); color: var(--pl-fg); }
+.pl-segmented > button:is([aria-checked="true"], [aria-pressed="true"]) { background: var(--pl-accent); color: var(--pl-accent-ink); }
 .pl-segmented > button:disabled { cursor: not-allowed; background-image: var(--pl-tex-stripes); color: var(--pl-faint); }
 
 .pl-swatch { width: 22px; height: 22px; border: 2px solid var(--pl-bg); outline: 1px solid var(--pl-line); transition: outline-color 120ms var(--pl-ease); }
@@ -1504,9 +1612,11 @@ select {
   text-decoration: underline;
 }
 
+/* Beside a taller field, the label and the control keep their own height. */
 .ds-field-group {
   min-width: 0;
   display: grid;
+  align-content: start;
   gap: 8px;
 }
 
@@ -1918,6 +2028,8 @@ select.ds-field {
   font: 500 var(--type-body)/1.4 var(--pl-sans);
 }
 
+.ds-chip[aria-pressed="true"] { border-color: var(--pl-accent-text); background: color-mix(in srgb, var(--pl-accent-text) 10%, var(--pl-bg)); color: var(--pl-accent-text); }
+
 .ds-chip-success {
   background: color-mix(in srgb, var(--pl-ok) 13%, transparent);
   color: var(--pl-ok);
@@ -2142,7 +2254,7 @@ input[type="checkbox"]:not(.peer):not(.sr-only):disabled {
   vertical-align: middle;
 }
 
-.ds-data-table > tbody > tr:last-child {
+.ds-data-table > tbody:last-child > tr:last-child {
   border-bottom: 0;
 }
 
@@ -3033,13 +3145,15 @@ html { scroll-padding-top: calc(var(--topbar-height) + 16px); }
 
 .pl-panel-head {
   display: flex;
-  height: 44px;
+  min-height: 44px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   border-bottom: 1px solid var(--pl-line);
   padding: 0 16px;
 }
+/* A head that holds controls grows with them; at a fixed height the second row fell under the panel. */
+.pl-panel-head[class~="flex-wrap"] { padding-block: 8px; }
 
 .pl-strip {
   display: flex;
@@ -3185,6 +3299,7 @@ a.pl-cell:hover { background: var(--pl-layer); }
 /* Two kinds of cell label. A cell you can press (a state filter, a link) reads as a
    button: sentence case, `.pl-cell-label`. A cell that states a fact (`dl.pl-cells`)
    reads as a field label, like `.pl-fact dt`: the mono kicker, `dt.pl-k.pl-muted`. */
+button.pl-cell { align-content: space-between; }
 .pl-cell-label { display: flex; gap: 8px; align-items: center; font-size: var(--type-body); font-weight: 600; }
 .pl-cell-label svg { width: 20px; height: 20px; }
 .pl-filters { display: flex; flex-wrap: wrap; gap: 1px; background: var(--pl-line); }
@@ -3323,11 +3438,14 @@ dl.pl-cells > .pl-cell { align-content: start; }
 
 .pl-filter:has(.pl-filter-input:focus-visible) { box-shadow: inset 3px 0 var(--pl-accent-text); }
 .pl-filter-input::placeholder { color: var(--pl-faint); }
-.pl-filter-dates { width: 21rem; max-width: 100%; }
+.pl-filter-dates { width: 25rem; max-width: 100%; }
 .pl-filter :is(.ds-field, .ds-combobox-control) { min-height: 40px; }
+.pl-filter-dates { display: flex; flex: 0 0 auto; min-width: 0; align-items: center; gap: 8px; color: var(--pl-muted); font-size: var(--type-body); }
+.pl-filter-dates > :not(label, legend) { width: 11rem; min-width: 0; flex: 1 1 auto; }
+@media (max-width: 767px) { .pl-filter-dates { flex: 1 1 100%; } }
 
-/* A register with nothing after its filter row closes the frame itself. */
-.pl-filter:last-child { border-bottom: 1px solid var(--pl-line); }
+/* A register with nothing, or only an empty state, after its filter row closes the frame itself. */
+.pl-filter:is(:last-child, :has(+ .ds-empty-state)) { border-bottom: 1px solid var(--pl-line); }
 
 /* Archived rows stay legible but step back. */
 .ds-data-table > tbody > tr[data-archived] > td:not(.pl-stack-actions) { color: var(--pl-faint); }
@@ -3480,6 +3598,16 @@ html:has(.pl-nextbar) { scroll-padding-bottom: calc(var(--nextbar-height) + 16px
 .pl-fact dt { color: var(--pl-muted); font: 500 var(--type-caption)/1.5 var(--pl-mono); letter-spacing: 0.08em; text-transform: uppercase; }
 .pl-fact dd { min-width: 0; overflow-wrap: anywhere; }
 
+/* --- History: what happened to a record, newest first --- */
+.pl-history { display: grid; margin: 0; padding: 0; list-style: none; }
+.pl-history > li { position: relative; border-bottom: 1px solid var(--pl-line); padding: 16px 16px 16px 40px; }
+.pl-history > li:last-child { border-bottom: 0; }
+.pl-history > li::before { position: absolute; top: 22px; left: 16px; width: 8px; height: 8px; background: var(--pl-line-strong); content: ''; }
+.pl-history > li[data-tone="run"]::before { background: var(--pl-accent); }
+.pl-history > li[data-tone="ok"]::before { background: var(--pl-ok); }
+.pl-history > li:is([data-tone="bad"], [data-tone="wait"])::before { background: var(--pl-bad); }
+.pl-history h3 { font-size: var(--type-body); font-weight: 600; letter-spacing: 0; }
+
 /* --- (5) Next-step bar --- */
 .pl-nextbar {
   position: sticky;
@@ -3576,7 +3704,8 @@ tr:hover .pl-row-go,
 .pl-form-section > header { display: grid; gap: 8px; align-content: start; }
 .pl-form-section > header p { color: var(--pl-muted); font-size: var(--type-body); line-height: 1.55; }
 .pl-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; }
-.pl-form-grid > .pl-span-2 { grid-column: 1 / -1; }
+/* A field hands its class to the control inside it, so the field itself is found by what it holds. */
+.pl-form-grid > :is(.pl-span-2, :has(.pl-span-2)) { grid-column: 1 / -1; }
 
 @media (max-width: 1023px) {
   .pl-form-section { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -3711,6 +3840,8 @@ tr:hover .pl-row-go,
     padding: 8px;
     border: 1px solid var(--pl-line);
   }
+  /* Four cells make two rows of two, not three and a stray one. */
+  .pl-filters:has(> .pl-cell:nth-child(4):last-child) > button.pl-cell { flex-basis: 40%; }
   .pl-filters .pl-cell-label { font-size: var(--type-caption); }
   .pl-filters .pl-cell-value { font-size: var(--type-lead); }
   .pl-bench-search { flex-basis: 100%; }
@@ -3836,6 +3967,8 @@ tr:hover .pl-row-go,
 @layer base {
   @media (max-width: 639px) {
     .ds-data-table[data-stack] > tbody > tr > td { max-width: none !important; border: 0 !important; padding: 0 !important; overflow: visible !important; text-align: right !important; text-overflow: clip !important; white-space: normal !important; }
+    /* Notes with a width limit stay under the value they explain. */
+    .ds-data-table[data-stack] > tbody > tr > td[data-cell="field"] > [class*="max-w"] { margin-left: auto !important; }
     .ds-data-table[data-stack] > tbody > tr > td[data-cell="title"] { text-align: left !important; }
     .ds-data-table[data-stack] > tbody > tr > td[data-cell="note"] { text-align: left !important; }
     .ds-data-table[data-stack] > tfoot > tr > td { padding: 0 !important; }
@@ -4309,4 +4442,19 @@ tr:hover .pl-row-go,
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* A printed record is the record alone: no menus, no buttons, no fixed bars. */
+@media print {
+  /* Ink on paper, also when the screen is dark. */
+  :root[data-theme='dark'], .dark { color-scheme: light; --pl-bg: var(--paper); --pl-fg: var(--ink); --pl-accent: var(--action); --pl-accent-ink: var(--paper); --pl-accent-text: var(--action); --pl-ok: var(--success); --pl-bad: var(--critical); }
+  .pl-shell :is(.pl-top, .pl-side, .pl-bottom, .pl-page-crumbs, .pl-nextbar, .pl-skip, .pl-tabs, .pl-filter, .ds-button, .ds-icon-button, .ds-table-action) { display: none !important; }
+  .pl-shell, .pl-shell :is(.pl-body, .pl-main, .pl-page, .lims-backoffice-content) { display: block !important; height: auto !important; min-height: 0 !important; padding: 0 !important; overflow: visible !important; }
+  .pl-shell .pl-page > * + * { margin-top: 24px; }
+  .pl-shell .pl-dossier-grid { display: block !important; }
+  .pl-shell .pl-dossier-grid > * + * { margin-top: 24px; }
+  .pl-shell :is(.pl-panel, .pl-fact, .pl-history > li, tr) { break-inside: avoid; }
+  /* Paper has no fills: the stage the record is in is told by weight, not by colour. */
+  .pl-shell .pl-step[data-state="current"] { border: 2px solid var(--pl-fg); background: none !important; }
+  .pl-shell .pl-step[data-state="current"] :is(*) { color: var(--pl-fg) !important; }
 }

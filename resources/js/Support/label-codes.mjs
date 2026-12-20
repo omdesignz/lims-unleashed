@@ -1,5 +1,6 @@
 import { laboratoryDate } from '../Utils/presentation.mjs'
 import { create as createQrCode } from 'qrcode'
+import { labelParts } from './label-layout.mjs'
 
 /**
  * The machine-readable codes of a label, drawn in the browser so the Label
@@ -149,9 +150,74 @@ export function labelExampleValues() {
     date: laboratoryDate(new Date()),
     qr_content: 'AM-2026-0042',
     barcode_content: 'AM-2026-0042',
+    copy: '1',
+    copies: '1',
   }
 }
 
 function escapeAttribute(value) {
   return String(value).replace(/[^#a-zA-Z0-9(),.%\s-]/g, '')
+}
+
+// Below these sizes a handheld reader, or a 203 dpi label printer, loses the detail.
+const MINIMUM_QR_MODULE = 0.3
+const MINIMUM_BAR = 0.17
+const millimetres = (value) => `${(Math.ceil(value * 10) / 10).toLocaleString('pt-PT')} mm`
+
+/**
+ * What would make a label fail once printed: codes too small to be read,
+ * values a barcode cannot hold, parts cut off or on top of each other.
+ *
+ * @param {Record<string, unknown>} label
+ * @param {Record<string, string | number | null | undefined>} values
+ * @returns {string[]}
+ */
+export function labelIssues(label, values = {}) {
+  const issues = []
+  const parts = labelParts(label)
+  const names = { qr: 'O código QR', barcode: 'O código de barras', logo: 'O logótipo' }
+  const width = Number(label.width) || 50
+  const height = Number(label.height) || 25
+
+  if (parts.qr) {
+    const content = fillLabelPlaceholders(label.qr_code_content || '{qr_content}', values)
+    const modules = /\{[a-z_]+\}/.test(content) ? 0 : qrModules(content)
+    if (modules && parts.qr.width / modules < MINIMUM_QR_MODULE) {
+      issues.push(`O código QR é pequeno de mais para este conteúdo. Aumente-o para ${millimetres(modules * MINIMUM_QR_MODULE)}.`)
+    }
+  }
+  if (parts.barcode) {
+    const content = fillLabelPlaceholders(label.barcode_content || '{barcode_content}', values)
+    const symbols = /\{[a-z_]+\}/.test(content) ? undefined : code128Symbols(content)
+    if (symbols === null) {
+      issues.push('O código de barras não aceita acentos nem outros caracteres especiais. Use um código simples.')
+    } else if (symbols) {
+      const modules = symbols.length * 11 + 2 + 20
+      if (parts.barcode.width / modules < MINIMUM_BAR) {
+        issues.push(`O código de barras é estreito de mais para este conteúdo. Alargue-o para ${millimetres(modules * MINIMUM_BAR)} ou use um QR.`)
+      }
+    }
+  }
+
+  const placed = Object.entries(parts)
+  placed.forEach(([key, part], index) => {
+    if (part.left < 0 || part.top < 0 || part.left + part.width > width || part.top + part.height > height) {
+      issues.push(`${names[key]} sai para fora da etiqueta.`)
+    }
+    for (const [other, box] of placed.slice(index + 1)) {
+      if (part.left < box.left + box.width && box.left < part.left + part.width && part.top < box.top + box.height && box.top < part.top + part.height) {
+        issues.push(`${names[key]} e ${names[other].toLowerCase()} estão sobrepostos.`)
+      }
+    }
+  })
+
+  return issues
+}
+
+function qrModules(text) {
+  try {
+    return createQrCode(text, { errorCorrectionLevel: 'M' }).modules.size + 4
+  } catch {
+    return 0
+  }
 }

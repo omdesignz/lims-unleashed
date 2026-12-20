@@ -54,7 +54,7 @@ class TestReportContent
      */
     public function forCertificate(QualityCertificate $certificate, GeneralSettings $settings): array
     {
-        return $this->placeholders($this->reportFromCertificate($certificate), $settings);
+        return $this->placeholders($this->report($certificate), $settings);
     }
 
     /**
@@ -161,7 +161,7 @@ class TestReportContent
         $observations = filled($report['observations'])
             ? ControlledDocument::section(++$section, 'Observações', '<p class="doc-text">'.nl2br(e((string) $report['observations']), false).'</p>')
             : '';
-        $statements = $this->statements($report['sampling']['by_laboratory'], $hasCustomerInformation, $markScope ? $this->accreditationStatement($accreditation, $results) : null);
+        $statements = $this->statements($report['sampling']['by_laboratory'], $hasCustomerInformation, $markScope ? $this->accreditationStatement($accreditation, $results) : null, $report['verification_url'] ?? null);
         $statementsSection = ControlledDocument::section(++$section, 'Declarações', ControlledDocument::statements($statements), keepTogether: true);
         $authorisation = ControlledDocument::section(++$section, 'Autorização', $report['authorised']
             ? ControlledDocument::authorisation($report['signatories'])
@@ -191,9 +191,11 @@ class TestReportContent
     }
 
     /**
+     * Everything the report states, before it is laid out.
+     *
      * @return array<string, mixed>
      */
-    private function reportFromCertificate(QualityCertificate $certificate): array
+    public function report(QualityCertificate $certificate): array
     {
         $product = $certificate->collection;
         $entry = $product?->sampleEntry;
@@ -263,6 +265,7 @@ class TestReportContent
                 ['label' => 'Emissão do relatório', 'value' => $this->date($issuedAt)],
             ],
             'results' => $results->map(fn ($result): array => [
+                'id' => $result->id,
                 'group' => $result->category_label,
                 'parameter' => $result->parameter_label ?: $result->parameter?->name ?: 'Parâmetro',
                 'method' => $this->method($result),
@@ -279,6 +282,7 @@ class TestReportContent
             ])->all(),
             'decision_rule' => data_get($clientInformation, 'decision_rule'),
             'observations' => $certificate->obs,
+            'verification_url' => $certificate->verificationUrl(),
             'signatories' => $this->signatories(
                 app(LaboratoryApprovalChain::class)->forLab($entry?->lab_id === null ? null : (int) $entry->lab_id),
                 $results,
@@ -416,7 +420,7 @@ class TestReportContent
     /**
      * @return array<int, string>
      */
-    private function statements(?bool $sampledByLaboratory, bool $hasCustomerInformation, ?string $accreditationStatement = null): array
+    private function statements(?bool $sampledByLaboratory, bool $hasCustomerInformation, ?string $accreditationStatement = null, ?string $verificationUrl = null): array
     {
         return array_values(array_filter([
             $accreditationStatement,
@@ -427,6 +431,7 @@ class TestReportContent
                 ? 'A informação assinalada com ('.self::CUSTOMER_FLAG.') foi fornecida pelo cliente. O laboratório não é responsável por essa informação.'
                 : null,
             'Este relatório só pode ser reproduzido na íntegra. A reprodução parcial requer autorização escrita do laboratório.',
+            $verificationUrl === null ? null : 'A autenticidade e a revisão em vigor deste relatório confirmam-se em '.$verificationUrl,
         ]));
     }
 

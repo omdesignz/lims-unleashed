@@ -8,6 +8,7 @@ use App\Http\Requests\FilterActivityLogRequest;
 use App\Http\Resources\SystemActivityDetailResource;
 use App\Http\Resources\SystemActivityResource;
 use App\Http\Resources\UserResource;
+use App\Models\AgentRequest;
 use App\Models\ISOActivityLog;
 use App\Models\SystemActivity;
 use App\Models\User;
@@ -43,11 +44,13 @@ class SystemActivityController extends Controller
 
         // Get paginated results
         $activities = $query->paginate($request->get('per_page', 25))
-            ->withQueryString()
-            ->through(fn (Activity $activity): array => [...$activity->attributesToArray(),
-                'causer' => $activity->causer?->only(['id', 'name', 'email']),
-                'is_retained' => in_array($activity->log_name, ISOActivityLog::RETAINED_LOGS, true),
-            ]);
+            ->withQueryString();
+        $agents = AgentRequest::agentsBehind($activities->pluck('id')->all());
+        $activities->through(fn (Activity $activity): array => [...$activity->attributesToArray(),
+            'causer' => $activity->causer?->only(['id', 'name', 'email']),
+            'agent' => $agents[$activity->id] ?? null,
+            'is_retained' => in_array($activity->log_name, ISOActivityLog::RETAINED_LOGS, true),
+        ]);
 
         // Prepare data for Vue component
         $responseData = [

@@ -18,7 +18,7 @@ export function laboratorySetupSteps(coverage = {}, summary = {}) {
       tasks: ['Defina quem executa, verifica, aprova e autoriza a emissão.', 'Confirme a independência da revisão e os substitutos autorizados.', 'Atribua o responsável por cada trabalho no dossier da amostra.'] },
     { id: 'uncertainty', title: 'Incerteza e ensaio piloto', recorded: summary.uncertainty_sources > 0,
       detail: `${summary.uncertainty_sources ?? 0} fontes activas`,
-      route: 'uncertainty-sources.index', permission: ['view_parameters', 'manage_uncertainty_sources'], action: 'Rever fontes de incerteza',
+      route: 'uncertainty-sources.index', permission: ['view_parameters', 'manage_uncertainty_sources'], action: 'Abrir incerteza de medição',
       tasks: ['Registe as fontes e os cálculos de incerteza aplicáveis a cada método.', 'Confirme as regras de decisão com o cliente quando for pedida uma declaração de conformidade.', 'Acompanhe uma amostra piloto desde a recepção até à emissão, incluindo o registo, revisão e aprovação dos resultados. Compare o boletim com os registos originais antes de iniciar trabalho real.'] },
   ]
 }

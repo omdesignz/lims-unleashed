@@ -36,6 +36,9 @@ class ControlChartRequest extends FormRequest
             'centre_line' => ['nullable', 'numeric', 'required_with:standard_deviation', 'between:-1000000000,1000000000'],
             'standard_deviation' => ['nullable', 'numeric', 'gt:0', 'max:1000000000'],
             'limits_basis' => ['nullable', 'string', 'max:2000', 'required_with:centre_line'],
+            'reference_value' => ['nullable', 'numeric', 'required_with:reference_uncertainty', 'between:-1000000000,1000000000'],
+            'reference_uncertainty' => ['nullable', 'numeric', 'gte:0', 'max:1000000000'],
+            'control_interval_days' => ['nullable', 'integer', 'between:1,730'],
             'status' => ['sometimes', Rule::in(array_keys(ControlChart::STATUSES))],
             'notes' => ['nullable', 'string', 'max:4000'],
         ];
@@ -68,6 +71,9 @@ class ControlChartRequest extends FormRequest
             'control_product_id' => is_array($product) ? ($product['value'] ?? null) : $product,
             'centre_line' => $decimal($this->input('centre_line')),
             'standard_deviation' => $decimal($this->input('standard_deviation')),
+            'reference_value' => $decimal($this->input('reference_value')),
+            'reference_uncertainty' => $decimal($this->input('reference_uncertainty')),
+            'control_interval_days' => $decimal($this->input('control_interval_days')),
         ])->filter(fn (mixed $value, string $key): bool => $this->has($key))->all());
     }
 
@@ -89,6 +95,9 @@ class ControlChartRequest extends FormRequest
             'centre_line' => 'linha central',
             'standard_deviation' => 'desvio-padrão',
             'limits_basis' => 'fundamento dos limites',
+            'reference_value' => 'valor de referência',
+            'reference_uncertainty' => 'incerteza do valor de referência',
+            'control_interval_days' => 'intervalo entre controlos',
             'status' => 'estado',
             'notes' => 'notas',
         ];

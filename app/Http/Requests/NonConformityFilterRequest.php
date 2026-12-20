@@ -27,6 +27,7 @@ class NonConformityFilterRequest extends FormRequest
             'search' => ['nullable', 'string', 'max:200'],
             'archived' => ['nullable', 'boolean'],
             'status' => ['nullable', Rule::in(['opened', 'in_progress', 'resolved', 'closed'])],
+            'scope' => ['nullable', Rule::in(['mine', 'unassigned', 'overdue', 'awaiting'])],
             'severity' => ['nullable', Rule::in(['low', 'medium', 'high', 'critical'])],
             'category' => ['nullable', Rule::in(['quality', 'safety', 'environmental', 'regulatory', 'other'])],
             'start_date' => ['nullable', 'date_format:Y-m-d'],

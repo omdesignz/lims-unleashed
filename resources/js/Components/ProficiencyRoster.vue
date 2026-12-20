@@ -12,6 +12,11 @@ const props = defineProps({
 const removal = ref(null)
 const statuses = ['pending', 'enrolled', 'submitted', 'reviewed', 'requires_action'].map(value => ({ value, label: roundLabels[value] }))
 
+// Only one row can be this laboratory.
+function own(index, chosen) {
+  props.form.participants.forEach((person, position) => { person.own = chosen && position === index })
+}
+
 async function change(type, index) {
   if (!props.canEdit || props.form.processing || props.form.conflict) return
   editRoster(props.form, type, index)
@@ -57,7 +62,10 @@ async function change(type, index) {
           <BaseInput v-model="row.unit" label="Unidade" maxlength="100" :error="form.errors[`parameters.${index}.unit`]" />
           <BaseInput v-model="row.assigned_value" type="number" step="any" label="Valor atribuído" :error="form.errors[`parameters.${index}.assigned_value`]" />
         </template>
-        <button v-if="canEdit" type="button" class="ds-button ds-button-ghost justify-self-end sm:col-span-2"
+        <label v-if="type === 'participants'" class="flex items-center gap-2 text-sm">
+          <CheckboxInput :checked="Boolean(row.own)" :disabled="!canEdit" @change="own(index, $event.target.checked)" /> É este laboratório
+        </label>
+        <button v-if="canEdit" type="button" class="ds-button ds-button-ghost justify-self-end"
           :aria-label="`Remover ${type === 'participants' ? 'participante' : 'parâmetro'} ${index + 1}`"
           @click="removal = { type, index, name: row.name || row.code || 'esta linha' }">
           <Trash2 class="size-4" aria-hidden="true" /> Remover

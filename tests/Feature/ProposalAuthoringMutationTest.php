@@ -697,6 +697,43 @@ class ProposalAuthoringMutationTest extends TestCase
         return ['create' => ['create'], 'revise' => ['revise']];
     }
 
+    #[DataProvider('readyStates')]
+    public function test_a_proposal_past_its_validity_is_neither_offered_for_sending_nor_sent(string $status): void
+    {
+        DB::table('proposals')->where('id', $this->proposal->id)
+            ->update(['status' => $status, 'created_at' => now()->subDays(30), 'tolerance_days' => 29]);
+        $before = $this->evidence();
+        $this->actingAs($this->operator);
+        $page = route('vap-proposals.show', $this->proposal);
+        $this->get($page)->assertOk()->assertInertia(fn (AssertableInertia $inertia) => $inertia
+            ->where('canSend', false)->where('revision', null)->where('proposal.is_expired', true));
+        $this->postJson(route('vap-proposals.send', $this->proposal))->assertConflict();
+        $this->assertSame($before, $this->evidence());
+        $this->assertSame([], Storage::allFiles());
+        Notification::assertNothingSent();
+
+        DB::table('proposals')->where('id', $this->proposal->id)->update(['tolerance_days' => 30]);
+        $this->get($page)->assertOk()->assertInertia(fn (AssertableInertia $inertia) => $inertia->where('canSend', true));
+    }
+
+    public function test_a_revision_has_to_reach_today_and_then_the_proposal_can_be_sent(): void
+    {
+        DB::table('proposals')->where('id', $this->proposal->id)->update(['created_at' => now()->subDays(30), 'tolerance_days' => 7]);
+        $before = $this->evidence();
+        try {
+            $this->execute('revise', [...$this->payload(), 'tolerance_days' => 29]);
+            $this->fail('A revision must not leave the proposal already expired.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('tolerance_days', $exception->errors());
+            $this->assertSame($before, $this->evidence());
+        }
+
+        $this->proposal = $this->execute('revise', [...$this->payload(), 'tolerance_days' => 30])->fresh();
+        $this->assertFalse($this->proposal->isExpired());
+        $this->renderer();
+        $this->assertSame('SENT', $this->execute('send')->status);
+    }
+
     #[DataProvider('visibleSendStates')]
     public function test_show_exposes_send_only_for_the_existing_sendable_states(string $status, bool $canSend): void
     {

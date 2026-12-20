@@ -96,9 +96,14 @@ HTML;
             '{{issue_date}}' => e($issueDate),
         ];
         $rows = array_map(fn (array $row): array => [e($row[0]), e($row[1])], $controlRows);
+        $letterhead = self::letterhead(e($title), $rows, $verification !== null);
+        if ($tokens['{{lab_logo}}'] === '') {
+            // Without a logo its column takes no room, so the laboratory's takes what is left of the line.
+            $letterhead = str_replace('<td class="doc-letterhead-lab" style="width:40%;">', '<td class="doc-letterhead-lab">', $letterhead);
+        }
 
         return [
-            'letterhead' => strtr(self::letterhead(e($title), $rows, $verification !== null), $tokens),
+            'letterhead' => strtr($letterhead, $tokens),
             'running' => strtr(self::runningHeader(e($title), e($number)), $tokens),
             'footer' => strtr(self::footer(e($number), e($notice !== '' ? $notice : self::laboratoryName($settings))), $tokens),
         ];
@@ -463,14 +468,9 @@ HTML;
         return 'width:'.round($millimetres, 1).'mm; height:auto; max-width:none; aspect-ratio:1 / 1;';
     }
 
-    public static function verificationCodeHtml(string $content, string $caption = 'Verificação'): string
+    /** A QR code as an image, or nothing when the content cannot be encoded. */
+    public static function squareCodeUri(string $content): string
     {
-        $content = trim($content);
-
-        if ($content === '') {
-            return '';
-        }
-
         try {
             $code = new QrCode(
                 data: $content,
@@ -480,10 +480,25 @@ HTML;
                 margin: 0,
                 roundBlockSizeMode: RoundBlockSizeMode::Margin,
             );
-            $uri = extension_loaded('gd')
+
+            return extension_loaded('gd')
                 ? (new PngWriter)->write($code)->getDataUri()
                 : (new SvgWriter)->write($code)->getDataUri();
         } catch (Throwable) {
+            return '';
+        }
+    }
+
+    public static function verificationCodeHtml(string $content, string $caption = 'Verificação'): string
+    {
+        $content = trim($content);
+
+        if ($content === '') {
+            return '';
+        }
+
+        $uri = self::squareCodeUri($content);
+        if ($uri === '') {
             return '';
         }
 

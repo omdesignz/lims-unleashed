@@ -63,6 +63,8 @@ class ProficiencyTestResultsTemplateExport extends StringValueBinder implements 
                         'z_score' => $existingResult['z_score'] ?? '',
                         'outcome' => $existingResult['outcome'] ?? 'pending',
                         'notes' => $existingResult['notes'] ?? '',
+                        'uncertainty' => $existingResult['uncertainty'] ?? '',
+                        'assigned_uncertainty' => $parameter['assigned_uncertainty'] ?? '',
                     ];
                 });
             })
@@ -88,6 +90,8 @@ class ProficiencyTestResultsTemplateExport extends StringValueBinder implements 
             'z_score',
             'outcome',
             'notes',
+            'uncertainty',
+            'assigned_uncertainty',
         ];
     }
 

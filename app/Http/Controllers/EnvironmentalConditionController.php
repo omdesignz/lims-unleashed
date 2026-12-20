@@ -2,36 +2,35 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\EnvironmentalConditionsExport;
+use App\Http\Requests\EnvironmentalConditionFilterRequest;
 use App\Http\Requests\SaveEnvironmentalCondition;
 use App\Models\EnvironmentalCondition;
 use App\Models\ISOActivityLog;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
-use Illuminate\Database\Eloquent\Builder;
+use App\Support\EnvironmentalMonitoring;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class EnvironmentalConditionController extends Controller
 {
-    public function __construct(private readonly SampleLaboratoryAccess $laboratoryAccess) {}
+    public function __construct(
+        private readonly SampleLaboratoryAccess $laboratoryAccess,
+        private readonly EnvironmentalMonitoring $monitoring,
+    ) {}
 
-    public function index(Request $request): Response
+    public function index(EnvironmentalConditionFilterRequest $request): Response
     {
-        abort_unless($request->user()->can('view_temperatures'), 403);
         $labId = $this->laboratoryAccess->activeLabId();
-        $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:255'],
-            'status' => ['nullable', 'in:critical,pending,within_limits,archived'],
-            'per_page' => ['sometimes', 'integer', 'between:1,100'],
-        ]);
-        $status = $filters['status'] ?? null;
-        $term = $filters['search'] ?? '';
-        $register = EnvironmentalCondition::query()->where('lab_id', $labId);
-        $stats = (clone $register)->toBase()->selectRaw(<<<'SQL'
+        $filters = $request->validated();
+        $period = (int) ($filters['period'] ?? 30);
+        $stats = EnvironmentalCondition::query()->where('lab_id', $labId)->toBase()->selectRaw(<<<'SQL'
             COUNT(*) AS total,
             COUNT(*) FILTER (WHERE status = 'critical') AS critical,
             COUNT(*) FILTER (WHERE status = 'within_limits') AS within_limits,
@@ -39,9 +38,7 @@ class EnvironmentalConditionController extends Controller
             COUNT(*) FILTER (WHERE recorded_at::date = ?) AS today
             SQL, [today()->toDateString()])->first();
 
-        $conditions = $register->with(['recordedBy:id,name', 'history.causer:id,name'])
-            ->when($term !== '', fn (Builder $query) => $query->whereAny(['area', 'location', 'notes'], 'ilike', "%{$term}%"))
-            ->when($status, fn (Builder $query) => $status === 'archived' ? $query->onlyTrashed() : $query->where('status', $status))
+        $conditions = $this->monitoring->query($labId, $filters)->with(['recordedBy:id,name', 'history.causer:id,name'])
             ->latest('recorded_at')->latest('id')
             ->paginate($filters['per_page'] ?? 15)->withQueryString()
             ->through(fn (EnvironmentalCondition $record): array => [
@@ -70,9 +67,22 @@ class EnvironmentalConditionController extends Controller
             'conditions' => $conditions,
             'filters' => $filters,
             'stats' => $stats,
+            'areas' => $this->monitoring->areas($labId, $period),
+            'period' => $period,
             'contextLabId' => $labId,
             'canSign' => ! $request->session()->has('impersonate'),
         ]);
+    }
+
+    public function export(EnvironmentalConditionFilterRequest $request): BinaryFileResponse
+    {
+        $response = Excel::download(
+            new EnvironmentalConditionsExport($this->laboratoryAccess->activeLabId(), $request->validated()),
+            'condicoes_ambientais_'.now()->format('Y_m_d_His').'.xlsx',
+        );
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 
     public function save(SaveEnvironmentalCondition $request, LaboratoryWorkflowOwnership $ownership, ?EnvironmentalCondition $environmentalCondition = null): RedirectResponse

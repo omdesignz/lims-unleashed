@@ -6,9 +6,9 @@ use App\Http\Requests\SupplierAssessmentRequest;
 use App\Models\Department;
 use App\Models\InventoryItemSupplier;
 use App\Models\InventorySupplierAssessment;
-use App\Models\User;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\SupplierAssessmentNotifier;
+use App\Support\SupplierPerformance;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -17,32 +17,31 @@ class SupplierAssessmentController extends Controller
 {
     public function __construct(private readonly SampleLaboratoryAccess $laboratoryAccess) {}
 
-    public function index(): Response
+    public function index(SupplierPerformance $performance): Response
     {
         abort_if(! auth()->user()->can('view_isuppliers'), 403, '');
+        $labId = $this->laboratoryAccess->activeLabId();
 
         $assessments = InventorySupplierAssessment::query()
-            ->where('lab_id', $this->laboratoryAccess->activeLabId())
+            ->where('lab_id', $labId)
             ->with([
-                'supplier:id,name,address',
+                'supplier' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'address']),
                 'department:id,name',
                 'assessedBy:id,name',
             ])
-            ->latest('assessment_date')
+            ->latest('assessment_date')->latest('id')
             ->get();
 
         return Inertia::render('SupplierAssessments/Index', [
-            'assessments' => $assessments,
+            // Calendar days travel as plain dates, so no time zone can move them to the day before.
+            'assessments' => $assessments->map(fn (InventorySupplierAssessment $assessment): array => [
+                ...$assessment->toArray(),
+                'assessment_date' => $assessment->assessment_date?->toDateString(),
+                'next_review_at' => $assessment->next_review_at?->toDateString(),
+            ])->all(),
             'suppliers' => InventoryItemSupplier::query()->active()->orderBy('name')->get(['id', 'name', 'address']),
             'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
-            'users' => User::query()->orderBy('name')->get(['id', 'name']),
-            'summary' => [
-                'total' => $assessments->count(),
-                'due_reviews' => $assessments->filter(fn (InventorySupplierAssessment $assessment) => $assessment->next_review_at && $assessment->next_review_at->lte(now()->addDays(30)))->count(),
-                'high_risk' => $assessments->whereIn('risk_level', ['high', 'critical'])->count(),
-                'conditional' => $assessments->where('status', 'conditional')->count(),
-                'approved' => $assessments->where('status', 'approved')->count(),
-            ],
+            'performance' => (object) $performance->bySupplier($labId),
         ]);
     }
 

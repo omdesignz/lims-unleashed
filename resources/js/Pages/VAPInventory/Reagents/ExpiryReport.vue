@@ -1,5 +1,5 @@
 <script setup>
-import { daysUntil, formatDate, laboratoryDate } from '@/Utils/presentation.mjs'
+import { counted, daysUntil, formatDate, laboratoryDate } from '@/Utils/presentation.mjs'
 import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
@@ -51,7 +51,7 @@ const lede = computed(() => {
   const windows = `Próximos 30 dias: ${props.stats?.expiring_30 || 0} · 31 a 60: ${props.stats?.expiring_31_60 || 0} · 61 a 90: ${props.stats?.expiring_61_90 || 0}.`
 
   return expired
-    ? `${expired} ${expired === 1 ? 'reagente expirado deve' : 'reagentes expirados devem'} sair de uso e ser segregados até à disposição. ${windows}`
+    ? `${expired} ${expired === 1 ? 'reagente expirado deve sair de uso e ser segregado' : 'reagentes expirados devem sair de uso e ser segregados'} até à disposição. ${windows}`
     : `Nenhum reagente expirado. ${windows}`
 })
 
@@ -264,7 +264,7 @@ watch(
             </td>
             <td class="text-right">
               <span class="pl-num">{{ formatNumber(reagent.total_stock) }} un.</span>
-              <span class="block text-xs text-[var(--pl-muted)]">{{ reagent.warehouse_count || 0 }} posições</span>
+              <span class="block text-xs text-[var(--pl-muted)]">{{ counted(reagent.warehouse_count || 0, 'posição', 'posições') }}</span>
               <span class="ml-auto block max-w-52 text-xs text-[var(--pl-faint)]">{{ warehouseNames(reagent) }}</span>
             </td>
             <td>

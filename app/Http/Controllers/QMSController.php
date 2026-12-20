@@ -11,6 +11,8 @@ use App\Models\VAPFile;
 use App\Models\VAPNonConformity;
 use App\Services\LaboratoryGuide;
 use App\Services\SampleLaboratoryAccess;
+use App\Support\QualityAgenda;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -18,7 +20,7 @@ class QMSController extends Controller
 {
     public function __construct(private readonly SampleLaboratoryAccess $access) {}
 
-    public function index(LaboratoryGuide $guide): Response
+    public function index(Request $request, LaboratoryGuide $guide, QualityAgenda $agenda): Response
     {
         $labId = $this->access->activeLabId();
         $qualificationMonitoring = PersonnelQualification::query()
@@ -84,6 +86,9 @@ class QMSController extends Controller
 
         return Inertia::render('QMS/Index', [
             'coverage' => $coverage,
+            'today' => today()->toDateString(),
+            'agenda' => $agenda->items($request->user(), $labId),
+            'counts' => $agenda->counts($labId),
             'summary' => [
                 'open_complaints' => Complaint::query()->where('lab_id', $labId)->whereNotIn('status', ['resolved', 'closed'])->count(),
                 'open_non_conformities' => VAPNonConformity::query()->where('lab_id', $labId)->whereNotIn('status', ['closed', 'resolved'])->count(),

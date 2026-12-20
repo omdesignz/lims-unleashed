@@ -1,0 +1,163 @@
+[
+  {
+    "method": "z",
+    "cell": {
+      "value": "10,64"
+    },
+    "parameter": {
+      "assigned_value": "10",
+      "standard_deviation": "0,8"
+    },
+    "score": 0.8,
+    "outcome": "satisfactory"
+  },
+  {
+    "method": "z",
+    "cell": {
+      "value": 8.0
+    },
+    "parameter": {
+      "assigned_value": 10,
+      "standard_deviation": 1
+    },
+    "score": -2.0,
+    "outcome": "questionable"
+  },
+  {
+    "method": "z",
+    "cell": {
+      "value": 13.0
+    },
+    "parameter": {
+      "assigned_value": 10,
+      "standard_deviation": 1
+    },
+    "score": 3.0,
+    "outcome": "unsatisfactory"
+  },
+  {
+    "method": "z",
+    "cell": {
+      "value": "não detectado"
+    },
+    "parameter": {
+      "assigned_value": 10,
+      "standard_deviation": 1
+    },
+    "score": null,
+    "outcome": null
+  },
+  {
+    "method": "z",
+    "cell": {
+      "value": 11.0
+    },
+    "parameter": {
+      "assigned_value": 10,
+      "standard_deviation": null
+    },
+    "score": null,
+    "outcome": null
+  },
+  {
+    "method": "z",
+    "cell": {
+      "value": 11.0
+    },
+    "parameter": {
+      "assigned_value": 10,
+      "standard_deviation": 0
+    },
+    "score": null,
+    "outcome": null
+  },
+  {
+    "method": "z",
+    "cell": {
+      "value": 11.0,
+      "assigned_value": 10.5
+    },
+    "parameter": {
+      "assigned_value": 10,
+      "standard_deviation": 0.2
+    },
+    "score": 2.5,
+    "outcome": "questionable"
+  },
+  {
+    "method": "z_prime",
+    "cell": {
+      "value": 3.61
+    },
+    "parameter": {
+      "assigned_value": 3.0,
+      "standard_deviation": 0.25,
+      "assigned_uncertainty": 0.12
+    },
+    "score": 2.2,
+    "outcome": "questionable"
+  },
+  {
+    "method": "z_prime",
+    "cell": {
+      "value": 3.61
+    },
+    "parameter": {
+      "assigned_value": 3.0,
+      "standard_deviation": 0.25
+    },
+    "score": null,
+    "outcome": null
+  },
+  {
+    "method": "zeta",
+    "cell": {
+      "value": 25.9,
+      "uncertainty": "1,1"
+    },
+    "parameter": {
+      "assigned_value": 25.0,
+      "assigned_uncertainty": 0.15
+    },
+    "score": 1.58,
+    "outcome": "satisfactory"
+  },
+  {
+    "method": "zeta",
+    "cell": {
+      "value": 25.9
+    },
+    "parameter": {
+      "assigned_value": 25.0,
+      "assigned_uncertainty": 0.15
+    },
+    "score": null,
+    "outcome": null
+  },
+  {
+    "method": "en",
+    "cell": {
+      "value": 100.013,
+      "uncertainty": 0.009
+    },
+    "parameter": {
+      "assigned_value": 100.0,
+      "assigned_uncertainty": 0.003
+    },
+    "score": 1.2,
+    "outcome": "unsatisfactory"
+  },
+  {
+    "method": "en",
+    "cell": {
+      "value": 100.009,
+      "uncertainty": 0.009
+    },
+    "parameter": {
+      "assigned_value": 100.0,
+      "assigned_uncertainty": 0.003
+    },
+    "score": 0.83,
+    "outcome": "satisfactory"
+  }
+]

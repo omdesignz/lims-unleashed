@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { deadlineLabel, editRoster, hasResult, roundDraft, roundPayload } from '../../resources/js/Utils/proficiencyRound.mjs'
+import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
+import { alerts, deadlineLabel, editRoster, hasResult, outcomeOf, overall, ownDraft, ownIndex, robust, roundDraft, roundPayload, scoreOf, standing } from '../../resources/js/Utils/proficiencyRound.mjs'
 
 const existing = {
   participants: [{ code: 'A', name: 'Alfa' }, { code: '', name: 'Beta' }],
@@ -98,6 +99,66 @@ test('the register and the direct editor use the same page, full filtered counts
   assert.match(index, /props\.record\.meta\.total/)
   assert.match(index, /props\.summary\.attention/)
   assert.equal(index.match(/v-for="item in records"/g).length, 1)
-  assert.match(index, /aria-controls="round-filters"/)
-  assert.match(index, /ds-modal-backdrop fixed inset-0/)
+  assert.match(index, /current => \(\{ \.\.\.current, editor: null \}\)/)
+})
+
+const cases = JSON.parse(readFileSync('tests/Frontend/proficiency-score-cases.json', 'utf8'))
+
+test('the screen scores a result exactly like the server does', () => {
+  for (const { method, cell, parameter, score, outcome } of cases) {
+    assert.equal(scoreOf(cell, parameter, method), score, JSON.stringify({ method, cell, parameter }))
+    assert.equal(outcomeOf(score, method), outcome)
+  }
+})
+
+test('a score given by the provider wins over the one worked out, and one that only repeats it follows the figures', () => {
+  const parameter = { code: 'X', assigned_value: 10, standard_deviation: 0.5 }
+  const draft = results => roundDraft({ parameters: [parameter], participant_results: [{ code: 'A', results: [{ parameter_code: 'X', value: '11', ...results }] }] })
+
+  const given = draft({ z_score: 1.7 })
+  assert.deepEqual(standing(given.participants[0].results[0], parameter, 'z'), { score: 1.7, written: true, outcome: 'satisfactory' })
+
+  const repeated = draft({ z_score: 2, outcome: 'questionable' })
+  assert.equal(repeated.participants[0].results[0].z_score, null)
+  repeated.participants[0].results[0].value = '11,6'
+  const [saved] = roundPayload(repeated).participant_results[0].results
+  assert.deepEqual([saved.value, saved.z_score, saved.outcome], ['11.6', 3.2, 'unsatisfactory'])
+})
+
+test('a round we take part in starts with our own row, and words are a result too', () => {
+  const draft = ownDraft({ role: 'participant', parameters: [{ code: 'P-01', name: 'E. coli', assigned_value: 3.5 }] }, 'Laboratório Central')
+  assert.equal(ownIndex(draft.participants, 'participant'), 0)
+  assert.equal(draft.parameters[0].assigned_value, '3,5')
+  draft.participants[0].results[0].value = 'não detectado'
+  const payload = roundPayload(draft)
+  assert.equal(payload.participants[0].own, true)
+  assert.equal(payload.parameters[0].assigned_value, '3.5')
+  assert.equal(payload.participant_results[0].results[0].value, 'não detectado')
+  assert.equal(payload.participant_results[0].results[0].z_score, undefined)
+  assert.equal(ownDraft({ role: 'organizer' }, 'Laboratório Central').participants.length, 0)
+})
+
+test('the round is judged by its worst result, and only when none is missing', () => {
+  assert.equal(overall(['satisfactory', 'questionable']), 'questionable')
+  assert.equal(overall(['satisfactory', 'pending']), 'pending')
+  assert.equal(overall([]), 'pending')
+})
+
+test('the robust mean resists a result far from the others', () => {
+  const found = robust([10.1, 9.9, 10, 10.2, 9.8, 10.05, 9.95, 25])
+  assert.ok(Math.abs(found.mean - 10.02) < 0.06, String(found.mean))
+  assert.ok(found.deviation < 0.3, String(found.deviation))
+  assert.equal(robust([1, 2]), null)
+  assert.equal(robust([5, 5, 5]).deviation, 0)
+})
+
+test('every proficiency screen compiles and every alert says what to do', () => {
+  for (const name of ['Index', 'Show', 'partials/OwnResults', 'partials/ParticipantGrid', 'partials/ProgrammeForm', 'partials/RankedScores', 'partials/ParameterRecord', 'partials/ScoreScale', 'partials/ScoreTrend']) {
+    const path = `resources/js/Pages/ProficiencyTest/${name}.vue`
+    const { descriptor, errors } = parse(readFileSync(path, 'utf8'), { filename: path })
+    assert.deepEqual(errors, [], path)
+    const script = compileScript(descriptor, { id: path })
+    assert.deepEqual(compileTemplate({ source: descriptor.template.content, filename: path, id: path, compilerOptions: { bindingMetadata: script.bindings } }).errors, [], path)
+  }
+  for (const alert of Object.values(alerts)) assert.ok(alert.label && alert.text && ['bad', 'wait'].includes(alert.tone))
 })

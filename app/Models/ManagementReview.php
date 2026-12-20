@@ -12,6 +12,8 @@ class ManagementReview extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const STATUSES = ['planned', 'in_progress', 'completed'];
+
     protected $fillable = [
         'lab_id',
         'reference',
@@ -40,6 +42,12 @@ class ManagementReview extends Model
                 throw new LogicException('A management review cannot change its owning laboratory.');
             }
         });
+    }
+
+    /** Changes with every save, so two people cannot overwrite each other unnoticed. */
+    public function revision(): string
+    {
+        return hash('sha256', json_encode($this->only(['status', 'review_date', 'scope', 'summary', 'decisions', 'risks_and_opportunities', 'improvements', 'conducted_by_id', 'approved_by_id', 'updated_at'])));
     }
 
     public function lab(): BelongsTo

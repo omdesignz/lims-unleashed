@@ -64,6 +64,7 @@ class ReportStudioPdfBuilder
             'customer_name' => $certificate->customer?->name,
             'warehouse_name' => $certificate->warehouse?->name,
             'issue_date' => $this->documentDate($certificate->created_at) ?? ControlledDocument::NOT_RECORDED,
+            'record_verification_payload' => $certificate->verificationUrl(),
         ];
         $surfaceContext = $this->buildSurfaceContext($headerContext, $placeholderValues, $settings);
 

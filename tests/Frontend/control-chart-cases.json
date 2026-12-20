@@ -1,0 +1,1754 @@
+[
+ {
+  "name": "steady",
+  "type": "mean",
+  "centre_line": 10,
+  "standard_deviation": 0.5,
+  "points": [
+   {
+    "value": 9.6328,
+    "excluded": false
+   },
+   {
+    "value": 10.1133,
+    "excluded": false
+   },
+   {
+    "value": 10.2985,
+    "excluded": false
+   },
+   {
+    "value": 9.846,
+    "excluded": false
+   },
+   {
+    "value": 9.6013,
+    "excluded": false
+   },
+   {
+    "value": 9.9803,
+    "excluded": false
+   },
+   {
+    "value": 10.1434,
+    "excluded": false
+   },
+   {
+    "value": 10.3295,
+    "excluded": false
+   },
+   {
+    "value": 9.6352,
+    "excluded": false
+   },
+   {
+    "value": 9.6121,
+    "excluded": false
+   },
+   {
+    "value": 10.2118,
+    "excluded": false
+   },
+   {
+    "value": 10.1422,
+    "excluded": false
+   },
+   {
+    "value": 10.4601,
+    "excluded": false
+   },
+   {
+    "value": 10.2947,
+    "excluded": false
+   },
+   {
+    "value": 9.9695,
+    "excluded": false
+   },
+   {
+    "value": 9.9177,
+    "excluded": false
+   },
+   {
+    "value": 10.7712,
+    "excluded": false
+   },
+   {
+    "value": 9.9134,
+    "excluded": false
+   },
+   {
+    "value": 9.7645,
+    "excluded": false
+   },
+   {
+    "value": 9.6585,
+    "excluded": false
+   },
+   {
+    "value": 10.0286,
+    "excluded": false
+   },
+   {
+    "value": 10.0436,
+    "excluded": false
+   },
+   {
+    "value": 9.8965,
+    "excluded": false
+   },
+   {
+    "value": 9.9814,
+    "excluded": false
+   },
+   {
+    "value": 10.0819,
+    "excluded": false
+   },
+   {
+    "value": 10.2077,
+    "excluded": false
+   },
+   {
+    "value": 10.329,
+    "excluded": false
+   },
+   {
+    "value": 10.0629,
+    "excluded": false
+   },
+   {
+    "value": 9.4631,
+    "excluded": false
+   },
+   {
+    "value": 10.2105,
+    "excluded": false
+   },
+   {
+    "value": 9.5741,
+    "excluded": false
+   },
+   {
+    "value": 9.9486,
+    "excluded": false
+   },
+   {
+    "value": 9.5579,
+    "excluded": false
+   },
+   {
+    "value": 10.0006,
+    "excluded": false
+   },
+   {
+    "value": 9.7664,
+    "excluded": false
+   },
+   {
+    "value": 10.0642,
+    "excluded": false
+   },
+   {
+    "value": 10.9901,
+    "excluded": false
+   },
+   {
+    "value": 9.9854,
+    "excluded": false
+   },
+   {
+    "value": 10.2527,
+    "excluded": false
+   },
+   {
+    "value": 9.603,
+    "excluded": false
+   }
+  ],
+  "expected": [
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   }
+  ]
+ },
+ {
+  "name": "wild",
+  "type": "mean",
+  "centre_line": 10,
+  "standard_deviation": 0.5,
+  "points": [
+   {
+    "value": 10.0408,
+    "excluded": false
+   },
+   {
+    "value": 10.8962,
+    "excluded": false
+   },
+   {
+    "value": 10.2166,
+    "excluded": false
+   },
+   {
+    "value": 10.6332,
+    "excluded": true
+   },
+   {
+    "value": 10.393,
+    "excluded": false
+   },
+   {
+    "value": 9.3945,
+    "excluded": false
+   },
+   {
+    "value": 10.8074,
+    "excluded": false
+   },
+   {
+    "value": 9.5692,
+    "excluded": false
+   },
+   {
+    "value": 11.9846,
+    "excluded": false
+   },
+   {
+    "value": 9.8453,
+    "excluded": false
+   },
+   {
+    "value": 10.9175,
+    "excluded": false
+   },
+   {
+    "value": 10.3021,
+    "excluded": false
+   },
+   {
+    "value": 11.1572,
+    "excluded": false
+   },
+   {
+    "value": 9.7581,
+    "excluded": false
+   },
+   {
+    "value": 11.199,
+    "excluded": false
+   },
+   {
+    "value": 10.1885,
+    "excluded": false
+   },
+   {
+    "value": 11.437,
+    "excluded": false
+   },
+   {
+    "value": 10.8618,
+    "excluded": true
+   },
+   {
+    "value": 10.4272,
+    "excluded": false
+   },
+   {
+    "value": 9.5977,
+    "excluded": false
+   },
+   {
+    "value": 10.991,
+    "excluded": false
+   },
+   {
+    "value": 10.7213,
+    "excluded": false
+   },
+   {
+    "value": 11.7777,
+    "excluded": false
+   },
+   {
+    "value": 9.9607,
+    "excluded": false
+   },
+   {
+    "value": 10.7993,
+    "excluded": false
+   },
+   {
+    "value": 10.7571,
+    "excluded": false
+   },
+   {
+    "value": 10.5547,
+    "excluded": false
+   },
+   {
+    "value": 10.4876,
+    "excluded": false
+   },
+   {
+    "value": 10.4639,
+    "excluded": false
+   },
+   {
+    "value": 9.7614,
+    "excluded": false
+   },
+   {
+    "value": 9.387,
+    "excluded": false
+   },
+   {
+    "value": 9.9432,
+    "excluded": false
+   },
+   {
+    "value": 10.8317,
+    "excluded": false
+   },
+   {
+    "value": 11.6601,
+    "excluded": false
+   },
+   {
+    "value": 11.1794,
+    "excluded": false
+   },
+   {
+    "value": 11.2479,
+    "excluded": false
+   },
+   {
+    "value": 10.9996,
+    "excluded": false
+   },
+   {
+    "value": 10.9286,
+    "excluded": false
+   },
+   {
+    "value": 10.465,
+    "excluded": false
+   },
+   {
+    "value": 10.9944,
+    "excluded": false
+   },
+   {
+    "value": 11.8963,
+    "excluded": true
+   },
+   {
+    "value": 10.0051,
+    "excluded": false
+   },
+   {
+    "value": 9.6756,
+    "excluded": false
+   },
+   {
+    "value": 12.0641,
+    "excluded": false
+   },
+   {
+    "value": 10.5202,
+    "excluded": false
+   },
+   {
+    "value": 11.1739,
+    "excluded": false
+   },
+   {
+    "value": 11.0865,
+    "excluded": false
+   },
+   {
+    "value": 9.2778,
+    "excluded": false
+   },
+   {
+    "value": 12.4901,
+    "excluded": false
+   },
+   {
+    "value": 11.8982,
+    "excluded": false
+   },
+   {
+    "value": 10.4593,
+    "excluded": false
+   },
+   {
+    "value": 10.9772,
+    "excluded": false
+   },
+   {
+    "value": 10.4142,
+    "excluded": false
+   },
+   {
+    "value": 9.5043,
+    "excluded": false
+   },
+   {
+    "value": 10.1992,
+    "excluded": false
+   },
+   {
+    "value": 10.6366,
+    "excluded": false
+   },
+   {
+    "value": 11.3042,
+    "excluded": false
+   },
+   {
+    "value": 10.9383,
+    "excluded": false
+   },
+   {
+    "value": 10.3536,
+    "excluded": false
+   },
+   {
+    "value": 11.5193,
+    "excluded": false
+   }
+  ],
+  "expected": [
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "excluded",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "action"
+    ]
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "warning",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "two_of_three"
+    ]
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "two_of_three"
+    ]
+   },
+   {
+    "state": "excluded",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "action"
+    ]
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "action"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "two_of_three"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "two_of_three"
+    ]
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "excluded",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "action",
+     "shift"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "shift"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "two_of_three",
+     "shift"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "two_of_three",
+     "shift"
+    ]
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "action",
+     "two_of_three"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "action",
+     "two_of_three"
+    ]
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "warning",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "shift"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "action",
+     "shift"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "rising",
+  "type": "mean",
+  "centre_line": 10,
+  "standard_deviation": 0.5,
+  "points": [
+   {
+    "value": 9.6,
+    "excluded": false
+   },
+   {
+    "value": 9.65,
+    "excluded": false
+   },
+   {
+    "value": 9.7,
+    "excluded": false
+   },
+   {
+    "value": 9.75,
+    "excluded": false
+   },
+   {
+    "value": 9.8,
+    "excluded": false
+   },
+   {
+    "value": 9.85,
+    "excluded": true
+   },
+   {
+    "value": 9.9,
+    "excluded": false
+   },
+   {
+    "value": 9.95,
+    "excluded": false
+   },
+   {
+    "value": 10.0,
+    "excluded": false
+   },
+   {
+    "value": 10.05,
+    "excluded": false
+   },
+   {
+    "value": 10.1,
+    "excluded": false
+   },
+   {
+    "value": 10.15,
+    "excluded": false
+   },
+   {
+    "value": 10.2,
+    "excluded": false
+   },
+   {
+    "value": 10.25,
+    "excluded": false
+   }
+  ],
+  "expected": [
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "excluded",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "falling",
+  "type": "mean",
+  "centre_line": 10,
+  "standard_deviation": 0.5,
+  "points": [
+   {
+    "value": 10.4,
+    "excluded": false
+   },
+   {
+    "value": 10.34,
+    "excluded": false
+   },
+   {
+    "value": 10.28,
+    "excluded": false
+   },
+   {
+    "value": 10.22,
+    "excluded": false
+   },
+   {
+    "value": 10.16,
+    "excluded": false
+   },
+   {
+    "value": 10.1,
+    "excluded": false
+   },
+   {
+    "value": 10.04,
+    "excluded": false
+   },
+   {
+    "value": 9.98,
+    "excluded": false
+   },
+   {
+    "value": 9.92,
+    "excluded": false
+   },
+   {
+    "value": 9.86,
+    "excluded": false
+   },
+   {
+    "value": 9.8,
+    "excluded": false
+   },
+   {
+    "value": 9.74,
+    "excluded": false
+   }
+  ],
+  "expected": [
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "trend"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "one side",
+  "type": "mean",
+  "centre_line": 10,
+  "standard_deviation": 0.5,
+  "points": [
+   {
+    "value": 10.1,
+    "excluded": false
+   },
+   {
+    "value": 10.2,
+    "excluded": false
+   },
+   {
+    "value": 10.05,
+    "excluded": false
+   },
+   {
+    "value": 10.3,
+    "excluded": false
+   },
+   {
+    "value": 10.1,
+    "excluded": false
+   },
+   {
+    "value": 9.9,
+    "excluded": false
+   },
+   {
+    "value": 10.2,
+    "excluded": false
+   },
+   {
+    "value": 10.1,
+    "excluded": false
+   },
+   {
+    "value": 10.3,
+    "excluded": false
+   },
+   {
+    "value": 10.2,
+    "excluded": false
+   },
+   {
+    "value": 10.1,
+    "excluded": false
+   },
+   {
+    "value": 10.2,
+    "excluded": false
+   }
+  ],
+  "expected": [
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "shift"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "shift"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "flat run is not a trend",
+  "type": "mean",
+  "centre_line": 10,
+  "standard_deviation": 0.5,
+  "points": [
+   {
+    "value": 10.1,
+    "excluded": false
+   },
+   {
+    "value": 10.2,
+    "excluded": false
+   },
+   {
+    "value": 10.3,
+    "excluded": false
+   },
+   {
+    "value": 10.3,
+    "excluded": false
+   },
+   {
+    "value": 10.4,
+    "excluded": false
+   },
+   {
+    "value": 10.5,
+    "excluded": false
+   },
+   {
+    "value": 10.6,
+    "excluded": false
+   },
+   {
+    "value": 10.7,
+    "excluded": false
+   }
+  ],
+  "expected": [
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   }
+  ]
+ },
+ {
+  "name": "duplicates",
+  "type": "range",
+  "centre_line": 0.28,
+  "standard_deviation": null,
+  "points": [
+   {
+    "value": 0.2663,
+    "excluded": false
+   },
+   {
+    "value": 0.2775,
+    "excluded": false
+   },
+   {
+    "value": 0.3893,
+    "excluded": false
+   },
+   {
+    "value": 0.1022,
+    "excluded": false
+   },
+   {
+    "value": 0.6267,
+    "excluded": false
+   },
+   {
+    "value": 0.3172,
+    "excluded": false
+   },
+   {
+    "value": 0.083,
+    "excluded": false
+   },
+   {
+    "value": 0.1847,
+    "excluded": false
+   },
+   {
+    "value": 0.5419,
+    "excluded": false
+   },
+   {
+    "value": 0.3515,
+    "excluded": true
+   },
+   {
+    "value": 0.0007,
+    "excluded": false
+   },
+   {
+    "value": 0.2271,
+    "excluded": false
+   },
+   {
+    "value": 0.0552,
+    "excluded": false
+   },
+   {
+    "value": 0.8294,
+    "excluded": false
+   },
+   {
+    "value": 0.2823,
+    "excluded": false
+   },
+   {
+    "value": 0.8093,
+    "excluded": false
+   },
+   {
+    "value": 0.3515,
+    "excluded": false
+   },
+   {
+    "value": 0.3211,
+    "excluded": false
+   },
+   {
+    "value": 0.1443,
+    "excluded": false
+   },
+   {
+    "value": 0.0776,
+    "excluded": false
+   },
+   {
+    "value": 0.8712,
+    "excluded": false
+   },
+   {
+    "value": 0.2161,
+    "excluded": false
+   },
+   {
+    "value": 0.0398,
+    "excluded": false
+   },
+   {
+    "value": 0.5451,
+    "excluded": false
+   },
+   {
+    "value": 0.0286,
+    "excluded": false
+   },
+   {
+    "value": 0.6515,
+    "excluded": false
+   },
+   {
+    "value": 0.2398,
+    "excluded": false
+   },
+   {
+    "value": 0.1662,
+    "excluded": false
+   },
+   {
+    "value": 0.2523,
+    "excluded": false
+   },
+   {
+    "value": 0.4985,
+    "excluded": false
+   },
+   {
+    "value": 0.2289,
+    "excluded": false
+   },
+   {
+    "value": 0.1056,
+    "excluded": false
+   },
+   {
+    "value": 0.6376,
+    "excluded": false
+   },
+   {
+    "value": 0.2495,
+    "excluded": false
+   },
+   {
+    "value": 0.2137,
+    "excluded": false
+   },
+   {
+    "value": 0.1868,
+    "excluded": false
+   },
+   {
+    "value": 0.2053,
+    "excluded": false
+   },
+   {
+    "value": 0.1173,
+    "excluded": false
+   },
+   {
+    "value": 0.2757,
+    "excluded": false
+   },
+   {
+    "value": 0.0288,
+    "excluded": false
+   },
+   {
+    "value": 0.1165,
+    "excluded": false
+   },
+   {
+    "value": 0.0414,
+    "excluded": false
+   },
+   {
+    "value": 0.1501,
+    "excluded": false
+   },
+   {
+    "value": 0.3003,
+    "excluded": false
+   },
+   {
+    "value": 0.1671,
+    "excluded": false
+   },
+   {
+    "value": 0.0814,
+    "excluded": false
+   },
+   {
+    "value": 0.4773,
+    "excluded": false
+   },
+   {
+    "value": 0.5613,
+    "excluded": false
+   },
+   {
+    "value": 0.5081,
+    "excluded": false
+   },
+   {
+    "value": 0.0626,
+    "excluded": false
+   }
+  ],
+  "expected": [
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "excluded",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "warning",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "two_of_three"
+    ]
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "warning",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "shift"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "shift"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "shift"
+    ]
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "shift"
+    ]
+   },
+   {
+    "state": "out_of_control",
+    "rules": [
+     "shift"
+    ]
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   },
+   {
+    "state": "in_control",
+    "rules": []
+   }
+  ]
+ },
+ {
+  "name": "no limits",
+  "type": "mean",
+  "centre_line": null,
+  "standard_deviation": null,
+  "points": [
+   {
+    "value": 1,
+    "excluded": false
+   },
+   {
+    "value": 2,
+    "excluded": false
+   },
+   {
+    "value": 3,
+    "excluded": false
+   }
+  ],
+  "expected": [
+   {
+    "state": "not_evaluated",
+    "rules": []
+   },
+   {
+    "state": "not_evaluated",
+    "rules": []
+   },
+   {
+    "state": "not_evaluated",
+    "rules": []
+   }
+  ]
+ }
+]

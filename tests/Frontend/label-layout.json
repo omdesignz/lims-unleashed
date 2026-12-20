@@ -1,0 +1,8 @@
+[
+  { "name": "text alone keeps the whole label", "label": { "width": 50, "height": 25 }, "text": { "left": 2, "top": 2, "width": 46, "height": 21 } },
+  { "name": "a QR code on the left leaves the right", "label": { "width": 70, "height": 40, "has_qr_code": true, "qr_code_size": 22 }, "text": { "left": 25, "top": 2, "width": 43, "height": 36 } },
+  { "name": "a barcode at the bottom leaves the top", "label": { "width": 70, "height": 40, "has_barcode": true, "barcode_width": 40, "barcode_height": 10 }, "text": { "left": 2, "top": 2, "width": 66, "height": 25 } },
+  { "name": "both codes", "label": { "width": 80, "height": 40, "has_qr_code": true, "qr_code_size": 15, "has_barcode": true, "barcode_width": 35, "barcode_height": 10 }, "text": { "left": 18, "top": 2, "width": 60, "height": 25 } },
+  { "name": "a QR code moved to the right leaves the left", "label": { "width": 70, "height": 40, "has_qr_code": true, "qr_code_size": 20, "qr_code_position": { "top": 10, "left": 48 } }, "text": { "left": 2, "top": 2, "width": 45, "height": 36 } },
+  { "name": "with no room left the text keeps the whole label", "label": { "width": 20, "height": 12, "has_qr_code": true, "qr_code_size": 18 }, "text": { "left": 2, "top": 2, "width": 16, "height": 8 } }
+]

@@ -175,6 +175,12 @@ class QualityCertificate extends Model implements HasMedia
             ->whereDoesntHave('currentRevision', fn (Builder $revision) => $revision->where('change_type', 'WITHDRAWN'));
     }
 
+    /** Where anyone holding the report confirms it. A report that was not authorised has no such page. */
+    public function verificationUrl(): ?string
+    {
+        return $this->validated_at && filled($this->verification_code) ? route('certificate.verify', $this->verification_code) : null;
+    }
+
     public function revisionKey(): string
     {
         return hash('sha256', json_encode([$this->getKey(), $this->currentRevision?->id,

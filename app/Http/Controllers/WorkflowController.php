@@ -69,7 +69,7 @@ class WorkflowController extends Controller
     {
         $file = $task->file;
         abort_unless($file && (int) $file->lab_id === $this->laboratory->activeLabId(), 404);
-        abort_unless($file->canBeWrittenBy($request->user()), 403);
+        $this->authorizeOpinion($request, $task, $file);
 
         $validated = $request->validate([
             'status' => 'required|in:pending,in_progress,completed,rejected',
@@ -87,7 +87,7 @@ class WorkflowController extends Controller
     {
         $file = $task->file;
         abort_unless($file && (int) $file->lab_id === $this->laboratory->activeLabId(), 404);
-        abort_unless($file->canBeWrittenBy($request->user()), 403);
+        $this->authorizeOpinion($request, $task, $file);
 
         $validated = $request->validate([
             'comment' => 'required|string',
@@ -99,5 +99,12 @@ class WorkflowController extends Controller
         ]);
 
         return new WorkflowTaskResource($task->load(['comments.creator', 'assignee']));
+    }
+
+    /** The person asked for an opinion gives it, even when they may only read the document. */
+    private function authorizeOpinion(Request $request, WorkflowTask $task, VAPFile $file): void
+    {
+        abort_unless($file->canBeWrittenBy($request->user())
+            || ((int) $task->assigned_to === $request->user()->id && $file->canBeReadBy($request->user())), 403);
     }
 }

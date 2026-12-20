@@ -106,7 +106,7 @@ class QmsModuleTest extends TestCase
             route('qms.index') => 'SGQ',
             route('supplier-assessments.index') => 'Avaliações de fornecedores',
             route('responsibility-matrix.index') => 'Matriz de responsabilidades',
-            route('uncertainty-sources.index') => 'Fontes de incerteza',
+            route('uncertainty-sources.index') => 'Incerteza de medição',
             route('report-studios.index') => 'Estúdios de relatórios',
         ];
 
