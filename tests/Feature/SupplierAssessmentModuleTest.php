@@ -19,6 +19,7 @@ use App\Models\VAPNonConformity;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class SupplierAssessmentModuleTest extends TestCase
@@ -202,6 +203,10 @@ class SupplierAssessmentModuleTest extends TestCase
         $response
             ->assertRedirect(route('vap-inventory.orders.create'))
             ->assertSessionHas('error');
+
+        // The form shows this text beside the supplier, so no toast repeats it.
+        $this->get(route('vap-inventory.orders.create'))->assertInertia(fn (Assert $page): Assert => $page
+            ->has('errors.supplier_id')->missingFlash('toast'));
 
         $this->assertDatabaseMissing('i_orders', [
             'supplier_id' => $supplier->id,
@@ -404,6 +409,11 @@ class SupplierAssessmentModuleTest extends TestCase
         $response
             ->assertRedirect(route('vap-inventory.orders.show', $order))
             ->assertSessionHas('warning');
+
+        $this->get(route('vap-inventory.orders.show', $order))->assertInertia(fn (Assert $page): Assert => $page
+            ->hasFlash('toast.type', 'warning')
+            ->hasFlash('toast.title', 'Artigos do pedido recepcionados com sucesso.')
+            ->hasFlash('toast.message'));
 
         $this->assertDatabaseHas('i_order_details', [
             'id' => $orderItem->id,

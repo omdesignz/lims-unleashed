@@ -234,6 +234,12 @@ test('bursts keep distinct live IDs, preserve displayed cards and remove only th
   toast.clear()
 })
 
+test('messages from the server come from flash data, so going back or saving twice never hides or repeats one', () => {
+  const stack = read('Components/toast-list.vue')
+  assert.match(stack, /watch\(\(\) => page\.flash\?\.toast, item => \{\s+if \(item\) toast\.add\(item\)\s+\}, \{ immediate: true \}\)/)
+  assert.doesNotMatch(stack, /page\.props/)
+})
+
 test('dismissed alerts stop accepting clicks before the next card appears and keep keyboard focus', () => {
   const stack = read('Components/toast-list.vue')
   assert.match(stack, /popover="manual"[\s\S]*role="region"\s+aria-label="Avisos"/)

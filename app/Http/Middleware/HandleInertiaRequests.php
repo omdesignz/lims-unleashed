@@ -35,6 +35,11 @@ class HandleInertiaRequests extends Middleware
 
         $portal = $request->is('portal', 'portal/*');
 
+        // A request for data that overlaps a page visit must not save the message for a second showing.
+        if (! $request->expectsJson() && $toast = $this->toast($request)) {
+            Inertia::flash('toast', $toast);
+        }
+
         return [
             ...parent::share($request),
             'auth' => function () use ($request, $portal): array {
@@ -72,7 +77,6 @@ class HandleInertiaRequests extends Middleware
             'settings' => fn (GeneralSettings $settings): array => $this->sharedBrandSettings($settings, $request->routeIs('admin.notifications.create')),
             'breadcrumbs' => $this->generateBreadcrumbs($request),
             'impersonation' => $request->session()->has('impersonate'),
-            'toast' => $request->session()->get('toast'),
             'fortify' => fn (): array => [
                 'canManageTwoFactorAuthentication' => Features::canManageTwoFactorAuthentication(),
                 'canUpdatePassword' => Features::enabled(Features::updatePasswords()),
@@ -85,6 +89,28 @@ class HandleInertiaRequests extends Middleware
                 : ['labs' => [], 'active_lab' => null],
             'fromGuide' => ! $portal && $request->boolean('guia') && ! $request->routeIs('users.guide'),
         ];
+    }
+
+    /**
+     * The message a controller left for the person: its own toast, or a plain error, warning or success.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function toast(Request $request): ?array
+    {
+        $session = $request->session();
+        [$toast, $error, $warning, $success] = array_map($session->get(...), ['toast', 'error', 'warning', 'success']);
+        // The form already shows this text beside its field.
+        $shownOnField = in_array($error, $session->get('errors')?->all() ?? [], true);
+
+        return match (true) {
+            filled($toast) => $toast,
+            filled($error) && ! $shownOnField => ['type' => 'error', 'message' => $error],
+            filled($warning) && filled($success) => ['type' => 'warning', 'title' => $success, 'message' => $warning],
+            filled($warning) => ['type' => 'warning', 'message' => $warning],
+            filled($success) => ['type' => 'success', 'message' => $success],
+            default => null,
+        };
     }
 
     private function sharedBrandSettings(GeneralSettings $settings, bool $includeMessages = false): array

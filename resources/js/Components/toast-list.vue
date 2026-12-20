@@ -8,7 +8,7 @@ const page = usePage()
 const stack = ref(null)
 let priorFocus
 
-watch(() => page.props.toast, item => {
+watch(() => page.flash?.toast, item => {
   if (item) toast.add(item)
 }, { immediate: true })
 
