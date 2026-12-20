@@ -1,7 +1,7 @@
 <template>
   <form class="pl-page" data-template="form" @submit.prevent="submit">
     <PageHeader
-      :crumbs="[{ title: 'Inventário' }, { title: 'Necessidades', url: route('vap-inventory.needs.index') }, { title: 'Nova' }]"
+      :crumbs="[{ title: 'Inventário' }, { title: 'Necessidades', url: hasPermission('view_iorders') ? route('vap-inventory.needs.index') : undefined }, { title: 'Nova' }]"
       title="Nova necessidade"
       lede="Reúna materiais, reagentes e equipamentos numa requisição com âmbito, prazo, armazém de destino e estimativa. A submissão abre o fluxo de aprovação."
     />
@@ -160,7 +160,7 @@
     <NextStepBar>
       {{ nextStepMessage }}
       <template #actions>
-        <Link :href="route('vap-inventory.needs.index')" class="ds-button ds-button-quiet">Cancelar</Link>
+        <Link :href="route(hasPermission('view_iorders') ? 'vap-inventory.needs.index' : canReadCatalogue ? 'vap-inventory.items.index' : 'dashboard')" class="ds-button ds-button-quiet">Cancelar</Link>
         <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing || !isFormReady">
           {{ form.processing ? 'A submeter…' : 'Submeter necessidade' }}
         </button>
@@ -180,6 +180,7 @@ import Combobox from '@/Components/combobox.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
+import { usePermission } from '@/Composables/usePermissions'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from '@lucide/vue'
 
@@ -213,6 +214,7 @@ const props = defineProps({
   },
 })
 
+const { hasPermission, canReadCatalogue } = usePermission()
 let nextClientId = 1
 const minimumNeedDate = laboratoryDate(new Date())
 

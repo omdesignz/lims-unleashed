@@ -351,7 +351,7 @@ class VAPInventoryNeedController extends Controller
 
     public function show(InventoryNeed $need)
     {
-        $this->ensureOwnedNeed($need);
+        $this->ensureReadableNeed($need);
         $need->load([
             'department:id,name',
             'lab:id,name',
@@ -387,7 +387,7 @@ class VAPInventoryNeedController extends Controller
             ],
             'canConvertToOrder' => $need->status === 'approved' && $need->inventory_order_id === null
                 && auth()->user()->can('add_iorders') && ! session()->has('impersonate'),
-            'suppliers' => $this->supplierOptions(),
+            'suppliers' => auth()->user()->canAny(['view_iorders', 'add_iorders']) ? $this->supplierOptions() : [],
             'charts' => [
                 'quantity_scope' => [
                     'labels' => ['Solicitadas', 'Aprovadas', 'Pendentes'],
@@ -418,7 +418,7 @@ class VAPInventoryNeedController extends Controller
 
     public function exportPdf(InventoryNeed $need)
     {
-        $this->ensureOwnedNeed($need);
+        $this->ensureReadableNeed($need);
         $need->load([
             'department:id,name',
             'lab:id,name',
@@ -482,9 +482,11 @@ class VAPInventoryNeedController extends Controller
         return $response;
     }
 
-    private function ensureOwnedNeed(InventoryNeed $need): void
+    /** Purchasing reads every need of the laboratory; anyone else, the ones they asked for. */
+    private function ensureReadableNeed(InventoryNeed $need): void
     {
         abort_unless($need->lab_id === $this->laboratoryAccess->activeLabId(), 404);
+        abort_unless(auth()->user()->can('view_iorders') || (int) $need->requested_by_id === (int) auth()->id(), 403);
     }
 
     private function supplierOptions()
