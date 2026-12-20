@@ -118,7 +118,7 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress &
           composer_pid=$!
           # A test that builds its own schema holds about 5,000 locks, and four can do so at once. The default pool is smaller than that.
-          echo 'max_locks_per_transaction = 512' | sudo tee /etc/postgresql/*/main/conf.d/test-locks.conf
+          echo 'max_locks_per_transaction = 512' | sudo tee -a /etc/postgresql/*/main/postgresql.conf
           sudo systemctl start postgresql
           password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
