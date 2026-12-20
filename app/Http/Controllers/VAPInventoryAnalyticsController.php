@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CreateRestockOrders;
 use App\Exports\InventoryReportExport;
 use App\Models\Inventory;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemWarehouse;
-use App\Models\InventoryOrder;
 use App\Models\InventoryOrderDetail;
 use App\Models\ItemCategory;
 use App\Models\ReagentConsumption;
@@ -14,6 +14,7 @@ use App\Services\SampleLaboratoryAccess;
 use App\Settings\GeneralSettings;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
@@ -781,53 +782,40 @@ class VAPInventoryAnalyticsController extends Controller
         ];
     }
 
-    public function createProcurementDraft(Request $request)
+    public function createProcurementDraft(Request $request, CreateRestockOrders $restock): RedirectResponse
     {
-        // 1. Get all items currently below or at min_stock_level
-        $labId = $this->laboratoryAccess->activeLabId();
-        $lowStockInventory = Inventory::with('item.supplier')
-            ->where('lab_id', $labId)
-            ->whereRaw('qty_available <= min_stock_level')
-            ->get();
+        ['orders' => $orders, 'incomplete' => $incomplete, 'blocked' => $blocked] = $restock->execute($request->user()->id, $this->laboratoryAccess->activeLabId());
 
-        if ($lowStockInventory->isEmpty()) {
-            return back()->with('error', 'Não existem artigos que necessitem de reposição neste momento.');
+        $message = match (true) {
+            $orders === 1 => 'Foi criado 1 pedido pendente. Reveja-o nos pedidos de compra.',
+            $orders > 1 => "Foram criados {$orders} pedidos pendentes, um por fornecedor. Reveja-os nos pedidos de compra.",
+            $incomplete !== [] || $blocked !== [] => 'Nenhum pedido foi criado.',
+            default => 'Não há artigos por repor: nenhum está no nível mínimo, ou já têm um pedido em aberto.',
+        };
+        if ($incomplete !== []) {
+            $message .= ' Sem fornecedor ou unidade: '.$this->nameList($incomplete).'.';
+        }
+        if ($blocked !== []) {
+            $message .= ' Fornecedores bloqueados pela avaliação: '.$this->nameList($blocked).'.';
         }
 
-        // 2. Group by Supplier to create separate orders
-        $groupedBySupplier = $lowStockInventory->groupBy(fn ($inv) => $inv->item->supplier_id);
+        return back()->with('toast', [
+            'type' => match (true) {
+                $incomplete !== [] || $blocked !== [] => 'warning',
+                $orders > 0 => 'success',
+                default => 'info',
+            },
+            'title' => 'Reposição de existências',
+            'message' => $message,
+        ]);
+    }
 
-        DB::transaction(function () use ($groupedBySupplier, $labId) {
-            foreach ($groupedBySupplier as $supplierId => $items) {
-                // Create the Order Header
-                $order = InventoryOrder::create([
-                    'lab_id' => $labId,
-                    'date' => now(),
-                    'user_id' => auth()->id(),
-                    'supplier_id' => $supplierId,
-                    'status' => 'DRAFT',
-                    // 'reference' => 'AUTO-' . now()->format('YmdHis'),
-                    'obs' => 'Automated restock suggestion based on analytics.',
-                    'order_year' => now()->year,
-                ]);
+    /** @param list<string> $names */
+    private function nameList(array $names): string
+    {
+        $more = count($names) - 5;
 
-                foreach ($items as $inv) {
-                    // Calculation logic: Order enough to reach 3x min_level
-                    $suggestedQty = ($inv->min_stock_level * 3) - $inv->qty_available;
-
-                    InventoryOrderDetail::create([
-                        'order_id' => $order->id,
-                        'item_id' => $inv->item_id,
-                        'warehouse_id' => $inv->warehouse_id,
-                        'qty' => max($suggestedQty, 1),
-                        'status' => 'PENDING',
-                        'expected_date' => now()->addDays(7), // Default lead time
-                    ]);
-                }
-            }
-        });
-
-        return back()->with('success', 'Rascunhos de aquisição criados com sucesso.');
+        return implode(', ', array_slice($names, 0, 5)).($more > 0 ? " e mais {$more}" : '');
     }
 
     private function getSupplierPerformanceData()
