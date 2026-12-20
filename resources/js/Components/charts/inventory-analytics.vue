@@ -239,7 +239,7 @@
               <DialogPanel class="ds-modal-panel w-full max-w-lg overflow-hidden text-left transition-all">
                 <div class="grid gap-2 px-5 py-5 sm:px-6">
                   <DialogTitle class="pl-d3">Criar rascunho de reposição?</DialogTitle>
-                  <p class="text-sm leading-6 text-[var(--pl-muted)]">Será criado um rascunho para os itens actualmente sem existências. A ordem continuará sujeita a revisão e aprovação.</p>
+                  <p class="text-sm leading-6 text-[var(--pl-muted)]">Será criado um pedido pendente por fornecedor, com os artigos que estão no nível mínimo ou abaixo dele. Os que já têm um pedido em aberto não se repetem. Cada pedido continua sujeito a revisão e aprovação.</p>
                 </div>
                 <div class="flex flex-col-reverse gap-3 border-t border-[var(--pl-line)] px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
                   <button type="button" class="ds-button ds-button-quiet" :disabled="creatingDrafts" @click="restockDialogOpen = false">Cancelar</button>

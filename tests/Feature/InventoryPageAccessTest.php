@@ -89,7 +89,7 @@ class InventoryPageAccessTest extends TestCase
 
         // Nothing is low here, so the one who may order is told so.
         $this->actingAs($this->member(['view_inventory', 'add_iorders']));
-        $this->post(route('vap-inventory.analytics.restock'))->assertRedirect()->assertSessionHas('error');
+        $this->post(route('vap-inventory.analytics.restock'))->assertRedirect()->assertSessionHas('toast.type', 'info');
     }
 
     #[DataProvider('inventoryReaders')]
