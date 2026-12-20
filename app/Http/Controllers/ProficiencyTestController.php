@@ -9,11 +9,14 @@ use App\Models\ISOActivityLog;
 use App\Models\ProficiencyTest;
 use App\Services\LaboratoryWorkflowMutationAccess;
 use App\Services\SampleLaboratoryAccess;
+use App\Support\ProficiencyPerformance;
 use App\Support\ProficiencyTestNotifier;
+use App\Support\RelatedNonConformities;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,6 +29,7 @@ class ProficiencyTestController extends Controller
         private readonly ProficiencyTestNotifier $notifier,
         private readonly LaboratoryWorkflowMutationAccess $access,
         private readonly SampleLaboratoryAccess $laboratoryAccess,
+        private readonly ProficiencyPerformance $performance,
     ) {}
 
     private function can(string $permission): bool
@@ -63,12 +67,12 @@ class ProficiencyTestController extends Controller
             ->select('status', 'outcome', 'role', 'scheme_type')
             ->selectRaw('count(*) as aggregate')
             ->selectRaw("sum(case when outcome in ('questionable', 'unsatisfactory')
-                or (status <> 'closed' and ".ProficiencyTest::DEADLINE_SQL.' < ?) then 1 else 0 end) as attention',
+                and status <> 'closed' or status in ('planned', 'in_progress') and ".ProficiencyTest::DEADLINE_SQL.' < ? then 1 else 0 end) as attention',
                 [today()->addDays(ProficiencyTest::REMINDER_DAYS + 1)])
             ->groupBy('status', 'outcome', 'role', 'scheme_type')->get();
 
         $labels = [
-            'status' => ['planned' => 'Planeado', 'in_progress' => 'Em curso', 'completed' => 'Concluído', 'reviewed' => 'Revisto', 'closed' => 'Fechado'],
+            'status' => ProficiencyTest::STAGES,
             'outcome' => ['pending' => 'Pendente', 'satisfactory' => 'Satisfatório', 'questionable' => 'Questionável', 'unsatisfactory' => 'Insatisfatório'],
             'role' => ['participant' => 'Participante', 'organizer' => 'Organizador'],
         ];
@@ -82,8 +86,10 @@ class ProficiencyTestController extends Controller
 
         return Inertia::render('ProficiencyTest/Index', [
             'record' => ProficiencyTestResource::collection(
-                $rounds->latest()->orderByDesc('id')->paginate(10, total: $totals->sum('aggregate'))->withQueryString()
+                (clone $rounds)->latest()->orderByDesc('id')->paginate(10, total: $totals->sum('aggregate'))->withQueryString()
             ),
+            'board' => $this->performance->board($rounds),
+            'performance' => $this->performance->byParameter($this->laboratoryAccess->activeLabId()),
             'editor' => $editor,
             'query' => $filters + ['filter' => null],
             'statusOptions' => array_keys($labels['status']),
@@ -122,7 +128,7 @@ class ProficiencyTestController extends Controller
         $test = $this->save($request, null, 'created');
         $this->notifier->notifyCreated($test);
 
-        return redirect()->back()->with([
+        return to_route('proficiency_tests.show', $test)->with([
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
                 'message' => trans('gestlab.toasts.record_successfully_created'),
@@ -133,7 +139,7 @@ class ProficiencyTestController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(ProficiencyTest $test): Response
+    public function show(ProficiencyTest $test, RelatedNonConformities $related): Response
     {
         abort_if(! $this->can('view_proficiency_tests'), 403, '');
         $this->assertOwnsTest($test);
@@ -141,6 +147,10 @@ class ProficiencyTestController extends Controller
         return Inertia::render('ProficiencyTest/Show', [
             'test' => ProficiencyTestResource::make($test)->resolve(),
             'charts' => $this->testCharts($test),
+            'trend' => $this->performance->byParameter($test->lab_id, array_column($test->ownResults(), 'name')),
+            'laboratory' => $test->lab?->name,
+            'history' => $test->recentHistory(),
+            'nonConformities' => $related->mentioning($test->lab_id, $test->round_reference),
             'canEdit' => $this->can('edit_proficiency_tests'),
         ]);
     }
@@ -182,6 +192,34 @@ class ProficiencyTestController extends Controller
         ]);
     }
 
+    /** Moves the round to the stage asked for. */
+    public function advance(Request $request, ProficiencyTest $test): RedirectResponse
+    {
+        abort_unless($this->can('edit_proficiency_tests'), 403);
+        $this->assertOwnsTest($test);
+        $validated = $request->validate([
+            'status' => ['required', Rule::in(array_keys(ProficiencyTest::STAGES))],
+            'revision' => ['required', 'string', 'size:64'],
+        ], [], ['status' => 'etapa', 'revision' => 'versão da ronda']);
+        $before = $test->only(['status', 'outcome']);
+
+        $test = $this->change($request->user()->id, $test, $validated['revision'], 'edit_proficiency_tests', 'advanced', function (ProficiencyTest $round) use ($validated): void {
+            $missing = match (true) {
+                ! in_array($validated['status'], ['reviewed', 'closed'], true) => null,
+                in_array($round->outcome, [null, 'pending'], true) => ['outcome' => 'Indique o resultado global antes de dar a ronda como avaliada.'],
+                $round->closesWithoutAction($validated['status']) => ['corrective_actions' => ProficiencyTest::ACTION_NEEDED],
+                default => null,
+            };
+            if ($missing !== null) {
+                throw ValidationException::withMessages($missing);
+            }
+            $round->fill(['status' => $validated['status'], 'closed_at' => $validated['status'] === 'closed' ? ($round->closed_at ?? now()) : null]);
+        });
+        $this->notifier->notifyUpdated($test, $before);
+
+        return back()->with('toast', ['title' => ProficiencyTest::STAGES[$test->status], 'message' => "A ronda {$test->round_reference} mudou de etapa."]);
+    }
+
     public function downloadResultsTemplate(ProficiencyTest $test): BinaryFileResponse
     {
         abort_if(! $this->can('view_proficiency_tests'), 403, '');
@@ -208,19 +246,27 @@ class ProficiencyTestController extends Controller
 
     private function save(ProficiencyTestRequest $request, ?ProficiencyTest $test, string $event): ProficiencyTest
     {
-        $labId = $this->laboratoryAccess->activeLabId();
-        $userId = $request->user()->id;
         $permission = $test ? 'edit_proficiency_tests' : 'add_proficiency_tests';
 
-        return DB::transaction(function () use ($request, $test, $labId, $userId, $permission, $event): ProficiencyTest {
+        return $this->change($request->user()->id, $test, $request->validated('revision'), $permission, $event,
+            fn (ProficiencyTest $record) => $record->fill($request->safe()->except(['lab_id', 'revision'])));
+    }
+
+    /** @param callable(ProficiencyTest): mixed $apply */
+    private function change(int $userId, ?ProficiencyTest $test, ?string $revision, string $permission, string $event, callable $apply): ProficiencyTest
+    {
+        $labId = $this->laboratoryAccess->activeLabId();
+
+        return DB::transaction(function () use ($userId, $test, $revision, $labId, $permission, $event, $apply): ProficiencyTest {
             $actor = $this->access->operator($userId, $labId, $permission);
             $record = $test ? $this->labTests()->lockForUpdate()->findOrFail($test->id) : new ProficiencyTest(['lab_id' => $labId]);
-            if ($test && ($request->validated('revision') ?? $test->revision()) !== $record->revision()) {
+            if ($test && ($revision ?? $test->revision()) !== $record->revision()) {
                 throw ValidationException::withMessages(['revision' => 'A ronda foi alterada entretanto. Reabra a versão actual antes de continuar.']);
             }
 
             $before = $record->getRawOriginal();
-            $record->fill($request->safe()->except(['lab_id', 'revision']));
+            $apply($record);
+            $record->fillScores();
             $record->performance_summary = $record->calculatePerformanceSummary();
             abort_unless($record->save(), 409);
             $record->refresh();
@@ -229,6 +275,7 @@ class ProficiencyTestController extends Controller
                 'updated' => 'Actualizou a ronda de proficiência.',
                 'results' => 'Actualizou os resultados da ronda de proficiência.',
                 'imported' => 'Importou os resultados da ronda de proficiência.',
+                'advanced' => 'Passou a ronda de proficiência a «'.ProficiencyTest::STAGES[$record->status].'».',
             };
             ISOActivityLog::recordQualityChange($record, $actor, $event, $description, $before);
             $this->access->operator($userId, $labId, $permission);

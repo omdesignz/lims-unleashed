@@ -76,6 +76,7 @@ class ValidateQualityCertificate
                     'validated_at' => now(),
                     'validated_on_behalf_of' => $absent !== null,
                     'validated_on_behalf_of_id' => $absent?->id,
+                    'verification_code' => $certificate->verification_code ?? Str::lower(Str::random(32)),
                 ])->save()) {
                     throw new LogicException('Certificate release evidence was not persisted.');
                 }

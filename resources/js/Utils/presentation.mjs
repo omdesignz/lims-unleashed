@@ -66,6 +66,24 @@ export function formatDate(value, includeTime = false) {
   return (includeTime ? time : day).format(instant)
 }
 
+const elapsed = new Intl.RelativeTimeFormat('pt', { numeric: 'always', style: 'short' })
+// Only days have names that read well inside a sentence: "ontem", "amanhã".
+const named = new Intl.RelativeTimeFormat('pt', { numeric: 'auto', style: 'short' })
+
+/** "há 2 h", "há 3 dias", "amanhã": how far a moment is from now, in the largest whole unit. */
+export function timeFromNow(value, now = new Date()) {
+  const instant = laboratoryInstant(value)
+  if (!instant) return 'Sem data'
+  const seconds = (instant - now) / 1000
+  if (Math.abs(seconds) < 60) return 'agora'
+  for (const [unit, size] of [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]) {
+    if (Math.abs(seconds) >= size) return (unit === 'day' ? named : elapsed).format(Math.trunc(seconds / size), unit).replace(/\.(?=\s|$)/g, '')
+  }
+}
+
+/** "3 dias", "1 dia": a count with its noun. */
+export const counted = (count, singular, plural = `${singular}s`) => `${formatQuantity(count)} ${Number(count) === 1 ? singular : plural}`
+
 export function formatCurrency(value) {
   if (value == null || value === '') return '—'
   const amount = typeof value === 'string' && value.startsWith('AOA ') ? value.slice(4).replaceAll(',', '') : value

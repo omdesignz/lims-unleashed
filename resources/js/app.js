@@ -17,7 +17,8 @@ import { i18nVue } from "laravel-vue-i18n";
 const appName =
   window.document.getElementsByTagName("title")[0]?.innerText || "Espaço laboratorial";
 
-const pages = import.meta.glob("./Pages/**/*.vue");
+// Only what a controller can render: the pieces of a page travel with the page that uses them.
+const pages = import.meta.glob(["./Pages/**/*.vue", "!./Pages/**/{partials,Partials}/**"]);
 
 createInertiaApp({
   title: (title) => `${title} - ${appName}`,

@@ -1,4 +1,4 @@
-import { Boxes, Briefcase, FileBadge, FlaskConical, House, Microscope, Settings2, ShieldCheck } from '@lucide/vue'
+import { Boxes, Briefcase, FileBadge, FlaskConical, Gauge, House, Microscope, Settings2, ShieldCheck } from '@lucide/vue'
 
 /**
  * A glyph and a short name for each area. The phone bar is too narrow for the full
@@ -10,6 +10,7 @@ export const areaGlyphs = {
     samples: { icon: FlaskConical, short: 'Amostras' },
     analysis: { icon: Microscope, short: 'Análise' },
     certificates: { icon: FileBadge, short: 'Certif.' },
+    calibration: { icon: Gauge, short: 'Calibração' },
     commercial: { icon: Briefcase, short: 'Comercial' },
     inventory: { icon: Boxes, short: 'Inventário' },
     quality: { icon: ShieldCheck, short: 'Qualidade' },
@@ -88,7 +89,7 @@ const areaDefinitions = [
     {
         key: 'home', label: 'Início',
         groups: [
-            { label: 'O meu dia', paths: ['/dashboard', '/analytics', '/notifications', '/lab-networks', '/primeiros-passos'] },
+            { label: 'O meu dia', paths: ['/dashboard', '/laboratory-reports', '/analytics', '/notifications', '/lab-networks', '/primeiros-passos'] },
             { label: 'Conta', paths: ['/security', '/notification-preferences', '/users/help'] },
         ],
         otherPaths: ['/messages', '/metrics', '/boards'],
@@ -122,6 +123,14 @@ const areaDefinitions = [
         ],
     },
     {
+        key: 'calibration', label: 'Calibração',
+        groups: [
+            { label: 'Serviço', paths: ['/calibration/jobs', '/calibration/instruments'] },
+            { label: 'Recursos', paths: ['/calibration/standards', '/calibration/procedures'] },
+        ],
+        otherPaths: ['/calibration'],
+    },
+    {
         key: 'commercial', label: 'Comercial',
         groups: [
             { label: 'Clientes', paths: ['/customers', '/warehouses', '/customerrequests'] },
@@ -132,7 +141,6 @@ const areaDefinitions = [
             '/taxexemptions', '/customers/tax-identification', '/products', '/phytosanitary-products', '/paid-services',
             '/customercategories', '/contactcategories', '/customerrequestcategories', '/faqs', '/faqcategories',
             '/faqanswers', '/countries', '/transportcategories', '/vehicles', '/ratings',
-            '/complaints',
         ],
     },
     {
@@ -151,18 +159,19 @@ const areaDefinitions = [
     {
         key: 'quality', label: 'Qualidade',
         groups: [
-            { label: 'Sistema', paths: ['/qms', '/occurrences', '/vap-non-conformities', '/supplier-assessments'] },
-            { label: 'Controlo', paths: ['/control-charts', '/proficiency-tests', '/responsibility-matrix', '/uncertainty-sources'] },
+            { label: 'Sistema', paths: ['/qms', '/file-manager', '/internal-audits', '/risks', '/quality-objectives', '/management-reviews'] },
+            { label: 'Melhoria', paths: ['/occurrences', '/vap-non-conformities', '/complaints', '/supplier-assessments'] },
+            { label: 'Competência técnica', paths: ['/competence-matrix', '/responsibility-matrix', '/method-validations', '/uncertainty-sources', '/control-charts', '/proficiency-tests'] },
         ],
         otherPaths: [
-            '/occurrencecategories', '/occurrenceorigins', '/occurrencestatuses', '/management-reviews',
+            '/occurrencecategories', '/occurrenceorigins', '/occurrencestatuses', '/uncertainty-budgets',
         ],
     },
     {
         key: 'admin', label: 'Admin',
         groups: [
             { label: 'Organização', paths: ['/vap-labs/labs', '/users', '/departments', '/roles', '/permissions'] },
-            { label: 'Sistema', paths: ['/general-settings', '/file-manager', '/exports', '/system-activity', '/system-backups/backups'] },
+            { label: 'Sistema', paths: ['/general-settings', '/agents', '/exports', '/system-activity', '/system-backups/backups'] },
         ],
     },
 ]
@@ -179,6 +188,7 @@ export function canonicalNavigationPath(url) {
     if (path.startsWith('/lab-networks/')) return '/lab-networks'
     return path
         .replace(/^\/maintenance-tasks(?=\/|$)/, '/maintenance/tasks')
+        .replace(/^\/uncertainty-budgets(?=\/|$)/, '/uncertainty-sources')
         .replace(/^\/(proposals|proposalcomplianceagreements)(?=\/|$)/, '/vap-proposals')
         .replace(/^\/proposaltemplates(?=\/|$)/, '/vap-proposals/templates')
         .replace(/^\/i(orders|transfers)(?=\/|$)/, '/vap-inventory/$1')

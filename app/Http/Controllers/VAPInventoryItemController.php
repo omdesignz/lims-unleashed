@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\AdjustInventoryItemStock;
 use App\Actions\ConsumeInventoryReagent;
 use App\Actions\CreateInventoryItem;
+use App\Actions\RecordEquipmentCalibration;
 use App\Actions\ReverseInventoryReagentConsumption;
 use App\Actions\SetInventoryDocumentArchived;
 use App\Actions\SetInventoryItemsArchived;
@@ -15,6 +16,7 @@ use App\Http\Requests\AdjustInventoryItemStockRequest;
 use App\Http\Requests\ConsumeInventoryReagentRequest;
 use App\Http\Requests\CreateInventoryItemRequest;
 use App\Http\Requests\InventoryCatalogueExportRequest;
+use App\Http\Requests\InventoryCatalogueIndexRequest;
 use App\Http\Requests\InventoryCatalogueLookupRequest;
 use App\Http\Requests\InventoryCatalogueReportRequest;
 use App\Http\Requests\InventoryOperationalReportRequest;
@@ -35,12 +37,14 @@ use App\Models\InventoryItemType;
 use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryUnit;
 use App\Models\ItemStatus;
+use App\Models\MaintenanceTask;
 use App\Models\PackagingCategory;
 use App\Models\ReagentConsumption;
 use App\Models\User;
 use App\Services\InventoryCatalogueAccess;
 use App\Services\InventoryCatalogueLookup;
 use App\Services\InventoryCatalogueRead;
+use App\Services\InventoryForecast;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\DuplicateSubmissionGuard;
 use Carbon\Carbon;
@@ -89,71 +93,71 @@ class VAPInventoryItemController extends Controller
         return response()->json(InventoryCatalogueOptionResource::collection($items)->resolve($request));
     }
 
-    public function index(Request $request): InertiaResponse
+    public function index(InventoryCatalogueIndexRequest $request, InventoryForecast $forecast): InertiaResponse
     {
-        $request->validate(['inventory_type' => ['nullable', Rule::enum(InventoryCategoryType::class)],
-            'archive_state' => ['nullable', Rule::in(['active', 'archived'])]]);
-        $selectedType = $request->filled('inventory_type') ? $this->catalogueAccess->type($request->input('inventory_type')) : null;
+        $filters = $request->validated();
+        $selectedType = filled($filters['inventory_type'] ?? null) ? $this->catalogueAccess->type($filters['inventory_type']) : null;
         $labId = $this->laboratoryAccess->activeLabId();
-        abort_unless($this->catalogueAccess->any($request->user(), 'view'), 403);
-        $query = $this->readableItems($labId)->with(['category' => fn ($category) => $category->withTrashed(), 'unit', 'type', 'supplier', 'status'])
-            ->when($request->input('archive_state') === 'archived', fn (Builder $query): Builder => $query->onlyTrashed())
-            ->when($request->input('inventory_type'), fn (Builder $query, string $type): Builder => $query
-                ->whereHas('category', fn (Builder $category): Builder => $category->withTrashed()->where('inventory_type', $type)))
-            ->withSum(['inventory' => fn ($query) => $query->whereHas('warehouse', fn ($warehouse) => $warehouse->where('lab_id', $labId))], 'qty_available')
-            ->when($request->search, function ($query, $search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%")
-                        ->orWhere('code', 'like', "%{$search}%")
-                        ->orWhere('internal_code', 'like', "%{$search}%")
-                        ->orWhere('barcode', 'like', "%{$search}%")
-                        ->orWhere('serial_number', 'like', "%{$search}%")
-                        ->orWhere('model', 'like', "%{$search}%")
-                        ->orWhere('brand', 'like', "%{$search}%");
+        $attention = $filters['attention'] ?? null;
+        $archived = ($filters['archive_state'] ?? null) === 'archived';
+        $localStock = fn ($query) => $query->whereHas('warehouse', fn ($warehouse) => $warehouse->where('lab_id', $labId));
+
+        $items = $this->readableItems($labId)
+            ->with([
+                'category' => fn ($category) => $category->withTrashed(), 'unit', 'type', 'supplier', 'status',
+                'inventory' => fn ($query) => $localStock($query)->with(['warehouse:id,name', 'batches' => fn ($batches) => $batches->where('qty_remaining', '>', 0)]),
+            ])
+            ->when($archived, fn (Builder $query): Builder => $query->onlyTrashed())
+            ->when($selectedType, fn (Builder $query): Builder => $query
+                ->whereHas('category', fn (Builder $category): Builder => $category->withTrashed()->where('inventory_type', $selectedType->value)))
+            ->when($attention, fn (Builder $query, string $kind): Builder => $this->catalogueRead->needing($query, $labId, $kind))
+            ->withSum(['inventory' => $localStock], 'qty_available')
+            ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
+                $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($search)).'%';
+                $query->where(function (Builder $query) use ($pattern): void {
+                    foreach (['name', 'code', 'internal_code', 'barcode', 'serial_number', 'model', 'brand', 'lot'] as $column) {
+                        $query->orWhereLike($column, $pattern);
+                    }
                 });
             })
-            ->when($request->category_id, function ($query, $categoryId) {
-                $query->where('category_id', $categoryId);
-            })
-            ->when($request->type_id, function ($query, $typeId) {
-                $query->where('type_id', $typeId);
-            })
-            ->when($request->status_id, function ($query, $statusId) {
-                $query->where('status_id', $statusId);
-            })
-            ->when($request->supplier_id, function ($query, $supplierId) {
-                $query->where('supplier_id', $supplierId);
-            })
-            ->orderBy($request->sort_by ?? 'created_at', $request->sort_direction ?? 'desc');
+            ->when($filters['warehouse_id'] ?? null, fn (Builder $query, $warehouse): Builder => $query
+                ->whereHas('inventory', fn ($stock) => $localStock($stock)->where('warehouse_id', $warehouse)));
+        foreach (['category_id', 'type_id', 'status_id', 'supplier_id'] as $column) {
+            $items->when($filters[$column] ?? null, fn (Builder $query, $value): Builder => $query->where($column, $value));
+        }
+        // Each queue opens on what is due first; the full catalogue reads alphabetically.
+        $sort = $filters['sort_by'] ?? match ($attention) {
+            'expiring', 'expired' => 'reagent_expiry_date',
+            'calibration' => 'next_calibration_date',
+            default => 'name',
+        };
+        $items = $items->orderBy($sort, $filters['sort_direction'] ?? 'asc')->orderBy('id')->paginate($filters['per_page'] ?? 20)->withQueryString();
+        $dailyUse = $forecast->dailyUse($labId, $items->pluck('id')->all());
+        $mayActOnStock = ! $request->session()->has('impersonate');
 
         return Inertia::render('VAPInventory/Items/Index', [
-            'items' => $query->paginate($request->per_page ?? 20)->withQueryString()
-                ->through(fn (InventoryItem $item): array => (new InventoryCatalogueItemResource($item))->resolve($request)),
-            'canCreate' => ! $request->session()->has('impersonate') && ($selectedType
+            'items' => $items->through(fn (InventoryItem $item): array => (new InventoryCatalogueItemResource($item))->resolve($request) + [
+                'days_left' => $forecast->daysLeft((float) $item->inventory_sum_qty_available, $dailyUse[$item->id] ?? null),
+            ]),
+            'canCreate' => $mayActOnStock && ($selectedType
                 ? $request->user()->can($this->catalogueAccess->permission('add', $selectedType)) : $this->catalogueAccess->any($request->user(), 'add')),
             'canExport' => $selectedType ? $request->user()->can($this->catalogueAccess->permission('export', $selectedType)) : $this->catalogueAccess->any($request->user(), 'export'),
-            'filters' => $request->only(['search', 'inventory_type', 'archive_state', 'category_id', 'type_id', 'status_id', 'supplier_id', 'sort_by', 'sort_direction']),
+            'canAdjust' => $mayActOnStock && $request->user()->can('edit_inventory'),
+            'filters' => $request->only(['search', 'inventory_type', 'attention', 'archive_state', 'category_id', 'type_id', 'status_id', 'supplier_id', 'warehouse_id', 'sort_by', 'sort_direction']),
             'categories' => $this->catalogueAccess->categories($request->user(), 'view')->get(),
             'types' => InventoryItemType::active()->get(),
             'statuses' => ItemStatus::active()->get(),
             'suppliers' => InventoryItemSupplier::active()->get(),
             'units' => InventoryUnit::active()->get(),
+            'warehouses' => InventoryItemWarehouse::query()->where('lab_id', $labId)->active()->orderBy('name')->get(['id', 'name']),
             'stats' => [
                 'total_items' => $this->readableItems($labId)->count(),
                 'equipment_count' => $this->readableItems($labId)->equipment()->count(),
-                'reagents_count' => $this->readableItems($labId)->reagents()->count(),
-                'consumables_count' => $this->readableItems($labId)->consumables()->count(),
-                'items_needing_calibration' => $this->readableItems($labId)->whereNotNull('next_calibration_date')
-                    ->where('next_calibration_date', '<', now()->addDays(30))
-                    ->count(),
-                'items_on_metrology_hold' => $this->readableItems($labId)
-                    ->get()
-                    ->where('metrology_status', 'hold')
-                    ->count(),
-                'expired_reagents' => $this->readableItems($labId)->reagents()
-                    ->whereNotNull('reagent_expiry_date')
-                    ->where('reagent_expiry_date', '<', now())
-                    ->count(),
+                'material_count' => $this->readableItems($labId)->whereHas('category', fn (Builder $category): Builder => $category->withTrashed()
+                    ->where('inventory_type', InventoryCategoryType::MATERIAL->value))->count(),
+                'attention' => collect(InventoryCatalogueRead::ATTENTION)->mapWithKeys(fn (string $kind): array => [$kind => $this->catalogueRead
+                    ->needing($this->readableItems($labId)->when($selectedType, fn (Builder $query): Builder => $query
+                        ->whereHas('category', fn (Builder $category): Builder => $category->withTrashed()->where('inventory_type', $selectedType->value))), $labId, $kind)->count()]),
             ],
         ]);
     }
@@ -192,7 +196,7 @@ class VAPInventoryItemController extends Controller
             ->with('success', 'Item de inventário criado com sucesso.');
     }
 
-    public function show(InventoryItem $item): InertiaResponse
+    public function show(InventoryItem $item, InventoryForecast $forecast, RecordEquipmentCalibration $calibration): InertiaResponse
     {
         $labId = $this->laboratoryAccess->activeLabId();
         abort_unless((int) $item->lab_id === $labId, 404);
@@ -205,6 +209,7 @@ class VAPInventoryItemController extends Controller
             'status',
             'inventory' => fn ($query) => $query->whereHas('warehouse', fn ($warehouse) => $warehouse->where('lab_id', $labId)),
             'inventory.warehouse.location',
+            'inventory.batches' => fn ($batches) => $batches->where('qty_remaining', '>', 0)->orderByRaw('expiry_date ASC NULLS LAST')->orderBy('id'),
             'transactions' => function ($query) use ($labId) {
                 $query->whereHas('warehouse', fn ($warehouse) => $warehouse->where('lab_id', $labId))->latest()->limit(50);
             },
@@ -238,8 +243,43 @@ class VAPInventoryItemController extends Controller
             return (float) $inventory->qty_available <= (float) ($inventory->reorder_point ?? 0);
         })->count();
 
+        $dailyUse = $forecast->dailyUse($labId, [$item->id])[$item->id] ?? null;
+        $totalStock = (float) $item->inventory->sum('qty_available');
+        $mayWrite = ! request()->session()->has('impersonate');
+        $isEquipment = $this->catalogueAccess->itemType($item) === InventoryCategoryType::EQUIPMENT;
+
         return Inertia::render('VAPInventory/Items/Show', [
             'item' => $item,
+            // A transfer may go to a warehouse where the item has no stock yet.
+            'warehouses' => InventoryItemWarehouse::query()->where('lab_id', $labId)->active()->orderBy('name')->get(['id', 'name']),
+            'calibration' => $isEquipment ? [
+                'can_record' => RecordEquipmentCalibration::allowed(request()),
+                'kinds' => $calibration->kinds($labId),
+                'suppliers' => InventoryItemSupplier::query()->orderBy('name')->get(['id', 'name']),
+                'history' => request()->user()->can('view_maintenance_tasks')
+                    ? $item->maintenance_tasks()->whereHas('category', fn ($category) => $category->withTrashed()->whereIn('code', RecordEquipmentCalibration::CATEGORIES))
+                        ->with('supplier:id,name')->where('is_executed', true)->orderByDesc('previous_date')->orderByDesc('id')->limit(10)->get()
+                        ->map(fn (MaintenanceTask $task): array => [
+                            'id' => $task->id,
+                            'number' => $task->maintenance_task_no,
+                            'date' => $task->previous_date?->toDateString(),
+                            'status' => $task->calibration_status,
+                            'certificate' => $task->calibration_certificate_no,
+                            'result' => $task->result,
+                            'supplier' => $task->supplier?->name,
+                        ])
+                    : [],
+            ] : null,
+            'forecast' => [
+                'daily_use' => $dailyUse,
+                'days_left' => $forecast->daysLeft($totalStock, $dailyUse),
+                'window_days' => InventoryForecast::WINDOW_DAYS,
+                'suggested_order' => $item->inventory->sum(fn (Inventory $stock): float => (float) $forecast->suggestedOrder(
+                    (float) $stock->qty_available, (float) $stock->reorder_point, (float) $item->reorder_qty)) ?: null,
+                'history' => $forecast->balanceHistory($labId, $item),
+            ],
+            'canAdjust' => $mayWrite && request()->user()->can('edit_inventory'),
+            'canReport' => $mayWrite && request()->user()->can('add_occurrences'),
             'canEdit' => ! request()->session()->has('impersonate') && request()->user()->can(
                 $this->catalogueAccess->permission('edit', $this->catalogueAccess->itemType($item))),
             'inventory' => $item->inventory,
@@ -369,7 +409,7 @@ class VAPInventoryItemController extends Controller
         return redirect()->to($isCatalogue && ! preg_match('/[\x00-\x20\x7f]/', $referer) ? $referer : $index);
     }
 
-    public function adjustStock(AdjustInventoryItemStockRequest $request, InventoryItem $item, DuplicateSubmissionGuard $duplicateSubmissionGuard, AdjustInventoryItemStock $adjustStock)
+    public function adjustStock(AdjustInventoryItemStockRequest $request, InventoryItem $item, DuplicateSubmissionGuard $duplicateSubmissionGuard, AdjustInventoryItemStock $adjustStock): JsonResponse|RedirectResponse
     {
         $labId = $this->laboratoryAccess->activeLabId();
         $validated = $request->validated();
@@ -377,13 +417,16 @@ class VAPInventoryItemController extends Controller
         if (! $duplicateSubmissionGuard->acquireFromRequest($request, 'vap-inventory-adjust-stock', array_merge($validated, [
             'item_id' => $item->id,
         ]), 30)) {
-            return response()->json([
-                'error' => 'Um pedido idêntico de ajuste de existências já está a ser processado.',
-            ], 429);
+            $message = 'Um pedido idêntico de ajuste de existências já está a ser processado.';
+
+            return $request->expectsJson() ? response()->json(['error' => $message], 429) : back()->withErrors(['quantity' => $message]);
         }
 
         try {
             $result = $adjustStock->execute($labId, $request->user(), $item, $validated);
+            if (! $request->expectsJson()) {
+                return back()->with('success', "Existências de {$item->name} ajustadas.");
+            }
 
             return response()->json([
                 'success' => true,
@@ -391,7 +434,7 @@ class VAPInventoryItemController extends Controller
                 ...$result,
             ]);
         } catch (ValidationException $exception) {
-            return response()->json(['errors' => $exception->errors()], 422);
+            return $request->expectsJson() ? response()->json(['errors' => $exception->errors()], 422) : back()->withErrors($exception->errors());
         }
     }
 
@@ -885,7 +928,7 @@ class VAPInventoryItemController extends Controller
         }
     }
 
-    public function consume(ConsumeInventoryReagentRequest $request, InventoryItem $item, DuplicateSubmissionGuard $duplicateSubmissionGuard, ConsumeInventoryReagent $consumeReagent)
+    public function consume(ConsumeInventoryReagentRequest $request, InventoryItem $item, DuplicateSubmissionGuard $duplicateSubmissionGuard, ConsumeInventoryReagent $consumeReagent): JsonResponse|RedirectResponse
     {
         $labId = $this->laboratoryAccess->activeLabId();
         abort_unless((int) $item->lab_id === $labId, 404);
@@ -894,13 +937,16 @@ class VAPInventoryItemController extends Controller
         if (! $duplicateSubmissionGuard->acquireFromRequest($request, 'vap-inventory-consume', array_merge($validated, [
             'item_id' => $item->id,
         ]), 30)) {
-            return response()->json([
-                'error' => 'Um consumo idêntico deste reagente já está a ser processado.',
-            ], 429);
+            $message = 'Um consumo idêntico deste reagente já está a ser processado.';
+
+            return $request->expectsJson() ? response()->json(['error' => $message], 429) : back()->withErrors(['quantity_used' => $message]);
         }
 
         try {
             $result = $consumeReagent->execute($labId, $request->user(), $item, $validated);
+            if (! $request->expectsJson()) {
+                return back()->with('success', "Consumo de {$item->name} registado.");
+            }
 
             return response()->json([
                 'success' => true,
@@ -909,7 +955,7 @@ class VAPInventoryItemController extends Controller
                 'new_quantity' => $result['new_quantity'],
             ]);
         } catch (ValidationException $exception) {
-            return response()->json(['errors' => $exception->errors()], 422);
+            return $request->expectsJson() ? response()->json(['errors' => $exception->errors()], 422) : back()->withErrors($exception->errors());
         }
     }
 

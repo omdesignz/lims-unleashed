@@ -52,27 +52,27 @@
                   <th scope="col" class="text-right">Pedido</th>
                   <th scope="col" class="text-right">Recebido</th>
                   <th scope="col">Armazém</th>
-                  <th scope="col" class="text-right">Prevista</th>
                   <th scope="col" class="text-right">Valor</th>
-                  <th scope="col">Estado</th>
                   <th scope="col"><span class="sr-only">Acções</span></th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="item in orderItems" :key="item.id">
-                  <td>
-                    <span class="block max-w-72 truncate font-medium">{{ item.item?.name || 'Item sem nome' }}</span>
-                    <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ item.item?.internal_code || item.item?.code || '—' }}</span>
+                  <td class="whitespace-normal">
+                    <span class="block font-medium">{{ item.item?.name || 'Item sem nome' }}</span>
+                    <span class="pl-num block text-xs text-[var(--pl-muted)] [overflow-wrap:anywhere]">{{ item.item?.internal_code || item.item?.code || '—' }}</span>
+                    <StatusChip class="mt-1.5" :tone="itemStatusTone(item.status)">{{ formatItemStatus(item.status) }}</StatusChip>
                   </td>
-                  <td class="pl-num text-right">{{ formatQuantity(item.qty) }} {{ item.item?.unit?.code }}</td>
-                  <td class="pl-num text-right">
+                  <td class="pl-num whitespace-nowrap text-right">{{ formatQuantity(item.qty) }} {{ item.item?.unit?.code }}</td>
+                  <td class="pl-num whitespace-nowrap text-right">
                     {{ formatQuantity(item.received_qty || 0) }} {{ item.item?.unit?.code }}
                     <span v-if="item.actual_date" class="block text-xs text-[var(--pl-muted)]">{{ formatDate(item.actual_date) }}</span>
                   </td>
-                  <td>{{ item.warehouse?.name || '—' }}</td>
-                  <td class="pl-num text-right">{{ formatDate(item.expected_date) }}</td>
-                  <td class="pl-num text-right">{{ formatCurrency(item.total_price || ((item.unit_price || 0) * (item.qty || 0))) }}</td>
-                  <td><StatusChip :tone="itemStatusTone(item.status)">{{ formatItemStatus(item.status) }}</StatusChip></td>
+                  <td>
+                    {{ item.warehouse?.name || '—' }}
+                    <span v-if="item.expected_date" class="pl-num block text-xs text-[var(--pl-muted)]">previsto {{ formatDate(item.expected_date) }}</span>
+                  </td>
+                  <td class="pl-num whitespace-nowrap text-right">{{ formatCurrency(item.total_price || ((item.unit_price || 0) * (item.qty || 0))) }}</td>
                   <td class="text-right">
                     <button v-if="canReceiveItem(item)" type="button" class="ds-table-action" :aria-label="`Receber ${item.item?.name || 'linha'}`" @click="receiveItem(item)">Receber</button>
                   </td>

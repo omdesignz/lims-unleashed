@@ -3,7 +3,7 @@ import { laboratoryDate } from '@/Utils/presentation.mjs'
 import OccurrenceForm from "@/Pages/Occurrences/OccurrenceForm.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import Layout from "@/Shared/Layouts/Layout.vue";
-import { useForm } from "@inertiajs/vue3";
+import { Link, useForm } from "@inertiajs/vue3";
 import { Check as CheckIcon } from "@lucide/vue";
 import { computed } from "vue";
 
@@ -53,16 +53,17 @@ function submit() {
 </script>
 
 <template>
-  <form class="pl-page space-y-6" @submit.prevent="submit">
-    <PageHeader :trail="[{ title: 'Ocorrências', url: route('occurrences.index') }, { title: 'Nova ocorrência' }]" title="Nova ocorrência" lede="Abra um registo rastreável para triagem, investigação e acção correctiva.">
-      <template #actions>
-        <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing || !canSubmit">
-          <CheckIcon class="h-4 w-4" />
-          {{ form.processing ? "A registar..." : "Registar ocorrência" }}
-        </button>
-      </template>
-    </PageHeader>
+  <form class="pl-page space-y-6" data-template="form" @submit.prevent="submit">
+    <PageHeader :trail="[{ title: 'Ocorrências', url: route('occurrences.index') }, { title: 'Nova ocorrência' }]" title="Nova ocorrência" lede="Conte o que aconteceu. O tratamento pode ficar para depois." />
 
-    <OccurrenceForm :form="form" />
+    <OccurrenceForm :form="form" fresh />
+
+    <div class="flex flex-wrap justify-end gap-2">
+      <Link :href="route('occurrences.index')" class="ds-button ds-button-ghost">Cancelar</Link>
+      <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing || !canSubmit">
+        <CheckIcon class="h-4 w-4" aria-hidden="true" />
+        {{ form.processing ? "A registar…" : "Registar ocorrência" }}
+      </button>
+    </div>
   </form>
 </template>

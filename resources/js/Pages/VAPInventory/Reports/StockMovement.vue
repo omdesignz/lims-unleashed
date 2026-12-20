@@ -61,7 +61,7 @@
     </dl>
 
     <div class="mb-8 grid gap-6 xl:grid-cols-2">
-      <section class="pl-panel min-w-0 xl:row-span-2" aria-labelledby="movement-daily-chart">
+      <section class="pl-panel min-w-0 xl:col-span-2" aria-labelledby="movement-daily-chart">
         <div class="pl-panel-head">
           <h2 id="movement-daily-chart" class="pl-k">Actividade diária</h2>
           <span class="pl-k pl-faint">{{ dailyActivityDays }} dias · {{ filterPeriod || 'Período completo' }}</span>
@@ -91,92 +91,56 @@
       </section>
     </div>
 
-    <div v-if="filters.view === 'detailed'" class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
-      <section class="pl-panel min-w-0" aria-labelledby="movement-ledger" :tabindex="transactionRows.length ? 0 : undefined" :aria-busy="loading">
-        <div class="pl-panel-head">
-          <h2 id="movement-ledger" class="pl-k">Livro de movimentos</h2>
-          <span class="pl-k pl-faint">{{ transactions.total || transactionRows.length }} registos</span>
-        </div>
-        <div v-if="loading" class="ds-empty-state m-4 grid justify-items-start gap-2 p-6" role="status">
-          <span class="pl-k">A actualizar movimentos…</span>
-        </div>
-        <DataTable v-else-if="transactionRows.length">
-          <thead>
-            <tr>
-              <th scope="col">Data e hora</th>
-              <th scope="col">Item</th>
-              <th scope="col">Armazém</th>
-              <th scope="col">Tipo</th>
-              <th scope="col" class="text-right">Quantidade</th>
-              <th scope="col">Operador</th>
-              <th scope="col">Observação</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="transaction in transactionRows" :key="transaction.id">
-              <td class="pl-num">{{ formatDateTime(transaction.created_at) }}</td>
-              <td>
-                <span class="font-medium">{{ transaction.item?.name || 'Item não identificado' }}</span>
-                <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ transaction.item?.code || 'Sem código' }}</span>
-                <span class="block text-xs text-[var(--pl-muted)]">{{ transaction.item?.category?.name || 'Sem categoria' }}</span>
-              </td>
-              <td>
-                {{ transaction.warehouse?.name || 'N/D' }}
-                <span class="block text-xs text-[var(--pl-muted)]">{{ transaction.warehouse?.location?.name || 'Sem localização' }}</span>
-              </td>
-              <td class="whitespace-nowrap"><StatusChip :tone="transactionTypeTone(transaction)">{{ transaction.type?.name || 'Movimento' }}</StatusChip></td>
-              <td :class="['pl-num whitespace-nowrap text-right', quantityTone(transaction)]">{{ quantityLabel(transaction) }}</td>
-              <td>{{ transaction.user?.name || 'N/D' }}</td>
-              <td class="max-w-xs text-xs text-[var(--pl-muted)]">{{ transaction.notes || 'Sem observações.' }}</td>
-            </tr>
-          </tbody>
-        </DataTable>
-        <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
-          <span class="pl-k">Sem movimentos encontrados</span>
-          <p class="text-sm text-[var(--pl-muted)]">Ajuste o período ou os filtros de rastreabilidade.</p>
-        </div>
-        <Pagination
-          v-if="transactionRows.length"
-          :links="transactions.links"
-          :total="transactions.total"
-          :from="transactions.from"
-          :to="transactions.to"
-          :last_page="transactions.last_page"
-          :current_page="transactions.current_page"
-        />
-      </section>
-
-      <aside class="grid content-start gap-6">
-        <section class="pl-panel" aria-labelledby="movement-most-active">
-          <div class="pl-panel-head">
-            <h2 id="movement-most-active" class="pl-k">Maior actividade</h2>
-          </div>
-          <dl class="pl-facts">
-            <div class="pl-fact">
-              <dt>Item</dt>
-              <dd>{{ stats.most_active_item?.item?.name || 'Sem dados' }}<span class="block text-xs text-[var(--pl-muted)]">{{ stats.most_active_item?.transaction_count || 0 }} transacções</span></dd>
-            </div>
-            <div class="pl-fact">
-              <dt>Operador</dt>
-              <dd>{{ stats.most_active_user?.user?.name || 'Sem dados' }}<span class="block text-xs text-[var(--pl-muted)]">{{ stats.most_active_user?.transaction_count || 0 }} movimentos</span></dd>
-            </div>
-          </dl>
-        </section>
-
-        <section class="pl-panel" aria-labelledby="movement-types">
-          <div class="pl-panel-head">
-            <h2 id="movement-types" class="pl-k">Composição</h2>
-          </div>
-          <ol v-if="typeMixRows.length">
-            <li v-for="row in typeMixRows" :key="row.label" class="pl-row">
-              <span class="min-w-0 truncate">{{ row.label }}</span>
-              <span class="pl-num text-xs">{{ row.value }}</span>
-            </li>
-          </ol>
-          <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem movimentos no período.</p>
-        </section>
-      </aside>
-    </div>
+    <section v-if="filters.view === 'detailed'" class="pl-panel min-w-0" aria-labelledby="movement-ledger" :tabindex="transactionRows.length ? 0 : undefined" :aria-busy="loading">
+      <div class="pl-panel-head">
+        <h2 id="movement-ledger" class="pl-k">Livro de movimentos</h2>
+        <span class="pl-k pl-faint">{{ transactions.total || transactionRows.length }} registos</span>
+      </div>
+      <div v-if="loading" class="ds-empty-state m-4 grid justify-items-start gap-2 p-6" role="status">
+        <span class="pl-k">A actualizar movimentos…</span>
+      </div>
+      <DataTable v-else-if="transactionRows.length">
+        <thead>
+          <tr>
+            <th scope="col">Data e hora</th>
+            <th scope="col">Item</th>
+            <th scope="col">Armazém</th>
+            <th scope="col">Tipo</th>
+            <th scope="col" class="text-right">Quantidade</th>
+            <th scope="col">Operador</th>
+            <th scope="col">Observação</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="transaction in transactionRows" :key="transaction.id">
+            <td class="pl-num whitespace-nowrap">{{ formatDateTime(transaction.created_at) }}</td>
+            <td>
+              <Link v-if="transaction.item?.id" :href="route('vap-inventory.items.show', transaction.item.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ transaction.item.name }}</Link>
+              <span v-else class="font-medium">Item não identificado</span>
+              <span v-if="transaction.item?.code" class="pl-num block text-xs text-[var(--pl-muted)]">{{ transaction.item.code }}</span>
+            </td>
+            <td>{{ transaction.warehouse?.name || '—' }}</td>
+            <td class="whitespace-nowrap"><StatusChip :tone="transactionTypeTone(transaction)">{{ transaction.type?.name || 'Movimento' }}</StatusChip></td>
+            <td :class="['pl-num whitespace-nowrap text-right', quantityTone(transaction)]">{{ quantityLabel(transaction) }}</td>
+            <td>{{ transaction.user?.name || '—' }}</td>
+            <td class="max-w-xs text-xs text-[var(--pl-muted)]">{{ transaction.notes || '—' }}</td>
+          </tr>
+        </tbody>
+      </DataTable>
+      <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
+        <span class="pl-k">Sem movimentos encontrados</span>
+        <p class="text-sm text-[var(--pl-muted)]">Ajuste o período ou os filtros de rastreabilidade.</p>
+      </div>
+      <Pagination
+        v-if="transactionRows.length"
+        :links="transactions.links"
+        :total="transactions.total"
+        :from="transactions.from"
+        :to="transactions.to"
+        :last_page="transactions.last_page"
+        :current_page="transactions.current_page"
+      />
+    </section>
 
     <section v-else class="pl-panel min-w-0" aria-labelledby="movement-daily-summary" :aria-busy="loading">
       <div class="pl-panel-head">
@@ -215,9 +179,10 @@
 </template>
 
 <script setup>
+import { counted } from '@/Utils/presentation.mjs'
 import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
-import { Head, router } from '@inertiajs/vue3'
+import { Head, Link, router } from '@inertiajs/vue3'
 import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
@@ -281,6 +246,16 @@ const summaryCards = computed(() => [
     value: signedNumber(props.stats?.net_movement),
     detail: 'Entradas menos saídas',
   },
+  ...(props.stats?.most_active_item?.item ? [{
+    label: 'Item mais movimentado',
+    value: props.stats.most_active_item.item.name,
+    detail: counted(props.stats.most_active_item.transaction_count || 0, 'movimento', 'movimentos'),
+  }] : []),
+  ...(props.stats?.most_active_user?.user ? [{
+    label: 'Operador mais activo',
+    value: props.stats.most_active_user.user.name,
+    detail: counted(props.stats.most_active_user.transaction_count || 0, 'movimento', 'movimentos'),
+  }] : []),
 ])
 
 const lede = computed(() => {
@@ -313,11 +288,6 @@ const directionBreakdownChartSeries = computed(() => props.charts?.direction_bre
 const typeMixChartSeries = computed(() => props.charts?.type_mix?.series || [])
 const typeMixTotal = computed(() => typeMixChartSeries.value.reduce((total, value) => total + Number(value || 0), 0))
 const dailyActivityDays = computed(() => props.charts?.daily_activity?.labels?.length || 0)
-const typeMixRows = computed(() => (props.charts?.type_mix?.labels || []).map((label, index) => ({
-  label,
-  value: props.charts?.type_mix?.series?.[index] || 0,
-})))
-
 function formatDate(value) {
   if (!value) return 'N/D'
   return new Intl.DateTimeFormat('pt-AO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value))

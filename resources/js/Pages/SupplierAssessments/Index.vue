@@ -1,281 +1,200 @@
 <script setup>
-import { laboratoryDate } from '@/Utils/presentation.mjs'
-import Combobox from "@/Components/combobox.vue";
-import { supplierDecisions, supplierRisks } from "@/Utils/qualityPresentation";
-import PageHeader from "@/Components/plano/PageHeader.vue";
-import ConfirmDialog from "@/Components/confirm-dialog.vue";
-import { usePermission } from "@/Composables/usePermissions";
-import Layout from "@/Shared/Layouts/Layout.vue";
-import {
-  CalendarDays as CalendarDaysIcon,
-  BadgeCheck as CheckBadgeIcon,
-  TriangleAlert as ExclamationTriangleIcon,
-  Truck as TruckIcon,
-} from "@lucide/vue";
-import { router, useForm } from "@inertiajs/vue3";
-import { computed, ref, watch } from "vue";
+import { computed, ref } from 'vue'
+import { Head, Link, router } from '@inertiajs/vue3'
+import { ChevronDown, ClipboardCheck, Search, SquarePen, Trash2, X } from '@lucide/vue'
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import PageHeader from '@/Components/plano/PageHeader.vue'
+import Sparkline from '@/Components/plano/Sparkline.vue'
+import StateCells from '@/Components/plano/StateCells.vue'
+import StatusChip from '@/Components/plano/StatusChip.vue'
+import { usePermission } from '@/Composables/usePermissions'
+import SupplierAssessmentForm from '@/Pages/SupplierAssessments/SupplierAssessmentForm.vue'
+import Layout from '@/Shared/Layouts/Layout.vue'
+import { bySupplier, decisions, performanceNote, risks, scoreFields, supplierScopes } from '@/Support/supplierAssessments.mjs'
+import { counted, formatDate } from '@/Utils/presentation.mjs'
 
-defineOptions({ layout: Layout });
+defineOptions({ layout: Layout })
 
 const props = defineProps({
   assessments: { type: Array, default: () => [] },
   suppliers: { type: Array, default: () => [] },
   departments: { type: Array, default: () => [] },
-  summary: { type: Object, default: () => ({}) },
-});
+  performance: { type: Object, default: () => ({}) },
+})
 
-const { hasPermission } = usePermission();
-const editingId = ref(null);
-const pendingArchive = ref(null);
-const selectedSupplier = ref(null);
-const selectedDepartment = ref(null);
-const supplierOptions = computed(() => props.suppliers.map((supplier) => ({ value: supplier.id, label: supplier.name })));
-const departmentOptions = computed(() => props.departments.map((department) => ({ value: department.id, label: department.name })));
-const canEditForm = computed(() => editingId.value ? hasPermission("edit_isuppliers") : hasPermission("add_isuppliers"));
-const metrics = computed(() => [
-  { label: "Avaliações", value: props.summary.total ?? 0, detail: "registos activos", icon: TruckIcon },
-  { label: "Aprovados", value: props.summary.approved ?? 0, detail: "fornecedores conformes", icon: CheckBadgeIcon },
-  { label: "Revisão próxima", value: props.summary.due_reviews ?? 0, detail: "nos próximos 30 dias", icon: CalendarDaysIcon },
-  { label: "Risco elevado", value: props.summary.high_risk ?? 0, detail: "alto ou crítico", icon: ExclamationTriangleIcon },
-]);
-const scoreFields = [
-  { key: "delivery_score", label: "Entrega" },
-  { key: "quality_score", label: "Qualidade" },
-  { key: "compliance_score", label: "Conformidade documental" },
-  { key: "responsiveness_score", label: "Resposta e suporte" },
-];
+const { hasPermission } = usePermission()
+const normalize = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-function initialFormData() {
-  return {
-    inventory_item_supplier_id: "",
-    department_id: "",
-    assessment_date: laboratoryDate(new Date()),
-    next_review_at: "",
-    status: "approved",
-    risk_level: "medium",
-    delivery_score: "",
-    quality_score: "",
-    compliance_score: "",
-    responsiveness_score: "",
-    evidence_reference: "",
-    approved_supplier: true,
-    is_active: true,
-    strengths: "",
-    gaps: "",
-    corrective_actions: "",
-    follow_up_actions: "",
-    notes: "",
-  };
-}
+const suppliersInView = computed(() => bySupplier(props.assessments, props.suppliers))
+const scope = ref('all')
+const search = ref('')
+const expanded = ref(null)
+const rows = computed(() => suppliersInView.value.filter(supplier => supplierScopes[scope.value](supplier) && normalize(supplier.name).includes(normalize(search.value.trim()))))
+const count = key => suppliersInView.value.filter(supplierScopes[key]).length
+const cells = computed(() => [
+  { key: 'all', label: 'Todos', value: count('all') },
+  { key: 'due', label: 'A rever', value: count('due'), tone: suppliersInView.value.some(({ isLate }) => isLate) ? 'bad' : undefined },
+  { key: 'risk', label: 'Risco elevado', value: count('risk') },
+  { key: 'blocked', label: 'Suspensos ou rejeitados', value: count('blocked') },
+  { key: 'unassessed', label: 'Por avaliar', value: count('unassessed') },
+])
+const lede = computed(() => {
+  const late = suppliersInView.value.filter(({ isLate }) => isLate).length
+  if (late) return `${counted(late, 'fornecedor tem', 'fornecedores têm')} a revisão fora do prazo.`
+  if (count('unassessed')) return `${counted(count('unassessed'), 'fornecedor', 'fornecedores')} ainda sem avaliação.`
+  return 'Quem pode fornecer o laboratório, com que risco e quando volta a ser avaliado.'
+})
 
-const form = useForm(initialFormData());
+// --- Assessment panel ---------------------------------------------------------
+const assessing = ref(null)
+const assess = supplier => { assessing.value = { supplier, assessment: null } }
+const edit = (supplier, assessment) => { assessing.value = { supplier, assessment } }
 
-watch(selectedSupplier, (option) => {
-  form.inventory_item_supplier_id = option?.value ?? "";
-});
-
-watch(selectedDepartment, (option) => {
-  form.department_id = option?.value ?? "";
-});
-
-function resetForm() {
-  editingId.value = null;
-  form.defaults(initialFormData());
-  form.reset();
-  form.clearErrors();
-  selectedSupplier.value = null;
-  selectedDepartment.value = null;
-}
-
-function editAssessment(assessment) {
-  editingId.value = assessment.id;
-  form.defaults({
-    inventory_item_supplier_id: assessment.inventory_item_supplier_id ?? "",
-    department_id: assessment.department_id ?? "",
-    assessment_date: assessment.assessment_date ?? "",
-    next_review_at: assessment.next_review_at ?? "",
-    status: assessment.status ?? "approved",
-    risk_level: assessment.risk_level ?? "medium",
-    delivery_score: assessment.delivery_score ?? "",
-    quality_score: assessment.quality_score ?? "",
-    compliance_score: assessment.compliance_score ?? "",
-    responsiveness_score: assessment.responsiveness_score ?? "",
-    evidence_reference: assessment.evidence_reference ?? "",
-    approved_supplier: Boolean(assessment.approved_supplier),
-    is_active: Boolean(assessment.is_active),
-    strengths: assessment.strengths ?? "",
-    gaps: assessment.gaps ?? "",
-    corrective_actions: assessment.corrective_actions ?? "",
-    follow_up_actions: assessment.follow_up_actions ?? "",
-    notes: assessment.notes ?? "",
-  });
-  form.reset();
-  form.clearErrors();
-  selectedSupplier.value = supplierOptions.value.find((option) => option.value === assessment.inventory_item_supplier_id) ?? null;
-  selectedDepartment.value = departmentOptions.value.find((option) => option.value === assessment.department_id) ?? null;
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-function submit() {
-  const options = {
-    preserveScroll: true,
-    onSuccess: resetForm,
-  };
-
-  if (editingId.value) {
-    form.put(route("supplier-assessments.update", editingId.value), options);
-    return;
-  }
-
-  form.post(route("supplier-assessments.store"), options);
-}
+// --- Archive ------------------------------------------------------------------
+const pendingArchive = ref(null)
+const archiving = ref(false)
+const archiveError = ref('')
 
 function confirmArchive() {
-  if (!pendingArchive.value) {
-    return;
-  }
-
-  router.delete(route("supplier-assessments.destroy", pendingArchive.value.id), {
+  if (archiving.value || !pendingArchive.value) return
+  archiveError.value = ''
+  const failed = () => { archiveError.value = 'Não foi possível arquivar. A avaliação mantém-se; tente novamente.'; return false }
+  router.delete(route('supplier-assessments.destroy', pendingArchive.value.id), {
     preserveScroll: true,
-    onFinish: () => {
-      pendingArchive.value = null;
-    },
-  });
+    onStart: () => { archiving.value = true },
+    onSuccess: () => { pendingArchive.value = null },
+    onHttpException: failed,
+    onNetworkError: failed,
+    onFinish: () => { archiving.value = false },
+  })
 }
 
-function formatDate(value) {
-  return value ? new Intl.DateTimeFormat("pt-PT").format(new Date(value)) : "—";
-}
-
-function statusTone(value) {
-  return ({
-    approved: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300",
-    conditional: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
-    suspended: "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300",
-    rejected: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300",
-  })[value] ?? "bg-[var(--ds-panel-muted)] text-[var(--ds-text-muted)]";
-}
-
-function riskTone(value) {
-  return ({
-    low: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300",
-    medium: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300",
-    high: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
-    critical: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300",
-  })[value] ?? "bg-[var(--ds-panel-muted)] text-[var(--ds-text-muted)]";
+const reviewNote = supplier => {
+  if (!supplier.current?.next_review_at) return 'Sem data'
+  if (supplier.isLate) return `Há ${counted(Math.abs(supplier.reviewDays), 'dia')}`
+  return supplier.isDue ? (supplier.reviewDays === 0 ? 'Hoje' : `Daqui a ${counted(supplier.reviewDays, 'dia')}`) : ''
 }
 </script>
 
 <template>
-  <div class="pl-page space-y-6">
-    <PageHeader title="Avaliação de fornecedores" lede="Aprovação, risco, desempenho e acções de seguimento para fornecedores que afetam a qualidade laboratorial." />
+  <div class="pl-page space-y-6" data-template="queue">
+    <Head title="Avaliação de fornecedores" />
+    <PageHeader :crumbs="[{ title: 'Qualidade' }, { title: 'Avaliação de fornecedores' }]" title="Avaliação de fornecedores" :lede="lede">
+      <template #actions>
+        <Link v-if="hasPermission('view_isuppliers')" :href="route('isuppliers.index')" class="ds-button ds-button-secondary">Lista de fornecedores</Link>
+        <button v-if="hasPermission('add_isuppliers')" type="button" class="ds-button ds-button-primary" @click="assess(null)"><ClipboardCheck aria-hidden="true" /> Avaliar fornecedor</button>
+      </template>
+    </PageHeader>
 
-    <dl class="pl-cells">
-      <div v-for="metric in metrics" :key="metric.label" class="pl-cell">
-        <dt class="pl-k pl-muted">{{ metric.label }}</dt>
-        <dd class="pl-cell-value">{{ metric.value }}</dd>
-      </div>
-    </dl>
-
-    <section class="grid gap-5 xl:grid-cols-[minmax(22rem,0.85fr)_minmax(0,1.15fr)]">
-      <form v-if="canEditForm" class="ds-panel overflow-hidden" @submit.prevent="submit">
-        <div class="border-b border-[var(--ds-border)] px-5 py-4 sm:px-6">
-          <p class="ds-kicker">{{ editingId ? "Revisão" : "Qualificação" }}</p>
-          <h2 class="ds-heading mt-1 text-base">{{ editingId ? "Editar avaliação" : "Nova avaliação" }}</h2>
-        </div>
-
-        <div class="space-y-6 px-5 py-5 sm:px-6">
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div class="sm:col-span-2">
-              <Combobox v-model="selectedSupplier" title-label="Fornecedor" placeholder="Seleccione um fornecedor" :options="supplierOptions" />
-              <p v-if="form.errors.inventory_item_supplier_id" class="ds-field-error mt-2">{{ form.errors.inventory_item_supplier_id }}</p>
-            </div>
-            <div class="sm:col-span-2">
-              <Combobox v-model="selectedDepartment" title-label="Departamento" placeholder="Seleccione um departamento" :options="departmentOptions" />
-              <p v-if="form.errors.department_id" class="ds-field-error mt-2">{{ form.errors.department_id }}</p>
-            </div>
-            <div><label for="assessment_date" class="ds-field-label mb-2 block">Data da avaliação</label><DateTimePicker id="assessment_date" v-model="form.assessment_date" type="date" class="ds-field" /></div>
-            <div><label for="next_review_at" class="ds-field-label mb-2 block">Próxima revisão</label><DateTimePicker id="next_review_at" v-model="form.next_review_at" type="date" class="ds-field" /></div>
-            <div><label for="assessment_status" class="ds-field-label mb-2 block">Decisão</label><BaseSelect id="assessment_status" v-model="form.status" class="ds-field"><option value="approved">Aprovado</option><option value="conditional">Condicional</option><option value="suspended">Suspenso</option><option value="rejected">Rejeitado</option></BaseSelect></div>
-            <div><label for="risk_level" class="ds-field-label mb-2 block">Nível de risco</label><BaseSelect id="risk_level" v-model="form.risk_level" class="ds-field"><option value="low">Baixo</option><option value="medium">Médio</option><option value="high">Elevado</option><option value="critical">Crítico</option></BaseSelect></div>
-          </div>
-
-          <fieldset>
-            <legend class="ds-field-label">Pontuação de desempenho (1 a 5)</legend>
-            <div class="mt-3 grid gap-4 sm:grid-cols-2">
-              <div v-for="field in scoreFields" :key="field.key">
-                <label :for="field.key" class="ds-field-label mb-2 block">{{ field.label }}</label>
-                <BaseInput :id="field.key" v-model.number="form[field.key]" type="number" min="1" max="5" class="ds-field" />
-                <p v-if="form.errors[field.key]" class="ds-field-error mt-2">{{ form.errors[field.key] }}</p>
-              </div>
-            </div>
-          </fieldset>
-
-          <div><label for="evidence_reference" class="ds-field-label mb-2 block">Referência de evidência</label><BaseInput id="evidence_reference" v-model="form.evidence_reference" type="text" class="ds-field" placeholder="Relatório, auditoria ou registo associado" /></div>
-          <div><label for="strengths" class="ds-field-label mb-2 block">Pontos fortes</label><textarea id="strengths" v-model="form.strengths" rows="3" class="ds-field min-h-24 resize-y"></textarea></div>
-          <div><label for="gaps" class="ds-field-label mb-2 block">Lacunas e riscos</label><textarea id="gaps" v-model="form.gaps" rows="3" class="ds-field min-h-24 resize-y"></textarea></div>
-          <div><label for="corrective_actions" class="ds-field-label mb-2 block">Acções correctivas</label><textarea id="corrective_actions" v-model="form.corrective_actions" rows="3" class="ds-field min-h-24 resize-y"></textarea></div>
-          <div><label for="follow_up_actions" class="ds-field-label mb-2 block">Seguimento</label><textarea id="follow_up_actions" v-model="form.follow_up_actions" rows="3" class="ds-field min-h-24 resize-y"></textarea></div>
-          <div><label for="assessment_notes" class="ds-field-label mb-2 block">Observações</label><textarea id="assessment_notes" v-model="form.notes" rows="3" class="ds-field min-h-24 resize-y"></textarea></div>
-
-          <div class="grid gap-3 sm:grid-cols-2">
-            <label class="flex items-center gap-3 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-3 text-sm font-semibold text-[var(--ds-text-muted)]"><CheckboxInput v-model="form.approved_supplier" type="checkbox" class="ds-checkbox" /> Fornecedor aprovado</label>
-            <label class="flex items-center gap-3 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-3 text-sm font-semibold text-[var(--ds-text-muted)]"><CheckboxInput v-model="form.is_active" type="checkbox" class="ds-checkbox" /> Avaliação activa</label>
-          </div>
-        </div>
-
-        <div class="flex flex-col-reverse gap-3 border-t border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
-          <button v-if="editingId" type="button" class="ds-button ds-button-secondary" @click="resetForm">Cancelar</button>
-          <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing || !form.isDirty">{{ form.processing ? "A guardar..." : (editingId ? "Actualizar avaliação" : "Guardar avaliação") }}</button>
-        </div>
+    <div>
+      <StateCells v-model="scope" :items="cells" label="Filtrar fornecedores" class="border-b-0" />
+      <form class="pl-filter" role="search" @submit.prevent>
+        <label for="supplier-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar fornecedores</span></label>
+        <BaseInput id="supplier-search" v-model="search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="nome do fornecedor" />
+        <button v-if="search || scope !== 'all'" type="button" class="ds-chip" @click="search = ''; scope = 'all'">Limpar filtros <X class="h-3.5 w-3.5" aria-hidden="true" /></button>
       </form>
+    </div>
 
-      <section class="ds-panel overflow-hidden" :class="{ 'xl:col-span-2': !canEditForm }">
-        <div class="border-b border-[var(--ds-border)] px-5 py-4 sm:px-6">
-          <p class="ds-kicker">Registo aprovado</p>
-          <h2 class="ds-heading mt-1 text-base">Histórico de qualificação</h2>
-        </div>
-
-        <div v-if="assessments.length" class="divide-y divide-[var(--ds-border)]">
-          <article v-for="assessment in assessments" :key="assessment.id" class="px-5 py-5 sm:px-6">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="rounded-full px-2 py-1 text-xs font-semibold" :class="statusTone(assessment.status)">{{ supplierDecisions[assessment.status] ?? 'Por confirmar' }}</span>
-                  <span class="rounded-full px-2 py-1 text-xs font-semibold" :class="riskTone(assessment.risk_level)">{{ supplierRisks[assessment.risk_level] ?? 'Por confirmar' }}</span>
-                  <span v-if="assessment.approved_supplier" class="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Lista aprovada</span>
-                </div>
-                <h3 class="mt-2 text-base font-semibold text-[var(--ds-text)]">{{ assessment.supplier?.name || "Fornecedor" }}</h3>
-                <p class="mt-2 text-sm leading-6 text-[var(--ds-text-muted)]">{{ assessment.gaps || assessment.notes || "Sem observações adicionais." }}</p>
-                <dl class="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-                  <div><dt class="inline font-semibold text-[var(--ds-text)]">Departamento:</dt> <dd class="inline text-[var(--ds-text-muted)]">{{ assessment.department?.name || "Transversal" }}</dd></div>
-                  <div><dt class="inline font-semibold text-[var(--ds-text)]">Avaliador:</dt> <dd class="inline text-[var(--ds-text-muted)]">{{ assessment.assessed_by?.name || "Sistema" }}</dd></div>
-                  <div><dt class="inline font-semibold text-[var(--ds-text)]">Data:</dt> <dd class="inline text-[var(--ds-text-muted)]">{{ formatDate(assessment.assessment_date) }}</dd></div>
-                  <div><dt class="inline font-semibold text-[var(--ds-text)]">Revisão:</dt> <dd class="inline text-[var(--ds-text-muted)]">{{ formatDate(assessment.next_review_at) }}</dd></div>
-                </dl>
+    <section class="pl-panel" aria-label="Fornecedores">
+      <DataTable v-if="rows.length">
+        <thead>
+          <tr>
+            <th scope="col">Fornecedor</th>
+            <th scope="col">Decisão</th>
+            <th scope="col">Risco</th>
+            <th scope="col" class="text-right">Pontuação</th>
+            <th scope="col">Evolução</th>
+            <th scope="col">Próxima revisão</th>
+            <th scope="col"><span class="sr-only">Acções</span></th>
+          </tr>
+        </thead>
+        <tbody v-for="supplier in rows" :key="supplier.id">
+          <tr>
+            <td class="max-w-sm !whitespace-normal">
+              <span class="font-medium">{{ supplier.name }}</span>
+              <span class="block text-xs text-[var(--pl-muted)]">{{ performanceNote(performance[supplier.id]) || (supplier.current ? `Avaliado a ${formatDate(supplier.current.assessment_date)}` : 'Sem entregas nem avaliações') }}</span>
+            </td>
+            <template v-if="supplier.current">
+              <td><StatusChip :tone="decisions[supplier.current.status]?.tone">{{ decisions[supplier.current.status]?.label }}</StatusChip></td>
+              <td><StatusChip :tone="risks[supplier.current.risk_level]?.tone">{{ risks[supplier.current.risk_level]?.label }}</StatusChip></td>
+              <td class="pl-num text-right text-base font-semibold">{{ supplier.current.total_score }}</td>
+              <td>
+                <Sparkline v-if="supplier.scores.length > 1" class="ml-auto w-28 sm:ml-0" :values="supplier.scores" :label="`Pontuações de ${supplier.name}: ${supplier.scores.join(', ')}`" />
+                <span v-else class="text-xs text-[var(--pl-muted)]">Primeira avaliação</span>
+              </td>
+              <td :class="{ 'font-medium text-[var(--pl-bad)]': supplier.isLate }">
+                <span class="pl-num">{{ supplier.current.next_review_at ? formatDate(supplier.current.next_review_at) : 'Por marcar' }}</span>
+                <span v-if="supplier.current.next_review_at && reviewNote(supplier)" class="block text-xs">{{ reviewNote(supplier) }}</span>
+              </td>
+            </template>
+            <template v-else>
+              <td><StatusChip>Por avaliar</StatusChip></td>
+              <td>—</td><td class="text-right">—</td><td>—</td><td>—</td>
+            </template>
+            <td class="text-right">
+              <div class="flex justify-end gap-1">
+                <button v-if="hasPermission('add_isuppliers')" type="button" class="ds-button ds-button-secondary" @click="assess(supplier)">{{ supplier.current ? 'Reavaliar' : 'Avaliar' }}</button>
+                <button v-if="supplier.current" type="button" class="ds-table-action" :aria-expanded="expanded === supplier.id" :aria-label="`${expanded === supplier.id ? 'Fechar' : 'Ver'} avaliações de ${supplier.name}`" @click="expanded = expanded === supplier.id ? null : supplier.id">
+                  <ChevronDown class="h-4 w-4 transition-transform" :class="{ 'rotate-180': expanded === supplier.id }" aria-hidden="true" />
+                </button>
               </div>
-              <div class="flex shrink-0 flex-col items-start gap-3 lg:items-end">
-                <div><p class="text-2xl font-bold text-[var(--ds-text)]">{{ assessment.total_score }}/100</p><p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Índice global</p></div>
-                <div class="flex flex-wrap gap-2">
-                  <button v-if="hasPermission('edit_isuppliers')" type="button" class="ds-button ds-button-secondary min-h-0 px-3 py-2" @click="editAssessment(assessment)">Editar</button>
-                  <button v-if="hasPermission('delete_isuppliers')" type="button" class="ds-button ds-button-danger min-h-0 px-3 py-2" @click="pendingArchive = assessment">Arquivar</button>
-                </div>
-              </div>
-            </div>
-          </article>
-        </div>
-        <div v-else class="m-5 rounded-lg border border-dashed border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-10 text-center text-sm font-medium text-[var(--ds-text-muted)]">Ainda não existem avaliações de fornecedores registadas.</div>
-      </section>
+            </td>
+          </tr>
+          <tr v-if="expanded === supplier.id">
+            <td colspan="7" class="!whitespace-normal">
+              <ol class="pl-history bg-[var(--pl-layer)]">
+                <li v-for="assessment in supplier.history" :key="assessment.id" :data-tone="decisions[assessment.status]?.tone">
+                  <div class="flex flex-wrap items-start justify-between gap-4">
+                    <div class="min-w-0 flex-1 space-y-2">
+                      <h3>{{ formatDate(assessment.assessment_date) }} · {{ decisions[assessment.status]?.label }}, {{ assessment.total_score }} em 100</h3>
+                      <p class="text-xs text-[var(--pl-muted)]">{{ assessment.assessed_by?.name || 'Sistema' }} · {{ assessment.department?.name || 'Todos os departamentos' }}{{ assessment.evidence_reference ? ` · ${assessment.evidence_reference}` : '' }}</p>
+                      <dl class="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                        <div v-for="field in scoreFields" :key="field.key" class="flex gap-2"><dt class="text-[var(--pl-muted)]">{{ field.label }}</dt><dd class="pl-num font-medium">{{ assessment[field.key] ?? '—' }}</dd></div>
+                      </dl>
+                      <dl class="grid max-w-prose gap-1 text-sm leading-6">
+                        <div v-for="[label, text] in [['Pontos fortes', assessment.strengths], ['Lacunas', assessment.gaps], ['Acções correctivas', assessment.corrective_actions], ['Seguimento', assessment.follow_up_actions], ['Notas', assessment.notes]].filter(([, value]) => value)" :key="label"><dt class="inline font-medium">{{ label }}: </dt><dd class="inline whitespace-pre-wrap">{{ text }}</dd></div>
+                      </dl>
+                    </div>
+                    <div class="flex gap-1">
+                      <button v-if="hasPermission('edit_isuppliers')" type="button" class="ds-table-action" :aria-label="`Corrigir a avaliação de ${formatDate(assessment.assessment_date)}`" title="Corrigir" @click="edit(supplier, assessment)"><SquarePen class="h-4 w-4" aria-hidden="true" /></button>
+                      <button v-if="hasPermission('delete_isuppliers')" type="button" class="ds-table-action ds-table-action-danger" :aria-label="`Arquivar a avaliação de ${formatDate(assessment.assessment_date)}`" title="Arquivar" @click="pendingArchive = assessment"><Trash2 class="h-4 w-4" aria-hidden="true" /></button>
+                    </div>
+                  </div>
+                </li>
+              </ol>
+            </td>
+          </tr>
+        </tbody>
+      </DataTable>
+      <div v-else class="grid justify-items-start gap-3 p-6">
+        <h2 class="font-semibold">{{ search || scope !== 'all' ? 'Nenhum fornecedor corresponde' : 'Ainda não há fornecedores' }}</h2>
+        <button v-if="search || scope !== 'all'" type="button" class="ds-button ds-button-secondary" @click="search = ''; scope = 'all'">Ver todos</button>
+        <Link v-else-if="hasPermission('add_isuppliers')" :href="route('isuppliers.create')" class="ds-button ds-button-primary">Criar fornecedor</Link>
+      </div>
     </section>
 
+    <SupplierAssessmentForm
+      v-if="assessing"
+      :supplier="assessing.supplier"
+      :assessment="assessing.assessment"
+      :suppliers="suppliers"
+      :departments="departments"
+      :performance="performance"
+      @closed="assessing = null"
+    />
     <ConfirmDialog
       v-if="pendingArchive"
-      title="Arquivar avaliação de fornecedor?"
-      description="A avaliação deixa de integrar a qualificação activa, mantendo o histórico disponível para auditoria."
+      title="Arquivar avaliação?"
+      :description="`A avaliação de ${formatDate(pendingArchive.assessment_date)} deixa de contar para a qualificação. O registo fica guardado para auditoria.`"
       confirm="Arquivar"
       cancel="Cancelar"
-      @canceled="pendingArchive = null"
+      variant="warning"
+      :keep-open-on-confirm="true"
+      :disabled="archiving"
+      @canceled="pendingArchive = null; archiveError = ''"
       @confirmed="confirmArchive"
-    />
+    >
+      <p v-if="archiveError" role="alert" class="ds-field-error">{{ archiveError }}</p>
+    </ConfirmDialog>
   </div>
 </template>

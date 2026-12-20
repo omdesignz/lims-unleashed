@@ -7,6 +7,8 @@ use App\Jobs\CheckPastDueOccurrences;
 use App\Jobs\CheckProficiencyTestDeadlines;
 use App\Jobs\CheckSampleRetentionDeadlines;
 use App\Jobs\CheckSupplierAssessmentDeadlines;
+use App\Jobs\SendScheduledReports;
+use App\Models\AgentRequest;
 use App\Support\LiveNotificationWindow;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
@@ -23,6 +25,7 @@ class Kernel extends ConsoleKernel
         $schedule->command('backup:run')->dailyAt('02:00')->withoutOverlapping();
         $schedule->command('backup:monitor')->dailyAt('07:15');
 
+        $schedule->job(new SendScheduledReports)->dailyAt('06:30');
         $schedule->job(new CheckPastDueOccurrences)->dailyAt('05:00');
         $schedule->job(new CheckSampleRetentionDeadlines)->dailyAt('06:00');
         $schedule->job(new CheckProficiencyTestDeadlines)->dailyAt('07:30');
@@ -32,6 +35,7 @@ class Kernel extends ConsoleKernel
         $schedule->call(LiveNotificationWindow::pruneExpired(...))
             ->name('notifications:prune-replays')->everyFiveMinutes();
         $schedule->command('cleanup:old-zips')->daily();
+        $schedule->command('model:prune', ['--model' => [AgentRequest::class]])->dailyAt('03:30');
     }
 
     /**

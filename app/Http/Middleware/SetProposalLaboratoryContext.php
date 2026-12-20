@@ -74,7 +74,7 @@ class SetProposalLaboratoryContext
                 $action = $request->route()->getActionMethod();
                 $permission = match ($action) {
                     'create', 'store' => 'add_proposals',
-                    'edit', 'update', 'accept', 'reject', 'send' => 'edit_proposals',
+                    'edit', 'update', 'accept', 'reject', 'send', 'remind' => 'edit_proposals',
                     'destroy' => 'delete_proposals',
                     'restore' => 'restore_proposals',
                     default => 'view_proposals',

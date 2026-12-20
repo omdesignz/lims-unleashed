@@ -10,6 +10,7 @@ import Pagination from '@/Components/pagination.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StateCells from '@/Components/plano/StateCells.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
+import { usePermission } from '@/Composables/usePermissions'
 import { Eye as EyeIcon, SquarePen as PencilSquareIcon, X as XMarkIcon } from '@lucide/vue'
 
 /**
@@ -34,6 +35,7 @@ const filters = reactive({
   sort_direction: props.filters?.sort_direction === 'desc' ? 'desc' : 'asc',
 })
 
+const { hasPermission } = usePermission()
 const itemRows = computed(() => props.items?.data || [])
 const upcomingCount = computed(() => Math.max(Number(props.stats?.total_scheduled || 0) - Number(props.stats?.total_due || 0) - Number(props.stats?.due_soon || 0), 0))
 
@@ -153,6 +155,7 @@ watch(
       :lede="lede"
     >
       <template #actions>
+        <Link v-if="hasPermission('view_calibrations')" :href="route('calibration.jobs.index')" class="ds-button ds-button-secondary">Calibrações em curso</Link>
         <Link :href="route('vap-maintenance.tasks.create')" class="ds-button ds-button-secondary">Criar tarefa</Link>
       </template>
     </PageHeader>

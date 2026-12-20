@@ -80,7 +80,9 @@ test('active/archived filtering preserves accessible labels and suppresses unsup
   assert.match(source, /<option value="archived">Itens arquivados<\/option>/)
   // One responsive register table: each guard appears once (export in the page header).
   assert.equal((source.match(/canExport && localFilters\.archive_state !== 'archived'/g) ?? []).length, 1)
-  assert.equal((source.match(/v-if="!item\.is_archived"/g) ?? []).length, 1)
+  // An archived item is neither opened nor chosen for a bulk action.
+  assert.equal((source.match(/v-if="!item\.is_archived"/g) ?? []).length, 2)
+  assert.match(source, /<CheckboxInput v-if="!item\.is_archived"/)
   assert.match(source, /<Link v-if="!item\.is_archived" :href="route\('vap-inventory\.items\.show', item\.id\)"/)
   assert.equal((source.match(/v-if="item\.can_restore"/g) ?? []).length, 1)
   assert.match(source, /v-if="item\.can_restore"[^>]*@click="requestArchive\(item, 'restore'\)">\s*Restaurar\s*<\/button>/)

@@ -124,7 +124,7 @@
 </template>
 
 <script setup>
-import { laboratoryDate } from '@/Utils/presentation.mjs'
+import { counted, laboratoryDate } from '@/Utils/presentation.mjs'
 import { computed, reactive, ref } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
@@ -167,17 +167,17 @@ const lede = computed(() => {
   const critical = Number(metrics.value.criticalAlerts || 0)
 
   if (!totalAlerts.value) {
-    return `${items} posições de existências monitorizadas, ${value} em inventário e nenhum alerta activo.`
+    return `${items} ${Number(metrics.value.total_items) === 1 ? 'posição de existências monitorizada' : 'posições de existências monitorizadas'}, ${value} em inventário e nenhum alerta activo.`
   }
 
-  return `${items} posições de existências monitorizadas, ${value} em inventário e ${totalAlerts.value} ${totalAlerts.value === 1 ? 'alerta activo' : 'alertas activos'}${critical ? ` (${critical} ${critical === 1 ? 'crítico' : 'críticos'})` : ''}.`
+  return `${items} ${Number(metrics.value.total_items) === 1 ? 'posição de existências monitorizada' : 'posições de existências monitorizadas'}, ${value} em inventário e ${totalAlerts.value} ${totalAlerts.value === 1 ? 'alerta activo' : 'alertas activos'}${critical ? ` (${critical} ${critical === 1 ? 'crítico' : 'críticos'})` : ''}.`
 })
 
 const assuranceQueues = computed(() => [
   {
     label: 'Reposição de existências',
     value: Number(metrics.value.reorderAlerts || 0),
-    detail: `${metrics.value.criticalAlerts || 0} posições críticas ou sem existências`,
+    detail: `${counted(Number(metrics.value.criticalAlerts || 0), 'posição crítica', 'posições críticas')} ou sem existências`,
     href: route('vap-inventory.reports.low-stock'),
   },
   {

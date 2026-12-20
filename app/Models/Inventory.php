@@ -6,6 +6,7 @@ use App\Enums\Orders\InventoryItemStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use LogicException;
 
@@ -80,6 +81,12 @@ class Inventory extends Model
     public function warehouse()
     {
         return $this->belongsTo(InventoryItemWarehouse::class, 'warehouse_id');
+    }
+
+    /** @return HasMany<InventoryBatch, $this> */
+    public function batches(): HasMany
+    {
+        return $this->hasMany(InventoryBatch::class, 'inventory_id');
     }
 
     public function transactions()

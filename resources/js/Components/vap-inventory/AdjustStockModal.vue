@@ -1,298 +1,95 @@
 <template>
-  <Modal :show="show" @close="close">
-    <div class="space-y-6 p-6">
-      <div class="flex items-center justify-between gap-4 border-b border-[var(--ds-border)] pb-5">
-        <h3 class="ds-heading flex items-center gap-2 text-lg">
-          <ArrowsUpDownIcon class="h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-          Ajustar existências
-        </h3>
-        <button type="button" @click="close" class="ds-icon-button" aria-label="Fechar">
-          <XMarkIcon class="h-5 w-5" />
-        </button>
+  <SlideOver v-if="show" size="narrow" title="Ajustar existências" :description="item.name" :disabled="form.processing" @closed="emit('close')">
+    <template #content>
+      <form id="adjust-stock-form" class="space-y-6 p-6" @submit.prevent="submit">
+        <BaseSelect v-model="form.warehouse_id" label="Armazém" required :error="form.errors.warehouse_id">
+          <option v-for="position in inventory" :key="position.warehouse_id" :value="position.warehouse_id">{{ position.warehouse?.name || 'Armazém' }}</option>
+        </BaseSelect>
+        <BaseSelect v-if="lots.length" v-model="form.batch_id" label="Lote" :error="form.errors.batch_id">
+          <option value="">Fora de lote</option>
+          <option v-for="lot in lots" :key="lot.id" :value="lot.id">{{ lot.batch_number }} · {{ withUnit(lot.qty_remaining, unit) }}{{ lot.expired ? ' · fora de validade' : '' }}</option>
+        </BaseSelect>
+
+        <fieldset class="min-w-0">
+          <legend class="ds-field-label">O que aconteceu</legend>
+          <div class="pl-segmented mt-2" role="radiogroup" aria-label="Tipo de ajuste">
+            <button v-for="option in adjustments" :key="option.value" type="button" role="radio" :aria-checked="form.adjustment_type === option.value" @click="form.adjustment_type = option.value">{{ option.label }}</button>
+          </div>
+        </fieldset>
+
+        <BaseInput v-model="form.quantity" type="number" inputmode="decimal" step="0.0001" :min="form.adjustment_type === 'set' ? 0 : 0.0001" required
+          :label="`${adjustments.find(option => option.value === form.adjustment_type).field}${unit ? ` (${unit})` : ''}`" :error="form.errors.quantity" />
+        <StockChange v-if="position" :position="position" :after="after" :unit="unit" :label="position.warehouse?.name" />
+
+        <BaseSelect v-model="form.reason" label="Motivo" required :error="form.errors.reason">
+          <option value="">Escolha o motivo</option>
+          <option v-for="reason in adjustmentReasons" :key="reason.value" :value="reason.value">{{ reason.label }}</option>
+        </BaseSelect>
+        <BaseTextarea v-model="form.notes" label="Observações" :rows="3" :error="form.errors.notes" hint="Fica no histórico do item, com o seu nome e a hora." />
+      </form>
+    </template>
+    <template #action_buttons>
+      <div class="flex justify-end gap-3">
+        <button type="button" class="ds-button ds-button-secondary" :disabled="form.processing" @click="emit('close')">Cancelar</button>
+        <button type="submit" form="adjust-stock-form" class="ds-button ds-button-primary" :disabled="form.processing || !isFormValid">{{ form.processing ? 'A guardar…' : 'Guardar ajuste' }}</button>
       </div>
-
-      <div class="space-y-6">
-        <!-- ITEM INFO -->
-        <div class="ds-card p-4">
-          <div class="flex items-center gap-3">
-            <div class="flex-shrink-0">
-              <div class="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)]">
-                <CubeIcon class="h-6 w-6 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-              </div>
-            </div>
-            <div>
-              <div class="text-sm font-bold text-[var(--ds-text)]">{{ item.name }}</div>
-              <div class="text-sm font-semibold text-[var(--ds-text-muted)]">{{ item.internal_code || 'Sem Código Interno' }}</div>
-              <div class="text-xs font-semibold text-[var(--ds-text-soft)]">{{ item.category?.name || 'Sem Categoria' }}</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- WAREHOUSE SELECTION -->
-        <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">
-            Armazém
-            <span class="text-red-500">*</span>
-          </label>
-          <BaseSelect
-            v-model="form.warehouse_id"
-            @change="updateWarehouseStock"
-            :class="[
-              'ds-field',
-              form.errors.warehouse_id ? 'border-[var(--color-danger-500)]' : 'border-[var(--ds-border)]'
-            ]"
-            required
-          >
-            <option value="">Seleccione um Armazém</option>
-            <option 
-              v-for="inv in inventory"
-              :key="inv.id"
-              :value="inv.warehouse_id"
-            >
-              {{ inv.warehouse?.name }} (Actual: {{ inv.qty_available }} {{ item.unit?.code || 'unidades' }})
-            </option>
-          </BaseSelect>
-          <p v-if="form.errors.warehouse_id" class="text-xs text-red-600">
-            {{ form.errors.warehouse_id }}
-          </p>
-        </div>
-
-        <!-- ADJUSTMENT TYPE -->
-        <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">
-            Tipo de Ajuste
-            <span class="text-red-500">*</span>
-          </label>
-          <div class="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              @click="form.adjustment_type = 'add'"
-              :class="[
-                'rounded-lg border p-3 text-sm font-medium transition-all',
-                form.adjustment_type === 'add'
-                  ? 'border-green-900 bg-green-50 text-green-900'
-                  : 'border-[var(--ds-border)] bg-[var(--ds-panel-raised)] text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)]'
-              ]"
-            >
-              <div class="flex items-center justify-center gap-2">
-                <PlusIcon class="h-4 w-4" />
-                Adicionar existências
-              </div>
-            </button>
-            <button
-              type="button"
-              @click="form.adjustment_type = 'remove'"
-              :class="[
-                'rounded-lg border p-3 text-sm font-medium transition-all',
-                form.adjustment_type === 'remove'
-                  ? 'border-red-900 bg-red-50 text-red-900'
-                  : 'border-[var(--ds-border)] bg-[var(--ds-panel-raised)] text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)]'
-              ]"
-            >
-              <div class="flex items-center justify-center gap-2">
-                <MinusIcon class="h-4 w-4" />
-                Remover existências
-              </div>
-            </button>
-          </div>
-          <p v-if="form.errors.adjustment_type" class="text-xs text-red-600">
-            {{ form.errors.adjustment_type }}
-          </p>
-        </div>
-
-        <!-- QUANTITY -->
-        <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">
-            Quantidade
-            <span class="text-red-500">*</span>
-          </label>
-          <div class="relative">
-            <BaseInput
-              v-model="form.quantity"
-              type="number"
-              :min="form.adjustment_type === 'set' ? 0 : 0.0001"
-              step="0.0001"
-              :max="form.adjustment_type === 'remove' ? selectedInventory?.qty_available : null"
-              required
-              :class="[
-                'ds-field pr-12',
-                form.errors.quantity ? 'border-[var(--color-danger-500)]' : 'border-[var(--ds-border)]'
-              ]"
-              placeholder="Introduza a quantidade"
-            />
-            <div class="absolute inset-y-0 right-0 flex items-center pr-3">
-              <span class="text-sm text-gray-500">{{ item.unit?.code || 'unidades' }}</span>
-            </div>
-          </div>
-          <p v-if="form.errors.quantity" class="text-xs text-red-600">
-            {{ form.errors.quantity }}
-          </p>
-          <div v-if="selectedInventory && form.adjustment_type === 'remove'" class="text-xs text-gray-500">
-            Máximo: {{ selectedInventory.qty_available }} {{ item.unit?.code || 'unidades' }} disponíveis
-          </div>
-          <div v-if="form.quantity && selectedInventory" class="text-xs text-gray-500">
-            Novo nível de existências:
-            <span :class="form.adjustment_type === 'add' ? 'text-green-900 font-semibold' : 'text-red-900 font-semibold'">
-              {{ calculateNewStock() }} {{ item.unit?.code || 'unidades' }}
-            </span>
-          </div>
-        </div>
-
-        <!-- REASON -->
-        <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">
-            Motivo
-            <span class="text-red-500">*</span>
-          </label>
-          <BaseSelect
-            v-model="form.reason"
-            :class="[
-              'ds-field',
-              form.errors.reason ? 'border-[var(--color-danger-500)]' : 'border-[var(--ds-border)]'
-            ]"
-            required
-          >
-            <option value="">Seleccione um Motivo</option>
-            <option value="physical_count">Ajuste de Contagem Física</option>
-            <option value="damaged">Itens Danificados/Perdidos</option>
-            <option value="found_extra">Existências excedentes encontradas</option>
-            <option value="quality_control">Rejeição de Controle de Qualidade</option>
-            <option value="expired">Itens Expirados</option>
-            <option value="calibration">Ajuste de Calibração</option>
-            <option value="other">Outro</option>
-          </BaseSelect>
-          <p v-if="form.errors.reason" class="text-xs text-red-600">
-            {{ form.errors.reason }}
-          </p>
-        </div>
-
-        <!-- NOTES -->
-        <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">
-            Observações
-          </label>
-          <textarea
-            v-model="form.notes"
-            rows="3"
-            class="ds-field"
-            placeholder="Adicione quaisquer observações adicionais..."
-          ></textarea>
-          <p v-if="form.errors.notes" class="text-xs text-red-600">
-            {{ form.errors.notes }}
-          </p>
-        </div>
-
-        <!-- ACTIONS -->
-        <div class="flex items-center justify-end gap-3 border-t border-[var(--ds-border)] pt-6">
-          <button
-            type="button"
-            @click="close"
-            class="ds-button ds-button-secondary"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            @click="submit"
-            :disabled="form.processing || !isFormValid"
-            :class="[
-              'ds-button',
-              form.processing || !isFormValid
-                ? 'ds-button-secondary'
-                : form.adjustment_type === 'add'
-                  ? 'ds-button-primary'
-                  : 'ds-button-danger'
-            ]"
-          >
-            <span v-if="form.processing">Processando...</span>
-            <span v-else>{{ form.adjustment_type === 'add' ? 'Adicionar existências' : 'Remover existências' }}</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  </Modal>
+    </template>
+  </SlideOver>
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useForm } from '@inertiajs/vue3'
-import {
-  ArrowUpDown as ArrowsUpDownIcon,
-  X as XMarkIcon,
-  Box as CubeIcon,
-  Plus as PlusIcon,
-  Minus as MinusIcon,
-} from '@lucide/vue'
-import Modal from '@/Components/modal.vue'
+import BaseInput from '@/Components/base/BaseInput.vue'
+import BaseSelect from '@/Components/base/BaseSelect.vue'
+import BaseTextarea from '@/Components/base/BaseTextarea.vue'
+import SlideOver from '@/Components/slide-over.vue'
+import StockChange from '@/Components/vap-inventory/StockChange.vue'
+import { adjustmentReasons, usableLots, withUnit } from '@/Support/inventory.mjs'
 
 const props = defineProps({
   show: Boolean,
-  item: Object,
-  inventory: Array,
+  item: { type: Object, default: () => ({}) },
+  inventory: { type: Array, default: () => [] },
 })
-
 const emit = defineEmits(['close', 'success'])
 
-const selectedInventory = ref(null)
+const adjustments = [
+  { value: 'add', label: 'Entrou', field: 'Quantidade que entrou' },
+  { value: 'remove', label: 'Saiu', field: 'Quantidade que saiu' },
+  { value: 'set', label: 'Corrigir saldo', field: 'Saldo certo' },
+]
 
-const form = useForm({
-  warehouse_id: '',
-  adjustment_type: 'add', 
-  quantity: '',
-  reason: '',
-  notes: '',
+const form = useForm({ warehouse_id: '', batch_id: '', adjustment_type: 'add', quantity: '', reason: '', notes: '' })
+const unit = computed(() => (typeof props.item?.unit === 'object' ? props.item.unit?.code : props.item?.unit) || '')
+const position = computed(() => props.inventory.find(stock => stock.warehouse_id === Number(form.warehouse_id)) ?? null)
+const lots = computed(() => usableLots(position.value))
+const lot = computed(() => lots.value.find(batch => batch.id === Number(form.batch_id)) ?? null)
+
+// Correcting a lot moves the warehouse balance by the difference in that lot.
+const after = computed(() => {
+  if (!position.value || form.quantity === '' || form.quantity === null) return null
+  const quantity = Number(form.quantity)
+  const available = Number(position.value.qty_available)
+  const change = { add: quantity, remove: -quantity, set: quantity - Number(lot.value ? lot.value.qty_remaining : available) }[form.adjustment_type]
+  return Math.round((available + change) * 10000) / 10000
 })
+const isFormValid = computed(() => Boolean(position.value && form.reason) && after.value !== null && after.value >= 0)
 
-const isFormValid = computed(() => {
-  return form.warehouse_id && form.adjustment_type && form.quantity !== '' && form.reason
+watch(() => props.show, (show) => {
+  if (!show) return
+  form.reset()
+  form.clearErrors()
+  if (props.inventory.length === 1) form.warehouse_id = props.inventory[0].warehouse_id
 })
-
-const updateWarehouseStock = () => {
-  if (form.warehouse_id) {
-    selectedInventory.value = props.inventory.find(
-      inv => inv.warehouse_id == form.warehouse_id
-    )
-  } else {
-    selectedInventory.value = null
-  }
-}
-
-const calculateNewStock = () => {
-  if (!selectedInventory.value || !form.quantity) return 0
-  
-  const current = Number(selectedInventory.value.qty_available)
-  const adjustment = Number(form.quantity)
-
-  if (form.adjustment_type === 'add') {
-    return (current + adjustment).toFixed(4)
-  }
-  if (form.adjustment_type === 'set') return adjustment.toFixed(4)
-  return Math.max(0, current - adjustment).toFixed(4)
-}
+watch(() => form.warehouse_id, () => { form.batch_id = '' })
 
 const submit = () => {
   if (!isFormValid.value) return
 
-  form.post(route('vap-inventory.items.adjust-stock', props.item.id), {
+  form.transform(data => ({ ...data, batch_id: data.batch_id || null })).post(route('vap-inventory.items.adjust-stock', props.item.id), {
     preserveScroll: true,
-    onSuccess: () => {
-      emit('success')
-      close()
-    },
+    onSuccess: () => emit('success'),
   })
 }
-
-const close = () => {
-  form.reset()
-  selectedInventory.value = null
-  emit('close')
-}
-
-// Reset form when modal opens
-watch(() => props.show, (show) => {
-  if (show) {
-    form.reset()
-    selectedInventory.value = null
-  }
-})
 </script>

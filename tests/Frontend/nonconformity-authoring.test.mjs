@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc'
+import { journeyOf, readiness, textToWhys, whysToText } from '../../resources/js/Support/nonConformity.mjs'
 
 const read = name => readFileSync(new URL(`../../resources/js/Pages/VAPNonConformities/${name}.vue`, import.meta.url), 'utf8')
 
-for (const name of ['Index', 'Show', 'NonConformityForm', 'Create', 'Edit', 'NonConformityLifecycle', 'NonConformityObservations']) {
+for (const name of ['Index', 'Show', 'NonConformityForm', 'Create', 'Edit', 'NonConformityLifecycle', 'NonConformityObservations', 'NonConformityTriage']) {
   test(`${name} compiles with one root and persistent error feedback`, () => {
     const source = read(name)
     const { descriptor, errors } = parse(source)
@@ -113,4 +114,37 @@ test('filter errors persist and summary scope is explicit', () => {
   assert.match(source, /stats\?\.attention/)
   assert.match(source, /Datas de relato dos registos filtrados/)
   assert.doesNotMatch(source, /Registos e resoluções dos últimos meses/)
+})
+
+test('the journey names who signed each stage and points at the one still to be signed', () => {
+  const format = value => `dia ${value}`
+  const states = record => journeyOf({ reported_by: 'Marta', reported_at: 1, ...record }, false, format).map(step => step.state)
+
+  assert.deepEqual(states({ status: 'opened' }), ['done', 'current', 'todo', 'todo', 'todo'])
+  assert.deepEqual(states({ status: 'in_progress' }), ['done', 'current', 'todo', 'todo', 'todo'])
+  assert.deepEqual(states({ status: 'resolved' }), ['done', 'done', 'done', 'current', 'todo'])
+  assert.deepEqual(states({ status: 'resolved', verified_at: 3 }), ['done', 'done', 'done', 'done', 'current'])
+  assert.deepEqual(states({ status: 'closed', verified_at: 3 }), ['done', 'done', 'done', 'done', 'done'])
+  assert.equal(journeyOf({ status: 'opened' }, true, format).length, 4)
+
+  const resolved = journeyOf({ status: 'resolved', resolved_at: 5, workflow_history: [{ action: 'resolve', actor_name: 'Antes' }, { action: 'resolve', actor_name: 'Edson' }] }, false, format)
+  assert.deepEqual([resolved[2].title, resolved[2].note], ['Edson', 'dia 5'])
+})
+
+test('a dossier says what it still lacks before its resolution', () => {
+  const lacking = record => readiness(record).filter(item => !item.done).map(item => item.key)
+
+  assert.deepEqual(lacking({}), ['owner', 'cause', 'actions', 'prevention', 'evidence'])
+  assert.deepEqual(lacking({ assigned_to: 'Marta', due_date: '2026-12-24', root_cause: ' ', actions: [{ deleted_at: '2026-12-01' }] }), ['cause', 'actions', 'prevention', 'evidence'])
+  assert.deepEqual(lacking({ assigned_to_id: 1, due_date: '2026-12-24', root_cause: 'Sonda', actions: [{}], preventive_actions: 'Plano', media_attachments: [{}] }), [])
+})
+
+test('the five whys stay plain text that reports can print and the form can reopen', () => {
+  const answers = ['A sonda falhou', ' Não foi calibrada ', '']
+  const text = whysToText(answers)
+
+  assert.equal(text, 'Porquê 1. A sonda falhou\nPorquê 2. Não foi calibrada')
+  assert.deepEqual(textToWhys(text), ['A sonda falhou', 'Não foi calibrada'])
+  assert.equal(textToWhys('Uma causa escrita à mão'), null)
+  assert.equal(textToWhys(''), null)
 })

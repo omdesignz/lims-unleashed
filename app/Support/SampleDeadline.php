@@ -19,7 +19,7 @@ class SampleDeadline
     public const PRIORITIES = ['normal', 'urgent'];
 
     /** Ignore invalid dates from older imports just as date_format does for new entries. */
-    private const DUE = <<<'SQL'
+    public const DUE = <<<'SQL'
         CASE WHEN client_submitted_info->>'report_due_on' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
              AND pg_input_is_valid(client_submitted_info->>'report_due_on', 'date')
              THEN client_submitted_info->>'report_due_on' END
@@ -55,6 +55,20 @@ class SampleDeadline
         }
 
         return ['counts' => $counts, 'overdue' => $overdue];
+    }
+
+    /**
+     * Commitments that fell in a period, and how many of them were kept.
+     *
+     * @param  Builder<VAPSampleEntry>  $query
+     * @return array{int, int}
+     */
+    public static function kept(Builder $query, string $from, string $to): array
+    {
+        $row = $query->where('status', '!=', 'CANCELADO')->whereRaw(self::DUE.' between ? and ?', [$from, $to])
+            ->selectRaw('count(*) as total, count(*) filter (where to_char(analysis_end_date, \'YYYY-MM-DD\') <= '.self::DUE.') as met')->toBase()->first();
+
+        return [(int) $row->total, (int) $row->met];
     }
 
     /**

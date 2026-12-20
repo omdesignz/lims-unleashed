@@ -1,5 +1,5 @@
 <script setup>
-import { laboratoryDate } from '@/Utils/presentation.mjs'
+import { formatQuantity, laboratoryDate } from '@/Utils/presentation.mjs'
 import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { Link, router, useForm } from '@inertiajs/vue3'
@@ -257,7 +257,7 @@ watch(
               <span class="block pl-num text-xs text-[var(--pl-muted)]">{{ transfer.item?.internal_code || transfer.item?.code || 'Sem código' }}</span>
             </td>
             <td>{{ transfer.source?.name || 'N/D' }} → {{ transfer.destination?.name || 'N/D' }}</td>
-            <td class="pl-num text-right">{{ transfer.qty }} {{ transfer.item?.unit?.code || 'UN' }}</td>
+            <td class="pl-num text-right">{{ formatQuantity(transfer.qty) }} {{ transfer.item?.unit?.code || 'UN' }}</td>
             <td>
               <span class="pl-num">{{ formatDate(transfer.sent_date) || 'Por expedir' }}</span>
               <span class="block text-xs text-[var(--pl-muted)]">Prevista: {{ formatDate(transfer.expected_date) || 'sem prazo' }}</span>

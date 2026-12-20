@@ -10,6 +10,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\VAPLab;
 use App\Notifications\OperationalNotification;
+use App\Support\ProficiencyPerformance;
 use App\Support\ProficiencyTestNotifier;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
@@ -69,6 +70,21 @@ class ProficiencyManagementTest extends TestCase
         $this->actingAs($this->verifiedAdmin())
             ->get(route('proficiency_tests.index'))
             ->assertSuccessful();
+    }
+
+    public function test_the_permissions_the_screens_ask_for_exist_and_open_them_to_someone_who_is_not_an_administrator(): void
+    {
+        foreach (['view', 'add', 'edit', 'delete', 'restore'] as $action) {
+            $this->assertDatabaseHas('permissions', ['name' => "{$action}_proficiency_tests", 'guard_name' => 'web']);
+        }
+        $lab = VAPLab::factory()->create();
+        $analyst = User::factory()->create(['is_active' => true]);
+        DB::table('lab_user')->insert(['lab_id' => $lab->id, 'user_id' => $analyst->id]);
+        $this->actingAs($analyst)->withSession(['active_lab_id' => $lab->id]);
+
+        $this->get(route('proficiency_tests.index'))->assertForbidden();
+        $analyst->givePermissionTo('view_proficiency_tests');
+        $this->get(route('proficiency_tests.index'))->assertOk();
     }
 
     public function test_admin_can_create_and_update_interlaboratory_programmes(): void
@@ -455,6 +471,112 @@ class ProficiencyManagementTest extends TestCase
             $this->assertSame($version, $round->refresh()->revision());
         }
         Notification::assertNothingSent();
+    }
+
+    /** @param list<float> $scores */
+    private function ownRounds(int $labId, array $scores, string $parameter = 'Chumbo'): array
+    {
+        return array_map(function (float $score, int $index) use ($labId, $parameter, $scores): ProficiencyTest {
+            $round = $this->programme($labId, "Ronda {$parameter} {$index}", 'completed');
+            $round->fill([
+                'date' => today()->subMonths(count($scores) - $index),
+                'participants' => [['code' => 'L1', 'own' => true], ['code' => 'L2']],
+                'parameters' => [['code' => 'P'.$index, 'name' => $parameter, 'assigned_value' => 10, 'standard_deviation' => 1, 'assigned_uncertainty' => 0.1]],
+                'participant_results' => [
+                    ['code' => 'L1', 'results' => [['parameter_code' => 'P'.$index, 'value' => 10 + $score, 'outcome' => 'pending']]],
+                    ['code' => 'L2', 'results' => [['parameter_code' => 'P'.$index, 'value' => 19, 'outcome' => 'pending']]],
+                ],
+            ]);
+            $round->fillScores();
+            $round->save();
+
+            return $round;
+        }, $scores, array_keys($scores));
+    }
+
+    public function test_performance_follows_this_laboratory_across_rounds_and_says_what_one_round_does_not(): void
+    {
+        $admin = $this->verifiedAdmin();
+        $lab = $this->labIdFor($admin);
+        $this->ownRounds($lab, [0.2, -0.4, 0.1]);
+        $this->ownRounds($lab, [0.9, 1.2, 0.8, 1.4, 1.1], 'Cádmio');
+        $this->ownRounds($lab, [2.2, 2.4], 'Níquel');
+        $this->ownRounds($lab, [0.5, 3.4], 'Zinco');
+
+        $this->actingAs($admin)->get(route('proficiency_tests.index'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('performance', 4)
+                ->where('performance.0.name', 'Cádmio')->where('performance.0.alert', 'one_sided')
+                ->where('performance.1.name', 'Níquel')->where('performance.1.alert', 'repeated')
+                ->where('performance.2.name', 'Zinco')->where('performance.2.alert', 'unsatisfactory')
+                ->where('performance.3.name', 'Chumbo')->where('performance.3.alert', null)
+                ->where('performance.3.satisfactory', 3)->has('performance.3.rounds', 3)
+                ->where('board.completed.count', 12)->has('board.completed.records', 8));
+
+        $bias = app(ProficiencyPerformance::class)->bias($lab, 'chumbo');
+        $this->assertSame(3, $bias['rounds']);
+        $this->assertEqualsWithDelta(sqrt((4 + 16 + 1) / 3), $bias['rms'], 1e-9);
+        $this->assertEqualsWithDelta(1.0, $bias['reference'], 1e-9);
+        $this->assertNull(app(ProficiencyPerformance::class)->bias($lab, 'Mercúrio'));
+    }
+
+    public function test_a_round_moves_through_its_stages_and_is_not_closed_over_a_failed_result_without_action(): void
+    {
+        Notification::fake();
+        $admin = $this->verifiedAdmin();
+        $round = $this->programme($this->labIdFor($admin), 'WT-700', 'completed');
+        $advance = fn (string $status) => $this->actingAs($admin)->post(route('proficiency_tests.advance', $round), ['status' => $status, 'revision' => $round->refresh()->revision()]);
+
+        $advance('reviewed')->assertSessionHasErrors('outcome');
+        $round->update(['outcome' => 'unsatisfactory']);
+        $advance('reviewed')->assertSessionHasNoErrors();
+        $advance('closed')->assertSessionHasErrors('corrective_actions');
+        $this->assertSame('reviewed', $round->refresh()->status);
+
+        $round->update(['corrective_actions' => 'Padrão substituído e ensaio repetido.']);
+        $advance('closed')->assertSessionHasNoErrors();
+        $this->assertSame('closed', $round->refresh()->status);
+        $this->assertNotNull($round->closed_at);
+        $advance('reviewed')->assertSessionHasNoErrors();
+        $this->assertNull($round->refresh()->closed_at);
+
+        $this->actingAs($admin)->post(route('proficiency_tests.advance', $round), ['status' => 'closed', 'revision' => str_repeat('0', 64)])->assertSessionHasErrors('revision');
+        $this->assertSame(3, ISOActivityLog::withoutGlobalScopes()->where('subject_type', $round->getMorphClass())->where('subject_id', $round->id)->where('event', 'advanced')->count());
+
+        $other = $this->programme(VAPLab::factory()->create()->id, 'Alheia');
+        $this->actingAs($admin)->post(route('proficiency_tests.advance', $other), ['status' => 'closed', 'revision' => $other->revision()])->assertNotFound();
+    }
+
+    public function test_a_failed_round_opens_a_filled_non_conformity_and_shows_it_afterwards(): void
+    {
+        $admin = $this->verifiedAdmin();
+        [$round] = $this->ownRounds($this->labIdFor($admin), [3.4], 'Zinco');
+
+        $this->actingAs($admin)->get(route('vap_non_conformities.create', ['proficiency_test' => $round->id]))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('prefill.severity', 'high')
+                ->where('prefill.title', "Ensaio de proficiência {$round->round_reference}: resultado insatisfatório")
+                ->where('prefill.description', fn (string $text): bool => str_contains($text, 'Zinco (3,4)'))
+                ->where('prefill.source.url', route('proficiency_tests.show', $round)));
+
+        $other = $this->programme(VAPLab::factory()->create()->id, 'Alheia');
+        $this->actingAs($admin)->get(route('vap_non_conformities.create', ['proficiency_test' => $other->id]))->assertNotFound();
+    }
+
+    public function test_results_already_handed_in_are_not_chased_and_only_one_row_is_this_laboratory(): void
+    {
+        Notification::fake();
+        $admin = $this->verifiedAdmin();
+        $round = $this->programme($this->labIdFor($admin), 'Enviada', 'completed');
+        $round->update(['submission_deadline_at' => today()->subDays(10)]);
+
+        $this->assertSame('sent', $round->refresh()->deadlineState());
+        app(CheckProficiencyTestDeadlines::class)->handle(app(ProficiencyTestNotifier::class));
+        Notification::assertNothingSent();
+
+        $this->actingAs($admin)->put(route('proficiency_tests.results.update', $round), [
+            'participants' => [['code' => 'A', 'own' => true], ['code' => 'B', 'own' => true]],
+        ])->assertSessionHasErrors('participants');
     }
 
     public function test_deadline_reminders_respect_submission_priority_including_the_whole_local_day(): void

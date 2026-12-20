@@ -3,8 +3,12 @@
 namespace App\Models;
 
 use App\Actions\SaveGeneralSettings;
+use App\Models\Concerns\QualityRecord;
 use App\Services\StaffAccountHistory;
+use App\Support\Agents\AgentSession;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Models\Activity;
@@ -12,11 +16,11 @@ use Spatie\Activitylog\Support\ActivityLogger;
 
 class ISOActivityLog extends Activity
 {
-    public const RETAINED_LOGS = [...StaffAccountHistory::RETAINED_LOGS, EnvironmentalCondition::LOG, ResponsibilityMatrixEntry::LOG, UncertaintySource::LOG, ProficiencyTest::LOG, QualityCertificateRevision::LOG, 'QualityCertificateLog', 'credit_note_issuance', SaveGeneralSettings::LOG];
+    public const RETAINED_LOGS = [...StaffAccountHistory::RETAINED_LOGS, EnvironmentalCondition::LOG, ResponsibilityMatrixEntry::LOG, UncertaintySource::LOG, UncertaintyBudget::LOG, ProficiencyTest::LOG, InternalAudit::LOG, AuditCheck::LOG, QualityRisk::LOG, QualityObjective::LOG, QualityObjectiveMeasurement::LOG, MethodValidation::LOG, MethodValidationStudy::LOG, QualityCertificateRevision::LOG, 'QualityCertificateLog', 'credit_note_issuance', SaveGeneralSettings::LOG];
 
     /** @param array<string, mixed> $before */
     public static function recordQualityChange(
-        EnvironmentalCondition|ResponsibilityMatrixEntry|UncertaintySource|ProficiencyTest $record,
+        Model&QualityRecord $record,
         User $actor,
         string $event,
         string $description,
@@ -69,6 +73,22 @@ class ISOActivityLog extends Activity
     }
 
     protected $table = 'activity_log';
+
+    /** A change made through an agent says which request it came from. The person it acts for stays the author. */
+    protected static function booted(): void
+    {
+        static::created(function (self $entry): void {
+            if ($request = app(AgentSession::class)->requestId()) {
+                $entry->agentRequests()->attach($request);
+            }
+        });
+    }
+
+    /** @return BelongsToMany<AgentRequest, $this> One at most: what the agent had asked for when this happened. */
+    public function agentRequests(): BelongsToMany
+    {
+        return $this->belongsToMany(AgentRequest::class, 'agent_request_activities', 'activity_id', 'agent_request_id');
+    }
 
     /**
      * Activitylog 4 set batch_uuid on every new entry; 5 dropped batches but the column stays. A null default keeps

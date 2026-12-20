@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Inventory;
+use App\Models\InventoryItem;
+use App\Services\InventoryForecast;
+use Illuminate\Http\Request;
+
+/**
+ * Lines of a new need or purchase order, started from the items that ran low. Only
+ * items of the active laboratory come through; nothing is stored.
+ */
+class ReplenishmentPrefill
+{
+    private const MAX_LINES = 50;
+
+    public function __construct(private readonly InventoryForecast $forecast) {}
+
+    /**
+     * Reads `items` as ids or as {item_id, qty} pairs, or a single `item_id`.
+     *
+     * @return list<array{item_id: int, warehouse_id: ?int, supplier_id: ?int, quantity: string, unit_price: ?string}>
+     */
+    public function lines(Request $request, int $labId): array
+    {
+        $wanted = collect($request->input('items', $request->input('item_id')))->take(self::MAX_LINES)
+            ->mapWithKeys(function (mixed $line): array {
+                $id = filter_var(is_array($line) ? ($line['item_id'] ?? null) : $line, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                $quantity = is_array($line) ? ($line['qty'] ?? null) : null;
+
+                return [(int) $id => is_numeric($quantity) && $quantity > 0 ? (float) $quantity : null];
+            })->forget(0);
+
+        $items = InventoryItem::forLaboratory($labId)->whereKey($wanted->keys())->whereNotNull('unit_id')
+            ->with(['inventory' => fn ($stock) => $stock->whereHas('warehouse', fn ($warehouse) => $warehouse->where('lab_id', $labId))])
+            ->get()->keyBy('id');
+
+        return $wanted->map(function (?float $quantity, int $id) use ($items): ?array {
+            $item = $items->get($id);
+            if (! $item) {
+                return null;
+            }
+            // The position furthest below its reorder point receives the goods.
+            $position = $item->inventory->sortBy(fn (Inventory $stock): float => (float) $stock->qty_available - (float) $stock->reorder_point)->first();
+            $quantity ??= ($position ? $this->forecast->suggestedOrder((float) $position->qty_available, (float) $position->reorder_point, (float) $item->reorder_qty) : null)
+                ?? ((float) $item->reorder_qty ?: 1.0);
+            $price = (float) $item->last_purchase_price ?: (float) $item->standard_cost;
+
+            return [
+                'item_id' => $id,
+                'warehouse_id' => $position?->warehouse_id,
+                'supplier_id' => $item->supplier_id,
+                'quantity' => self::plain($quantity),
+                'unit_price' => $price > 0 ? self::plain($price) : null,
+            ];
+        })->filter()->values()->all();
+    }
+
+    private static function plain(float $number): string
+    {
+        return rtrim(rtrim(number_format($number, 4, '.', ''), '0'), '.');
+    }
+}

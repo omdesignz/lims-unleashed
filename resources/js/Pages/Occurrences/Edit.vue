@@ -1,9 +1,9 @@
 <script setup>
 import OccurrenceForm from "@/Pages/Occurrences/OccurrenceForm.vue";
+import NextStepBar from "@/Components/plano/NextStepBar.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import Layout from "@/Shared/Layouts/Layout.vue";
 import { Link, useForm } from "@inertiajs/vue3";
-import { Check as CheckIcon, Eye as EyeIcon } from "@lucide/vue";
 import { computed } from "vue";
 
 defineOptions({ layout: Layout });
@@ -59,20 +59,22 @@ function submit() {
 </script>
 
 <template>
-  <form class="pl-page space-y-6" @submit.prevent="submit">
-    <PageHeader :trail="[{ title: 'Ocorrências', url: route('occurrences.index') }, { title: 'Editar ocorrência' }]" title="Editar ocorrência" lede="Actualize a investigação, a acção correctiva e a evidência de encerramento.">
-      <template #actions>
-        <Link :href="route('occurrences.show', { occurrence: occurrence.id })" class="ds-button ds-button-secondary">
-          <EyeIcon class="h-4 w-4" />
-          Abrir dossier
-        </Link>
-        <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing || !form.isDirty || !canSubmit">
-          <CheckIcon class="h-4 w-4" />
-          {{ form.processing ? "A guardar..." : "Guardar alterações" }}
-        </button>
-      </template>
-    </PageHeader>
+  <form class="pl-page space-y-6" data-template="form" @submit.prevent="submit">
+    <PageHeader
+      :trail="[{ title: 'Ocorrências', url: route('occurrences.index') }, { title: occurrence.occurrence_no, url: route('occurrences.show', { occurrence: occurrence.id }) }, { title: 'Tratamento' }]"
+      title="Tratar ocorrência"
+    />
 
     <OccurrenceForm :form="form" />
+
+    <NextStepBar :label="form.isDirty ? 'Por guardar' : 'Sem alterações'">
+      {{ form.isDirty ? "Há alterações que ainda não ficaram no dossier." : "O dossier está como o vê aqui." }}
+      <template #actions>
+        <Link :href="route('occurrences.show', { occurrence: occurrence.id })" class="ds-button ds-button-ghost">Voltar ao dossier</Link>
+        <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing || !form.isDirty || !canSubmit">
+          {{ form.processing ? "A guardar…" : "Guardar alterações" }}
+        </button>
+      </template>
+    </NextStepBar>
   </form>
 </template>

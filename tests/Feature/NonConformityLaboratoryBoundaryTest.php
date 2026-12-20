@@ -140,7 +140,7 @@ class NonConformityLaboratoryBoundaryTest extends TestCase
                 'reported_by_id' => $peerUser->id,
                 'reported_at' => now()->toDateTimeString(),
                 'actions' => [['correction' => 'Quarantine material']],
-            ])->assertRedirect(route('vap_non_conformities.index'));
+            ])->assertRedirectContains(route('vap_non_conformities.index').'/');
 
         $record = VAPNonConformity::query()->where('lab_id', $lab->id)->where('nc_number', 'NC-SHARED-NUMBER')->firstOrFail();
         $this->assertSame($lab->id, $record->lab_id);
@@ -183,7 +183,7 @@ class NonConformityLaboratoryBoundaryTest extends TestCase
                 'reported_by' => $user->name,
                 'reported_at' => now()->toDateTimeString(),
                 'attachment_files' => [UploadedFile::fake()->create('evidence.pdf', 16, 'application/pdf')],
-            ])->assertRedirect(route('vap_non_conformities.index'));
+            ])->assertRedirectContains(route('vap_non_conformities.index').'/');
 
         $record = VAPNonConformity::query()->where('nc_number', 'NC-PRIVATE-EVIDENCE')->firstOrFail();
         $media = $record->getMedia('attachments')->sole();

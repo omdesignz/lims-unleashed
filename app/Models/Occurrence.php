@@ -62,6 +62,22 @@ class Occurrence extends Model
         'was_effective' => 'boolean',
     ];
 
+    /** Where the treatment is, read from what was recorded. */
+    public function stage(): string
+    {
+        return match (true) {
+            $this->date_closed !== null => 'closed',
+            $this->date_resolved !== null => 'verify',
+            $this->implementation_date !== null || filled($this->corrective_action) || filled($this->cause_corrective_actions) => 'treating',
+            default => 'new',
+        };
+    }
+
+    public function isOverdue(): bool
+    {
+        return (bool) $this->implementation_date?->lt(today()) && ! $this->date_resolved && ! $this->date_closed;
+    }
+
     public function sequence(): array
     {
         return [

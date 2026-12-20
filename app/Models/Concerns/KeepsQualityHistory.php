@@ -36,4 +36,12 @@ trait KeepsQualityHistory
     {
         return $this->morphMany(ISOActivityLog::class, 'subject')->where('log_name', static::LOG)->latest('id');
     }
+
+    /** @return list<array{id: int, description: string, by: ?string, at: ?string}> What happened to the record, newest first. */
+    public function recentHistory(int $limit = 30): array
+    {
+        return $this->history()->with('causer:id,name')->limit($limit)->get()->map(fn (ISOActivityLog $entry): array => [
+            'id' => $entry->id, 'description' => $entry->description, 'by' => $entry->causer?->name, 'at' => $entry->created_at?->toIso8601String(),
+        ])->values()->all();
+    }
 }

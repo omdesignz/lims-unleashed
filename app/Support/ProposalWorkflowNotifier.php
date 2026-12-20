@@ -32,6 +32,20 @@ class ProposalWorkflowNotifier
         );
     }
 
+    public function notifyReminder(VAPProposal $proposal): void
+    {
+        $proposal->loadMissing(['customer', 'warehouse', 'user']);
+
+        if ($proposal->warehouse) {
+            $this->templates->notify([$proposal->warehouse], 'commercial.proposal.reminder', [
+                ...$this->ownership->context($proposal),
+                'document_number' => $proposal->proposal_number,
+                'detail' => $proposal->expiry_date ? 'É válida até '.$proposal->expiry_date->format('d/m/Y').'.' : '',
+                'document_url' => route('vap-proposals.public.show', $proposal->unique_hash),
+            ]);
+        }
+    }
+
     public function notifyRevised(VAPProposal $proposal): void
     {
         $proposal->loadMissing(['customer', 'warehouse', 'user']);

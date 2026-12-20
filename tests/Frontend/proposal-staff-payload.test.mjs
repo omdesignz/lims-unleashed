@@ -6,6 +6,7 @@ import * as Vue from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { useClipboardFeedback } from '../../resources/js/Composables/useClipboardFeedback.js'
 import toast from '../../resources/js/Stores/toast.js'
+import { describeMovement } from '../../resources/js/Support/proposals.mjs'
 
 const read = path => readFileSync(new URL(`../../resources/js/Pages/${path}.vue`, import.meta.url), 'utf8')
 const index = read('VAPProposals/Index')
@@ -24,6 +25,14 @@ test('the proposal confirmation exposes a working submit button and the exact ve
   assert.doesNotMatch(show, /sendOptions|@confirm=/)
   assert.match(show, /itemableType === 'matrix'/)
   assert.match(show, /itemableType === 'parameter'/)
+})
+
+test('an expired proposal asks for a new validity instead of being sent', () => {
+  assert.match(show, /expired \? 'Não enviada' : 'Por enviar'/)
+  assert.match(show, /A validade terminou antes do envio ao cliente\./)
+  assert.match(editor, /Number\(form\.tolerance_days\) < elapsed/)
+  assert.match(editor, /value: renewing \? elapsed \+ days : days/)
+  assert.match(editor, /:disabled="value > 365"/)
 })
 
 test('clipboard feedback follows the latest request and never echoes the copied text on failure', async t => {
@@ -108,22 +117,23 @@ test('deleted authors render a stable fallback in all author previews', async ()
   }
 })
 
-test('revision history renders reason safely for incomplete and empty historical comparisons', async () => {
-  const fragment = show.match(/<section v-if="revisions.length > 0"[\s\S]*?<\/section>/)[0]
-  for (const properties of [{ reason: 'Earlier revision', old_values: { total: 10 } }, { old_values: {}, new_values: {} }, {}]) {
-    const html = await renderFragment(fragment, {
-      revisions: [{ id: 1, event: 'revised', description: 'revised', causer: null, properties }],
-      formatDateTime: () => 'Today', formatCurrency: value => { assert.ok(value != null); return `AOA ${value}` },
-    })
-    assert.doesNotMatch(html, /NaN|undefined/)
-    if (properties.reason) assert.match(html, /Earlier revision/)
-  }
-  const html = await renderFragment(fragment, {
-    revisions: [{ id: 2, event: 'revised', description: 'revised', causer: { name: 'Lab author' }, properties: { old_values: { total: 10, items_count: 1 }, new_values: { total: 25, items_count: 2 } } }],
-    formatDateTime: () => 'Today', formatCurrency: value => `AOA ${value}`,
+test('the history renders reasons and comparisons safely for incomplete and empty entries', async () => {
+  const fragment = show.match(/<section v-if="movements.length > 0"[\s\S]*?<\/section>/)[0]
+  const render = entries => renderFragment(fragment, {
+    movements: entries.map(entry => describeMovement(entry, 'Refinaria')), formatDateTime: () => 'Hoje',
   })
-  assert.match(html, /AOA 10/)
-  assert.match(html, /AOA 25/)
+  for (const properties of [{ reason: 'Earlier revision', old_values: { total: 10 } }, { old_values: {}, new_values: {} }, {}, null]) {
+    const html = await render([{ id: 1, event: 'revised', description: 'revised', causer: null, properties }])
+    assert.doesNotMatch(html, /NaN|undefined|null/)
+    assert.match(html, /Proposta revista/)
+    assert.match(html, /Sistema/)
+    if (properties?.reason) assert.match(html, /Earlier revision/)
+  }
+  const html = await render([{ id: 2, event: 'revised', description: 'revised', causer: { name: 'Lab author' }, properties: { old_values: { total: 10, items_count: 1 }, new_values: { total: 25, items_count: 2 } } }])
+  assert.match(html, /Lab author/)
+  assert.match(html, /10,00/)
+  assert.match(html, /25,00/)
+  assert.equal(await render([]), '<!--v-if-->')
 })
 
 test('template activity links honor the existing proposal-view permission', async () => {

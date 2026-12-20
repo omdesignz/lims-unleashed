@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\PrintLabelSheetRequest;
 use App\Models\CollectionProduct;
 use App\Models\Department;
 use App\Models\InventoryItem;
@@ -9,14 +10,17 @@ use App\Models\VAPLab;
 use App\Models\VAPLabel;
 use App\Models\VAPLabelTemplate;
 use App\Models\VAPSampleEntry;
+use App\Services\InventoryCatalogueAccess;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\LabelStudioSourceResolver;
 use App\Support\VAPLabelPdfRenderer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class VAPLabelController extends Controller
@@ -30,8 +34,7 @@ class VAPLabelController extends Controller
         $query = (clone $baseQuery)->with(['lab', 'department', 'user'])
             ->when($request->search, function ($query, $search) {
                 $query->where(function ($searchQuery) use ($search) {
-                    $searchQuery->where('name', 'like', "%{$search}%")
-                        ->orWhere('type', 'like', "%{$search}%");
+                    $searchQuery->whereAny(['name', 'type', 'content'], 'ilike', "%{$search}%");
                 });
             })
             ->when($request->type, function ($query, $type) {
@@ -44,7 +47,7 @@ class VAPLabelController extends Controller
                 $query->where('is_active', $status === 'active');
             });
 
-        $labels = $query->latest()->paginate(20);
+        $labels = $query->latest()->paginate(24)->withQueryString();
         $labs = VAPLab::query()->whereKey($labId)->get(['id', 'name']);
         $departments = Department::active()->get(['id', 'name']);
 
@@ -58,6 +61,9 @@ class VAPLabelController extends Controller
             ],
             'labs' => $labs,
             'departments' => $departments,
+            'printSettings' => $this->defaultPrintSettings(),
+            // Records chosen elsewhere that still need a label to be printed on.
+            'picking' => $this->pickedRecords($request),
         ]);
     }
 
@@ -116,6 +122,7 @@ class VAPLabelController extends Controller
             'logo_position' => 'nullable|array',
             'qr_code_position' => 'nullable|array',
             'barcode_position' => 'nullable|array',
+            ...$this->positionRules(),
             'is_active' => 'boolean',
             'source_type' => 'nullable|in:sample_entry,sample,equipment,reagent,collection_product',
             'source_id' => 'nullable|integer',
@@ -136,21 +143,21 @@ class VAPLabelController extends Controller
             ->with('success', __('gestlab.general.labels.vap_labels.created'));
     }
 
-    public function show(VAPLabel $label, LabelStudioSourceResolver $resolver, VAPLabelPdfRenderer $renderer)
+    public function show(Request $request, VAPLabel $label, LabelStudioSourceResolver $resolver, VAPLabelPdfRenderer $renderer)
     {
         $this->ensureLaboratoryOwns($label);
         $label->load(['lab', 'department', 'user']);
         $templates = $this->availableTemplates()->where('is_active', true)
             ->orderBy('is_featured', 'desc')
             ->orderBy('name')
-            ->get();
+            ->get(['id', 'name', 'description', 'is_featured']);
         $sourcePreview = $resolver->resolve(
             data_get($label->template_data, 'source_type'),
             data_get($label->template_data, 'source_id'),
             (int) $label->lab_id
         );
 
-        if (request()->wantsJson()) {
+        if ($request->wantsJson()) {
             return response()->json([
                 'label' => $label,
                 'source_preview' => $sourcePreview,
@@ -168,8 +175,11 @@ class VAPLabelController extends Controller
             ],
             'templates' => $templates,
             'sourcePreview' => $sourcePreview,
-            'pdfRenderer' => $renderer->capabilities(),
             'printSettings' => $this->defaultPrintSettings($label),
+            'printing' => data_get($label->template_data, 'printing'),
+            // Records the same label can be printed for, searched on the server.
+            'records' => fn (): array => $this->printableRecords($resolver, $request->string('records')->value() ?: $this->recordKind($label), $request->string('find')->trim()->value()),
+            'picked' => fn (): array => ($picking = $this->pickedRecords($request)) ? $this->printableRecords($resolver, $picking['records'], '', $picking['pick']) : ['kind' => null, 'data' => []],
         ]);
     }
 
@@ -229,6 +239,10 @@ class VAPLabelController extends Controller
             'barcode_type' => 'nullable|string',
             'barcode_width' => 'nullable|numeric|min:1|max:50',
             'barcode_height' => 'nullable|numeric|min:1|max:50',
+            'logo_position' => 'nullable|array',
+            'qr_code_position' => 'nullable|array',
+            'barcode_position' => 'nullable|array',
+            ...$this->positionRules(),
             'is_active' => 'boolean',
             'source_type' => 'nullable|in:sample_entry,sample,equipment,reagent,collection_product',
             'source_id' => 'nullable|integer',
@@ -262,6 +276,8 @@ class VAPLabelController extends Controller
         $duplicate->name = $label->name.' (cópia)';
         $duplicate->tenant_id = auth()->user()->tenant_id;
         $duplicate->user_id = auth()->id();
+        // The copy has never been printed.
+        $duplicate->template_data = Arr::except($label->template_data ?? [], 'printing');
         $duplicate->save();
 
         return redirect()->route('vap_labels.labels.edit', $duplicate)
@@ -343,6 +359,46 @@ class VAPLabelController extends Controller
             ->header('X-Label-Pdf-Renderer', $renderedPdf['renderer']);
     }
 
+    /**
+     * Prints any mix of labels on one run of sheets, each as many times as asked
+     * and, when a record is given, filled with that record instead of its own.
+     */
+    public function printSheet(PrintLabelSheetRequest $request, LabelStudioSourceResolver $resolver, VAPLabelPdfRenderer $renderer)
+    {
+        $labels = $request->labels();
+        $entries = [];
+        $printed = [];
+        foreach ($request->validated('items') as $index => $item) {
+            $label = $labels[$item['label_id']];
+            $source = null;
+            if ($item['source_id'] ?? null) {
+                $source = $resolver->resolve($item['source_type'], $item['source_id'], (int) $label->lab_id);
+                if (! $source) {
+                    throw ValidationException::withMessages(["items.{$index}.source_id" => 'Um dos registos escolhidos já não está disponível neste laboratório.']);
+                }
+            }
+            $entry = $renderer->entry($label, $resolver, $source);
+            if (filled($item['content'] ?? null)) {
+                $entry['content'] = $item['content'];
+            }
+            foreach (range(1, $item['copies']) as $copy) {
+                $entries[] = [...$entry, 'content' => $resolver->renderContent($entry['content'], ['copy' => $copy, 'copies' => $item['copies']])];
+            }
+            $printed[$label->id] = ($printed[$label->id] ?? 0) + $item['copies'];
+        }
+
+        $renderedPdf = $renderer->renderSheet($entries, $request->validated());
+        $settings = $request->safe()->except('items', 'start_at');
+        foreach ($printed as $id => $copies) {
+            $this->recordPrinting($labels[$id], $copies, $settings);
+        }
+
+        return response($renderedPdf['content'])
+            ->header('Content-Type', 'application/pdf')
+            ->header('Content-Disposition', 'inline; filename="etiquetas-'.now()->format('Y-m-d-H-i').'.pdf"')
+            ->header('X-Label-Pdf-Renderer', $renderedPdf['renderer']);
+    }
+
     public function toggleStatus(VAPLabel $label)
     {
         $this->ensureLaboratoryOwns($label);
@@ -389,6 +445,8 @@ class VAPLabelController extends Controller
                 'template_id' => $template->id,
                 'source_type' => data_get($label->template_data, 'source_type'),
                 'source_id' => data_get($label->template_data, 'source_id'),
+                'print_settings' => data_get($label->template_data, 'print_settings'),
+                'printing' => data_get($label->template_data, 'printing'),
             ], fn ($value) => ! is_null($value))
         );
 
@@ -532,6 +590,104 @@ class VAPLabelController extends Controller
         ];
     }
 
+    /**
+     * A part of the label is placed by its distance, in millimetres, from the top left corner.
+     *
+     * @return array<string, string>
+     */
+    private function positionRules(): array
+    {
+        return collect(['logo_position', 'qr_code_position', 'barcode_position'])
+            ->flatMap(fn (string $field): array => [
+                $field.'.top' => "required_with:{$field}|numeric|min:0|max:1000",
+                $field.'.left' => "required_with:{$field}|numeric|min:0|max:1000",
+            ])
+            ->all();
+    }
+
+    /** The records a label is usually printed for, from its kind. */
+    private function recordKind(VAPLabel $label): string
+    {
+        return match (data_get($label->template_data, 'source_type') ?: $label->type) {
+            'equipment' => 'equipment',
+            'reagent', 'material' => 'reagent',
+            'collection_product' => 'collection_product',
+            default => 'sample_entry',
+        };
+    }
+
+    /**
+     * Records of one kind with the values they give a label, newest first.
+     *
+     * @return array{kind: string, find: string, data: Collection<int, array{id: int, label: string, received_today: bool, values: array<string, mixed>}>}
+     */
+    private function printableRecords(LabelStudioSourceResolver $resolver, string $kind, string $find, array $pick = []): array
+    {
+        $labId = $this->laboratoryAccess->activeLabId();
+        $matches = fn (Builder $query, array $columns): Builder => $query->when($pick, fn (Builder $query): Builder => $query->whereKey($pick))
+            ->when($find !== '', fn (Builder $query): Builder => $query->whereAny($columns, 'ilike', "%{$find}%"));
+        $today = now()->toDateString();
+
+        $records = match ($kind) {
+            'equipment', 'reagent' => $matches(app(InventoryCatalogueAccess::class)->constrain(InventoryItem::forLaboratory($labId), auth()->user(), 'view')
+                ->whereHas('inventory', fn (Builder $query): Builder => $query->whereHas('warehouse', fn (Builder $warehouse): Builder => $warehouse->where('lab_id', $labId)))
+                ->whereHas('category', fn (Builder $category): Builder => $category->withTrashed()->where('inventory_type', $kind === 'equipment' ? '=' : '!=', 'equipment')), ['name', 'code', 'internal_code', 'lot', 'serial_number'])
+                ->with(['category:id,name', 'supplier:id,name'])->latest()->limit(50)->get()
+                ->map(fn (InventoryItem $item): array => $resolver->inventoryPayload($item, $kind === 'reagent')),
+            'collection_product' => $matches(CollectionProduct::query()
+                ->whereHas('sampleEntry', fn (Builder $query): Builder => $query->where('lab_id', $labId)), ['lot'])
+                ->with(['product:id,name', 'customer:id,name', 'warehouse:id,name', 'code'])->latest()->limit(50)->get()
+                ->map(fn (CollectionProduct $product): array => $resolver->collectionPayload($product)),
+            default => $matches(VAPSampleEntry::query()->where('lab_id', $labId), ['name', 'code'])
+                ->with(['customer:id,name', 'department:id,name', 'warehouse:id,name'])->latest()->limit(50)->get()
+                ->map(fn (VAPSampleEntry $sample): array => $resolver->samplePayload($sample)),
+        };
+
+        return [
+            'kind' => $kind,
+            'find' => $find,
+            'data' => $records->map(fn (array $values): array => [
+                'id' => $values['source_id'],
+                'label' => collect([$values['code'], $values['name']])->filter()->implode(' · ') ?: 'Registo '.$values['source_id'],
+                'received_today' => str_starts_with((string) $values['received_at'], $today),
+                'values' => $values,
+            ])->values(),
+        ];
+    }
+
+    /**
+     * What was chosen on another page to be printed, read from the address.
+     *
+     * @return array{records: string, pick: list<int>}|null
+     */
+    private function pickedRecords(Request $request): ?array
+    {
+        $ids = collect(explode(',', $request->string('pick')->value()))->filter(fn (string $id): bool => ctype_digit($id) && strlen($id) < 16)
+            ->map(fn (string $id): int => (int) $id)->unique()->take(50)->values()->all();
+        $kind = $request->string('records')->value();
+
+        return $ids !== [] && in_array($kind, ['sample_entry', 'collection_product', 'equipment', 'reagent'], true) ? ['records' => $kind, 'pick' => $ids] : null;
+    }
+
+    /**
+     * Keeps the paper last used and how often the label was printed.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    private function recordPrinting(VAPLabel $label, int $copies, array $settings): void
+    {
+        $templateData = $label->template_data ?? [];
+        $templateData['print_settings'] = $this->normalizePrintSettings([...$this->defaultPrintSettings($label), ...$settings]);
+        $templateData['printing'] = [
+            'count' => (int) data_get($templateData, 'printing.count', 0) + $copies,
+            'last_at' => now()->toIso8601String(),
+            'last_by' => auth()->user()->name,
+        ];
+        $label->timestamps = false;
+        $label->forceFill(['template_data' => $templateData])->save();
+        $label->timestamps = true;
+    }
+
     private function normalizeSourceLabelType(string $sourceType): string
     {
         return match ($sourceType) {
@@ -600,8 +756,8 @@ class VAPLabelController extends Controller
             'include_cutouts' => true,
             'labels_per_page' => 1,
             'margin' => 5,
-            'columns' => 2,
-            'rows' => 4,
+            'columns' => 0,
+            'rows' => 0,
             'spacing' => 5,
             'page_size' => 'A4',
             'orientation' => 'portrait',
@@ -634,11 +790,12 @@ class VAPLabelController extends Controller
         return [
             'include_cutouts' => filter_var($settings['include_cutouts'] ?? true, FILTER_VALIDATE_BOOLEAN),
             'labels_per_page' => max(1, min(100, (int) ($settings['labels_per_page'] ?? 1))),
-            'margin' => max(0, min(20, (int) ($settings['margin'] ?? 5))),
-            'columns' => max(1, min(10, (int) ($settings['columns'] ?? 2))),
-            'rows' => max(1, min(50, (int) ($settings['rows'] ?? 4))),
-            'spacing' => max(0, min(20, (int) ($settings['spacing'] ?? 5))),
-            'page_size' => in_array($pageSize, ['A3', 'A4', 'LETTER', 'LEGAL'], true) ? Str::title(strtolower($pageSize)) : 'A4',
+            'margin' => max(0, min(30, (int) ($settings['margin'] ?? 5))),
+            // No columns or rows means as many as the paper takes.
+            'columns' => max(0, min(20, (int) ($settings['columns'] ?? 0))),
+            'rows' => max(0, min(50, (int) ($settings['rows'] ?? 0))),
+            'spacing' => max(0, min(30, (int) ($settings['spacing'] ?? 5))),
+            'page_size' => in_array($pageSize, ['A3', 'A4', 'LETTER', 'LEGAL', 'LABEL'], true) ? Str::title(strtolower($pageSize)) : 'A4',
             'orientation' => in_array($settings['orientation'] ?? 'portrait', ['portrait', 'landscape'], true) ? (string) $settings['orientation'] : 'portrait',
         ];
     }

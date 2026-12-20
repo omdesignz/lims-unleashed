@@ -1,459 +1,26 @@
-<template>
-  <form class="min-w-0 space-y-6 overflow-x-clip" :aria-busy="form.processing" @submit.prevent="submit">
-    <p v-if="form.hasErrors" role="alert" class="ds-alert ds-alert-danger">{{ Object.values(form.errors).join(' ') }}</p>
-    <nav class="ds-panel flex overflow-x-auto px-3 sm:px-5" aria-label="Etapas do dossier CAPA">
-      <button
-        v-for="section in workflowSections"
-        :key="section.value"
-        type="button"
-        class="-mb-px min-h-12 shrink-0 border-b-2 px-4 text-sm font-bold transition"
-        :class="activeWorkflowSection === section.value ? 'border-[rgb(var(--primary-700-rgb))] text-[rgb(var(--primary-800-rgb))] dark:border-[rgb(var(--accent-200-rgb))] dark:text-[rgb(var(--accent-100-rgb))]' : 'border-transparent text-[var(--ds-text-muted)] hover:border-[var(--ds-border-strong)] hover:text-[var(--ds-text)]'"
-        @click="activeWorkflowSection = section.value"
-      >
-        {{ section.label }}
-      </button>
-    </nav>
-
-    <section class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-      <div class="space-y-6">
-        <article v-show="activeWorkflowSection === 'event'" class="ds-panel overflow-hidden">
-          <div class="ds-table-summary px-5 py-4">
-            <div class="flex items-start gap-3">
-              <InformationCircleIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
-              <div>
-                <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.basic_info') }}</h2>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">
-                  Identifique o desvio, classifique o impacto e descreva a evidência observada.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div class="grid gap-4 p-5 md:grid-cols-2">
-            <BaseInput
-              v-model="form.nc_number"
-              :label="$t('gestlab.general.labels.vap_non_conformities.nc_number')"
-              :error="form.errors.nc_number"
-              :placeholder="$t('gestlab.general.labels.vap_non_conformities.nc_number_placeholder')"
-              required
-            >
-              <template #leading>
-                <HashtagIcon class="h-4 w-4" />
-              </template>
-            </BaseInput>
-
-            <BaseInput
-              v-model="form.title"
-              :label="$t('gestlab.general.labels.vap_non_conformities.title')"
-              :error="form.errors.title"
-              :placeholder="$t('gestlab.general.labels.vap_non_conformities.title_placeholder')"
-              required
-            >
-              <template #leading>
-                <TagIcon class="h-4 w-4" />
-              </template>
-            </BaseInput>
-
-            <BaseSelect
-              v-model="form.severity"
-              :label="$t('gestlab.general.labels.vap_non_conformities.severity.title')"
-              :error="form.errors.severity"
-              required
-            >
-              <option v-for="option in severityOptions" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </BaseSelect>
-
-            <BaseSelect
-              v-model="form.category"
-              :label="$t('gestlab.general.labels.vap_non_conformities.category')"
-              :error="form.errors.category"
-              required
-            >
-              <option v-for="option in categoryOptions" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </BaseSelect>
-
-            <div class="ds-field-group">
-              <span class="ds-field-label">Laboratório responsável</span>
-              <p class="ds-field flex min-h-11 items-center">{{ labs[0]?.name || 'Laboratório activo' }}</p>
-            </div>
-
-            <BaseSelect v-model="form.department_id" label="Departamento" :error="form.errors.department_id">
-              <option value="">Sem departamento associado</option>
-              <option v-for="department in departments" :key="department.id" :value="department.id">{{ department.name }}</option>
-            </BaseSelect>
-
-            <BaseTextarea
-              v-model="form.description"
-              class="md:col-span-2"
-              :label="$t('gestlab.general.labels.vap_non_conformities.description')"
-              :error="form.errors.description"
-              :placeholder="$t('gestlab.general.labels.vap_non_conformities.description_placeholder')"
-              rows="4"
-              required
-            />
-          </div>
-        </article>
-
-        <article v-show="activeWorkflowSection === 'scope'" class="ds-panel overflow-hidden">
-          <div class="ds-table-summary px-5 py-4">
-            <div class="flex items-start gap-3">
-              <LinkIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
-              <div>
-                <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.related_entities') }}</h2>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">
-                  Ligue a ocorrência a amostras, métodos, equipamentos, lotes e área de ocorrência.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div class="grid gap-4 p-5 md:grid-cols-2">
-            <BaseInput
-              v-model="form.sample_id"
-              :label="$t('gestlab.general.labels.vap_non_conformities.sample_id')"
-              :error="form.errors.sample_id"
-              :placeholder="$t('gestlab.general.labels.vap_non_conformities.sample_id_placeholder')"
-            >
-              <template #leading>
-                <BeakerIcon class="h-4 w-4" />
-              </template>
-            </BaseInput>
-
-            <BaseInput
-              v-model="form.test_method"
-              :label="$t('gestlab.general.labels.vap_non_conformities.test_method')"
-              :error="form.errors.test_method"
-              :placeholder="$t('gestlab.general.labels.vap_non_conformities.test_method_placeholder')"
-            >
-              <template #leading>
-                <ClipboardDocumentCheckIcon class="h-4 w-4" />
-              </template>
-            </BaseInput>
-
-            <BaseInput
-              v-model="form.equipment_id"
-              :label="$t('gestlab.general.labels.vap_non_conformities.equipment_id')"
-              :error="form.errors.equipment_id"
-              :placeholder="$t('gestlab.general.labels.vap_non_conformities.equipment_id_placeholder')"
-            >
-              <template #leading>
-                <CpuChipIcon class="h-4 w-4" />
-              </template>
-            </BaseInput>
-
-            <BaseInput
-              v-model="form.batch_number"
-              :label="$t('gestlab.general.labels.vap_non_conformities.batch_number')"
-              :error="form.errors.batch_number"
-              :placeholder="$t('gestlab.general.labels.vap_non_conformities.batch_number_placeholder')"
-            >
-              <template #leading>
-                <QueueListIcon class="h-4 w-4" />
-              </template>
-            </BaseInput>
-
-            <BaseInput
-              v-model="form.occurrence_area"
-              class="md:col-span-2"
-              :label="$t('gestlab.general.labels.vap_non_conformities.occurrence_area')"
-              :error="form.errors.occurrence_area"
-              placeholder="Área, bancada, etapa do método ou processo afectado"
-            />
-          </div>
-        </article>
-
-        <article v-show="activeWorkflowSection === 'capa'" class="ds-panel overflow-hidden">
-          <div class="ds-table-summary px-5 py-4">
-            <div class="flex items-start gap-3">
-              <WrenchScrewdriverIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
-              <div>
-                <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.corrective_actions') }}</h2>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">
-                  Defina correcções imediatas, acções correctivas e prazos de conclusão.
-                  Acções retiradas do plano ficam arquivadas no histórico após guardar.
-                </p>
-              </div>
-            </div>
-
-            <button type="button" class="ds-button ds-button-secondary" @click="addAction">
-              <PlusCircleIcon class="h-4 w-4" />
-              {{ $t('gestlab.general.labels.vap_non_conformities.buttons.add_action') }}
-            </button>
-          </div>
-
-          <div v-if="actions.length" class="grid gap-4 p-5">
-            <article v-for="(action, index) in actions" :key="action.id || index" class="ds-card overflow-hidden">
-              <div class="flex items-center justify-between gap-3 border-b border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-4 py-3">
-                <div class="flex min-w-0 items-center gap-3">
-                  <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] text-sm font-black text-[var(--ds-text)]">
-                    {{ index + 1 }}
-                  </span>
-                  <div class="min-w-0">
-                    <h3 class="truncate text-sm font-black text-[var(--ds-text)]">
-                      {{ $t('gestlab.general.labels.vap_non_conformities.action') }} #{{ index + 1 }}
-                    </h3>
-                    <p class="text-xs font-semibold text-[var(--ds-text-soft)]">
-                      {{ action.due_at ? $t('gestlab.general.labels.vap_non_conformities.due') + ': ' + formatDate(action.due_at) : $t('gestlab.general.labels.vap_non_conformities.no_due_date') }}
-                    </p>
-                  </div>
-                </div>
-
-                <button type="button" class="ds-table-action ds-table-action-danger" :title="$t('gestlab.general.labels.vap_non_conformities.buttons.remove_action')" @click="removeAction(index)">
-                  <TrashIcon class="h-4 w-4" />
-                  <span class="sr-only">{{ $t('gestlab.general.labels.vap_non_conformities.buttons.remove_action') }}</span>
-                </button>
-              </div>
-
-              <div class="grid gap-4 p-4 md:grid-cols-2">
-                <BaseTextarea
-                  v-model="action.correction"
-                  :label="$t('gestlab.general.labels.vap_non_conformities.correction')"
-                  :placeholder="$t('gestlab.general.labels.vap_non_conformities.correction_placeholder')"
-                  rows="3"
-                />
-
-                <BaseTextarea
-                  v-model="action.corrective_action"
-                  :label="$t('gestlab.general.labels.vap_non_conformities.corrective_action')"
-                  :placeholder="$t('gestlab.general.labels.vap_non_conformities.corrective_action_placeholder')"
-                  rows="3"
-                />
-
-                <BaseInput
-                  v-model="action.due_at"
-                  type="datetime-local"
-                  :label="$t('gestlab.general.labels.vap_non_conformities.due_date')"
-                />
-              </div>
-            </article>
-          </div>
-
-          <div v-else class="ds-empty-state p-10 text-center">
-            <WrenchScrewdriverIcon class="mx-auto h-9 w-9 text-[var(--ds-text-soft)]" />
-            <h3 class="mt-4 text-base font-black text-[var(--ds-text)]">
-              {{ $t('gestlab.general.labels.vap_non_conformities.no_actions_title') }}
-            </h3>
-            <p class="mx-auto mt-2 max-w-md text-sm font-medium text-[var(--ds-text-muted)]">
-              {{ $t('gestlab.general.labels.vap_non_conformities.no_actions_description') }}
-            </p>
-            <button type="button" class="ds-button ds-button-primary mt-5" @click="addAction">
-              <PlusCircleIcon class="h-4 w-4" />
-              {{ $t('gestlab.general.labels.vap_non_conformities.buttons.add_first_action') }}
-            </button>
-          </div>
-        </article>
-
-        <article v-show="activeWorkflowSection === 'evidence'" class="ds-panel overflow-hidden">
-          <div class="ds-table-summary px-5 py-4">
-            <div class="flex items-start gap-3">
-              <PaperClipIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
-              <div>
-                <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.attachments_notes') }}</h2>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Evidência, causa raiz, prevenção e conclusão da investigação.</p>
-              </div>
-            </div>
-          </div>
-
-          <div class="grid gap-5 p-5 lg:grid-cols-2">
-            <div class="space-y-4">
-              <label class="ds-field-group">
-                <span class="ds-field-label">Anexar evidências</span>
-                <FileInput type="file" multiple :disabled="form.processing" class="ds-field" @change="selectAttachmentFiles" />
-                <span class="ds-field-hint">PDF, imagens ou documentos até 10MB.</span>
-                <span v-if="form.errors.attachment_files" class="ds-field-error">{{ form.errors.attachment_files }}</span>
-              </label>
-
-              <div v-if="selectedAttachmentFiles.length" class="space-y-2">
-                <div v-for="(file, index) in selectedAttachmentFiles" :key="`${file.name}-${file.size}-${index}`" class="flex items-center justify-between gap-3 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2 text-sm">
-                  <span class="truncate font-semibold text-[var(--ds-text)]">{{ file.name }}</span>
-                  <button type="button" class="ds-table-action ds-table-action-danger" @click="removeAttachmentFile(index)"><TrashIcon class="h-4 w-4" /><span class="sr-only">Remover {{ file.name }}</span></button>
-                </div>
-              </div>
-
-              <div v-if="existingAttachments.length" class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
-                <p class="text-sm font-black text-[var(--ds-text)]">Anexos já registados</p>
-                <div class="mt-3 space-y-2">
-                  <a v-for="attachment in existingAttachments" :key="attachment.id" :href="attachment.url" target="_blank" rel="noreferrer" class="flex items-center justify-between gap-3 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] px-3 py-2 text-sm transition hover:border-[rgb(var(--primary-300-rgb))]">
-                    <span class="truncate font-semibold text-[var(--ds-text)]">{{ attachment.name || attachment.file_name }}</span>
-                    <span class="shrink-0 text-xs font-bold text-[var(--ds-text-soft)]">{{ attachment.human_readable_size }}</span>
-                  </a>
-                </div>
-              </div>
-
-              <BaseTextarea v-model="form.root_cause" :label="$t('gestlab.general.labels.vap_non_conformities.root_cause')" :placeholder="$t('gestlab.general.labels.vap_non_conformities.root_cause_placeholder')" rows="5" />
-            </div>
-
-            <div class="space-y-4">
-              <BaseTextarea v-model="form.corrective_actions" :label="$t('gestlab.general.labels.vap_non_conformities.corrective_actions')" placeholder="Plano correctivo global, quando não for dividido em acções individuais" rows="4" />
-              <BaseTextarea v-model="form.preventive_actions" :label="$t('gestlab.general.labels.vap_non_conformities.preventive_actions')" :placeholder="$t('gestlab.general.labels.vap_non_conformities.preventive_actions_placeholder')" rows="4" />
-              <BaseTextarea v-model="form.comments" :label="$t('gestlab.general.labels.vap_non_conformities.comments')" :placeholder="$t('gestlab.general.labels.vap_non_conformities.comments_placeholder')" rows="4" />
-            </div>
-          </div>
-        </article>
-      </div>
-
-      <aside class="space-y-4 xl:sticky xl:top-20 xl:self-start">
-        <article class="ds-command-surface p-5">
-          <div class="flex items-start gap-3">
-            <ClockIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
-            <div>
-              <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.timeline_assignment') }}</h2>
-              <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">
-                Responsáveis, prazos e estado actual do fluxo.
-              </p>
-            </div>
-          </div>
-
-          <div class="mt-5 space-y-4">
-            <BaseInput
-              v-model="form.reported_by"
-              :label="$t('gestlab.general.labels.vap_non_conformities.reported_by')"
-              :error="form.errors.reported_by"
-              :placeholder="$t('gestlab.general.labels.vap_non_conformities.reported_by_placeholder')"
-              required
-            />
-
-            <BaseInput
-              v-model="form.assigned_to"
-              :label="$t('gestlab.general.labels.vap_non_conformities.assigned_to')"
-              :error="form.errors.assigned_to"
-              :placeholder="$t('gestlab.general.labels.vap_non_conformities.assigned_to_placeholder')"
-            />
-
-            <BaseInput
-              v-model="form.reported_at"
-              type="datetime-local"
-              :label="$t('gestlab.general.labels.vap_non_conformities.reported_at')"
-              :error="form.errors.reported_at"
-              required
-            />
-
-            <BaseInput
-              v-model="form.due_date"
-              type="datetime-local"
-              :label="$t('gestlab.general.labels.vap_non_conformities.due_date')"
-              :error="form.errors.due_date"
-            />
-
-            <BaseSelect
-              v-model="form.status"
-              :label="$t('gestlab.general.labels.vap_non_conformities.status.title')"
-              :error="form.errors.status"
-              required
-            >
-              <option v-for="option in statusOptions" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </BaseSelect>
-          </div>
-        </article>
-
-        <article class="ds-panel overflow-hidden">
-          <div class="border-b border-[var(--ds-border)] px-5 py-4">
-            <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.stats.title') }}</h2>
-            <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Resumo operacional antes da submissão.</p>
-          </div>
-
-          <div class="grid gap-3 p-5">
-            <div v-for="metric in workflowMetrics" :key="metric.label" class="ds-card p-4">
-              <p class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">{{ metric.label }}</p>
-              <p class="mt-2 text-xl font-bold" :class="metric.valueClass">{{ metric.value }}</p>
-              <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">{{ metric.caption }}</p>
-            </div>
-          </div>
-        </article>
-
-      </aside>
-    </section>
-
-    <section class="ds-command-surface sticky bottom-2 z-20 p-2 shadow-lg shadow-black/5 sm:bottom-3 sm:p-4">
-      <div class="flex items-center justify-end gap-3 sm:justify-between">
-        <p class="hidden text-sm font-semibold text-[var(--ds-text-soft)] sm:block">
-          {{ $t('gestlab.general.labels.vap_non_conformities.last_updated') }}:
-          <span class="font-bold text-[var(--ds-text)]">
-            {{ nonConformity?.updated_at ? formatDate(nonConformity.updated_at) : $t('gestlab.general.labels.vap_non_conformities.never') }}
-          </span>
-        </p>
-
-        <div class="grid w-full grid-cols-[2.75rem_2.75rem_minmax(0,1fr)] gap-2 sm:flex sm:w-auto">
-          <button
-            type="button"
-            class="ds-button ds-button-secondary px-0 sm:px-4"
-            :aria-label="$t('gestlab.general.labels.vap_non_conformities.buttons.cancel')"
-            :title="$t('gestlab.general.labels.vap_non_conformities.buttons.cancel')"
-            @click="cancel"
-          >
-            <XMarkIcon class="h-4 w-4" />
-            <span class="hidden sm:inline">{{ $t('gestlab.general.labels.vap_non_conformities.buttons.cancel') }}</span>
-          </button>
-          <button
-            type="button"
-            class="ds-button ds-button-secondary px-0 sm:px-4"
-            :aria-label="$t('gestlab.general.labels.vap_non_conformities.buttons.reset')"
-            :title="$t('gestlab.general.labels.vap_non_conformities.buttons.reset')"
-            @click="reset"
-          >
-            <ArrowPathIcon class="h-4 w-4" />
-            <span class="hidden sm:inline">{{ $t('gestlab.general.labels.vap_non_conformities.buttons.reset') }}</span>
-          </button>
-          <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing">
-            <CheckCircleIcon v-if="!form.processing" class="h-4 w-4" />
-            <ArrowPathIcon v-else class="h-4 w-4 animate-spin" />
-            {{ form.processing ? $t('gestlab.general.labels.vap_non_conformities.buttons.processing') : $t('gestlab.general.labels.vap_non_conformities.buttons.save_changes') }}
-          </button>
-        </div>
-      </div>
-    </section>
-  </form>
-</template>
-
 <script setup>
-import { sampleTimestampInput } from '@/Utils/sampleEntryForm'
+import { computed, nextTick, ref } from 'vue'
+import { Link, router, useForm } from '@inertiajs/vue3'
+import { ChevronDown, Paperclip, Plus, Trash2 } from '@lucide/vue'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
-import { router, useForm } from '@inertiajs/vue3'
-import {
-  RefreshCw as ArrowPathIcon,
-  FlaskConical as BeakerIcon,
-  CircleCheck as CheckCircleIcon,
-  ClipboardCheck as ClipboardDocumentCheckIcon,
-  Clock as ClockIcon,
-  Cpu as CpuChipIcon,
-  Hash as HashtagIcon,
-  Info as InformationCircleIcon,
-  Link as LinkIcon,
-  Paperclip as PaperClipIcon,
-  CirclePlus as PlusCircleIcon,
-  Rows3 as QueueListIcon,
-  Tag as TagIcon,
-  Trash2 as TrashIcon,
-  Wrench as WrenchScrewdriverIcon,
-  X as XMarkIcon,
-} from '@lucide/vue'
-import { computed, ref } from 'vue'
+import Combobox from '@/Components/combobox.vue'
+import NextStepBar from '@/Components/plano/NextStepBar.vue'
+import { categories, severities, severityGuidance, textToWhys, whysToText } from '@/Support/nonConformity.mjs'
+import { sampleTimestampInput } from '@/Utils/sampleEntryForm'
 
+/**
+ * Reporting asks for what was seen and who deals with it; the investigation can wait.
+ * Editing shows the whole dossier.
+ */
 const props = defineProps({
-  nonConformity: {
-    type: Object,
-    default: null,
-  },
-  labs: {
-    type: Array,
-    default: () => [],
-  },
-  departments: {
-    type: Array,
-    default: () => [],
-  },
-  isEditing: {
-    type: Boolean,
-    default: false,
-  },
+  nonConformity: { type: Object, default: null },
+  source: { type: Object, default: null },
+  labs: { type: Array, default: () => [] },
+  departments: { type: Array, default: () => [] },
+  team: { type: Array, default: () => [] },
+  isEditing: { type: Boolean, default: false },
 })
 
 const form = useForm({
@@ -483,81 +50,43 @@ const form = useForm({
   actions: props.nonConformity?.actions || [],
 })
 
+const root = ref(null)
 const selectedAttachmentFiles = ref([])
 const actions = ref(cloneInitialActions())
-const activeWorkflowSection = ref('event')
-
-const workflowSections = [
-  { value: 'event', label: 'Evento e classificação' },
-  { value: 'scope', label: 'Âmbito e rastreabilidade' },
-  { value: 'capa', label: 'Plano CAPA' },
-  { value: 'evidence', label: 'Evidência e conclusão' },
-]
-
-const severityOptions = [
-  { value: 'low', label: 'Baixa' },
-  { value: 'medium', label: 'Média' },
-  { value: 'high', label: 'Alta' },
-  { value: 'critical', label: 'Crítica' },
-]
-
-const categoryOptions = [
-  { value: 'quality', label: 'Qualidade' },
-  { value: 'safety', label: 'Segurança' },
-  { value: 'environmental', label: 'Ambiental' },
-  { value: 'regulatory', label: 'Regulatório' },
-  { value: 'other', label: 'Outro' },
-]
-
-const statusOptions = props.nonConformity?.status === 'resolved' ? [{ value: 'resolved', label: 'Resolvida — alterações exigem nova verificação' }] : [
-  { value: 'opened', label: 'Aberta' },
-  { value: 'in_progress', label: 'Em progresso' },
-]
-
-const severityValueClasses = {
-  low: 'text-emerald-700 dark:text-emerald-300',
-  medium: 'text-amber-700 dark:text-amber-300',
-  high: 'text-orange-700 dark:text-orange-300',
-  critical: 'text-rose-700 dark:text-rose-300',
-}
-
+const investigating = ref(props.isEditing)
 const existingAttachments = computed(() => props.nonConformity?.media_attachments || [])
-const evidenceCount = computed(() => selectedAttachmentFiles.value.length + existingAttachments.value.length)
+const statusOptions = props.nonConformity?.status === 'resolved' ? [{ value: 'resolved', label: 'Resolvida: alterações exigem nova verificação' }] : [
+  { value: 'opened', label: 'Aberta' },
+  { value: 'in_progress', label: 'Em curso' },
+]
 
-const workflowMetrics = computed(() => [
-  {
-    label: 'Severidade',
-    value: labelFor(severityOptions, form.severity),
-    caption: 'Nível de impacto declarado',
-    valueClass: severityValueClasses[form.severity] || severityValueClasses.medium,
-  },
-  {
-    label: 'Acções CAPA',
-    value: actions.value.length,
-    caption: 'Itens de correcção e prevenção',
-    valueClass: 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Dias em aberto',
-    value: calculateDaysOpen(),
-    caption: 'Desde a data de reporte',
-    valueClass: isPastDue.value ? 'text-rose-700 dark:text-rose-300' : 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Evidências',
-    value: evidenceCount.value,
-    caption: 'Ficheiros anexados ao registo',
-    valueClass: 'text-[var(--ds-text)]',
-  },
-])
-
-const isPastDue = computed(() => {
-  if (!form.due_date || form.status === 'closed') {
-    return false
-  }
-
-  return new Date(form.due_date) < new Date()
+// --- Owner: a member of the laboratory, or the name of somebody outside it ----
+const people = computed(() => {
+  const options = props.team.map(person => ({ value: person.id, label: person.name }))
+  const current = props.nonConformity?.assigned_to_id
+  // Somebody who has left the laboratory keeps the records they already had.
+  return current && !options.some(person => person.value === current)
+    ? [{ value: current, label: props.nonConformity.assigned_to || 'Responsável actual' }, ...options]
+    : options
 })
+const owner = computed({
+  get: () => people.value.find(person => person.value === form.assigned_to_id) ?? null,
+  set: person => {
+    form.assigned_to_id = person?.value ?? ''
+    form.assigned_to = person?.label ?? ''
+  },
+})
+
+// --- Five whys ---------------------------------------------------------------
+const whys = ref(textToWhys(props.nonConformity?.root_cause))
+function startWhys() {
+  whys.value = [form.root_cause.trim(), '']
+}
+function answerWhy(index, value) {
+  whys.value[index] = value
+  if (index === whys.value.length - 1 && value.trim() && whys.value.length < 5) whys.value.push('')
+  form.root_cause = whysToText(whys.value)
+}
 
 function cloneInitialActions() {
   return (props.nonConformity?.actions || []).filter(action => !action.deleted_at).map(action => ({
@@ -568,17 +97,9 @@ function cloneInitialActions() {
   }))
 }
 
-function labelFor(options, value) {
-  return options.find(option => option.value === value)?.label || value || '--'
-}
-
 function addAction() {
   if (form.processing) return
-  actions.value.push({
-    correction: '',
-    corrective_action: '',
-    due_at: '',
-  })
+  actions.value.push({ correction: '', corrective_action: '', due_at: '' })
 }
 
 function removeAction(index) {
@@ -636,67 +157,181 @@ function submit() {
   form.post(route('vap_non_conformities.store'), options)
 }
 
-function focusFirstErrorSection(errors) {
-  const firstError = Object.keys(errors || {})[0] || ''
-
-  if (/^(sample_id|test_method|equipment_id|batch_number|occurrence_area)/.test(firstError)) {
-    activeWorkflowSection.value = 'scope'
-    return
-  }
-
-  if (/^actions/.test(firstError)) {
-    activeWorkflowSection.value = 'capa'
-    return
-  }
-
-  if (/^(attachment_files|root_cause|corrective_actions|preventive_actions|comments)/.test(firstError)) {
-    activeWorkflowSection.value = 'evidence'
-    return
-  }
-
-  activeWorkflowSection.value = 'event'
-}
-
-function reset() {
-  if (form.processing) return
-  form.reset()
-  actions.value = cloneInitialActions()
-  selectedAttachmentFiles.value = []
-  form.attachment_files = []
+/** Takes the person to the first field to correct, opening the investigation if it is there. */
+async function focusFirstErrorSection(errors) {
+  if (Object.keys(errors || {}).some(field => /^(actions|attachment_files|root_cause|corrective_actions|preventive_actions|comments)/.test(field))) investigating.value = true
+  await nextTick()
+  const field = root.value?.querySelector('[aria-invalid="true"], .ds-field-error')
+  field?.scrollIntoView({ block: 'center' })
+  field?.focus?.()
 }
 
 function cancel() {
   if (form.processing) return
-  if (props.isEditing && props.nonConformity?.id) {
-    router.visit(route('vap_non_conformities.show', props.nonConformity.id))
-
-    return
-  }
-
-  router.visit(route('vap_non_conformities.index'))
-}
-
-function formatDate(dateString) {
-  if (!dateString) {
-    return '--'
-  }
-
-  return new Date(dateString).toLocaleDateString('pt-PT')
+  router.visit(props.isEditing && props.nonConformity?.id
+    ? route('vap_non_conformities.show', props.nonConformity.id)
+    : route('vap_non_conformities.index'))
 }
 
 function formatDateForInput(value) {
   return sampleTimestampInput(value)
 }
-
-function calculateDaysOpen() {
-  if (!form.reported_at) {
-    return 0
-  }
-
-  const reported = new Date(form.reported_at)
-  const now = new Date()
-  const diff = now - reported
-
-  return Math.max(0, Math.floor(diff / (1000 * 60 * 60 * 24)))
-}
 </script>
+
+<template>
+  <form ref="root" class="min-w-0" :aria-busy="form.processing" @submit.prevent="submit">
+    <p v-if="form.errors.request" role="alert" class="ds-alert ds-alert-danger mb-6">{{ form.errors.request }}</p>
+    <p v-else-if="form.hasErrors" role="alert" class="ds-alert ds-alert-danger mb-6">Reveja os campos assinalados. Nada foi guardado.</p>
+    <p v-if="source" class="pl-banner mb-6 text-sm">
+      <span>Preenchido a partir de <Link :href="source.url" class="ds-link">{{ source.label }}</Link>. Confirme os dados antes de registar.</span>
+    </p>
+
+    <section class="pl-form-section">
+      <header>
+        <h2 class="pl-d3">O que aconteceu</h2>
+        <p>Factos observados: o quê, em que condições e como foi detectado. A causa investiga-se depois.</p>
+      </header>
+      <div class="pl-form-grid">
+        <div class="pl-span-2"><BaseInput v-model="form.title" label="Título" placeholder="Temperatura da câmara fria acima do limite" :error="form.errors.title" maxlength="255" required /></div>
+        <div class="pl-span-2"><BaseTextarea v-model="form.description" label="Descrição" :error="form.errors.description" :rows="5" maxlength="20000" required /></div>
+        <fieldset class="pl-span-2 min-w-0">
+          <legend class="ds-field-label">Severidade <span class="ds-field-required" aria-hidden="true">*</span></legend>
+          <div class="pl-choices mt-2">
+            <label v-for="(item, key) in severities" :key="key" class="pl-choice">
+              <RadioInput v-model="form.severity" name="severity" :value="key" />
+              <span><strong>{{ item.label }}</strong><small>{{ severityGuidance[key] }}</small></span>
+            </label>
+          </div>
+          <p v-if="form.errors.severity" class="ds-field-error" role="alert">{{ form.errors.severity }}</p>
+        </fieldset>
+        <BaseSelect v-model="form.category" label="Categoria" :error="form.errors.category" required>
+          <option v-for="(label, key) in categories" :key="key" :value="key">{{ label }}</option>
+        </BaseSelect>
+        <BaseInput v-model="form.nc_number" label="Número" hint="Sugerido pela sequência do laboratório." :error="form.errors.nc_number" maxlength="255" required />
+        <BaseInput v-model="form.reported_by" label="Reportada por" :error="form.errors.reported_by" maxlength="255" required />
+        <BaseInput v-model="form.reported_at" type="datetime-local" label="Data e hora do relato" :error="form.errors.reported_at" required />
+      </div>
+    </section>
+
+    <section class="pl-form-section">
+      <header>
+        <h2 class="pl-d3">Onde</h2>
+        <p>O equipamento, lote, método e área ligam este registo a outros iguais e mostram o que se repete.</p>
+      </header>
+      <div class="pl-form-grid">
+        <BaseInput v-model="form.occurrence_area" label="Área ou bancada" :error="form.errors.occurrence_area" maxlength="255" />
+        <BaseSelect v-model="form.department_id" label="Departamento" :error="form.errors.department_id">
+          <option value="">Sem departamento associado</option>
+          <option v-for="department in departments" :key="department.id" :value="department.id">{{ department.name }}</option>
+        </BaseSelect>
+        <BaseInput v-model="form.equipment_id" label="Equipamento" placeholder="Código ou nome" :error="form.errors.equipment_id" maxlength="255" />
+        <BaseInput v-model="form.batch_number" label="Lote" :error="form.errors.batch_number" maxlength="255" />
+        <BaseInput v-model="form.test_method" label="Método de ensaio" :error="form.errors.test_method" maxlength="255" />
+        <BaseInput v-model="form.sample_id" label="Amostra" placeholder="Referência da amostra" :error="form.errors.sample_id" maxlength="255" />
+      </div>
+    </section>
+
+    <section class="pl-form-section">
+      <header>
+        <h2 class="pl-d3">Quem trata e até quando</h2>
+        <p>O responsável recebe um aviso. Sem responsável, o registo fica na lista “Sem responsável”.</p>
+      </header>
+      <div class="pl-form-grid">
+        <div class="ds-field-group">
+          <Combobox v-model="owner" title-label="Responsável" :options="people" :has-error="Boolean(form.errors.assigned_to_id)" placeholder="Pesquisar no laboratório" />
+          <p v-if="form.errors.assigned_to_id" class="ds-field-error" role="alert">{{ form.errors.assigned_to_id }}</p>
+        </div>
+        <BaseInput v-model="form.due_date" type="datetime-local" label="Prazo de resolução" :error="form.errors.due_date" />
+        <BaseInput v-if="!owner" v-model="form.assigned_to" label="Ou pessoa fora do laboratório" :error="form.errors.assigned_to" maxlength="255" />
+        <BaseSelect v-model="form.status" label="Estado" :error="form.errors.status" required>
+          <option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+        </BaseSelect>
+      </div>
+    </section>
+
+    <section class="pl-form-section">
+      <header>
+        <h2 class="pl-d3">Evidências</h2>
+        <p>Fotografias, registos ou relatórios. Até 10 ficheiros de 10 MB.</p>
+      </header>
+      <div class="min-w-0 space-y-4">
+        <label class="ds-field-group">
+          <span class="ds-field-label">Anexar ficheiros</span>
+          <FileInput type="file" multiple :disabled="form.processing" class="ds-field" @change="selectAttachmentFiles" />
+          <span class="ds-field-hint">PDF, imagens, Word, Excel, CSV ou texto.</span>
+          <span v-if="form.errors.attachment_files" class="ds-field-error" role="alert">{{ form.errors.attachment_files }}</span>
+        </label>
+        <ul v-if="selectedAttachmentFiles.length || existingAttachments.length" class="divide-y divide-[var(--pl-line)] border border-[var(--pl-line)]">
+          <li v-for="(file, index) in selectedAttachmentFiles" :key="`${file.name}-${file.size}-${index}`" class="flex min-h-12 items-center gap-3 px-3 text-sm">
+            <Paperclip class="size-4 shrink-0 text-[var(--pl-muted)]" aria-hidden="true" />
+            <span class="min-w-0 flex-1 break-words">{{ file.name }} <span class="text-[var(--pl-muted)]">(por guardar)</span></span>
+            <button type="button" class="ds-table-action ds-table-action-danger" :aria-label="`Remover ${file.name}`" @click="removeAttachmentFile(index)"><Trash2 class="h-4 w-4" aria-hidden="true" /></button>
+          </li>
+          <li v-for="file in existingAttachments" :key="file.id">
+            <a :href="file.url" target="_blank" rel="noreferrer" class="flex min-h-12 items-center gap-3 px-3 text-sm hover:bg-[var(--pl-layer)]">
+              <Paperclip class="size-4 shrink-0 text-[var(--pl-muted)]" aria-hidden="true" />
+              <span class="min-w-0 flex-1 break-words">{{ file.file_name || file.name }}</span>
+              <span class="pl-num text-xs text-[var(--pl-muted)]">{{ file.human_readable_size }}</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <button v-if="!investigating" type="button" class="flex min-h-14 w-full items-center justify-between gap-3 border-y border-[var(--pl-line)] text-left text-sm font-semibold hover:text-[var(--pl-accent-text)]" aria-expanded="false" @click="investigating = true">
+      Já conhece a causa? Acrescente a investigação agora
+      <ChevronDown class="size-4 shrink-0" aria-hidden="true" />
+    </button>
+
+    <template v-else>
+      <section class="pl-form-section">
+        <header>
+          <h2 class="pl-d3">Causa raiz</h2>
+          <p>Pergunte porquê até chegar a algo que o laboratório pode mudar. Cinco respostas costumam bastar.</p>
+        </header>
+        <div class="min-w-0 space-y-3">
+          <template v-if="whys">
+            <BaseInput v-for="(answer, index) in whys" :key="index" :model-value="answer" :label="index ? `Porquê ${index + 1}` : 'Porque aconteceu?'" maxlength="2000" @update:model-value="answerWhy(index, $event)" />
+            <button type="button" class="ds-button ds-button-quiet" @click="whys = null">Escrever em texto livre</button>
+          </template>
+          <template v-else>
+            <BaseTextarea v-model="form.root_cause" label="Causa determinada" :error="form.errors.root_cause" :rows="4" maxlength="20000" />
+            <button type="button" class="ds-button ds-button-secondary" @click="startWhys">Usar os cinco porquês</button>
+          </template>
+        </div>
+      </section>
+
+      <section class="pl-form-section">
+        <header>
+          <h2 class="pl-d3">Plano de acções</h2>
+          <p>A correcção resolve o caso. A acção correctiva elimina a causa. Acções retiradas ficam arquivadas no histórico.</p>
+        </header>
+        <div class="min-w-0 space-y-4">
+          <article v-for="(action, index) in actions" :key="action.id || `new-${index}`" class="border border-[var(--pl-line)]">
+            <div class="flex items-center justify-between gap-3 border-b border-[var(--pl-line)] bg-[var(--pl-layer)] py-1 pl-4 pr-2">
+              <h3 class="text-sm font-semibold">Acção {{ index + 1 }}</h3>
+              <button type="button" class="ds-table-action ds-table-action-danger" :aria-label="`Retirar a acção ${index + 1}`" title="Retirar" @click="removeAction(index)"><Trash2 class="h-4 w-4" aria-hidden="true" /></button>
+            </div>
+            <div class="pl-form-grid p-4">
+              <BaseTextarea v-model="action.correction" label="Correcção imediata" :rows="3" :error="form.errors[`actions.${index}.correction`]" />
+              <BaseTextarea v-model="action.corrective_action" label="Acção correctiva" :rows="3" :error="form.errors[`actions.${index}.corrective_action`]" />
+              <BaseInput v-model="action.due_at" type="datetime-local" label="Prazo" :error="form.errors[`actions.${index}.due_at`]" />
+            </div>
+          </article>
+          <button type="button" class="ds-button ds-button-secondary" @click="addAction"><Plus aria-hidden="true" /> Acrescentar acção</button>
+          <BaseTextarea v-model="form.corrective_actions" label="Resumo das acções correctivas" hint="Opcional, quando o plano não se divide em acções com prazo." :error="form.errors.corrective_actions" :rows="3" maxlength="20000" />
+          <BaseTextarea v-model="form.preventive_actions" label="Prevenção da repetição" placeholder="O que muda no método, na formação ou no equipamento" :error="form.errors.preventive_actions" :rows="3" maxlength="20000" />
+          <BaseTextarea v-model="form.comments" label="Observações" :error="form.errors.comments" :rows="2" maxlength="20000" />
+        </div>
+      </section>
+    </template>
+
+    <NextStepBar :label="isEditing ? 'Dossier' : 'Registo'">
+      {{ isEditing && nonConformity.status === 'resolved' ? 'Alterar dados de um dossier resolvido exige nova verificação.' : form.isDirty || selectedAttachmentFiles.length ? 'Há alterações por guardar.' : isEditing ? 'Sem alterações por guardar.' : 'Título, descrição e severidade bastam para registar.' }}
+      <template #actions>
+        <button type="button" class="ds-button ds-button-ghost" :disabled="form.processing" @click="cancel">Cancelar</button>
+        <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing">{{ form.processing ? 'A guardar…' : isEditing ? 'Guardar dossier' : 'Registar' }}</button>
+      </template>
+    </NextStepBar>
+  </form>
+</template>

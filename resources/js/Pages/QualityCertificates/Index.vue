@@ -33,6 +33,7 @@ const cells = computed(() => [
   { key: "", label: "Todos", value: props.counts.all ?? 0 },
   { key: "pending", label: "Por validar", value: props.counts.pending ?? 0, tone: props.counts.pending ? "bad" : undefined },
   { key: "validated", label: "Validados", value: props.counts.validated ?? 0 },
+  { key: "unsent", label: "Por enviar", value: props.counts.unsent ?? 0 },
   { key: "withdrawn", label: "Retirados", value: props.counts.withdrawn ?? 0 },
   { key: "archived", label: "Arquivados", value: props.counts.archived ?? 0 },
 ]);
@@ -101,6 +102,7 @@ function archive(certificate) {
             <th scope="col">Cliente</th>
             <th scope="col">Produto</th>
             <th scope="col">Estado</th>
+            <th scope="col">Enviado</th>
             <th scope="col" class="text-right">Emissão</th>
             <th scope="col"><span class="sr-only">Acções</span></th>
           </tr>
@@ -117,7 +119,9 @@ function archive(certificate) {
               <StatusChip v-else-if="certificate.validated_at" tone="ok">Validado</StatusChip>
               <StatusChip v-else tone="wait">Por validar</StatusChip>
               <span v-if="certificate.validated_at" class="block pt-1 text-xs text-[var(--pl-muted)]">{{ certificate.validated_by_user }}</span>
+              <span v-else-if="!certificate.deleted" class="pl-num block pt-1 text-xs text-[var(--pl-muted)]">{{ certificate.approved_results_count }} de {{ certificate.results_count }} aprovados</span>
             </td>
+            <td><span v-if="certificate.last_sent_at" class="pl-num">{{ formatDate(certificate.last_sent_at) }}</span><span v-else class="text-[var(--pl-muted)]">{{ certificate.validated_at && !certificate.withdrawn ? "Por enviar" : "—" }}</span></td>
             <td class="pl-num text-right">{{ formatDate(certificate.validated_at || certificate.created_at) }}</td>
             <td class="text-right">
               <div class="flex justify-end gap-1">

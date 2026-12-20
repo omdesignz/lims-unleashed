@@ -1,731 +1,232 @@
+<script setup>
+import LabelPrintSettings from '@/Components/LabelPrintSettings.vue'
+import BaseInput from '@/Components/base/BaseInput.vue'
+import BaseSelect from '@/Components/base/BaseSelect.vue'
+import BaseTextarea from '@/Components/base/BaseTextarea.vue'
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import LabelPreview from '@/Components/labels/LabelPreview.vue'
+import LabelSheetPreview from '@/Components/labels/LabelSheetPreview.vue'
+import PageHeader from '@/Components/plano/PageHeader.vue'
+import StatusChip from '@/Components/plano/StatusChip.vue'
+import { useElementWidth } from '@/Composables/useElementWidth'
+import { useLabelPrinting } from '@/Composables/useLabelPrinting'
+import { labelExampleValues, labelIssues } from '@/Support/label-codes.mjs'
+import { counted, formatDate, timeFromNow } from '@/Utils/presentation.mjs'
+import { Head, Link, router } from '@inertiajs/vue3'
+import { Copy, Pencil, Power, Printer, Search, Trash2 } from '@lucide/vue'
+import { trans } from 'laravel-vue-i18n'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+
+const props = defineProps({
+  label: { type: Object, required: true },
+  previewData: { type: Object, default: () => ({}) },
+  sourcePreview: { type: Object, default: null },
+  templates: { type: Array, default: () => [] },
+  printSettings: { type: Object, default: () => ({}) },
+  printing: { type: Object, default: null },
+  records: { type: Object, default: () => ({ kind: 'sample_entry', find: '', data: [] }) },
+  /** Records chosen on another page, ready to print on this label. */
+  picked: { type: Object, default: () => ({ kind: null, data: [] }) },
+})
+
+// --- The label as it prints -------------------------------------------------
+const ownValues = computed(() => ({
+  ...(props.sourcePreview ? {} : labelExampleValues()),
+  ...Object.fromEntries(Object.entries(props.sourcePreview ?? {}).filter(([, value]) => value !== null && value !== '')),
+  qr_content: props.previewData.sample_qr,
+  barcode_content: props.previewData.sample_barcode,
+}))
+const stage = ref(null)
+const stageWidth = useElementWidth(stage)
+const scale = computed(() => Math.max(1, Math.min(Math.min(460, stageWidth.value) / (Number(props.label.width) || 50), 260 / (Number(props.label.height) || 25), 12)))
+const textOverflows = ref(false)
+const issues = computed(() => [
+  ...(textOverflows.value ? ['O texto não cabe no espaço livre e será cortado. Reduza a letra ou aumente a etiqueta.'] : []),
+  ...labelIssues(props.label, ownValues.value),
+])
+const codes = computed(() => [props.label.has_qr_code && 'QR', props.label.has_barcode && 'Código de barras', props.label.logo_path && 'Logótipo'].filter(Boolean).join(', ') || 'Só texto')
+const lede = computed(() => {
+  const kind = `${trans(`gestlab.general.labels.vap_labels.types.${props.label.type}`)}, ${Number(props.label.width)} × ${Number(props.label.height)} mm`
+  return props.printing
+    ? `${kind}. Impressa ${counted(props.printing.count, 'vez', 'vezes')}, a última ${timeFromNow(props.printing.last_at)} por ${props.printing.last_by}.`
+    : `${kind}. Ainda não foi impressa.`
+})
+
+// --- What to print ----------------------------------------------------------
+const modes = [{ value: 'own', label: 'Esta etiqueta' }, { value: 'records', label: 'Vários registos' }]
+const mode = ref(props.picked.data.length ? 'records' : 'own')
+const content = ref(props.previewData.sample_text || props.label.content)
+const copies = ref(1)
+const settings = ref({ ...props.printSettings, start_at: 1 })
+const { print, processing, errors } = useLabelPrinting()
+
+const kinds = [{ value: 'sample_entry', label: 'Amostras' }, { value: 'equipment', label: 'Equipamentos' }, { value: 'reagent', label: 'Reagentes' }]
+const find = ref(props.records.find)
+const chosen = ref(props.picked.data.map(record => ({ ...record, kind: props.picked.kind, copies: 1 })))
+const isChosen = record => chosen.value.some(item => item.kind === props.records.kind && item.id === record.id)
+const receivedToday = computed(() => props.records.data.filter(record => record.received_today && !isChosen(record)))
+
+const toggle = record => {
+  chosen.value = isChosen(record)
+    ? chosen.value.filter(item => item.kind !== props.records.kind || item.id !== record.id)
+    : [...chosen.value, { ...record, kind: props.records.kind, copies: 1 }]
+}
+const loadRecords = (kind = props.records.kind) => router.reload({ data: { records: kind, find: find.value || undefined }, only: ['records'], preserveUrl: true })
+let findTimeout = null
+watch(find, () => {
+  window.clearTimeout(findTimeout)
+  findTimeout = window.setTimeout(() => loadRecords(), 300)
+})
+onBeforeUnmount(() => window.clearTimeout(findTimeout))
+
+// A label filled from its own record goes back to the text as written for the others.
+const unfilled = computed(() => ({
+  ...props.label,
+  content: props.label.template_data?.content_template || props.label.content,
+  qr_code_content: props.label.qr_code_content === props.sourcePreview?.qr_content ? null : props.label.qr_code_content,
+  barcode_content: props.label.barcode_content === props.sourcePreview?.barcode_content ? null : props.label.barcode_content,
+}))
+const times = (count, make) => Array.from({ length: Math.max(0, Math.min(200, Math.trunc(Number(count)) || 0)) }, (_, index) => make({ copy: index + 1, copies: count }))
+const entries = computed(() => mode.value === 'own'
+  ? times(copies.value, copy => ({ label: { ...props.label, content: content.value }, values: { ...ownValues.value, ...copy } }))
+  : chosen.value.flatMap(record => times(record.copies, copy => ({ label: unfilled.value, values: { ...record.values, ...copy } }))))
+
+const send = () => print(mode.value === 'own'
+  ? [{ label_id: props.label.id, copies: copies.value, content: content.value }]
+  : chosen.value.map(record => ({ label_id: props.label.id, copies: record.copies, source_type: record.kind, source_id: record.id })),
+settings.value).then(printed => printed && router.reload({ only: ['printing'], preserveUrl: true }))
+const printError = computed(() => errors.value.request || errors.value.items || Object.entries(errors.value).find(([field]) => field.startsWith('items.'))?.[1])
+
+// --- Changing the label -----------------------------------------------------
+const templateId = ref('')
+const asking = ref(null)
+const questions = {
+  template: { title: 'apply_template', description: 'confirm_apply_template', variant: 'question' },
+  delete: { title: 'delete_label', description: 'confirm_delete_label_irreversible', variant: 'danger' },
+}
+const closeQuestion = () => { asking.value = null }
+const confirmQuestion = () => asking.value === 'delete'
+  ? router.delete(route('vap_labels.labels.destroy', props.label.id), { onFinish: closeQuestion })
+  : router.post(route('vap_labels.apply-template', props.label.id), { template_id: templateId.value }, { onFinish: closeQuestion })
+</script>
+
 <template>
-  <div class="pl-page space-y-6">
-    <PageHeader
-      :trail="[{ title: 'Etiquetas', url: route('vap_labels.labels.index') }, { title: label.name }]"
-      :title="label.name"
-      :lede="heroDescription"
-    >
+  <div class="pl-page space-y-6" data-template="dossier">
+    <Head :title="label.name" />
+    <PageHeader :trail="[{ title: 'Etiquetas', url: route('vap_labels.labels.index') }, { title: label.name }]" :title="label.name" :lede="lede">
       <template #badges>
-        <StatusChip :tone="label.is_active ? 'ok' : 'neutral'">
-          {{ label.is_active ? $t('gestlab.general.labels.vap_labels.active') : $t('gestlab.general.labels.vap_labels.inactive') }}
-        </StatusChip>
-        <StatusChip>{{ $t('gestlab.general.labels.vap_labels.types.' + label.type) }}</StatusChip>
+        <StatusChip :tone="label.is_active ? 'ok' : 'neutral'">{{ label.is_active ? 'Activa' : 'Inactiva' }}</StatusChip>
       </template>
       <template #actions>
-        <Link
-          :href="route('vap_labels.labels.edit', label.id)"
-          class="ds-button ds-button-secondary"
-        >
-          <PencilIcon class="h-4 w-4" />
-          {{ $t('gestlab.general.labels.vap_labels.buttons.edit') }}
-        </Link>
-        <button
-          type="button"
-          class="ds-button ds-button-primary"
-          @click="previewPDF"
-        >
-          <EyeIcon class="h-4 w-4" />
-          {{ $t('gestlab.general.labels.vap_labels.preview_pdf') }}
-        </button>
+        <button type="button" class="ds-button ds-button-ghost" @click="asking = 'delete'"><Trash2 aria-hidden="true" /> Eliminar</button>
+        <button type="button" class="ds-button ds-button-ghost" @click="router.post(route('vap_labels.toggle-status', label.id), {}, { preserveScroll: true })"><Power aria-hidden="true" /> {{ label.is_active ? 'Desactivar' : 'Activar' }}</button>
+        <button type="button" class="ds-button ds-button-ghost" @click="router.post(route('vap_labels.duplicate', label.id))"><Copy aria-hidden="true" /> Duplicar</button>
+        <Link :href="route('vap_labels.labels.edit', label.id)" class="ds-button ds-button-secondary"><Pencil aria-hidden="true" /> Editar</Link>
       </template>
     </PageHeader>
 
-    <section class="ds-panel overflow-hidden">
-      <dl class="grid border-b border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] sm:grid-cols-3">
-        <div class="border-b border-[var(--ds-border)] px-5 py-3 sm:border-b-0 sm:border-r">
-          <dt class="ds-kicker">{{ $t('gestlab.general.labels.vap_labels.show.pdf_card') }}</dt>
-          <dd class="mt-1 text-sm font-bold text-[var(--ds-text)]">{{ rendererTitle }}</dd>
-        </div>
-        <div class="border-b border-[var(--ds-border)] px-5 py-3 sm:border-b-0 sm:border-r">
-          <dt class="ds-kicker">{{ $t('gestlab.general.labels.vap_labels.dimensions') }}</dt>
-          <dd class="mt-1 text-sm font-bold text-[var(--ds-text)]">{{ label.width }} × {{ label.height }} mm</dd>
-        </div>
-        <div class="px-5 py-3">
-          <dt class="ds-kicker">{{ $t('gestlab.general.labels.vap_labels.show.traceability_card') }}</dt>
-          <dd class="mt-1 text-sm font-bold text-[var(--ds-text)]">{{ traceabilitySummary }}</dd>
-        </div>
-      </dl>
-      <nav class="flex overflow-x-auto px-3 sm:px-5" aria-label="Áreas da etiqueta">
-        <button
-          v-for="tab in detailTabs"
-          :key="tab.value"
-          type="button"
-          class="-mb-px min-h-12 shrink-0 border-b-2 px-4 text-sm font-bold transition"
-          :class="activeDetailTab === tab.value ? 'border-[rgb(var(--primary-700-rgb))] text-[rgb(var(--primary-800-rgb))] dark:border-[rgb(var(--accent-200-rgb))] dark:text-[rgb(var(--accent-100-rgb))]' : 'border-transparent text-[var(--ds-text-muted)] hover:border-[var(--ds-border-strong)] hover:text-[var(--ds-text)]'"
-          @click="activeDetailTab = tab.value"
-        >
-          {{ tab.label }}
-        </button>
-      </nav>
-    </section>
-
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-      <div class="space-y-6">
-        <section v-show="activeDetailTab === 'preview'" class="ds-panel p-5 sm:p-6">
-          <div class="flex items-start gap-3">
-            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[rgb(var(--primary-50-rgb))] text-[rgb(var(--primary-800-rgb))] dark:bg-[rgb(var(--primary-400-rgb)/0.12)] dark:text-[rgb(var(--accent-200-rgb))]">
-              <EyeIcon class="h-5 w-5" />
-            </span>
-            <div>
-              <p class="ds-kicker">
-                {{ $t('gestlab.general.labels.vap_labels.preview') }}
-              </p>
-              <h2 class="ds-heading mt-1 text-xl">
-                {{ $t('gestlab.general.labels.vap_labels.show.preview_title') }}
-              </h2>
-              <p class="ds-copy mt-1 text-sm">
-                {{ $t('gestlab.general.labels.vap_labels.show.preview_description') }}
-              </p>
-            </div>
+      <div class="min-w-0 space-y-6">
+        <section class="pl-panel" aria-label="Etiqueta">
+          <div ref="stage" class="label-stage min-h-72 p-4 sm:p-8">
+            <LabelPreview v-if="stageWidth" :label="label" :values="ownValues" :scale="scale" :title="label.name" @overflow="textOverflows = $event" />
           </div>
-
-          <div class="label-stage mt-6 min-h-[16rem] p-8">
-            <LabelPreview :label="label" :values="previewValues" :scale="previewScale" :title="label.name" />
-          </div>
-          <p class="mt-2 text-center text-xs text-[var(--pl-muted)]">{{ label.width }} × {{ label.height }} mm · como será impressa</p>
-
-          <div class="mt-5 grid gap-3 md:grid-cols-3">
-            <div class="rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] p-3">
-              <p class="ds-table-heading">
-                {{ $t('gestlab.general.labels.vap_labels.font_size') }}
-              </p>
-              <p class="mt-1 text-sm font-black text-[var(--ds-text)]">
-                {{ label.font_size }}px
-              </p>
-            </div>
-            <div class="rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] p-3">
-              <p class="ds-table-heading">
-                {{ $t('gestlab.general.labels.vap_labels.background_color') }}
-              </p>
-              <p class="mt-1 flex items-center gap-2 text-sm font-black text-[var(--ds-text)]">
-                <span
-                  class="h-4 w-4 rounded border border-[var(--ds-border)]"
-                  :style="{ backgroundColor: label.background_color }"
-                />
-                {{ label.background_color }}
-              </p>
-            </div>
-            <div class="rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] p-3">
-              <p class="ds-table-heading">
-                {{ $t('gestlab.general.labels.vap_labels.text_alignment') }}
-              </p>
-              <p class="mt-1 text-sm font-black capitalize text-[var(--ds-text)]">
-                {{ label.text_alignment }}
-              </p>
-            </div>
-          </div>
-
-          <div class="mt-5 rounded-[1.35rem] border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] p-4">
-            <p class="ds-table-heading">
-              {{ $t('gestlab.general.labels.vap_labels.content') }}
-            </p>
-            <pre class="mt-3 whitespace-pre-wrap rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-panel)] p-4 text-sm font-semibold leading-6 text-[var(--ds-text-muted)]">{{ label.content }}</pre>
-          </div>
+          <ul v-if="issues.length" class="divide-y divide-[var(--pl-line)] border-t border-[var(--pl-line)] text-sm" aria-label="Problemas na impressão">
+            <li v-for="issue in issues" :key="issue" class="pl-label-issue">{{ issue }}</li>
+          </ul>
+          <dl class="pl-facts-2 border-t border-[var(--pl-line)]">
+            <div class="pl-fact"><dt>Tamanho</dt><dd class="pl-num">{{ Number(label.width) }} × {{ Number(label.height) }} mm</dd></div>
+            <div class="pl-fact"><dt>Códigos</dt><dd>{{ codes }}</dd></div>
+            <div class="pl-fact"><dt>Departamento</dt><dd>{{ label.department?.name ?? 'Todos' }}</dd></div>
+            <div class="pl-fact"><dt>Criada por</dt><dd>{{ [label.user?.name, formatDate(label.created_at)].filter(Boolean).join(', ') }}</dd></div>
+          </dl>
         </section>
 
-        <section v-show="activeDetailTab === 'print'" class="ds-panel p-5 sm:p-6">
-          <div class="flex items-start gap-3">
-            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[rgb(var(--primary-50-rgb))] text-[rgb(var(--primary-800-rgb))] dark:bg-[rgb(var(--primary-400-rgb)/0.12)] dark:text-[rgb(var(--accent-200-rgb))]">
-              <PrinterIcon class="h-5 w-5" />
-            </span>
-            <div>
-              <p class="ds-kicker">
-                {{ $t('gestlab.general.labels.vap_labels.generate_pdf') }}
-              </p>
-              <h2 class="ds-heading mt-1 text-xl">
-                {{ $t('gestlab.general.labels.vap_labels.show.print_title') }}
-              </h2>
-              <p class="ds-copy mt-1 text-sm">
-                {{ $t('gestlab.general.labels.vap_labels.show.print_description') }}
-              </p>
+        <section class="pl-panel" aria-labelledby="print-what">
+          <header class="pl-panel-head flex-wrap gap-3">
+            <h2 id="print-what">O que imprimir</h2>
+            <div class="pl-segmented" role="radiogroup" aria-label="O que imprimir">
+              <button v-for="option in modes" :key="option.value" type="button" role="radio" :aria-checked="mode === option.value" @click="mode = option.value">{{ option.label }}</button>
             </div>
+          </header>
+
+          <div v-if="mode === 'own'" class="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
+            <BaseTextarea v-model="content" :label="$t('gestlab.general.labels.vap_labels.content')" :rows="4" hint="Muda só esta impressão. Use {copy} e {copies} para numerar: Frasco 1 de 3." />
+            <BaseInput v-model="copies" type="number" min="1" max="200" label="Cópias" />
           </div>
 
-          <div class="mt-6 grid gap-5 lg:grid-cols-2">
-            <article class="ds-card bg-[var(--ds-panel-raised)] p-4">
-              <h3 class="text-sm font-black text-[var(--ds-text)]">
-                {{ $t('gestlab.general.labels.vap_labels.generate_single') }}
-              </h3>
-              <div class="mt-4 space-y-4">
-                <BaseTextarea
-                  v-model="singleLabel.content"
-                  rows="4"
-                  :label="$t('gestlab.general.labels.vap_labels.content')"
-                  :placeholder="label.content"
-                />
-                <BaseInput
-                  v-if="label.has_qr_code"
-                  v-model="singleLabel.qr_content"
-                  :label="$t('gestlab.general.labels.vap_labels.qr_content')"
-                  :placeholder="previewData?.sample_qr"
-                />
-                <BaseInput
-                  v-if="label.has_barcode"
-                  v-model="singleLabel.barcode_content"
-                  :label="$t('gestlab.general.labels.vap_labels.barcode_content')"
-                  :placeholder="previewData?.sample_barcode"
-                />
-                <button
-                  type="button"
-                  class="ds-button ds-button-primary w-full"
-                  :disabled="!singleLabel.content"
-                  @click="generateSinglePDF"
-                >
-                  <PrinterIcon class="h-5 w-5" />
-                  {{ $t('gestlab.general.labels.vap_labels.generate_pdf') }}
-                </button>
+          <template v-else>
+            <div class="flex flex-wrap items-center gap-3 border-b border-[var(--pl-line)] p-4">
+              <div class="pl-segmented" role="radiogroup" aria-label="Tipo de registo">
+                <button v-for="kind in kinds" :key="kind.value" type="button" role="radio" :aria-checked="records.kind === kind.value" @click="loadRecords(kind.value)">{{ kind.label }}</button>
               </div>
-            </article>
-
-            <article class="ds-card bg-[var(--ds-panel-raised)] p-4">
-              <h3 class="text-sm font-black text-[var(--ds-text)]">
-                {{ $t('gestlab.general.labels.vap_labels.generate_multiple') }}
-              </h3>
-              <div class="mt-4 space-y-3">
-                <div
-                  v-for="(item, index) in batchLabels"
-                  :key="index"
-                  class="rounded-[1.25rem] border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-3"
-                >
-                  <div class="mb-3 flex items-center justify-between gap-3">
-                    <h4 class="text-xs font-black uppercase tracking-[0.14em] text-[var(--ds-text-muted)]">
-                      {{ $t('gestlab.general.labels.vap_labels.label') }} #{{ index + 1 }}
-                    </h4>
-                    <button
-                      type="button"
-                      class="ds-table-action ds-table-action-danger"
-                      @click="removeBatchLabel(index)"
-                    >
-                      <TrashIcon class="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div class="space-y-3">
-                    <BaseInput
-                      v-model="item.content"
-                      :placeholder="label.content"
-                    />
-                    <BaseInput
-                      v-if="label.has_qr_code"
-                      v-model="item.qr_content"
-                      :placeholder="$t('gestlab.general.labels.vap_labels.qr_content')"
-                    />
-                    <BaseInput
-                      v-if="label.has_barcode"
-                      v-model="item.barcode_content"
-                      :placeholder="$t('gestlab.general.labels.vap_labels.barcode_content')"
-                    />
-                  </div>
-                </div>
-
-                <div class="grid gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    class="ds-button ds-button-secondary"
-                    @click="addBatchLabel"
-                  >
-                    <PlusCircleIcon class="h-5 w-5" />
-                    {{ $t('gestlab.general.labels.vap_labels.buttons.add_label') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="ds-button ds-button-primary"
-                    :disabled="batchLabels.length === 0 || !batchLabelsValid"
-                    @click="generateBatchPDF"
-                  >
-                    <DocumentDuplicateIcon class="h-5 w-5" />
-                    {{ $t('gestlab.general.labels.vap_labels.batch_print') }}
-                  </button>
-                </div>
+              <label class="relative min-w-48 flex-1">
+                <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--pl-muted)]" aria-hidden="true" />
+                <BaseInput v-model="find" type="search" class="ds-field pl-10" placeholder="Código ou nome" aria-label="Pesquisar registos" />
+              </label>
+              <button v-if="receivedToday.length" type="button" class="ds-button ds-button-secondary" @click="receivedToday.forEach(toggle)">Juntar {{ counted(receivedToday.length, 'recebida', 'recebidas') }} hoje</button>
+            </div>
+            <ul v-if="records.data.length" class="max-h-96 divide-y divide-[var(--pl-line)] overflow-y-auto">
+              <li v-for="record in records.data" :key="record.id">
+                <label class="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2 text-sm hover:bg-[var(--pl-layer)]">
+                  <CheckboxInput type="checkbox" class="ds-checkbox" :model-value="isChosen(record)" @update:model-value="toggle(record)" />
+                  <span class="min-w-0 flex-1 break-words">{{ record.label }}</span>
+                  <span v-if="record.received_today" class="text-xs text-[var(--pl-muted)]">Hoje</span>
+                </label>
+              </li>
+            </ul>
+            <p v-else class="p-4 text-sm text-[var(--pl-muted)]">{{ records.find ? 'Nenhum registo corresponde à pesquisa.' : 'Ainda não há registos deste tipo.' }}</p>
+            <div v-if="chosen.length" class="border-t border-[var(--pl-line-strong)]">
+              <div class="flex items-center justify-between gap-3 bg-[var(--pl-layer)] px-4 py-2 text-sm">
+                <strong>{{ counted(chosen.length, 'registo escolhido', 'registos escolhidos') }}</strong>
+                <button type="button" class="ds-button ds-button-ghost" @click="chosen = []">Limpar</button>
               </div>
-            </article>
-          </div>
-
-          <div class="mt-6">
-            <LabelPrintSettings v-model="printSettings" />
-          </div>
+              <ul class="divide-y divide-[var(--pl-line)]">
+                <li v-for="record in chosen" :key="`${record.kind}-${record.id}`" class="flex min-h-14 items-center gap-3 px-4 text-sm">
+                  <span class="min-w-0 flex-1 break-words">{{ record.label }}</span>
+                  <BaseInput v-model="record.copies" type="number" min="1" max="200" data-bare class="ds-field w-20" :aria-label="`Cópias de ${record.label}`" />
+                  <button type="button" class="ds-table-action ds-table-action-danger" :aria-label="`Retirar ${record.label}`" @click="chosen = chosen.filter(item => item !== record)"><Trash2 class="size-4" aria-hidden="true" /></button>
+                </li>
+              </ul>
+            </div>
+          </template>
         </section>
       </div>
 
       <aside class="space-y-6 xl:sticky xl:top-6 xl:self-start">
-        <section class="ds-panel p-5 sm:p-6">
-          <p class="ds-kicker">
-            {{ $t('gestlab.general.labels.vap_labels.details') }}
-          </p>
-          <dl class="mt-4 space-y-4">
-            <div
-              v-for="detail in labelDetails"
-              :key="detail.label"
-              class="rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] p-3"
-            >
-              <dt class="ds-table-heading">
-                {{ detail.label }}
-              </dt>
-              <dd class="mt-1 text-sm font-black text-[var(--ds-text)]">
-                {{ detail.value }}
-              </dd>
-            </div>
-          </dl>
-        </section>
-
-        <section class="ds-panel p-5 sm:p-6">
-          <p class="ds-kicker">
-            {{ $t('gestlab.general.labels.vap_labels.features') }}
-          </p>
-          <div class="mt-4 space-y-3">
-            <div
-              v-for="feature in featureRows"
-              :key="feature.label"
-              class="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] px-3 py-2"
-            >
-              <span class="text-sm font-bold text-[var(--ds-text-muted)]">{{ feature.label }}</span>
-              <span :class="featureBadgeClass(feature.enabled)">
-                {{ feature.enabled ? $t('gestlab.general.labels.vap_labels.general.yes') : $t('gestlab.general.labels.vap_labels.general.no') }}
-              </span>
-            </div>
-
-            <div
-              v-if="label.has_qr_code && label.qr_code_content"
-              class="rounded-2xl border border-[rgb(var(--primary-200-rgb)/0.7)] bg-[rgb(var(--primary-50-rgb)/0.68)] p-3 dark:border-[rgb(var(--accent-200-rgb)/0.22)] dark:bg-[rgb(var(--primary-400-rgb)/0.1)]"
-            >
-              <p class="ds-table-heading">
-                {{ $t('gestlab.general.labels.vap_labels.qr_content') }}
-              </p>
-              <p class="mt-1 break-all text-xs font-semibold text-[var(--ds-text-muted)]">
-                {{ label.qr_code_content }}
-              </p>
-            </div>
-
-            <div
-              v-if="label.has_barcode && label.barcode_content"
-              class="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-400/20 dark:bg-emerald-500/10"
-            >
-              <p class="ds-table-heading">
-                {{ $t('gestlab.general.labels.vap_labels.barcode_content') }}
-              </p>
-              <p class="mt-1 break-all text-xs font-semibold text-[var(--ds-text-muted)]">
-                {{ label.barcode_content }}
-              </p>
-            </div>
+        <section class="pl-panel" aria-labelledby="print-sheet">
+          <header class="pl-panel-head"><h2 id="print-sheet">Folha</h2></header>
+          <div class="space-y-5 p-4">
+            <LabelSheetPreview :entries="entries" :settings="settings" @start="settings.start_at = $event" />
+            <LabelPrintSettings v-model="settings" :errors="errors" />
+            <p v-if="printError" role="alert" class="ds-alert ds-alert-danger">{{ printError }}</p>
+            <button type="button" class="ds-button ds-button-primary w-full" :disabled="processing || !entries.length" @click="send">
+              <Printer aria-hidden="true" /> {{ processing ? 'A preparar…' : entries.length ? `Imprimir ${counted(entries.length, 'etiqueta')}` : 'Escolha o que imprimir' }}
+            </button>
           </div>
         </section>
 
-        <section class="ds-panel p-5 sm:p-6">
-          <p class="ds-kicker">
-            {{ $t('gestlab.general.labels.vap_labels.templates.title') }}
-          </p>
-          <div class="mt-4 max-h-[22rem] space-y-3 overflow-y-auto pr-1">
-            <button
-              v-for="template in templatesList"
-              :key="template.id"
-              type="button"
-              class="w-full rounded-[1.2rem] border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] p-3 text-left transition hover:bg-[var(--ds-panel-subtle)]"
-              @click="requestApplyTemplate(template)"
-            >
-              <span class="flex items-start justify-between gap-3">
-                <span>
-                  <span class="block text-sm font-black text-[var(--ds-text)]">{{ template.name }}</span>
-                  <span class="mt-1 block text-xs font-semibold leading-5 text-[var(--ds-text-muted)]">{{ template.description }}</span>
-                  <span class="mt-2 inline-flex rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-2 py-1 text-xs font-black uppercase tracking-[0.12em] text-[var(--ds-text-muted)]">
-                    {{ template.category }}
-                  </span>
-                </span>
-                <span
-                  v-if="template.is_featured"
-                  class="rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-black uppercase tracking-[0.12em] text-amber-800 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-200"
-                >
-                  {{ $t('gestlab.general.labels.vap_labels.featured') }}
-                </span>
-              </span>
-            </button>
-          </div>
-
-          <div class="mt-4 border-t border-[var(--ds-border)] pt-4">
-            <Link
-              :href="route('vap_labels.label-templates.index')"
-              class="ds-table-action"
-            >
-              {{ $t('gestlab.general.labels.vap_labels.view_all_templates') }}
-              <ArrowRightIcon class="h-4 w-4" />
-            </Link>
-          </div>
-        </section>
-
-        <section class="ds-panel p-5 sm:p-6">
-          <p class="ds-kicker">
-            {{ $t('gestlab.general.labels.vap_labels.actions.title') }}
-          </p>
-          <div class="mt-4 space-y-3">
-            <button
-              type="button"
-              class="ds-button ds-button-secondary w-full"
-              @click="requestDuplicateLabel"
-            >
-              <DocumentDuplicateIcon class="h-5 w-5" />
-              {{ $t('gestlab.general.labels.vap_labels.duplicate_label') }}
-            </button>
-            <button
-              type="button"
-              class="ds-button ds-button-secondary w-full"
-              @click="toggleStatus"
-            >
-              <PowerIcon class="h-5 w-5" />
-              {{ label.is_active ? $t('gestlab.general.labels.vap_labels.buttons.deactivate') : $t('gestlab.general.labels.vap_labels.buttons.activate') }}
-            </button>
-            <button
-              type="button"
-              class="ds-button ds-button-danger w-full"
-              @click="requestDeleteLabel"
-            >
-              <TrashIcon class="h-5 w-5" />
-              {{ $t('gestlab.general.labels.vap_labels.delete_label') }}
-            </button>
+        <section v-if="templates.length" class="pl-panel p-4">
+          <div class="flex items-end gap-2">
+            <BaseSelect v-model="templateId" class="min-w-0 flex-1" label="Mudar para outro modelo">
+              <option value="">Escolher modelo</option>
+              <option v-for="template in templates" :key="template.id" :value="template.id">{{ template.name }}</option>
+            </BaseSelect>
+            <button type="button" class="ds-button ds-button-secondary" :disabled="!templateId" @click="asking = 'template'">Aplicar</button>
           </div>
         </section>
       </aside>
     </div>
 
     <confirm-dialog
-      v-if="confirmationAction"
-      :title="confirmationTitle"
-      :description="confirmationDescription"
+      v-if="asking"
+      :title="$t(`gestlab.general.labels.vap_labels.${questions[asking].title}`)"
+      :description="$t(`gestlab.general.labels.vap_labels.${questions[asking].description}`)"
       :cancel="$t('gestlab.general.buttons.cancel')"
-      :confirm="confirmationConfirm"
-      :variant="confirmationVariant"
-      @confirmed="runConfirmedAction"
-      @canceled="clearConfirmation"
+      :confirm="asking === 'delete' ? $t('gestlab.general.labels.vap_labels.buttons.delete_label') : $t('gestlab.general.buttons.confirm')"
+      :variant="questions[asking].variant"
+      @confirmed="confirmQuestion"
+      @canceled="closeQuestion"
     />
   </div>
 </template>
-
-<script setup>
-import { computed, ref } from 'vue'
-import { Link, router } from '@inertiajs/vue3'
-import { trans } from 'laravel-vue-i18n'
-import toast from '@/Stores/toast'
-import {
-  ArrowRight as ArrowRightIcon,
-  Copy as DocumentDuplicateIcon,
-  Eye as EyeIcon,
-  Pencil as PencilIcon,
-  CirclePlus as PlusCircleIcon,
-  Power as PowerIcon,
-  Printer as PrinterIcon,
-  Tag as TagIcon,
-  Trash2 as TrashIcon,
-} from '@lucide/vue'
-import BaseInput from '@/Components/base/BaseInput.vue'
-import BaseTextarea from '@/Components/base/BaseTextarea.vue'
-import ConfirmDialog from '@/Components/confirm-dialog.vue'
-import LabelPrintSettings from '@/Components/LabelPrintSettings.vue'
-import LabelPreview from '@/Components/labels/LabelPreview.vue'
-import { labelExampleValues } from '@/Support/label-codes.mjs'
-import PageHeader from '@/Components/plano/PageHeader.vue'
-import StatusChip from '@/Components/plano/StatusChip.vue'
-
-const props = defineProps({
-  label: {
-    type: Object,
-    required: true,
-  },
-  previewData: {
-    type: Object,
-    default: () => ({}),
-  },
-  sourcePreview: {
-    type: Object,
-    default: null,
-  },
-  templates: {
-    type: Array,
-    default: () => [],
-  },
-  pdfRenderer: {
-    type: Object,
-    default: () => ({}),
-  },
-  printSettings: {
-    type: Object,
-    default: () => ({}),
-  },
-})
-
-const confirmationAction = ref(null)
-const pendingTemplate = ref(null)
-const activeDetailTab = ref('preview')
-
-const detailTabs = [
-  { value: 'preview', label: 'Pré-visualização e especificação' },
-  { value: 'print', label: 'Produção e impressão' },
-]
-
-const singleLabel = ref({
-  content: props.previewData?.sample_text || props.label.content,
-  qr_content: props.label.has_qr_code ? props.previewData?.sample_qr : null,
-  barcode_content: props.label.has_barcode ? props.previewData?.sample_barcode : null,
-})
-
-const batchLabels = ref([
-  {
-    content: props.previewData?.sample_text || props.label.content,
-    qr_content: props.label.has_qr_code ? props.previewData?.sample_qr : null,
-    barcode_content: props.label.has_barcode ? props.previewData?.sample_barcode : null,
-  },
-])
-
-const printSettings = ref({
-  include_cutouts: true,
-  labels_per_page: 1,
-  margin: 5,
-  columns: 2,
-  rows: 4,
-  spacing: 5,
-  page_size: 'A4',
-  orientation: 'portrait',
-  ...(props.printSettings || {}),
-})
-
-const templatesList = computed(() => Array.isArray(props.templates) ? props.templates : [])
-const heroDescription = computed(() => `${trans('gestlab.general.labels.vap_labels.view_description')} ${trans(`gestlab.general.labels.vap_labels.types.${props.label.type}`)} · ${props.label.width} × ${props.label.height} mm`)
-const rendererTitle = computed(() => props.pdfRenderer?.chrome?.available
-  ? trans('gestlab.general.labels.vap_labels.show.chrome_active')
-  : trans('gestlab.general.labels.vap_labels.show.mpdf_active'))
-const traceabilitySummary = computed(() => [
-  props.label.has_qr_code ? trans('gestlab.general.labels.vap_labels.qr_code') : null,
-  props.label.has_barcode ? trans('gestlab.general.labels.vap_labels.barcode') : null,
-  props.label.logo_path ? trans('gestlab.general.labels.vap_labels.logo') : null,
-].filter(Boolean).join(' + ') || trans('gestlab.general.labels.vap_labels.content'))
-
-// The label as it prints, filled from its source record when it has one.
-const previewValues = computed(() => ({
-  ...(props.sourcePreview ? {} : labelExampleValues()),
-  qr_content: props.previewData?.sample_qr,
-  barcode_content: props.previewData?.sample_barcode,
-  ...Object.fromEntries(Object.entries(props.sourcePreview || {}).filter(([, value]) => value !== null && value !== '')),
-}))
-const previewScale = computed(() => Math.max(1, Math.min(520 / (Number(props.label.width) || 50), 300 / (Number(props.label.height) || 25), 16)))
-
-const labelDetails = computed(() => [
-  { label: trans('gestlab.general.labels.vap_labels.created_at'), value: formatDate(props.label.created_at) },
-  { label: trans('gestlab.general.labels.vap_labels.updated_at'), value: formatDate(props.label.updated_at) },
-  props.label.lab ? { label: trans('gestlab.general.labels.vap_labels.lab'), value: props.label.lab.name } : null,
-  props.label.department ? { label: trans('gestlab.general.labels.vap_labels.department'), value: props.label.department.name } : null,
-  props.label.user ? { label: trans('gestlab.general.labels.vap_labels.created_by'), value: props.label.user.name } : null,
-].filter(Boolean))
-
-const featureRows = computed(() => [
-  { label: trans('gestlab.general.labels.vap_labels.qr_code'), enabled: props.label.has_qr_code },
-  { label: trans('gestlab.general.labels.vap_labels.barcode'), enabled: props.label.has_barcode },
-  { label: trans('gestlab.general.labels.vap_labels.logo'), enabled: props.label.logo_path },
-])
-
-const batchLabelsValid = computed(() => batchLabels.value.every((label) => String(label.content ?? '').trim() !== ''))
-
-const confirmationTitle = computed(() => {
-  const titles = {
-    applyTemplate: trans('gestlab.general.labels.vap_labels.apply_template'),
-    duplicate: trans('gestlab.general.labels.vap_labels.duplicate_label'),
-    delete: trans('gestlab.general.labels.vap_labels.delete_label'),
-  }
-
-  return titles[confirmationAction.value] || ''
-})
-
-const confirmationDescription = computed(() => {
-  const descriptions = {
-    applyTemplate: trans('gestlab.general.labels.vap_labels.confirm_apply_template'),
-    duplicate: trans('gestlab.general.labels.vap_labels.confirm_duplicate_label'),
-    delete: trans('gestlab.general.labels.vap_labels.confirm_delete_label_irreversible'),
-  }
-
-  return descriptions[confirmationAction.value] || ''
-})
-
-const confirmationConfirm = computed(() => {
-  if (confirmationAction.value === 'delete') {
-    return trans('gestlab.general.labels.vap_labels.buttons.delete_label')
-  }
-
-  return trans('gestlab.general.buttons.confirm')
-})
-
-const confirmationVariant = computed(() => confirmationAction.value === 'delete' ? 'danger' : 'question')
-
-const featureBadgeClass = (hasFeature) => {
-  return hasFeature
-    ? 'inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-black text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-200'
-    : 'inline-flex items-center rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-2 py-1 text-xs font-black text-[var(--ds-text-muted)]'
-}
-
-const formatDate = (dateString) => {
-  if (!dateString) {
-    return '—'
-  }
-
-  return new Date(dateString).toLocaleDateString('pt-PT', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-const addBatchLabel = () => {
-  batchLabels.value.push({
-    content: '',
-    qr_content: props.label.has_qr_code ? '' : null,
-    barcode_content: props.label.has_barcode ? '' : null,
-  })
-}
-
-const removeBatchLabel = (index) => {
-  batchLabels.value.splice(index, 1)
-}
-
-const previewPDF = () => {
-  window.open(route('vap_labels.preview-pdf', props.label.id), '_blank', 'noopener')
-}
-
-const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
-
-const appendPrintSettings = (formData) => {
-  Object.entries(printSettings.value).forEach(([key, value]) => {
-    formData.append(key, typeof value === 'boolean' ? (value ? '1' : '0') : value ?? '')
-  })
-}
-
-const openPdfResponse = async (url, formData, windowTitle) => {
-  const popup = window.open('', '_blank')
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      body: formData,
-      headers: {
-        'X-CSRF-TOKEN': csrfToken(),
-        'X-Requested-With': 'XMLHttpRequest',
-        Accept: 'application/json, application/pdf',
-      },
-      credentials: 'same-origin',
-    })
-
-    if (!response.ok) {
-      const message = response.status === 422
-        ? trans('gestlab.general.labels.vap_labels.validation_error')
-        : trans('gestlab.general.labels.vap_labels.pdf_generation_error')
-
-      throw new Error(message)
-    }
-
-    const contentType = response.headers.get('Content-Type') || ''
-
-    if (!contentType.includes('application/pdf')) {
-      throw new Error(trans('gestlab.general.labels.vap_labels.pdf_generation_error'))
-    }
-
-    const blob = await response.blob()
-    const blobUrl = URL.createObjectURL(blob)
-
-    if (popup) {
-      popup.document.title = windowTitle
-      popup.location.href = blobUrl
-    } else {
-      window.open(blobUrl, '_blank', 'noopener')
-    }
-
-    toast.success(trans('gestlab.general.labels.vap_labels.print_settings_saved'))
-  } catch (error) {
-    if (popup) {
-      popup.close()
-    }
-
-    toast.error(error.message || trans('gestlab.general.labels.vap_labels.pdf_generation_error'))
-  }
-}
-
-const generateSinglePDF = async () => {
-  const formData = new FormData()
-  formData.append('data[0][content]', singleLabel.value.content || props.previewData?.sample_text || props.label.content)
-
-  if (props.label.has_qr_code) {
-    formData.append('data[0][qr_content]', singleLabel.value.qr_content || props.previewData?.sample_qr || '')
-  }
-
-  if (props.label.has_barcode) {
-    formData.append('data[0][barcode_content]', singleLabel.value.barcode_content || props.previewData?.sample_barcode || '')
-  }
-
-  appendPrintSettings(formData)
-  await openPdfResponse(route('vap_labels.generate-pdf', props.label.id), formData, props.label.name)
-}
-
-const generateBatchPDF = async () => {
-  const formData = new FormData()
-
-  batchLabels.value.forEach((label, index) => {
-    formData.append(`data[${index}][content]`, label.content)
-
-    if (props.label.has_qr_code && label.qr_content) {
-      formData.append(`data[${index}][qr_content]`, label.qr_content)
-    }
-
-    if (props.label.has_barcode && label.barcode_content) {
-      formData.append(`data[${index}][barcode_content]`, label.barcode_content)
-    }
-  })
-
-  appendPrintSettings(formData)
-  await openPdfResponse(route('vap_labels.generate-batch-pdf', props.label.id), formData, `${props.label.name} - lote`)
-}
-
-const requestApplyTemplate = (template) => {
-  pendingTemplate.value = template
-  confirmationAction.value = 'applyTemplate'
-}
-
-const requestDuplicateLabel = () => {
-  confirmationAction.value = 'duplicate'
-}
-
-const requestDeleteLabel = () => {
-  confirmationAction.value = 'delete'
-}
-
-const clearConfirmation = () => {
-  confirmationAction.value = null
-  pendingTemplate.value = null
-}
-
-const runConfirmedAction = () => {
-  if (confirmationAction.value === 'applyTemplate' && pendingTemplate.value) {
-    router.post(route('vap_labels.apply-template', props.label.id), {
-      template_id: pendingTemplate.value.id,
-    }, {
-      onFinish: clearConfirmation,
-    })
-    return
-  }
-
-  if (confirmationAction.value === 'duplicate') {
-    router.post(route('vap_labels.duplicate', props.label.id), {}, {
-      onFinish: clearConfirmation,
-    })
-    return
-  }
-
-  if (confirmationAction.value === 'delete') {
-    router.delete(route('vap_labels.labels.destroy', props.label.id), {
-      onFinish: clearConfirmation,
-    })
-    return
-  }
-
-  clearConfirmation()
-}
-
-const toggleStatus = () => {
-  router.post(route('vap_labels.toggle-status', props.label.id), {}, {
-    preserveScroll: true,
-  })
-}
-</script>

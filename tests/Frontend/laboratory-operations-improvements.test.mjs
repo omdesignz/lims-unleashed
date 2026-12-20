@@ -132,7 +132,7 @@ test('every image and font under resources is published in the build, so Vite::a
   assert.ok(published.length > 0)
   for (const path of published) assert.ok(manifest[path]?.file, path)
   assert.match(readFileSync('vite.config.mjs', 'utf8'), /assets: \['resources\/images\/\*\*', 'resources\/fonts\/\*\*'\]/)
-  assert.doesNotMatch(readFileSync('resources/js/app.js', 'utf8'), /import\.meta\.glob\(\[/)
+  assert.doesNotMatch(readFileSync('resources/js/app.js', 'utf8'), /import\.meta\.glob\(\[?[^)]*(?:images|fonts)/)
 })
 
 test('staff and quality screens describe renewal readiness, evidence and expiry consistently', async () => {
@@ -151,11 +151,10 @@ test('staff and quality screens describe renewal readiness, evidence and expiry 
   assert.equal(supplierRisks.critical, 'Risco crítico')
 })
 
-test('quality priorities have focusable destinations and the setup guide reports actual register coverage', () => {
+test('quality matters open their own record and the setup guide reports actual register coverage', () => {
   const page = readFileSync('resources/js/Pages/QMS/Index.vue', 'utf8')
-  const priorities = [...page.matchAll(/target: '([a-z]+)'/g)]
-  assert.equal(priorities.length, 4)
-  for (const [, id] of priorities) assert.ok(page.includes('id="' + id + '" tabindex="-1"'))
+  assert.match(page, /row\.url \?\? \(!row\.permission \|\| hasPermission\(row\.permission\) \? route\(\.\.\.row\.to\) : null\)/)
+  assert.match(page, /:aria-pressed="tool === item\.key"/)
   const step = laboratorySetupSteps({ active_staff: 3, staff_with_valid_qualification: 1, staff_without_valid_qualification: 2 })[0]
   assert.equal(step.detail, '1/3 com qualificação válida')
   assert.equal(step.recorded, false)
@@ -346,7 +345,9 @@ test('session reminders survive tab suspension, preserve drafts and accept only 
 
 test('the shell registers page loaders once and scopes the realtime subscription to the mounted account', () => {
   const app = readFileSync('resources/js/app.js', 'utf8')
-  assert.equal(app.match(/import\.meta\.glob\(["']\.\/Pages/g)?.length, 1)
+  assert.equal(app.match(/import\.meta\.glob\(\[?["']\.\/Pages/g)?.length, 1)
+  // The pieces of a page are no pages: listing them would weigh on every visit.
+  assert.match(app, /!\.\/Pages\/\*\*\/\{partials,Partials\}\/\*\*/)
   assert.doesNotMatch(readFileSync('resources/js/bootstrap.js', 'utf8'), /axios|pusher-js|laravel-echo/)
   const layout = readFileSync('resources/js/Shared/Layouts/Layout.vue', 'utf8')
   assert.match(layout, /VITE_REVERB_APP_KEY[\s\S]+VITE_REVERB_HOST[\s\S]+import\('@\/lib\/echo'\)/)

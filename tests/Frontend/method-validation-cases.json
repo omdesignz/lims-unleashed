@@ -1,0 +1,421 @@
+[
+ {
+  "name": "repeatability within the limit",
+  "study": {
+   "readings": [
+    [
+     10.12,
+     9.87,
+     10.03,
+     10.21,
+     9.94,
+     10.08,
+     9.99
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": 2,
+   "judged": null,
+   "characteristic": "repeatability"
+  },
+  "figures": {
+   "count": 7,
+   "mean": 10.034285714285714,
+   "deviation": 0.1141427677453614,
+   "limit": 0.31959974968701194,
+   "degrees": 6
+  },
+  "value": 1.137527582883727,
+  "meets": true,
+  "issue": null
+ },
+ {
+  "name": "repeatability without a limit",
+  "study": {
+   "readings": [
+    [
+     10.12,
+     9.87,
+     10.03,
+     10.21,
+     9.94,
+     10.08,
+     9.99
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": null,
+   "judged": null,
+   "characteristic": "repeatability"
+  },
+  "figures": {
+   "count": 7,
+   "mean": 10.034285714285714,
+   "deviation": 0.1141427677453614,
+   "limit": 0.31959974968701194,
+   "degrees": 6
+  },
+  "value": 1.137527582883727,
+  "meets": null,
+  "issue": "no_limit"
+ },
+ {
+  "name": "one reading says nothing",
+  "study": {
+   "readings": [
+    [
+     10
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": 2,
+   "judged": null,
+   "characteristic": "repeatability"
+  },
+  "figures": {
+   "count": 1
+  },
+  "value": null,
+  "meets": null,
+  "issue": "few_readings"
+ },
+ {
+  "name": "days of different sizes",
+  "study": {
+   "readings": [
+    [
+     18.2,
+     18.5,
+     18.4
+    ],
+    [
+     18.9,
+     19.1
+    ],
+    [
+     18.0,
+     18.1,
+     18.3,
+     18.2
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": 5,
+   "judged": null,
+   "characteristic": "intermediate_precision"
+  },
+  "figures": {
+   "count": 9,
+   "groups": 3,
+   "mean": 18.41111111111111,
+   "repeatability": 0.13944333775567969,
+   "between": 0.4019184762342508,
+   "deviation": 0.4254208574845697,
+   "degrees": 8
+  },
+  "value": 2.3106745427647115,
+  "meets": true,
+  "issue": null
+ },
+ {
+  "name": "no spread between days beyond chance",
+  "study": {
+   "readings": [
+    [
+     10.0,
+     10.4
+    ],
+    [
+     10.1,
+     10.3
+    ],
+    [
+     10.2,
+     10.2
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": 0.5,
+   "judged": null,
+   "characteristic": "intermediate_precision"
+  },
+  "figures": {
+   "count": 6,
+   "groups": 3,
+   "mean": 10.2,
+   "repeatability": 0.1825741858350557,
+   "between": 0.0,
+   "deviation": 0.1825741858350557,
+   "degrees": 5
+  },
+  "value": 1.7899429983828992,
+  "meets": false,
+  "issue": null
+ },
+ {
+  "name": "a single day is not intermediate precision",
+  "study": {
+   "readings": [
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": 5,
+   "judged": null,
+   "characteristic": "intermediate_precision"
+  },
+  "figures": {
+   "count": 3,
+   "groups": 1
+  },
+  "value": null,
+  "meets": null,
+  "issue": "few_groups"
+ },
+ {
+  "name": "recovery against a certified value",
+  "study": {
+   "readings": [
+    [
+     18.9,
+     18.7,
+     19.1
+    ],
+    [
+     18.8,
+     18.6
+    ]
+   ],
+   "reference_value": 18.5,
+   "reference_uncertainty": 0.2,
+   "limit_min": 95,
+   "limit_max": 105,
+   "judged": null,
+   "characteristic": "trueness"
+  },
+  "figures": {
+   "count": 5,
+   "mean": 18.82,
+   "bias": 0.3200000000000003,
+   "relative_bias": 1.7297297297297312,
+   "uncertainty": 0.21771541057077243,
+   "significant": 0
+  },
+  "value": 101.72972972972974,
+  "meets": true,
+  "issue": null
+ },
+ {
+  "name": "a bias that chance does not explain",
+  "study": {
+   "readings": [
+    [
+     22.0,
+     22.1,
+     21.9,
+     22.2
+    ]
+   ],
+   "reference_value": 20,
+   "reference_uncertainty": 0.1,
+   "limit_min": 95,
+   "limit_max": 105,
+   "judged": null,
+   "characteristic": "trueness"
+  },
+  "figures": {
+   "count": 4,
+   "mean": 22.05,
+   "bias": 2.0500000000000007,
+   "relative_bias": 10.250000000000004,
+   "uncertainty": 0.11902380714238096,
+   "significant": 1
+  },
+  "value": 110.25,
+  "meets": false,
+  "issue": null
+ },
+ {
+  "name": "recovery needs a reference",
+  "study": {
+   "readings": [
+    [
+     1,
+     2
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": 90,
+   "limit_max": null,
+   "judged": null,
+   "characteristic": "trueness"
+  },
+  "figures": {
+   "count": 2
+  },
+  "value": null,
+  "meets": null,
+  "issue": "no_reference"
+ },
+ {
+  "name": "calibration line",
+  "study": {
+   "readings": [
+    [
+     0,
+     0.02
+    ],
+    [
+     1,
+     0.98
+    ],
+    [
+     2,
+     2.05
+    ],
+    [
+     5,
+     4.96
+    ],
+    [
+     10,
+     10.08
+    ],
+    [
+     20,
+     19.9
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": 0.999,
+   "limit_max": null,
+   "judged": null,
+   "characteristic": "linearity"
+  },
+  "figures": {
+   "count": 6,
+   "levels": 6,
+   "slope": 0.99565668202765,
+   "intercept": 0.025841013824882946,
+   "residual": 0.06289918603357858,
+   "worst": 4.062436559673239
+  },
+  "value": 0.9999448293138601,
+  "meets": true,
+  "issue": null
+ },
+ {
+  "name": "two levels are not a line",
+  "study": {
+   "readings": [
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     1.1
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": 0.99,
+   "limit_max": null,
+   "judged": null,
+   "characteristic": "linearity"
+  },
+  "figures": {
+   "count": 3
+  },
+  "value": null,
+  "meets": null,
+  "issue": "few_levels"
+ },
+ {
+  "name": "limits from blanks",
+  "study": {
+   "readings": [
+    [
+     0.021,
+     0.034,
+     0.018,
+     0.029,
+     0.025,
+     0.031,
+     0.022,
+     0.027,
+     0.019,
+     0.03
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": 0.1,
+   "judged": null,
+   "characteristic": "detection_limit"
+  },
+  "figures": {
+   "count": 10,
+   "mean": 0.0256,
+   "deviation": 0.005460972644339306,
+   "detection": 0.016382917933017917
+  },
+  "value": 0.054609726443393056,
+  "meets": true,
+  "issue": null
+ },
+ {
+  "name": "judged by the person",
+  "study": {
+   "readings": null,
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": null,
+   "judged": "pass",
+   "characteristic": "robustness"
+  },
+  "figures": {},
+  "value": null,
+  "meets": true,
+  "issue": null
+ },
+ {
+  "name": "nobody judged it yet",
+  "study": {
+   "readings": null,
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": null,
+   "judged": null,
+   "characteristic": "selectivity"
+  },
+  "figures": {},
+  "value": null,
+  "meets": null,
+  "issue": "no_judgement"
+ }
+]

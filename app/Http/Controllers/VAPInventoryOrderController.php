@@ -19,6 +19,7 @@ use App\Services\LaboratoryWorkflowMutationAccess;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\InventoryQuantity;
 use App\Support\PdfResponse;
+use App\Support\ReplenishmentPrefill;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
@@ -140,11 +141,14 @@ class VAPInventoryOrderController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create(): Response
+    public function create(Request $request, ReplenishmentPrefill $prefill): Response
     {
         abort_unless(auth()->user()->can('add_iorders'), 403);
 
-        return Inertia::render('VAPInventory/Orders/Create', $this->formOptions());
+        return Inertia::render('VAPInventory/Orders/Create', [
+            ...$this->formOptions(),
+            'prefill' => $prefill->lines($request, $this->laboratoryAccess->activeLabId()),
+        ]);
     }
 
     public function store(InventoryOrderRequest $request): RedirectResponse

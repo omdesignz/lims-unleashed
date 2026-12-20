@@ -10,7 +10,8 @@ use App\Http\Requests\SetOccurrenceArchivedRequest;
 use App\Http\Resources\OccurrenceResource;
 use App\Models\Occurrence;
 use App\Services\SampleLaboratoryAccess;
-use Carbon\Carbon;
+use App\Support\OccurrenceQuery;
+use App\Support\RelatedNonConformities;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -20,28 +21,20 @@ class OccurrenceController extends Controller
 {
     public function __construct(private readonly SampleLaboratoryAccess $laboratoryAccess) {}
 
-    public function index(FilterOccurrencesRequest $request): Response
+    public function index(FilterOccurrencesRequest $request, OccurrenceQuery $occurrences): Response
     {
         $labId = $this->laboratoryAccess->activeLabId();
-        $filters = $request->validated();
 
         return Inertia::render('Occurrences/Index', [
             'record' => OccurrenceResource::collection(
-                Occurrence::query()->where('lab_id', $labId)
+                $occurrences->query($labId, $request->validated())
                     ->with(['category', 'department', 'origin', 'user', 'status'])
-                    ->when($filters['search'] ?? null, fn ($query, $search) => $query->where(
-                        fn ($query) => $query->where('issue_description', 'like', "%{$search}%")
-                            ->orWhere('occurrence_no', 'like', "%{$search}%")
-                    ))
-                    ->when(data_get($filters, 'date.start'), fn ($query, $date) => $query->whereBetween('date_reported', [
-                        Carbon::parse($date)->startOfDay(),
-                        Carbon::parse(data_get($filters, 'date.end'))->endOfDay(),
-                    ]))
-                    ->when(($filters['filter'] ?? null) === 'trashed', fn ($query) => $query->withTrashed())
                     ->latest('id')->paginate(10)->withQueryString()
             ),
+            'stats' => $occurrences->stats($labId),
+            'board' => fn (): array => $occurrences->board($labId),
             'slideOverEdit' => false,
-            'fields' => collect(['occurrence_no', 'issue_description', 'date_reported', 'corrective_action', 'date_resolved'])
+            'fields' => collect(['occurrence_no', 'issue_description', 'date_reported', 'implementation_date', 'date_resolved'])
                 ->map(fn (string $field): array => [
                     'name' => trans('gestlab.general.labels.occurrences.'.$field),
                     'value' => $field,
@@ -49,7 +42,7 @@ class OccurrenceController extends Controller
             'model' => Occurrence::MENU_NAME,
             'abilities' => collect(config('gestlab.default_abilities'))
                 ->map(fn (string $ability): string => $ability.'_'.Occurrence::MENU_NAME),
-            'query' => $request->only(['search', 'filter', 'date']),
+            'query' => $request->only(['search', 'filter', 'date', 'stage']),
         ]);
     }
 
@@ -71,12 +64,14 @@ class OccurrenceController extends Controller
         ]);
     }
 
-    public function show(Request $request, Occurrence $occurrence): Response
+    public function show(Request $request, Occurrence $occurrence, OccurrenceQuery $occurrences, RelatedNonConformities $related): Response
     {
         $this->authorizeRecord($request, $occurrence, 'view_occurrences');
 
         return Inertia::render('Occurrences/Show', [
             'record' => OccurrenceResource::make($occurrence->load(['category', 'department', 'origin', 'user', 'status'])),
+            'history' => $occurrences->history($occurrence),
+            'nonConformities' => $related->mentioning((int) $occurrence->lab_id, $occurrence->occurrence_no),
         ]);
     }
 

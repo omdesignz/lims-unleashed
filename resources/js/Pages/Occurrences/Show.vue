@@ -1,325 +1,160 @@
 <script setup>
-import { usePermission } from "@/Composables/usePermissions";
-import PageHeader from "@/Components/plano/PageHeader.vue";
-import Layout from "@/Shared/Layouts/Layout.vue";
-import { Link } from "@inertiajs/vue3";
-import {
-  BellRing as BellAlertIcon,
-  Building2 as BuildingOffice2Icon,
-  CalendarDays as CalendarDaysIcon,
-  CircleCheck as CheckCircleIcon,
-  MessagesSquare as ChatBubbleLeftRightIcon,
-  Clock as ClockIcon,
-  TriangleAlert as ExclamationTriangleIcon,
-  Search as MagnifyingGlassIcon,
-  SquarePen as PencilSquareIcon,
-  ShieldCheck as ShieldCheckIcon,
-  CircleUser as UserCircleIcon,
-  Wrench as WrenchScrewdriverIcon,
-} from "@lucide/vue";
-import { computed } from "vue";
+import { computed } from 'vue'
+import { Head, Link } from '@inertiajs/vue3'
+import { Printer, SquarePen, TriangleAlert } from '@lucide/vue'
+import Journey from '@/Components/plano/Journey.vue'
+import NextStepBar from '@/Components/plano/NextStepBar.vue'
+import PageHeader from '@/Components/plano/PageHeader.vue'
+import StatusChip from '@/Components/plano/StatusChip.vue'
+import { usePermission } from '@/Composables/usePermissions'
+import Layout from '@/Shared/Layouts/Layout.vue'
+import { stageOf, stages } from '@/Support/nonConformity.mjs'
+import { describeOccurrenceEntry, nextEvidence, occurrenceJourney, occurrenceStages } from '@/Support/occurrences.mjs'
+import { counted, daysUntil, formatDate } from '@/Utils/presentation.mjs'
 
-defineOptions({ layout: Layout });
+defineOptions({ layout: Layout })
 
 const props = defineProps({
   record: { type: Object, required: true },
-});
+  history: { type: Array, default: () => [] },
+  nonConformities: { type: Array, default: () => [] },
+})
 
-const { hasPermission } = usePermission();
-const occurrence = computed(() => props.record?.data ?? props.record ?? {});
-const isOverdue = computed(() => occurrence.value.implementation_date_overdue && !occurrence.value.date_closed);
-const lifecycleState = computed(() => {
-  if (occurrence.value.date_closed) {
-    return { label: "Encerrada", className: "ds-badge-success" };
-  }
+const { hasPermission } = usePermission()
+const occurrence = computed(() => props.record?.data ?? props.record ?? {})
+const stage = computed(() => occurrenceStages[occurrence.value.stage])
+const isOverdue = computed(() => occurrence.value.implementation_date_overdue)
+const daysLate = computed(() => Math.abs(daysUntil(occurrence.value.implementation_date) ?? 0))
+const timeline = computed(() => occurrenceJourney(occurrence.value, formatDate))
+const next = computed(() => nextEvidence(occurrence.value))
+const entries = computed(() => props.history.map(describeOccurrenceEntry))
 
-  if (occurrence.value.date_resolved) {
-    return { label: "Resolvida", className: "ds-badge-info" };
-  }
+const yesNo = (value, yes = 'Sim', no = 'Não') => (value === null || value === undefined ? 'Por verificar' : value ? yes : no)
+const treatment = computed(() => [
+  ['Causa identificada', occurrence.value.cause_corrective_actions, 'Por apurar.'],
+  ['Efeito observado', occurrence.value.effect_corrective_actions],
+  ['Análise', occurrence.value.analysis],
+].filter(([, value, missing]) => value || missing))
+const clientProcess = computed(() => [
+  ['Avisado da abertura', occurrence.value.client_process_open_notification_date && formatDate(occurrence.value.client_process_open_notification_date)],
+  ['Avisado do fecho', occurrence.value.client_process_close_notification_date && formatDate(occurrence.value.client_process_close_notification_date)],
+  ['Aceitação', occurrence.value.client_acceptance === null || occurrence.value.client_acceptance === undefined ? null : yesNo(occurrence.value.client_acceptance, 'Aceite', 'Rejeitada')],
+  ['Comentários', occurrence.value.client_acceptance_comments],
+].filter(([, value]) => value))
+const facts = computed(() => [
+  ['Responsável', occurrence.value.user || occurrence.value.responsible_name || 'Por indicar'],
+  ['Categoria', occurrence.value.category],
+  ['Origem', occurrence.value.origin],
+  ['Secção', occurrence.value.department],
+  ['Estado interno', occurrence.value.status],
+  ['Avisada em', occurrence.value.notification_date && formatDate(occurrence.value.notification_date)],
+].filter(([, value]) => value))
 
-  if (isOverdue.value) {
-    return { label: "Prazo excedido", className: "ds-badge-warning" };
-  }
-
-  return { label: occurrence.value.status || "Em tratamento", className: "ds-badge-neutral" };
-});
-const timeline = computed(() => [
-  { label: "Registada", date: occurrence.value.date_reported, icon: BellAlertIcon },
-  { label: "Notificação interna", date: occurrence.value.notification_date, icon: CalendarDaysIcon },
-  { label: "Prazo de implementação", date: occurrence.value.implementation_date, icon: ClockIcon, warning: isOverdue.value },
-  { label: "Resolvida", date: occurrence.value.date_resolved, icon: CheckCircleIcon },
-  { label: "Encerrada", date: occurrence.value.date_closed, icon: ShieldCheckIcon },
-].filter((item) => item.date));
-const hasInvestigation = computed(() => [
-  occurrence.value.analysis,
-  occurrence.value.cause_corrective_actions,
-  occurrence.value.effect_corrective_actions,
-].some(Boolean));
-const hasClientProcess = computed(() => [
-  occurrence.value.client_process_open_notification_date,
-  occurrence.value.client_process_close_notification_date,
-  occurrence.value.client_acceptance,
-  occurrence.value.client_acceptance_comments,
-].some((value) => value !== null && value !== undefined && value !== ""));
-
-function formatDate(value) {
-  if (!value) {
-    return "Não registada";
-  }
-
-  return new Intl.DateTimeFormat("pt-PT", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(value));
-}
-
-function booleanLabel(value, trueLabel = "Sim", falseLabel = "Não") {
-  if (value === null || value === undefined) {
-    return "Não definido";
-  }
-
-  return value ? trueLabel : falseLabel;
-}
+const print = () => window.print()
 </script>
 
 <template>
-  <div class="pl-page space-y-6">
-    <PageHeader :trail="[{ title: 'Ocorrências', url: route('occurrences.index') }, { title: occurrence.occurrence_no || `Ocorrência ${occurrence.id}` }]" :title="occurrence.occurrence_no || `Ocorrência ${occurrence.id}`" lede="Evidência consolidada da triagem, investigação, acção correctiva e encerramento.">
+  <div class="pl-page space-y-6" data-template="dossier">
+    <Head :title="occurrence.occurrence_no" />
+    <PageHeader :trail="[{ title: 'Ocorrências', url: route('occurrences.index') }, { title: occurrence.occurrence_no }]" :title="occurrence.occurrence_no">
       <template #badges>
-        <span class="ds-badge" :class="lifecycleState.className">{{ lifecycleState.label }}</span>
+        <StatusChip :tone="stage?.tone">{{ stage?.label }}</StatusChip>
       </template>
       <template #actions>
-        <Link
-          v-if="hasPermission('edit_occurrences')"
-          :href="route('occurrences.edit', { occurrence: occurrence.id })"
-          class="ds-button ds-button-primary"
-        >
-          <PencilSquareIcon class="h-4 w-4" />
-          Editar ocorrência
-        </Link>
+        <button type="button" class="ds-button ds-button-secondary" @click="print"><Printer aria-hidden="true" /> Imprimir</button>
+        <Link v-if="hasPermission('add_occurrences') && !nonConformities.length" :href="route('vap_non_conformities.create', { occurrence: occurrence.id })" class="ds-button ds-button-secondary"><TriangleAlert aria-hidden="true" /> Abrir não conformidade</Link>
+        <Link v-if="hasPermission('edit_occurrences')" :href="route('occurrences.edit', { occurrence: occurrence.id })" class="ds-button ds-button-secondary"><SquarePen aria-hidden="true" /> Editar</Link>
       </template>
     </PageHeader>
 
-    <dl class="pl-cells">
-      <div class="pl-cell">
-        <dt class="pl-k pl-muted">Data do registo</dt>
-        <dd class="pl-cell-text">{{ formatDate(occurrence.date_reported) }}</dd>
-      </div>
-      <div class="pl-cell">
-        <dt class="pl-k pl-muted">Implementação</dt>
-        <dd class="pl-cell-text" :class="isOverdue ? 'text-amber-700 dark:text-amber-300' : 'text-[var(--ds-text)]'">{{ formatDate(occurrence.implementation_date) }}</dd>
-      </div>
-      <div class="pl-cell">
-        <dt class="pl-k pl-muted">Resolução</dt>
-        <dd class="pl-cell-text">{{ formatDate(occurrence.date_resolved) }}</dd>
-      </div>
-      <div class="pl-cell">
-        <dt class="pl-k pl-muted">Encerramento</dt>
-        <dd class="pl-cell-text">{{ formatDate(occurrence.date_closed) }}</dd>
-      </div>
-    </dl>
+    <Journey :steps="timeline" label="Percurso da ocorrência" />
 
-    <section v-if="isOverdue" class="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
-      <div class="flex gap-3">
-        <ExclamationTriangleIcon class="mt-1 h-5 w-5 shrink-0" />
-        <div>
-          <h2 class="text-sm font-bold">Acção correctiva fora do prazo</h2>
-          <p class="mt-1 text-sm leading-6">O prazo de implementação terminou e o dossier ainda não tem encerramento registado.</p>
-        </div>
-      </div>
-    </section>
+    <p v-if="isOverdue" role="status" class="pl-banner pl-banner-bad text-sm"><span><strong>Acção correctiva fora do prazo</strong> há {{ counted(daysLate, 'dia') }}. Devia estar feita a {{ formatDate(occurrence.implementation_date) }}.</span></p>
+    <p v-else-if="occurrence.was_effective === false && !occurrence.date_closed" role="status" class="pl-banner pl-banner-warn text-sm"><span>A acção tomada não resultou.</span></p>
 
-    <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
-      <div class="space-y-6">
-        <section class="ds-panel p-5 sm:p-6">
-          <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-            <BellAlertIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-            <div>
-              <p class="ds-kicker">Ocorrência observada</p>
-              <h2 class="ds-heading mt-2 text-lg">Descrição do desvio</h2>
-            </div>
-          </div>
-          <p class="mt-5 whitespace-pre-wrap text-sm leading-7 text-[var(--ds-text)]">{{ occurrence.issue_description || "Sem descrição registada." }}</p>
+    <div class="pl-dossier-grid">
+      <div class="min-w-0 space-y-6">
+        <section class="pl-panel" aria-labelledby="occurrence-text">
+          <div class="pl-panel-head"><h2 id="occurrence-text" class="font-semibold">O que aconteceu</h2></div>
+          <p class="max-w-prose whitespace-pre-wrap p-4 leading-7 sm:p-6">{{ occurrence.issue_description || 'Sem descrição registada.' }}</p>
         </section>
 
-        <section v-if="hasInvestigation" class="ds-panel p-5 sm:p-6">
-          <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-            <MagnifyingGlassIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-            <div>
-              <p class="ds-kicker">Investigação</p>
-              <h2 class="ds-heading mt-2 text-lg">Análise de causa e efeito</h2>
-            </div>
-          </div>
-          <dl class="mt-5 divide-y divide-[var(--ds-border)]">
-            <div v-if="occurrence.analysis" class="grid gap-2 py-4 first:pt-0 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6">
-              <dt class="text-sm font-bold text-[var(--ds-text-muted)]">Análise</dt>
-              <dd class="whitespace-pre-wrap text-sm leading-7 text-[var(--ds-text)]">{{ occurrence.analysis }}</dd>
-            </div>
-            <div v-if="occurrence.cause_corrective_actions" class="grid gap-2 py-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6">
-              <dt class="text-sm font-bold text-[var(--ds-text-muted)]">Causa identificada</dt>
-              <dd class="whitespace-pre-wrap text-sm leading-7 text-[var(--ds-text)]">{{ occurrence.cause_corrective_actions }}</dd>
-            </div>
-            <div v-if="occurrence.effect_corrective_actions" class="grid gap-2 py-4 last:pb-0 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6">
-              <dt class="text-sm font-bold text-[var(--ds-text-muted)]">Efeito observado</dt>
-              <dd class="whitespace-pre-wrap text-sm leading-7 text-[var(--ds-text)]">{{ occurrence.effect_corrective_actions }}</dd>
-            </div>
+        <section class="pl-panel" aria-labelledby="occurrence-cause">
+          <div class="pl-panel-head"><h2 id="occurrence-cause" class="font-semibold">Análise de causa e efeito</h2></div>
+          <dl>
+            <div v-for="[label, value, missing] in treatment" :key="label" class="pl-prose-row"><dt>{{ label }}</dt><dd :class="{ 'text-[var(--pl-muted)]': !value }">{{ value || missing }}</dd></div>
           </dl>
         </section>
 
-        <section class="ds-panel p-5 sm:p-6">
-          <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-            <WrenchScrewdriverIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-            <div>
-              <p class="ds-kicker">CAPA</p>
-              <h2 class="ds-heading mt-2 text-lg">Acção correctiva e eficácia</h2>
-            </div>
-          </div>
-          <div class="mt-5">
-            <p class="whitespace-pre-wrap text-sm leading-7 text-[var(--ds-text)]">{{ occurrence.corrective_action || "Sem acção correctiva registada." }}</p>
-            <dl class="mt-5 grid overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] sm:grid-cols-2">
-              <div class="border-b border-[var(--ds-border)] px-4 py-3 sm:border-b-0 sm:border-r">
-                <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Prazo de implementação</dt>
-                <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ formatDate(occurrence.implementation_date) }}</dd>
-              </div>
-              <div class="px-4 py-3">
-                <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Verificação de eficácia</dt>
-                <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ booleanLabel(occurrence.was_effective, "Eficaz", "Não eficaz") }}</dd>
-              </div>
-            </dl>
-          </div>
-        </section>
-
-        <section v-if="hasClientProcess" class="ds-panel p-5 sm:p-6">
-          <div class="flex items-start gap-3 border-b border-[var(--ds-border)] pb-4">
-            <ChatBubbleLeftRightIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-            <div>
-              <p class="ds-kicker">Comunicação externa</p>
-              <h2 class="ds-heading mt-2 text-lg">Processo com o cliente</h2>
-            </div>
-          </div>
-          <dl class="mt-5 divide-y divide-[var(--ds-border)]">
-            <div class="grid gap-2 py-3 first:pt-0 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6">
-              <dt class="text-sm font-bold text-[var(--ds-text-muted)]">Notificação de abertura</dt>
-              <dd class="text-sm text-[var(--ds-text)]">{{ formatDate(occurrence.client_process_open_notification_date) }}</dd>
-            </div>
-            <div class="grid gap-2 py-3 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6">
-              <dt class="text-sm font-bold text-[var(--ds-text-muted)]">Notificação de fecho</dt>
-              <dd class="text-sm text-[var(--ds-text)]">{{ formatDate(occurrence.client_process_close_notification_date) }}</dd>
-            </div>
-            <div class="grid gap-2 py-3 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6">
-              <dt class="text-sm font-bold text-[var(--ds-text-muted)]">Aceitação</dt>
-              <dd class="text-sm text-[var(--ds-text)]">{{ booleanLabel(occurrence.client_acceptance, "Aceite", "Rejeitada") }}</dd>
-            </div>
-            <div v-if="occurrence.client_acceptance_comments" class="grid gap-2 py-3 last:pb-0 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6">
-              <dt class="text-sm font-bold text-[var(--ds-text-muted)]">Comentários</dt>
-              <dd class="whitespace-pre-wrap text-sm leading-7 text-[var(--ds-text)]">{{ occurrence.client_acceptance_comments }}</dd>
-            </div>
+        <section class="pl-panel" aria-labelledby="occurrence-action">
+          <div class="pl-panel-head"><h2 id="occurrence-action" class="font-semibold">Acção correctiva e eficácia</h2></div>
+          <dl>
+            <div class="pl-prose-row"><dt>Acção</dt><dd :class="{ 'text-[var(--pl-muted)]': !occurrence.corrective_action }">{{ occurrence.corrective_action || 'Por definir.' }}</dd></div>
+            <div class="pl-prose-row"><dt>Prazo</dt><dd :class="{ 'font-medium text-[var(--pl-bad)]': isOverdue }">{{ occurrence.implementation_date ? formatDate(occurrence.implementation_date) : 'Por marcar' }}</dd></div>
+            <div class="pl-prose-row"><dt>Resultou?</dt><dd>{{ yesNo(occurrence.was_effective, 'Sim, eficaz', 'Não resultou') }}</dd></div>
           </dl>
         </section>
 
-        <section v-if="occurrence.obs" class="ds-panel p-5 sm:p-6">
-          <p class="ds-kicker">Observações internas</p>
-          <p class="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--ds-text)]">{{ occurrence.obs }}</p>
+        <section v-if="clientProcess.length" class="pl-panel" aria-labelledby="occurrence-client">
+          <div class="pl-panel-head"><h2 id="occurrence-client" class="font-semibold">Processo com o cliente</h2></div>
+          <dl>
+            <div v-for="[label, value] in clientProcess" :key="label" class="pl-prose-row"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+          </dl>
+        </section>
+
+        <section v-if="occurrence.obs" class="pl-panel" aria-labelledby="occurrence-notes">
+          <div class="pl-panel-head"><h2 id="occurrence-notes" class="font-semibold">Observações internas</h2></div>
+          <p class="max-w-prose whitespace-pre-wrap p-4 leading-7 sm:p-6">{{ occurrence.obs }}</p>
         </section>
       </div>
 
-      <aside class="space-y-6 xl:sticky xl:top-24">
-        <section class="ds-panel p-5">
-          <div class="flex items-start gap-3">
-            <ClockIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-            <div>
-              <p class="ds-kicker">Linha temporal</p>
-              <h2 class="ds-heading mt-2 text-base">Marcos registados</h2>
-            </div>
-          </div>
-          <ol class="mt-5 space-y-4">
-            <li v-for="item in timeline" :key="item.label" class="flex gap-3">
-              <span
-                class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border bg-[var(--ds-panel-subtle)]"
-                :class="item.warning ? 'border-amber-300 text-amber-700 dark:border-amber-700 dark:text-amber-300' : 'border-[var(--ds-border)] text-[var(--ds-text-soft)]'"
-              >
-                <component :is="item.icon" class="h-4 w-4" />
-              </span>
-              <div>
-                <p class="text-sm font-bold text-[var(--ds-text)]">{{ item.label }}</p>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ formatDate(item.date) }}</p>
-              </div>
+      <aside class="min-w-0 space-y-6">
+        <section class="pl-panel" aria-labelledby="occurrence-facts">
+          <div class="pl-panel-head"><h2 id="occurrence-facts" class="font-semibold">Dados</h2></div>
+          <dl class="pl-facts">
+            <div v-for="[label, value] in facts" :key="label" class="pl-fact"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="pl-panel" aria-labelledby="occurrence-controls">
+          <div class="pl-panel-head"><h2 id="occurrence-controls" class="font-semibold">Controlos associados</h2></div>
+          <ul class="divide-y divide-[var(--pl-line)] text-sm">
+            <li v-for="[label, on] in [['Critérios de não conformidade', occurrence.has_non_conformity_terms], ['Rever matriz de risco', occurrence.update_risk_matrix], ['Orçamento de correcção', occurrence.has_risk_correction_budget]]" :key="label" class="flex items-center justify-between gap-3 px-4 py-3">
+              <span>{{ label }}</span><span :class="on ? 'font-semibold' : 'text-[var(--pl-muted)]'">{{ on ? 'Sim' : 'Não' }}</span>
+            </li>
+          </ul>
+          <p v-if="!occurrence.has_risk_correction_budget && occurrence.reason_for_no_risk_correction_budget" class="border-t border-[var(--pl-line)] px-4 py-3 text-sm leading-6 text-[var(--pl-muted)]">{{ occurrence.reason_for_no_risk_correction_budget }}</p>
+        </section>
+
+        <section v-if="nonConformities.length" class="pl-panel" aria-labelledby="occurrence-nc">
+          <div class="pl-panel-head"><h2 id="occurrence-nc" class="font-semibold">Não conformidades ligadas</h2></div>
+          <ul>
+            <li v-for="item in nonConformities" :key="item.id" class="grid gap-1 border-b border-[var(--pl-line)] px-4 py-3 text-sm last:border-b-0">
+              <Link :href="route('vap_non_conformities.show', item.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ item.title }}</Link>
+              <span class="flex items-center justify-between gap-3 text-xs text-[var(--pl-muted)]"><span class="pl-num">{{ item.nc_number }}</span><StatusChip :tone="stages[stageOf(item)]?.tone">{{ stages[stageOf(item)]?.label }}</StatusChip></span>
+            </li>
+          </ul>
+        </section>
+
+        <section class="pl-panel" aria-labelledby="occurrence-history">
+          <div class="pl-panel-head"><h2 id="occurrence-history" class="font-semibold">Histórico</h2></div>
+          <ol v-if="entries.length" class="pl-history">
+            <li v-for="entry in entries" :key="entry.id" :data-tone="entry.tone">
+              <h3>{{ entry.title }}</h3>
+              <p class="text-xs text-[var(--pl-muted)]">{{ entry.actor || 'Sistema' }} · <time class="pl-num" :datetime="entry.at">{{ formatDate(entry.at, true) }}</time></p>
             </li>
           </ol>
-        </section>
-
-        <section class="ds-panel p-5">
-          <div class="flex items-start gap-3">
-            <BuildingOffice2Icon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-            <div>
-              <p class="ds-kicker">Classificação</p>
-              <h2 class="ds-heading mt-2 text-base">Origem e responsabilidade</h2>
-            </div>
-          </div>
-          <dl class="mt-5 divide-y divide-[var(--ds-border)] border-y border-[var(--ds-border)]">
-            <div class="py-3">
-              <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Categoria</dt>
-              <dd class="mt-1 text-sm font-bold text-[var(--ds-text)]">{{ occurrence.category || "Não definida" }}</dd>
-            </div>
-            <div class="py-3">
-              <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Origem</dt>
-              <dd class="mt-1 text-sm font-bold text-[var(--ds-text)]">{{ occurrence.origin || "Não definida" }}</dd>
-            </div>
-            <div class="py-3">
-              <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Departamento</dt>
-              <dd class="mt-1 text-sm font-bold text-[var(--ds-text)]">{{ occurrence.department || "Não definido" }}</dd>
-            </div>
-            <div class="py-3">
-              <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Responsável interno</dt>
-              <dd class="mt-1 text-sm font-bold text-[var(--ds-text)]">{{ occurrence.user || "Não atribuído" }}</dd>
-            </div>
-            <div v-if="occurrence.responsible_name" class="py-3">
-              <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Outro responsável</dt>
-              <dd class="mt-1 text-sm font-bold text-[var(--ds-text)]">{{ occurrence.responsible_name }}</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section class="ds-panel p-5">
-          <div class="flex items-start gap-3">
-            <ShieldCheckIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-            <div>
-              <p class="ds-kicker">Conformidade</p>
-              <h2 class="ds-heading mt-2 text-base">Controlos associados</h2>
-            </div>
-          </div>
-          <dl class="mt-5 space-y-3">
-            <div class="flex items-center justify-between gap-3">
-              <dt class="text-sm font-semibold text-[var(--ds-text-muted)]">Orçamento correctivo</dt>
-              <dd class="ds-badge" :class="occurrence.has_risk_correction_budget ? 'ds-badge-success' : 'ds-badge-neutral'">{{ booleanLabel(occurrence.has_risk_correction_budget) }}</dd>
-            </div>
-            <div class="flex items-center justify-between gap-3">
-              <dt class="text-sm font-semibold text-[var(--ds-text-muted)]">Termos de NC</dt>
-              <dd class="ds-badge" :class="occurrence.has_non_conformity_terms ? 'ds-badge-success' : 'ds-badge-neutral'">{{ booleanLabel(occurrence.has_non_conformity_terms) }}</dd>
-            </div>
-            <div class="flex items-center justify-between gap-3">
-              <dt class="text-sm font-semibold text-[var(--ds-text-muted)]">Matriz de risco</dt>
-              <dd class="ds-badge" :class="occurrence.update_risk_matrix ? 'ds-badge-info' : 'ds-badge-neutral'">{{ booleanLabel(occurrence.update_risk_matrix, "Rever", "Sem alteração") }}</dd>
-            </div>
-          </dl>
-          <div v-if="occurrence.reason_for_no_risk_correction_budget" class="mt-4 border-t border-[var(--ds-border)] pt-4">
-            <p class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Justificação sem orçamento</p>
-            <p class="mt-2 text-sm leading-6 text-[var(--ds-text)]">{{ occurrence.reason_for_no_risk_correction_budget }}</p>
-          </div>
-        </section>
-
-        <section class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
-          <div class="flex gap-3">
-            <UserCircleIcon class="mt-1 h-5 w-5 shrink-0 text-[var(--ds-text-soft)]" />
-            <div>
-              <h2 class="text-sm font-bold text-[var(--ds-text)]">Estado registado</h2>
-              <p class="mt-1 text-sm leading-6 text-[var(--ds-text-muted)]">{{ occurrence.status || "Sem estado de fluxo definido" }}</p>
-            </div>
-          </div>
+          <p v-else class="p-4 text-sm text-[var(--pl-muted)]">Sem alterações registadas.</p>
         </section>
       </aside>
     </div>
+
+    <!-- The dossier never changes the record by itself: every step opens the form at the part that is missing. -->
+    <NextStepBar v-if="hasPermission('edit_occurrences')" :label="next ? 'Próximo passo' : 'Encerrada'">
+      {{ next ? next.text : 'O dossier está completo.' }}
+      <template v-if="next" #actions>
+        <Link :href="`${route('occurrences.edit', { occurrence: occurrence.id })}#${next.section}`" class="ds-button ds-button-primary">{{ next.action }}</Link>
+      </template>
+    </NextStepBar>
   </div>
 </template>

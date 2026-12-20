@@ -120,8 +120,7 @@ class ControlChartManagementTest extends TestCase
         $this->get(route('control-charts.index'))->assertInertia(fn (Assert $page) => $page
             ->component('ControlCharts/Index')
             ->where('charts.0.state', ControlChartEvaluation::OUT_OF_CONTROL)
-            ->where('totals.out_of_control', 1)
-            ->where('totals.open_actions', 1));
+            ->where('charts.0.open_actions', 1));
 
         $point = $chart->points()->get()->last();
         $this->put(route('control-charts.points.update', [$chart, $point]), ['excluded' => false, 'corrective_action' => 'Recalibração do ICP-MS; corrida repetida.'])
@@ -262,5 +261,93 @@ class ControlChartManagementTest extends TestCase
         // A point is reached only through its own chart.
         $this->put(route('control-charts.points.update', [$own, $foreignPoint]), ['excluded' => false])->assertNotFound();
         $this->get(route('control-charts.index'))->assertInertia(fn (Assert $page) => $page->has('charts', 1)->where('charts.0.id', $own->id));
+    }
+
+    public function test_a_run_is_recorded_on_several_charts_at_once_and_says_which_is_out_of_control(): void
+    {
+        $user = $this->member(['view_control_charts', 'edit_control_charts']);
+        [$lead, $turbidity, $iron] = [$this->chart(['name' => 'Chumbo']), $this->chart(['name' => 'Turbidez', 'chart_type' => ControlChartEvaluation::RANGE, 'centre_line' => 0.4, 'standard_deviation' => null]), $this->chart(['name' => 'Ferro'])];
+
+        $this->actingAs($user)->post(route('control-charts.runs.store'), [
+            'measured_at' => now()->toDateString(), 'run_reference' => 'ICP-0144',
+            'entries' => [['chart_id' => $lead->id, 'value' => '12,1'], ['chart_id' => $turbidity->id, 'replicate_a' => '3,1', 'replicate_b' => '2,9'], ['chart_id' => $iron->id, 'value' => '10,1']],
+        ])->assertSessionHasNoErrors()->assertSessionHas('toast', fn (array $toast): bool => $toast['title'] === '3 valores registados' && str_contains($toast['message'], 'Chumbo') && ! str_contains($toast['message'], 'Ferro'));
+
+        $this->assertSame(12.1, $lead->points()->sole()->value);
+        $this->assertEqualsWithDelta(0.2, $turbidity->points()->sole()->value, 1e-9);
+        $this->assertSame('ICP-0144', $iron->points()->sole()->run_reference);
+    }
+
+    public function test_a_run_with_a_missing_replicate_or_a_chart_of_another_laboratory_records_nothing(): void
+    {
+        $user = $this->member(['view_control_charts', 'edit_control_charts']);
+        $lead = $this->chart();
+        $range = $this->chart(['chart_type' => ControlChartEvaluation::RANGE, 'centre_line' => 0.4, 'standard_deviation' => null]);
+        $foreign = ControlChart::factory()->create();
+        $archived = $this->chart(['status' => 'archived']);
+        $run = fn (array $entries) => $this->actingAs($user)->post(route('control-charts.runs.store'), ['measured_at' => now()->toDateString(), 'entries' => $entries]);
+
+        $run([])->assertSessionHasErrors('entries');
+        $run([['chart_id' => $lead->id, 'value' => '10'], ['chart_id' => $range->id, 'replicate_a' => '3']])->assertSessionHasErrors('entries.1.replicate_b');
+        $run([['chart_id' => $foreign->id, 'value' => '10']])->assertSessionHasErrors('entries.0.chart_id');
+        $run([['chart_id' => $archived->id, 'value' => '10']])->assertSessionHasErrors('entries.0.chart_id');
+        $this->assertSame(0, ControlChartPoint::query()->whereIn('control_chart_id', [$lead->id, $range->id, $foreign->id, $archived->id])->count());
+    }
+
+    public function test_limits_can_be_taken_from_the_points_since_a_day(): void
+    {
+        $user = $this->member(['view_control_charts', 'edit_control_charts']);
+        $chart = $this->chart();
+        $this->points($chart, [...array_fill(0, 5, 50.0), 9.8, 10.1, 10.0, 10.2, 9.9, 10.1, 9.7, 10.3, 10.0, 9.9]);
+
+        $this->actingAs($user)->post(route('control-charts.limits', $chart), ['since' => now()->subDays(10)->toDateString()])->assertSessionHasNoErrors();
+
+        $chart->refresh();
+        $this->assertEqualsWithDelta(10.0, $chart->centre_line, 1e-6);
+        $this->assertSame(10, $chart->limits_point_count);
+        $this->assertStringContainsString(now()->subDays(10)->format('d/m/Y'), $chart->limits_basis);
+        $this->actingAs($user)->post(route('control-charts.limits', $chart), ['since' => now()->subDays(3)->toDateString()])->assertSessionHasErrors('limits');
+    }
+
+    public function test_the_chart_tells_the_precision_the_bias_and_the_uncertainty_of_the_method(): void
+    {
+        $user = $this->member(['view_control_charts', 'edit_control_charts']);
+        $chart = $this->chart(['reference_value' => 9.9, 'reference_uncertainty' => 0.08, 'control_interval_days' => 2]);
+        $this->points($chart, [9.8, 10.1, 10.0, 10.2, 9.9, 10.1, 9.7, 10.3, 10.0, 9.9]);
+
+        // By hand: mean 10, s = 0.182574; u(bias)² = 0.1² + s²/10 + 0.04²; U = 2·√(s² + u(bias)²).
+        $this->actingAs($user)->get(route('control-charts.show', $chart))->assertInertia(fn (Assert $page) => $page
+            ->where('performance.precision.kind', 'reproducibility')
+            ->where('performance.precision.standard_deviation', fn (float $value): bool => abs($value - 0.182574) < 1e-5)
+            ->where('performance.bias.difference', fn (float $value): bool => abs($value - 0.1) < 1e-9)
+            ->where('performance.uncertainty.expanded', fn (float $value): bool => abs($value - 0.439393) < 1e-5)
+            ->where('performance.review.outside', null)
+            ->where('chart.control_due_at', now()->subDay()->addDays(2)->toDateString()));
+    }
+
+    public function test_a_review_of_the_limits_needs_sixty_points_and_finds_a_changed_level(): void
+    {
+        $user = $this->member(['view_control_charts']);
+        $chart = $this->chart();
+        $this->points($chart, array_map(fn (int $index): float => 10.3 + ($index % 2 ? 0.1 : -0.1), range(1, 60)));
+
+        $this->actingAs($user)->get(route('control-charts.show', $chart))->assertInertia(fn (Assert $page) => $page
+            ->where('performance.review.outside', 0)
+            ->where('performance.review.findings', ['narrower', 'shifted']));
+    }
+
+    public function test_a_non_conformity_opened_from_a_point_starts_with_what_happened(): void
+    {
+        $user = $this->member(['view_control_charts', 'add_occurrences', 'view_occurrences'], true);
+        $chart = $this->chart(['name' => 'Chumbo em água', 'method' => 'ISO 17294-2']);
+        $this->points($chart, [10.0, 12.1]);
+        $point = $chart->points()->get()->last();
+
+        $this->actingAs($user)->get(route('vap_non_conformities.create', ['control_point' => $point->id]))->assertInertia(fn (Assert $page) => $page
+            ->where('prefill.title', 'Controlo interno fora de controlo: Chumbo em água')
+            ->where('prefill.test_method', 'ISO 17294-2')
+            ->where('prefill.description', fn (string $text): bool => str_contains($text, '12,1 mg/L') && str_contains($text, 'Ponto fora dos limites de acção.')));
+
+        $this->actingAs($user)->get(route('vap_non_conformities.create', ['control_point' => ControlChartPoint::factory()->create()->id]))->assertNotFound();
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\InventoryCategoryType;
 use App\Models\Inventory;
 use App\Models\InventoryItem;
 use App\Models\InventoryTransaction;
@@ -12,6 +13,13 @@ use Illuminate\Database\Eloquent\Builder;
 
 class InventoryCatalogueRead
 {
+    /** What in the catalogue needs somebody to act. */
+    public const ATTENTION = ['reorder', 'out', 'expiring', 'expired', 'calibration'];
+
+    public const EXPIRY_NOTICE_DAYS = 60;
+
+    public const CALIBRATION_NOTICE_DAYS = 30;
+
     public function __construct(private readonly InventoryCatalogueAccess $access) {}
 
     /** @return list<string> */
@@ -34,6 +42,38 @@ class InventoryCatalogueRead
     public function items(int $labId, ?User $user, string $ability = 'view'): Builder
     {
         return $this->constrainItems(InventoryItem::query(), $labId, $user, $ability);
+    }
+
+    /**
+     * Narrows the catalogue to the items that need one kind of action. Equipment is
+     * kept by its calibration, so stock limits only speak for materials.
+     *
+     * @param  Builder<InventoryItem>  $query
+     * @return Builder<InventoryItem>
+     */
+    public function needing(Builder $query, int $labId, string $attention): Builder
+    {
+        $positions = fn (Builder $stock): Builder => $stock->whereHas('warehouse', fn (Builder $warehouse): Builder => $warehouse->where('lab_id', $labId));
+        $materials = fn (Builder $query): Builder => $query->whereHas('category', fn (Builder $category): Builder => $category->withTrashed()
+            ->where('inventory_type', InventoryCategoryType::MATERIAL->value));
+        $today = today()->toDateString();
+        $expires = fn (Builder $query, string $operator, string $date): Builder => $query->where(fn (Builder $query): Builder => $query
+            ->where(fn (Builder $query): Builder => $query->reagents()->whereDate('reagent_expiry_date', $operator, $date)
+                ->when($operator === '<=', fn (Builder $query): Builder => $query->whereDate('reagent_expiry_date', '>=', $today)))
+            ->orWhereHas('inventory', fn (Builder $stock): Builder => $positions($stock)->whereHas('batches', fn (Builder $batch): Builder => $batch
+                ->where('qty_remaining', '>', 0)->whereDate('expiry_date', $operator, $date)
+                ->when($operator === '<=', fn (Builder $batch): Builder => $batch->whereDate('expiry_date', '>=', $today)))));
+
+        return match ($attention) {
+            'reorder' => $materials($query)->whereHas('inventory', fn (Builder $stock): Builder => $positions($stock)
+                ->where('reorder_point', '>', 0)->whereColumn('qty_available', '<=', 'reorder_point')),
+            'out' => $materials($query)->whereDoesntHave('inventory', fn (Builder $stock): Builder => $positions($stock)->where('qty_available', '>', 0)),
+            'expiring' => $expires($query, '<=', today()->addDays(self::EXPIRY_NOTICE_DAYS)->toDateString()),
+            'expired' => $expires($query, '<', $today),
+            'calibration' => $query->where(fn (Builder $query): Builder => $query
+                ->whereDate('next_calibration_date', '<=', today()->addDays(self::CALIBRATION_NOTICE_DAYS)->toDateString())
+                ->orWhereDate('metrology_review_due_at', '<=', today()->addDays(self::CALIBRATION_NOTICE_DAYS)->toDateString())),
+        };
     }
 
     /** @return Builder<Inventory> */

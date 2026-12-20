@@ -1,157 +1,109 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Link } from '@inertiajs/vue3'
-import { ArrowDown } from '@lucide/vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import LaboratorySetupGuide from '@/Components/LaboratorySetupGuide.vue'
 import { usePermission } from '@/Composables/usePermissions'
-import { sampleDate as formatDate } from '@/Utils/samplePresentation'
-import { expiryHint, followUpBadge, readinessBadge, statusBadge, supplierDecisions, supplierRisks } from '@/Utils/qualityPresentation'
+import { agendaRows, systemMap, tools } from '@/Support/qualityAgenda.mjs'
+import { counted, daysUntil, formatDate } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 
-const { hasPermission } = usePermission()
+/** What is waiting across the system, and where each requirement of the standard is kept. */
 const props = defineProps({
   summary: { type: Object, required: true },
   coverage: { type: Object, required: true },
-  expiringQualifications: Array,
-  qualificationFollowUps: Array,
-  renewalReadyQualifications: Array,
-  dueSupplierAssessments: Array,
-  receivingNonConformities: Array,
-  dueDocumentReviews: Array,
+  counts: { type: Object, required: true },
+  agenda: { type: Array, required: true },
+  today: { type: String, required: true },
+  expiringQualifications: { type: Array, default: () => [] },
+  qualificationFollowUps: { type: Array, default: () => [] },
+  renewalReadyQualifications: { type: Array, default: () => [] },
+  dueSupplierAssessments: { type: Array, default: () => [] },
+  receivingNonConformities: { type: Array, default: () => [] },
+  dueDocumentReviews: { type: Array, default: () => [] },
 })
-
-const priorityCards = computed(() => [
-  { target: 'competencias', label: 'Competências em risco', value: props.summary.expiring_qualifications },
-  { target: 'recepcoes', label: 'Recepções com desvios', value: props.summary.receiving_non_conformities_open },
-  { target: 'fornecedores', label: 'Fornecedores a rever', value: props.summary.supplier_assessments_due },
-  { target: 'documentos', label: 'Documentos a rever', value: props.summary.documents_due_review },
-])
-
-const indicators = computed(() => [
-  ['Reclamações em aberto', props.summary.open_complaints],
-  ['Não conformidades em aberto', props.summary.open_non_conformities],
-  ['Revisões de gestão planeadas', props.summary.scheduled_management_reviews],
-  ['Registos ambientais de hoje', props.summary.environmental_entries_today],
-  ['Competências expiradas', props.summary.expired_qualifications],
-  ['Prontas para revisão', props.summary.renewal_ready_qualifications],
-  ['Acompanhamentos próximos ou em atraso', props.summary.qualification_followups_due],
-  ['Competências sem evidência', props.summary.qualifications_missing_evidence],
-  ['Responsabilidades activas', props.summary.responsibility_assignments],
-  ['Fontes de incerteza activas', props.summary.uncertainty_sources],
-  ['Fornecedores de alto risco', props.summary.suppliers_high_risk],
-  ['Pessoas sem qualificação válida', props.coverage.staff_without_valid_qualification],
-])
-
-const qualifications = computed(() => [
-  { label: 'Validade', rows: props.expiringQualifications, badge: statusBadge, field: 'monitoring_status', empty: 'Sem competências expiradas ou a vencer.' },
-  { label: 'Acompanhamento', rows: props.qualificationFollowUps, badge: followUpBadge, field: 'follow_up_state', empty: 'Sem acompanhamentos agendados ou em atraso.' },
-  { label: 'Renovação', rows: props.renewalReadyQualifications, badge: readinessBadge, field: 'renewal_readiness', empty: 'Sem renovações pendentes.' },
-])
+const { hasPermission } = usePermission()
+const rows = computed(() => agendaRows({
+  agenda: props.agenda, today: props.today, suppliers: props.dueSupplierAssessments, receiving: props.receivingNonConformities, documents: props.dueDocumentReviews,
+  qualifications: [...props.expiringQualifications, ...props.qualificationFollowUps.filter(row => row.follow_up_state !== 'scheduled'), ...props.renewalReadyQualifications],
+}).map(row => ({ ...row, href: row.url ?? (!row.permission || hasPermission(row.permission) ? route(...row.to) : null) })))
+const tool = ref(null)
+const everything = ref(false)
+const present = computed(() => Object.entries(tools).map(([key, label]) => ({ key, label, rows: rows.value.filter(row => row.tool === key) })).filter(item => item.rows.length))
+const shown = computed(() => rows.value.filter(row => !tool.value || row.tool === tool.value))
+const visible = computed(() => (everything.value ? shown.value : shown.value.slice(0, 12)))
+const late = computed(() => rows.value.filter(row => row.state === 'late').length)
+const sections = computed(() => systemMap(props))
+const when = row => (row.state === 'undated' ? 'Sem data' : row.state === 'late' ? `Há ${counted(-daysUntil(row.due, props.today), 'dia', 'dias')}` : row.due === props.today ? 'Hoje' : formatDate(row.due))
 </script>
 
 <template>
-  <div class="pl-page space-y-6">
-    <PageHeader title="Gestão da qualidade" lede="As revisões incluem prazos vencidos e os próximos 45 dias. Cada lista mostra até 12 registos.">
-      <template #actions>
-        <Link v-if="hasPermission('view_occurrences')" :href="route('vap_non_conformities.index')" class="ds-button ds-button-primary">Não conformidades</Link>
-      </template>
-    </PageHeader>
+  <div class="pl-page space-y-8" data-template="queue">
+    <PageHeader title="Gestão da qualidade" :trail="[{ title: 'Gestão da qualidade' }]" lede="O que precisa de atenção nos próximos 45 dias e onde está cada requisito da ISO/IEC 17025." />
 
-    <nav class="pl-cells" aria-label="Prioridades de qualidade">
-      <a v-for="card in priorityCards" :key="card.target" :href="`#${card.target}`" class="pl-cell">
-        <span class="flex items-center justify-between gap-2 text-sm font-semibold">
-          {{ card.label }} <ArrowDown aria-hidden="true" class="size-4 shrink-0" />
-        </span>
-        <span class="pl-cell-value">{{ card.value }}</span>
-      </a>
-    </nav>
+    <section class="qa" aria-labelledby="agenda-title">
+      <header><h2 id="agenda-title">{{ rows.length ? counted(rows.length, 'assunto a tratar', 'assuntos a tratar') : 'Nada à espera' }}</h2><p v-if="late" class="text-sm text-[var(--pl-bad)]">{{ late === 1 ? '1 fora do prazo' : `${late} fora do prazo` }}</p></header>
+      <div v-if="present.length > 1" class="qa-tools" role="group" aria-label="Mostrar só"><button v-for="item in present" :key="item.key" type="button" :aria-pressed="tool === item.key" @click="tool = tool === item.key ? null : item.key; everything = false">{{ item.label }} <span class="pl-num" :data-late="item.rows.some(row => row.state === 'late') || undefined">{{ item.rows.length }}</span></button></div>
+      <ul v-if="rows.length">
+        <li v-for="row in visible" :key="row.key" :data-state="row.state">
+          <time class="pl-num" :datetime="row.due || undefined" :title="row.due ? formatDate(row.due) : undefined">{{ when(row) }}</time>
+          <div class="min-w-0"><component :is="row.href ? Link : 'span'" :href="row.href || undefined" class="qa-title">{{ row.title }}</component><small>{{ [row.reference, row.note].filter(Boolean).join(' · ') }}</small></div>
+          <span class="qa-tool">{{ tools[row.tool] }}</span>
+        </li>
+      </ul>
+      <p v-else class="text-sm text-[var(--pl-muted)]">Sem prazos vencidos nem a vencer nos registos que pode ver.</p>
+      <button v-if="shown.length > 12" type="button" class="ds-link justify-self-start text-sm" @click="everything = !everything">{{ everything ? 'Mostrar menos' : `Mostrar os ${shown.length}` }}</button>
+    </section>
+
+    <section class="qm" aria-labelledby="map-title">
+      <h2 id="map-title">O sistema, cláusula a cláusula</h2>
+      <div class="qm-sections">
+        <div v-for="section in sections" :key="section.section"><h3><span class="pl-num">{{ section.section }}</span> {{ section.title }}</h3>
+          <ul><li v-for="row in section.rows" :key="row.subject" :data-none="row.none || undefined"><component :is="!row.permission || hasPermission(row.permission) ? Link : 'span'" :href="!row.permission || hasPermission(row.permission) ? route(...row.to) : undefined"><span class="pl-num">{{ row.clause }}</span><span><strong>{{ row.subject }}</strong><small>{{ row.text }}</small></span></component></li></ul>
+        </div>
+      </div>
+      <p class="text-sm text-[var(--pl-muted)]">Os números contam registos. Não comprovam conformidade nem acreditação.</p>
+    </section>
 
     <LaboratorySetupGuide :coverage="coverage" :summary="summary" />
-
-    <section id="competencias" tabindex="-1" class="space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-xl font-semibold">Competências</h2>
-        <Link v-if="hasPermission('view_users')" :href="route('users.index')" class="ds-button ds-button-secondary">Rever pessoas</Link>
-      </div>
-      <div class="grid gap-4 xl:grid-cols-3">
-        <article v-for="group in qualifications" :key="group.field" class="ds-card p-5">
-          <h3 class="text-base font-semibold">{{ group.label }}</h3>
-          <ul v-if="group.rows.length" class="divide-y divide-[var(--ds-border)]">
-            <li v-for="row in group.rows" :key="row.id" class="space-y-2 py-4 text-sm wrap-anywhere">
-              <p class="font-semibold">{{ row.user?.name || 'Pessoa por identificar' }}</p>
-              <p>{{ row.capability }} · {{ row.department?.name || 'Sem departamento' }}</p>
-              <span class="ds-badge" :class="group.badge(row[group.field]).className">{{ group.badge(row[group.field]).label }}</span>
-              <p v-if="group.field === 'monitoring_status'" class="text-[var(--ds-text-muted)]">
-                {{ formatDate(row.authorized_until) }} · {{ expiryHint(row) }}
-              </p>
-              <p v-else-if="group.field === 'follow_up_state'" class="text-[var(--ds-text-muted)]">
-                Próxima acção até {{ formatDate(row.follow_up_due_at) }} · {{ readinessBadge(row.renewal_readiness).label }}
-              </p>
-              <p v-else class="text-[var(--ds-text-muted)]">Evidência · {{ row.training_reference || 'Não registada' }}</p>
-            </li>
-          </ul>
-          <p v-else class="mt-2 text-sm text-[var(--ds-text-muted)]">{{ group.empty }}</p>
-        </article>
-      </div>
-    </section>
-
-    <div class="grid gap-4 lg:grid-cols-2">
-      <section id="recepcoes" tabindex="-1" class="ds-card p-5">
-        <h2 class="font-semibold">Não conformidades na recepção</h2>
-        <ul v-if="receivingNonConformities.length" class="divide-y divide-[var(--ds-border)]">
-          <li v-for="record in receivingNonConformities" :key="record.id" class="space-y-2 py-4 text-sm wrap-anywhere">
-            <Link v-if="hasPermission('view_occurrences')" :href="route('vap_non_conformities.show', record.id)" class="font-semibold underline underline-offset-4">{{ record.nc_number }} · {{ record.title }}</Link>
-            <p v-else class="font-semibold">{{ record.nc_number }} · {{ record.title }}</p>
-            <p>{{ record.department?.name || 'Sem departamento' }} · Lote ou referência {{ record.batch_number || 'por registar' }}</p>
-            <p>{{ formatDate(record.reported_at) }} · {{ $t(`gestlab.general.labels.vap_non_conformities.status.${record.status}`) }} · Gravidade {{ $t(`gestlab.general.labels.vap_non_conformities.severity.${record.severity}`) }}</p>
-          </li>
-        </ul>
-        <p v-else class="mt-2 text-sm text-[var(--ds-text-muted)]">Sem não conformidades abertas na recepção.</p>
-      </section>
-      <section id="fornecedores" tabindex="-1" class="ds-card p-5">
-        <h2 class="font-semibold">Fornecedores a rever</h2>
-        <ul v-if="dueSupplierAssessments.length" class="divide-y divide-[var(--ds-border)]">
-          <li v-for="assessment in dueSupplierAssessments" :key="assessment.id" class="space-y-2 py-4 text-sm wrap-anywhere">
-            <p class="font-semibold">{{ assessment.supplier?.name || 'Fornecedor por identificar' }} · {{ assessment.department?.name || 'Todos os departamentos' }}</p>
-            <p>{{ supplierRisks[assessment.risk_level] }} · {{ assessment.total_score }}/100 · {{ supplierDecisions[assessment.status] }}</p>
-            <p>Rever até {{ formatDate(assessment.next_review_at) }}</p>
-          </li>
-        </ul>
-        <p v-else class="mt-2 text-sm text-[var(--ds-text-muted)]">Sem avaliações com revisão prevista.</p>
-        <Link v-if="hasPermission('view_isuppliers')" :href="route('supplier-assessments.index')" class="ds-button ds-button-secondary mt-4">Avaliar fornecedores</Link>
-      </section>
-      <section id="documentos" tabindex="-1" class="ds-card p-5 lg:col-span-2">
-        <h2 class="font-semibold">Documentos a rever</h2>
-        <ul v-if="dueDocumentReviews.length" class="divide-y divide-[var(--ds-border)]">
-          <li v-for="document in dueDocumentReviews" :key="document.id" class="grid gap-2 py-4 text-sm wrap-anywhere sm:grid-cols-3">
-            <p class="font-semibold">{{ document.name }}</p>
-            <p>{{ document.owner?.name || 'Sem responsável' }}</p>
-            <p>Rever até {{ formatDate(document.review_due_at) }}</p>
-          </li>
-        </ul>
-        <p v-else class="mt-2 text-sm text-[var(--ds-text-muted)]">Sem documentos com revisão prevista.</p>
-        <Link :href="route('file-manager')" class="ds-button ds-button-secondary mt-4">Abrir controlo documental</Link>
-      </section>
-    </div>
-
-    <section class="ds-panel overflow-hidden">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ds-border)] p-5">
-        <h2 class="text-base font-semibold">Indicadores do SGQ</h2>
-        <div class="flex flex-wrap gap-2">
-          <Link v-if="hasPermission(['view_users', 'manage_responsibilities'])" :href="route('responsibility-matrix.index')" class="ds-button ds-button-secondary">Responsabilidades</Link>
-          <Link v-if="hasPermission(['view_parameters', 'manage_uncertainty_sources'])" :href="route('uncertainty-sources.index')" class="ds-button ds-button-secondary">Fontes de incerteza</Link>
-        </div>
-      </div>
-      <dl class="grid gap-x-6 px-5 sm:grid-cols-2">
-        <div v-for="[label, count] in indicators" :key="label" class="flex items-center justify-between gap-4 border-b border-[var(--ds-border)] py-3 text-sm">
-          <dt>{{ label }}</dt>
-          <dd class="font-semibold tabular-nums">{{ count }}</dd>
-        </div>
-      </dl>
-      <p class="p-5 text-xs leading-5 text-[var(--ds-text-muted)]">Os indicadores reflectem os registos existentes. A ausência de ocorrências não comprova conformidade nem acreditação.</p>
-    </section>
   </div>
 </template>
+
+<style scoped>
+.qa, .qm { display: grid; gap: 14px; }
+.qa > header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+h2 { font-size: var(--type-lead); font-weight: 600; }
+.qa-tools { display: flex; flex-wrap: wrap; gap: 1px; border: 1px solid var(--pl-line); background: var(--pl-line); }
+.qa-tools > button { min-height: 40px; flex: 1 1 auto; background: var(--pl-bg); padding: 0 10px; font-size: var(--type-body); }
+.qa-tools > button:hover { background: var(--pl-layer); }
+.qa-tools > button > span { margin-left: 4px; color: var(--pl-muted); }
+.qa-tools > button > [data-late] { color: var(--pl-bad); }
+.qa-tools > [aria-pressed='true'] { background: var(--pl-accent); color: var(--pl-accent-ink); }
+.qa-tools > [aria-pressed='true'] > span { color: inherit; }
+.qa > ul { border-top: 1px solid var(--pl-line-strong); }
+.qa > ul > li { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: baseline; gap: 20px; border-bottom: 1px solid var(--pl-line); padding: 12px 0; font-size: var(--type-body); }
+.qa time { color: var(--pl-muted); }
+.qa [data-state='late'] time { color: var(--pl-bad); font-weight: 600; }
+.qa-title { font-weight: 600; overflow-wrap: anywhere; }
+a.qa-title:hover { color: var(--pl-accent-text); }
+.qa small, .qm small { display: block; color: var(--pl-muted); font-size: var(--type-caption); }
+.qa-tool { color: var(--pl-muted); font-size: var(--type-caption); }
+.qm-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 32px; }
+.qm-sections > div:nth-child(1) { grid-column: 1; grid-row: 1; }
+.qm-sections > div:nth-child(2) { grid-column: 1; grid-row: 2; }
+.qm-sections > div:nth-child(3) { grid-column: 1; grid-row: 3 / span 6; }
+.qm-sections > div:nth-child(4) { grid-column: 2; grid-row: 1 / span 8; }
+.qm-sections > div:nth-child(5) { grid-column: 3; grid-row: 1 / span 8; }
+.qm h3 { display: flex; gap: 10px; border-bottom: 1px solid var(--pl-line-strong); padding-bottom: 8px; font-size: var(--type-body); font-weight: 600; }
+.qm h3 > .pl-num { color: var(--pl-accent-text); }
+.qm li > * { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; border-bottom: 1px solid var(--pl-line); padding: 10px 0; font-size: var(--type-body); }
+.qm li > * > .pl-num { color: var(--pl-muted); font-size: var(--type-caption); line-height: 1.7; }
+.qm li > a:hover { background: var(--pl-layer); }
+.qm li > a:hover strong { color: var(--pl-accent-text); }
+.qm strong { font-weight: 500; }
+.qm [data-none] small { color: var(--pl-bad); }
+@media (max-width: 1099px) { .qm-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); } .qm-sections > div:nth-child(n) { grid-column: auto; grid-row: auto; } }
+@media (max-width: 767px) { .qm-sections { grid-template-columns: minmax(0, 1fr); } .qa > ul > li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; } .qa > ul > li > div { grid-column: 1 / -1; grid-row: 2; } .qa-tools > button { min-height: 44px; } }
+</style>

@@ -43,9 +43,9 @@
             </thead>
             <tbody>
               <tr v-for="item in itemRows" :key="item.id">
-                <td>
+                <td class="whitespace-normal">
                   <span class="font-medium">{{ item.inventory_item?.name || 'Item não identificado' }}</span>
-                  <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ item.inventory_item?.code || 'Sem código' }}</span>
+                  <span class="pl-num block text-xs text-[var(--pl-muted)] [overflow-wrap:anywhere]">{{ item.inventory_item?.code || 'Sem código' }}</span>
                 </td>
                 <td class="pl-num text-right">{{ formatQuantity(item.quantity_requested) }} {{ item.inventory_item?.unit?.code }}</td>
                 <td class="pl-num text-right">{{ item.quantity_approved ? `${formatQuantity(item.quantity_approved)} ${item.inventory_item?.unit?.code || ''}` : '—' }}</td>

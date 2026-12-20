@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Imports\ProficiencyTestResultsImport;
 use App\Models\ProficiencyTest;
 use App\Services\SampleLaboratoryAccess;
+use App\Support\ProficiencyScore;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -57,13 +58,15 @@ class ProficiencyTestRequest extends FormRequest
             'lab_id' => ['prohibited'],
             'revision' => [Rule::requiredIf($test && $this->hasHeader('X-Inertia')), 'nullable', 'string', 'size:64'],
             'participants' => ['array', 'list'],
-            'participants.*' => ['array:code,name,contact,status'],
+            'participants.*' => ['array:code,name,contact,status,own'],
+            'participants.*.own' => ['nullable', 'boolean'],
             'participants.*.code' => ['nullable', 'string', 'max:100'],
             'participants.*.name' => ['nullable', 'string', 'max:255'],
             'participants.*.contact' => ['nullable', 'string', 'max:255'],
             'participants.*.status' => ['nullable', 'in:pending,enrolled,submitted,reviewed,requires_action'],
             'parameters' => ['array', 'list'],
-            'parameters.*' => ['array:code,name,unit,assigned_value,standard_deviation'],
+            'parameters.*' => ['array:code,name,unit,assigned_value,assigned_uncertainty,standard_deviation'],
+            'parameters.*.assigned_uncertainty' => ['nullable', 'numeric', 'gte:0'],
             'parameters.*.code' => ['nullable', 'string', 'max:100'],
             'parameters.*.name' => ['nullable', 'string', 'max:255'],
             'parameters.*.unit' => ['nullable', 'string', 'max:100'],
@@ -74,7 +77,8 @@ class ProficiencyTestRequest extends FormRequest
             'participant_results.*.code' => ['nullable', 'string', 'max:100'],
             'participant_results.*.name' => ['nullable', 'string', 'max:255'],
             'participant_results.*.results' => ['present', 'array', 'list'],
-            'participant_results.*.results.*' => ['array:parameter_code,parameter,unit,assigned_value,value,z_score,outcome,notes'],
+            'participant_results.*.results.*' => ['array:parameter_code,parameter,unit,assigned_value,value,uncertainty,z_score,outcome,notes'],
+            'participant_results.*.results.*.uncertainty' => ['nullable', 'numeric', 'gte:0'],
             'participant_results.*.results.*.parameter_code' => ['nullable', 'string', 'max:100'],
             'participant_results.*.results.*.parameter' => ['nullable', 'string', 'max:255'],
             'participant_results.*.results.*.unit' => ['nullable', 'string', 'max:100'],
@@ -103,10 +107,11 @@ class ProficiencyTestRequest extends FormRequest
             'name' => ['required', 'string', 'max:255', Rule::unique('proficiency_tests', 'name')->where('lab_id', $labId)->ignore($test?->id)],
             'scheme_type' => ['required', Rule::in(['proficiency', 'interlaboratory'])],
             'role' => [$test ? 'sometimes' : 'required', Rule::in(['participant', 'organizer'])],
+            'scoring_method' => ['sometimes', Rule::in(ProficiencyScore::METHODS)],
             'provider_name' => ['required', 'string', 'max:255'],
             'organizer_name' => ['nullable', 'string', 'max:255'],
             'round_reference' => ['required', 'string', 'max:255'],
-            'status' => ['required', Rule::in(['planned', 'in_progress', 'completed', 'reviewed', 'closed'])],
+            'status' => ['required', Rule::in(array_keys(ProficiencyTest::STAGES))],
             'date' => ['required', 'date'],
             'scheduled_at' => ['nullable', 'date'],
             'enrollment_deadline_at' => ['nullable', 'date'],
@@ -126,6 +131,14 @@ class ProficiencyTestRequest extends FormRequest
             }
             $data = $validator->getData();
             $test = $this->route('test');
+            $outcome = $data['outcome'] ?? $test?->outcome;
+            if (($data['status'] ?? null) === 'closed' && ! $test?->isClosed() && in_array($outcome, ['questionable', 'unsatisfactory'], true)
+                && blank($data['corrective_actions'] ?? $test?->corrective_actions)) {
+                $validator->errors()->add('corrective_actions', ProficiencyTest::ACTION_NEEDED);
+            }
+            if (collect($data['participants'] ?? [])->where('own', true)->count() > 1) {
+                $validator->errors()->add('participants', 'Só um participante pode ser este laboratório.');
+            }
             $roster = [];
             foreach (['participants', 'parameters'] as $type) {
                 foreach ($data[$type] ?? $test?->{$type} ?? [] as $position => $row) {
@@ -162,7 +175,9 @@ class ProficiencyTestRequest extends FormRequest
             'role' => 'papel do laboratório', 'provider_name' => 'provedor', 'organizer_name' => 'organizador',
             'round_reference' => 'referência da ronda', 'status' => 'estado', 'outcome' => 'resultado',
             'participants.*.status' => 'estado do participante', 'participant_results.*.results.*.outcome' => 'classificação',
-            'participant_results.*.results.*.z_score' => 'z-score', 'revision' => 'versão da ronda',
+            'participant_results.*.results.*.z_score' => 'z-score', 'participant_results.*.results.*.uncertainty' => 'incerteza do resultado',
+            'parameters.*.assigned_value' => 'valor atribuído', 'parameters.*.assigned_uncertainty' => 'incerteza do valor atribuído',
+            'parameters.*.standard_deviation' => 'desvio-padrão do ensaio', 'scoring_method' => 'forma de pontuar', 'revision' => 'versão da ronda',
         ];
     }
 }

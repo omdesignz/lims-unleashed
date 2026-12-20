@@ -1,4 +1,5 @@
 import { daysUntil } from '../../resources/js/Utils/presentation.mjs';
+import { stockStatus } from '../../resources/js/Support/inventory.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -345,7 +346,7 @@ test('item dossier derives stock, expiry and calibration state from what the pay
   assert.match(dossier, /expired: Boolean\(props\.isExpired\)/);
   assert.match(dossier, /overdue: Boolean\(props\.needsCalibration\)/);
 
-  const stockStatus = new Function(`return ${dossier.match(/const stockStatus = (\(inventory\) => \{[\s\S]*?\n\})/)[1]}`)();
+  assert.match(dossier, /import \{[^}]*\bstockStatus\b[^}]*\} from '@\/Support\/inventory\.mjs'/);
   assert.equal(stockStatus({ qty_available: '0', min_stock_level: '1', reorder_point: '2' }), 'out_of_stock');
   assert.equal(stockStatus({ qty_available: '0.4', min_stock_level: '0.5', reorder_point: '1' }), 'critical_stock');
   assert.equal(stockStatus({ qty_available: '1.5', min_stock_level: '1', reorder_point: '2' }), 'low_stock');

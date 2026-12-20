@@ -21,6 +21,7 @@ use App\Services\LaboratoryApprovalChain;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\InventoryNeedWorkflowNotifier;
 use App\Support\PdfResponse;
+use App\Support\ReplenishmentPrefill;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -300,11 +301,12 @@ class VAPInventoryNeedController extends Controller
         return 'Planeado';
     }
 
-    public function create()
+    public function create(Request $request, ReplenishmentPrefill $prefill)
     {
         $labId = $this->laboratoryAccess->activeLabId();
 
         return Inertia::render('VAPInventory/Needs/Create', [
+            'prefill' => $prefill->lines($request, $labId),
             'departments' => Department::query()->select('id', 'name')->orderBy('name')->get(),
             'labs' => VAPLab::query()->whereKey($labId)->select('id', 'name', 'department_id')->get(),
             'items' => InventoryItem::forLaboratory($labId)->whereNotNull('unit_id')->with('unit:id,code,description')->select('id', 'name', 'code', 'unit_id')->orderBy('name')->get(),

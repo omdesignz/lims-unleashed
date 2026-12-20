@@ -5,12 +5,16 @@
         <button
           v-if="canExport && localFilters.archive_state !== 'archived'"
           type="button"
-          class="ds-button ds-button-secondary"
+          class="ds-button ds-button-quiet"
           @click="exportItems"
         >
           <ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" />
           Exportar XLSX
         </button>
+        <Link v-if="canAdjust" :href="route('vap-inventory.count.create')" class="ds-button ds-button-secondary">
+          <ClipboardCheckIcon class="h-4 w-4" aria-hidden="true" />
+          Contar
+        </Link>
         <Link v-if="canCreate" :href="createItemUrl" class="ds-button ds-button-primary">
           <PlusIcon class="h-4 w-4" aria-hidden="true" />
           Adicionar item
@@ -18,111 +22,107 @@
       </template>
     </PageHeader>
 
-    <form class="pl-filter" role="search" @submit.prevent="applyFilters">
-      <label for="inventory-item-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
-      <BaseInput
-        id="inventory-item-search"
-        v-model="localFilters.search"
-        type="search"
-        data-bare
-        class="pl-filter-input"
-        maxlength="100"
-        placeholder="nome, código, código de barras, série, marca ou modelo"
-      />
-      <button v-if="hasActiveFilters" class="ds-chip" type="button" @click="clearFilters">
-        Limpar filtros <XMarkIcon class="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
-    </form>
+    <StateCells v-model="localFilters.attention" :items="attentionCells" label="Filtrar pelo que precisa de acção" />
 
-    <div class="pl-filter" role="group" aria-label="Filtrar catálogo">
-      <label class="flex min-w-[12rem] flex-1 items-center gap-3">
-        <span class="pl-k pl-muted">Categoria</span>
-        <span class="block min-w-0 flex-1">
-          <Combobox
-            v-model="selectedCategory"
-            :hasError="false"
-            :options="categories.map((category) => ({ value: category.id, label: category.name }))"
-            placeholder="Todas"
-          />
-        </span>
-      </label>
-      <label class="flex min-w-[12rem] flex-1 items-center gap-3">
-        <span class="pl-k pl-muted">Tipo</span>
-        <span class="block min-w-0 flex-1">
-          <Combobox
-            v-model="selectedType"
-            :hasError="false"
-            :options="types.map((type) => ({ value: type.id, label: type.name }))"
-            placeholder="Todos"
-          />
-        </span>
-      </label>
-      <label class="flex min-w-[12rem] flex-1 items-center gap-3">
-        <span class="pl-k pl-muted">Estado</span>
-        <span class="block min-w-0 flex-1">
-          <Combobox
-            v-model="selectedStatus"
-            :hasError="false"
-            :options="statuses.map((status) => ({ value: status.id, label: status.name }))"
-            placeholder="Todos"
-          />
-        </span>
-      </label>
-      <label class="flex items-center gap-3">
-        <span class="pl-k pl-muted">Arquivo</span>
-        <select v-model="localFilters.archive_state" class="ds-field" :disabled="archive.processing.value">
+    <section class="pl-panel mt-6" :aria-label="listTitle">
+      <form class="pl-filter border-x-0 border-t-0" role="search" @submit.prevent="applyFilters.flush()">
+        <label for="inventory-item-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
+        <BaseInput
+          id="inventory-item-search"
+          v-model="localFilters.search"
+          type="search"
+          data-bare
+          class="pl-filter-input"
+          maxlength="100"
+          placeholder="nome, código, código de barras, série, lote ou marca"
+        />
+        <div class="pl-segmented" role="radiogroup" aria-label="Classe de item">
+          <button v-for="option in classes" :key="option.value" type="button" role="radio" :aria-checked="localFilters.inventory_type === option.value" @click="localFilters.inventory_type = option.value">{{ option.label }}</button>
+        </div>
+      </form>
+
+      <div class="pl-filter border-x-0 border-t-0" role="group" aria-label="Filtrar catálogo">
+        <BaseSelect v-model="localFilters.category_id" class="w-48" aria-label="Categoria">
+          <option value="">Todas as categorias</option>
+          <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+        </BaseSelect>
+        <BaseSelect v-model="localFilters.warehouse_id" class="w-48" aria-label="Armazém">
+          <option value="">Todos os armazéns</option>
+          <option v-for="warehouse in warehouses" :key="warehouse.id" :value="warehouse.id">{{ warehouse.name }}</option>
+        </BaseSelect>
+        <BaseSelect v-if="types.length" v-model="localFilters.type_id" class="w-40" aria-label="Tipo">
+          <option value="">Todos os tipos</option>
+          <option v-for="type in types" :key="type.id" :value="type.id">{{ type.name }}</option>
+        </BaseSelect>
+        <BaseSelect v-if="statuses.length" v-model="localFilters.status_id" class="w-44" aria-label="Estado">
+          <option value="">Todos os estados</option>
+          <option v-for="status in statuses" :key="status.id" :value="status.id">{{ itemStatus(status).label }}</option>
+        </BaseSelect>
+        <select v-model="localFilters.archive_state" class="ds-field w-44" aria-label="Arquivo" :disabled="archive.processing.value">
           <option value="active">Itens activos</option>
           <option value="archived">Itens arquivados</option>
         </select>
-      </label>
-    </div>
-
-    <section class="pl-panel" :aria-label="listTitle">
-      <div class="pl-panel-head">
-        <h2 class="pl-k">{{ localFilters.archive_state === 'archived' ? 'Itens arquivados' : 'Itens registados' }}</h2>
-        <span class="pl-k pl-faint">{{ items.total || 0 }} {{ (items.total || 0) === 1 ? 'item' : 'itens' }}</span>
+        <button v-if="hasActiveFilters" class="ds-chip" type="button" @click="clearFilters">
+          Limpar filtros <XMarkIcon class="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+        <span class="pl-k pl-faint ml-auto">{{ counted(items.total || 0, 'item', 'itens') }}</span>
       </div>
 
       <DataTable v-if="itemRows.length">
         <thead>
           <tr>
             <th scope="col">Item</th>
-            <th scope="col">Categoria</th>
-            <th scope="col" class="text-right">Existências</th>
+            <th scope="col">Existências</th>
+            <th scope="col">Local</th>
+            <th scope="col">Prazo</th>
             <th scope="col">Estado</th>
             <th scope="col"><span class="sr-only">Acções</span></th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in itemRows" :key="item.id">
-            <td>
-              <Link v-if="!item.is_archived" :href="route('vap-inventory.items.show', item.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ item.name }}</Link>
-              <span v-else class="font-medium">{{ item.name }}</span>
-              <span class="pl-num block text-xs text-[var(--pl-muted)]">
-                {{ item.code || 'Sem código' }}<template v-if="item.internal_code"> · {{ item.internal_code }}</template><template v-if="item.barcode"> · {{ item.barcode }}</template>
-              </span>
+          <tr v-for="item in itemRows" :key="item.id" :data-archived="item.is_archived || undefined">
+            <td class="whitespace-normal">
+              <div class="flex items-start gap-3">
+                <CheckboxInput v-if="!item.is_archived" type="checkbox" class="ds-checkbox mt-0.5" :model-value="isChosen(item)" :aria-label="`Escolher ${item.name}`" @update:model-value="toggleChoice(item)" />
+                <div class="min-w-0">
+                  <Link v-if="!item.is_archived" :href="route('vap-inventory.items.show', item.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ item.name }}</Link>
+                  <span v-else class="font-medium">{{ item.name }}</span>
+                  <span class="block text-xs text-[var(--pl-muted)]">
+                    <span class="pl-num [overflow-wrap:anywhere]">{{ item.code || item.internal_code || 'Sem código' }}</span><template v-if="item.category"> · {{ item.category.name }}</template>
+                  </span>
+                </div>
+              </div>
             </td>
             <td>
-              {{ item.category?.name || '—' }}
-              <span class="block text-xs text-[var(--pl-muted)]">{{ item.type?.name || 'Sem tipo' }}</span>
-            </td>
-            <td class="text-right">
-              <span class="pl-num font-medium">{{ item.inventory_sum_qty_available || 0 }}</span>
-              <span class="pl-num block text-xs text-[var(--pl-muted)]">Reposição {{ item.reorder_qty > 0 ? item.reorder_qty : '—' }}</span>
+              <div class="grid w-full max-w-56 gap-1.5">
+                <span class="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span class="pl-num font-medium" :class="{ 'text-[var(--pl-bad)]': tracksStock(item) && item.stock.status === 'out_of_stock' }">{{ withUnit(item.stock.available, item.unit) }}</span>
+                  <span v-if="item.meter" class="pl-num text-xs text-[var(--pl-muted)]">repor a {{ formatQuantity(item.stock.reorder) }}</span>
+                </span>
+                <span v-if="item.meter" class="pl-level" :data-level="stockStatuses[item.stock.status].level" aria-hidden="true"><i :style="{ width: `${item.meter.fill}%` }" /><b :style="{ left: `${item.meter.mark}%` }" /></span>
+                <span v-if="tracksStock(item) && stockLasts(item.days_left) && item.stock.available > 0" class="text-xs" :class="item.days_left <= 14 ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ stockLasts(item.days_left) }}</span>
+              </div>
             </td>
             <td>
-              <div class="flex max-w-sm flex-wrap gap-2">
-                <StatusChip v-if="item.status" :tone="statusTone(item.status)">{{ item.status.name }}</StatusChip>
-                <StatusChip v-if="item.is_reagent && item.is_expired" tone="bad">Vencido</StatusChip>
-                <StatusChip v-else-if="item.is_reagent && item.days_to_expiry <= 30" tone="wait">Vence em {{ item.days_to_expiry }} dias</StatusChip>
-                <StatusChip v-if="item.metrology_status && item.metrology_status !== 'not_required'" :tone="metrologyTone(item.metrology_status)">
-                  {{ getMetrologyText(item.metrology_status) }}
-                </StatusChip>
+              <template v-if="item.positions.length">{{ item.positions[0].warehouse.name }}<span v-if="item.positions.length > 1" class="block text-xs text-[var(--pl-muted)]">e mais {{ counted(item.positions.length - 1, 'armazém', 'armazéns') }}</span></template>
+              <span v-else class="text-[var(--pl-faint)]">Sem armazém</span>
+            </td>
+            <td>
+              <template v-if="item.deadline">
+                <span class="pl-num whitespace-nowrap">{{ formatDate(item.deadline.date) }}</span>
+                <span class="block text-xs" :class="deadlineInk[item.deadline.tone]">{{ item.deadline.kind }} {{ item.deadline.text }}</span>
+              </template>
+              <span v-else class="text-[var(--pl-faint)]">—</span>
+            </td>
+            <td>
+              <div class="flex max-w-xs flex-wrap gap-2">
+                <StatusChip v-for="chip in stateChips(item)" :key="chip.label" :tone="chip.tone">{{ chip.label }}</StatusChip>
               </div>
             </td>
             <td class="text-right">
               <div class="flex justify-end gap-1">
-                <Link v-if="item.can_edit" :href="route('vap-inventory.items.edit', item.id)" class="ds-table-action" :aria-label="`Modificar ${item.name}`">
+                <button v-if="canAdjust && !item.is_archived && item.positions.length && item.unit" type="button" class="ds-table-action" :aria-label="`Ajustar existências de ${item.name}`" @click="adjusting = item">Ajustar</button>
+                <Link v-if="item.can_edit" :href="route('vap-inventory.items.edit', item.id)" class="ds-table-action" :aria-label="`Modificar ${item.name}`" title="Modificar">
                   <PencilSquareIcon class="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <button
@@ -130,9 +130,11 @@
                   type="button"
                   class="ds-table-action ds-table-action-danger"
                   :disabled="archive.processing.value"
+                  :aria-label="`Arquivar ${item.name}`"
+                  title="Arquivar"
                   @click="confirmDelete(item)"
                 >
-                  Arquivar
+                  <ArchiveIcon class="h-4 w-4" aria-hidden="true" />
                 </button>
                 <button v-if="item.can_restore" type="button" class="ds-table-action" :disabled="archive.processing.value" @click="requestArchive(item, 'restore')">
                   Restaurar
@@ -144,10 +146,8 @@
       </DataTable>
 
       <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
-        <span class="pl-k">{{ localFilters.archive_state === 'archived' ? 'Nenhum item arquivado' : (hasActiveFilters ? 'Nenhum item neste filtro' : 'Ainda não há itens') }}</span>
-        <p class="text-sm text-[var(--pl-muted)]">
-          {{ localFilters.archive_state === 'archived' ? 'Ajuste os filtros ou consulte os itens activos. Os registos arquivados permanecem preservados.' : 'Ajuste os filtros ou adicione o primeiro item com existências, validade e rastreabilidade.' }}
-        </p>
+        <span class="pl-k">{{ emptyState.title }}</span>
+        <p class="text-sm text-[var(--pl-muted)]">{{ emptyState.text }}</p>
         <Link v-if="canCreate && localFilters.archive_state !== 'archived'" :href="createItemUrl" class="ds-button ds-button-primary mt-2">Adicionar item</Link>
       </div>
 
@@ -161,6 +161,16 @@
         :last_page="items.last_page"
       />
     </section>
+
+    <div v-if="chosen.length" class="pl-selection" role="status">
+      <span>{{ counted(chosen.length, 'item', 'itens') }}</span>
+      <Link :href="route('vap-inventory.needs.create', { items: chosen.map(item => item.id) })">Pedir reposição</Link>
+      <Link v-if="hasPermission('add_iorders')" :href="route('vap-inventory.orders.create', { items: chosen.map(item => item.id) })">Encomendar</Link>
+      <Link v-if="labelUrl" :href="labelUrl">Etiquetas</Link>
+      <button type="button" @click="chosen = []">Limpar</button>
+    </div>
+
+    <AdjustStockModal :show="Boolean(adjusting)" :item="adjusting ?? {}" :inventory="adjusting?.positions ?? []" @close="adjusting = null" @success="adjusting = null" />
 
     <ConfirmationModal
       v-if="showDeleteModal"
@@ -180,32 +190,44 @@
 </template>
 
 <script setup>
-import { Search } from '@lucide/vue'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
 import debounce from 'lodash-es/debounce.js'
 import {
+  Archive as ArchiveIcon,
   Download as ArrowDownTrayIcon,
+  ClipboardCheck as ClipboardCheckIcon,
   SquarePen as PencilSquareIcon,
   Plus as PlusIcon,
+  Search,
   X as XMarkIcon,
 } from '@lucide/vue'
+import BaseInput from '@/Components/base/BaseInput.vue'
+import BaseSelect from '@/Components/base/BaseSelect.vue'
 import Pagination from '@/Components/pagination.vue'
 import ConfirmationModal from '@/Components/confirm-dialog.vue'
 import ArchiveMutationFeedback from '@/Components/archive-mutation-feedback.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
+import StateCells from '@/Components/plano/StateCells.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
+import AdjustStockModal from '@/Components/vap-inventory/AdjustStockModal.vue'
+import { usePermission } from '@/Composables/usePermissions'
 import { useRecordArchive } from '@/Composables/useRecordArchive'
-import Combobox from '@/Components/combobox.vue'
+import { deadline, itemStatus, itemStock, metrologyStatuses, stockLasts, stockMeter, stockStatuses, withUnit } from '@/Support/inventory.mjs'
+import { counted, daysUntil, formatDate, formatQuantity } from '@/Utils/presentation.mjs'
 
 /**
- * Inventory catalogue (Plano queue). The navigation opens it per category
- * (1 = equipamentos, 2 = reagentes e consumíveis) or by explicit kind, so the
- * title and path follow the server-side filter. Items are archived, never destroyed.
+ * Inventory catalogue (Plano queue). The cells on top are the work to be done:
+ * reorder, expiry and calibration. The navigation opens the catalogue per category
+ * (1 = equipamentos, 2 = reagentes e consumíveis) or by explicit kind, so the title
+ * and path follow the server-side filter. Items are archived, never destroyed.
  */
+const { hasPermission } = usePermission()
+
 const props = defineProps({
   canCreate: { type: Boolean, default: false },
   canExport: { type: Boolean, default: false },
+  canAdjust: { type: Boolean, default: false },
   items: {
     type: Object,
     required: true,
@@ -230,6 +252,10 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  warehouses: {
+    type: Array,
+    default: () => [],
+  },
   stats: {
     type: Object,
     required: true,
@@ -239,18 +265,17 @@ const props = defineProps({
 const localFilters = reactive({
   archive_state: props.filters.archive_state || 'active',
   inventory_type: props.filters.inventory_type || '',
+  attention: props.filters.attention || '',
   search: props.filters.search || '',
   category_id: props.filters.category_id || '',
   type_id: props.filters.type_id || '',
   status_id: props.filters.status_id || '',
+  warehouse_id: props.filters.warehouse_id || '',
 })
 
 const createItemUrl = computed(() => route('vap-inventory.items.create',
   localFilters.inventory_type ? { inventory_type: localFilters.inventory_type } : {}))
 
-const selectedCategory = ref(null)
-const selectedType = ref(null)
-const selectedStatus = ref(null)
 const showDeleteModal = ref(false)
 const itemToDelete = ref(null)
 const pendingOperation = ref(null)
@@ -264,7 +289,61 @@ const archive = useRecordArchive({
   },
 })
 
-const itemRows = computed(() => props.items?.data ?? [])
+const tracksStock = item => item.category?.inventory_type !== 'equipment'
+const deadlineInk = { bad: 'text-[var(--pl-bad)]', wait: 'text-[var(--pl-warn)]', run: 'text-[var(--pl-muted)]', ok: 'text-[var(--pl-muted)]' }
+
+/** The date that limits the item: the first expiry among its lots, or the next calibration. */
+function itemDeadline(item) {
+  const expiry = [item.reagent_expiry_date, ...item.positions.map(position => position.next_expiry)].filter(Boolean).sort()[0]
+  if (expiry) return { kind: 'Validade', date: expiry, ...deadline(daysUntil(expiry), { late: 'passou', today: 'termina hoje' }) }
+  if (item.next_calibration_date) return { kind: 'Calibração', date: item.next_calibration_date, ...deadline(daysUntil(item.next_calibration_date), { late: 'em atraso', notice: 30 }) }
+  return null
+}
+
+const itemRows = computed(() => (props.items?.data ?? []).map((row) => {
+  const item = { ...row, positions: row.positions ?? [] }
+  item.stock = itemStock(item.positions)
+  item.meter = tracksStock(item) ? stockMeter(item.stock) : null
+  item.deadline = itemDeadline(item)
+  return item
+}))
+
+/** What stands in the way of using the item; a sound item says only that it is active. */
+function stateChips(item) {
+  const chips = []
+  const status = itemStatus(item.status)
+  if (tracksStock(item) && item.stock.status !== 'in_stock') chips.push(stockStatuses[item.stock.status])
+  if (item.deadline?.kind === 'Validade' && daysUntil(item.deadline.date) < 0) chips.push({ label: 'Fora de validade', tone: 'bad' })
+  if (['hold', 'incomplete', 'review_due'].includes(item.metrology_status)) chips.push(metrologyStatuses[item.metrology_status])
+  if (item.status && (status.tone !== 'ok' || !chips.length)) chips.push(status)
+  return chips
+}
+
+// --- Several items at once ---------------------------------------------------
+const chosen = ref([])
+const adjusting = ref(null)
+const isChosen = item => chosen.value.some(other => other.id === item.id)
+const toggleChoice = (item) => {
+  chosen.value = isChosen(item) ? chosen.value.filter(other => other.id !== item.id) : [...chosen.value, { id: item.id, equipment: !tracksStock(item) }]
+}
+// One label serves one class of record, so a mixed choice has no label to go to.
+const labelUrl = computed(() => {
+  const equipment = chosen.value.filter(item => item.equipment).length
+  if (!chosen.value.length || (equipment && equipment !== chosen.value.length)) return null
+  return route('vap_labels.labels.index', { records: equipment ? 'equipment' : 'reagent', pick: chosen.value.map(item => item.id).join(',') })
+})
+
+const classes = [{ value: '', label: 'Tudo' }, { value: 'material', label: 'Materiais' }, { value: 'equipment', label: 'Equipamentos' }]
+const attentionCells = computed(() => {
+  const counts = props.stats?.attention ?? {}
+  const inClass = { '': props.stats?.total_items, material: props.stats?.material_count, equipment: props.stats?.equipment_count }[localFilters.inventory_type]
+  const cell = (key, label) => ({ key, label, value: counts[key] ?? 0, tone: counts[key] && ['out', 'expired'].includes(key) ? 'bad' : undefined })
+  return [
+    { key: '', label: 'Todos', value: inClass ?? 0 },
+    ...(localFilters.inventory_type === 'equipment' ? [] : [cell('reorder', 'A repor'), cell('out', 'Sem existências'), cell('expiring', 'Vence em 60 dias'), cell('expired', 'Fora de validade')]),
+    cell('calibration', 'Calibração em 30 dias'),
+  ]
+})
 
 /** The navigation's category entries (1 and 2) keep their menu names; other categories use their own. */
 const navigationCategoryTitles = { 1: 'Equipamentos', 2: 'Reagentes e consumíveis' }
@@ -288,74 +367,28 @@ const crumbs = computed(() => (scopeTitle.value
   ? [{ title: 'Inventário' }, { title: 'Itens', url: route('vap-inventory.items.index') }, { title: scopeTitle.value }]
   : [{ title: 'Inventário' }, { title: 'Itens' }]))
 
-const plural = (count, singular, pluralForm) => `${count} ${count === 1 ? singular : pluralForm}`
-
 const lede = computed(() => {
   const stats = props.stats ?? {}
-  const summary = `${plural(stats.total_items ?? 0, 'item activo', 'itens activos')}: ${plural(stats.equipment_count ?? 0, 'equipamento', 'equipamentos')}, ${plural(stats.reagents_count ?? 0, 'reagente', 'reagentes')} e ${plural(stats.consumables_count ?? 0, 'consumível', 'consumíveis')}.`
-  const alerts = [
-    stats.items_on_metrology_hold ? plural(stats.items_on_metrology_hold, 'em bloqueio metrológico', 'em bloqueio metrológico') : null,
-    stats.expired_reagents ? plural(stats.expired_reagents, 'reagente vencido', 'reagentes vencidos') : null,
-    stats.items_needing_calibration ? plural(stats.items_needing_calibration, 'calibração nos próximos 30 dias', 'calibrações nos próximos 30 dias') : null,
-  ].filter(Boolean)
-
-  return alerts.length ? `${summary} Atenção: ${alerts.join(', ')}.` : `${summary} Sem bloqueios metrológicos nem reagentes vencidos.`
+  return `${counted(stats.material_count ?? 0, 'material', 'materiais')} e ${counted(stats.equipment_count ?? 0, 'equipamento', 'equipamentos')} no catálogo. Escolha vários para pedir reposição ou imprimir etiquetas.`
 })
 
-watch(selectedCategory, (newValue) => {
-  localFilters.category_id = newValue?.value || ''
+const emptyState = computed(() => {
+  if (localFilters.archive_state === 'archived') return { title: 'Nenhum item arquivado', text: 'Ajuste os filtros ou consulte os itens activos. Os registos arquivados permanecem preservados.' }
+  const clear = {
+    reorder: 'Todos os materiais estão acima do ponto de reposição.',
+    out: 'Todos os materiais têm existências.',
+    expiring: 'Nenhum reagente ou lote vence nos próximos 60 dias.',
+    expired: 'Nenhum reagente ou lote fora de validade.',
+    calibration: 'Nenhuma calibração em atraso ou nos próximos 30 dias.',
+  }[localFilters.attention]
+  if (clear) return { title: 'Nada a tratar', text: clear }
+  return hasActiveFilters.value
+    ? { title: 'Nenhum item neste filtro', text: 'Altere a pesquisa ou os filtros.' }
+    : { title: 'Ainda não há itens', text: 'Adicione o primeiro item com existências, validade e rastreabilidade.' }
 })
 
-watch(selectedType, (newValue) => {
-  localFilters.type_id = newValue?.value || ''
-})
-
-watch(selectedStatus, (newValue) => {
-  localFilters.status_id = newValue?.value || ''
-})
-
-const hasActiveFilters = computed(() => Boolean(localFilters.search || selectedCategory.value || selectedType.value
-  || selectedStatus.value || localFilters.archive_state === 'archived'))
-
-const statusTones = {
-  Active: 'ok',
-  Inactive: 'neutral',
-  Maintenance: 'wait',
-  'Calibration Due': 'wait',
-  Expired: 'bad',
-  'Out of Stock': 'bad',
-  'Low Stock': 'wait',
-}
-
-const statusTone = status => statusTones[status?.name] ?? 'neutral'
-
-const metrologyTone = (status) => {
-  if (status === 'hold') {
-    return 'bad'
-  }
-
-  if (status === 'incomplete' || status === 'review_due') {
-    return 'wait'
-  }
-
-  return 'ok'
-}
-
-const getMetrologyText = (status) => {
-  if (status === 'hold') {
-    return 'Metrologia bloqueada'
-  }
-
-  if (status === 'incomplete') {
-    return 'Metrologia incompleta'
-  }
-
-  if (status === 'review_due') {
-    return 'Revisão metrológica'
-  }
-
-  return 'Metrologia validada'
-}
+const hasActiveFilters = computed(() => Boolean(localFilters.search || localFilters.category_id || localFilters.type_id
+  || localFilters.status_id || localFilters.warehouse_id || localFilters.inventory_type || localFilters.attention || localFilters.archive_state === 'archived'))
 
 function requestArchive(item, operation) {
   if (archive.processing.value || showDeleteModal.value || !['delete', 'restore'].includes(operation)
@@ -392,18 +425,12 @@ function refreshArchive() {
 }
 
 const clearFilters = () => {
-  localFilters.archive_state = 'active'
-  localFilters.search = ''
-  localFilters.category_id = ''
-  localFilters.type_id = ''
-  localFilters.status_id = ''
-  selectedCategory.value = null
-  selectedType.value = null
-  selectedStatus.value = null
+  Object.assign(localFilters, { archive_state: 'active', inventory_type: '', attention: '', search: '', category_id: '', type_id: '', status_id: '', warehouse_id: '' })
 }
 
 const applyFilters = debounce(() => {
-  router.get(route('vap-inventory.items.index'), { ...localFilters }, {
+  const query = Object.fromEntries(Object.entries(localFilters).filter(([key, value]) => value && (key !== 'archive_state' || value === 'archived')))
+  router.get(route('vap-inventory.items.index'), query, {
     preserveState: true,
     preserveScroll: true,
     replace: true,
@@ -425,30 +452,4 @@ const exportItems = () => {
   const url = route('vap-inventory.items.export.inventory')
   window.location.assign(query ? `${url}?${query}` : url)
 }
-
-onMounted(() => {
-  if (props.filters.category_id) {
-    const category = props.categories.find((item) => item.id == props.filters.category_id)
-
-    if (category) {
-      selectedCategory.value = { value: category.id, label: category.name }
-    }
-  }
-
-  if (props.filters.type_id) {
-    const type = props.types.find((item) => item.id == props.filters.type_id)
-
-    if (type) {
-      selectedType.value = { value: type.id, label: type.name }
-    }
-  }
-
-  if (props.filters.status_id) {
-    const status = props.statuses.find((item) => item.id == props.filters.status_id)
-
-    if (status) {
-      selectedStatus.value = { value: status.id, label: status.name }
-    }
-  }
-})
 </script>

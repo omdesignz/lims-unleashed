@@ -3,11 +3,12 @@
 namespace App\Models;
 
 use App\Models\Concerns\KeepsQualityHistory;
+use App\Models\Concerns\QualityRecord;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class EnvironmentalCondition extends Model
+class EnvironmentalCondition extends Model implements QualityRecord
 {
     use HasFactory, KeepsQualityHistory;
 

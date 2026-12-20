@@ -479,7 +479,7 @@ function confirmDelete() {
               </td>
               <td class="ds-table-cell px-4 py-4">
                 <p class="text-sm font-bold text-[var(--ds-text)]">{{ activity.causer?.name || "Sistema" }}</p>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ activity.causer?.email || "Evento automático" }}</p>
+                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ activity.agent ? `Com o agente ${activity.agent}` : activity.causer?.email || "Evento automático" }}</p>
               </td>
               <td class="ds-table-cell whitespace-nowrap px-4 py-4">
                 <p class="text-sm font-semibold text-[var(--ds-text)]">{{ subjectName(activity) }}</p>
@@ -591,7 +591,7 @@ function confirmDelete() {
                       <UserGroupIcon class="h-5 w-5 text-[var(--ds-text-soft)]" />
                       <div>
                         <p class="text-sm font-bold text-[var(--ds-text)]">{{ detailedActivity.causer?.name || "Sistema" }}</p>
-                        <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ detailedActivity.causer?.email || "Evento gerado automaticamente" }}</p>
+                        <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ detailedActivity.agent ? `Com o agente ${detailedActivity.agent}` : detailedActivity.causer?.email || "Evento gerado automaticamente" }}</p>
                       </div>
                     </div>
                   </section>

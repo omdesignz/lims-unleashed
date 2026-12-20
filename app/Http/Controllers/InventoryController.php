@@ -40,10 +40,13 @@ class InventoryController extends Controller
                         $query->where(function ($searchQuery) use ($search) {
                             $searchQuery->whereRaw('CAST(inventory.qty_available AS TEXT) ILIKE ?', ['%'.$search.'%'])
                                 ->orWhereHas('item', function (Builder $item) use ($search): void {
-                                    $item->withTrashed()->whereHas('category', fn (Builder $category): Builder => $category
-                                        ->withTrashed()->where('name', 'like', "%{$search}%"));
+                                    $item->withTrashed()->where(fn (Builder $match): Builder => $match
+                                        ->where('name', 'ilike', "%{$search}%")
+                                        ->orWhere('internal_code', 'ilike', "%{$search}%")
+                                        ->orWhereHas('category', fn (Builder $category): Builder => $category
+                                            ->withTrashed()->where('name', 'ilike', "%{$search}%")));
                                 })
-                                ->orWhereRelation('warehouse', 'name', 'like', "%{$search}%");
+                                ->orWhereRelation('warehouse', 'name', 'ilike', "%{$search}%");
                         });
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {

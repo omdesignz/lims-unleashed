@@ -12,6 +12,7 @@ use App\Models\VAPLab;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class EnvironmentalConditionsTest extends TestCase
@@ -208,6 +209,90 @@ class EnvironmentalConditionsTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('canSign', false));
         $this->post($url, $reading)->assertForbidden();
         $this->delete($archive, $payload)->assertForbidden();
+    }
+
+    public function test_monitored_areas_lead_with_the_ones_that_need_attention_and_stay_inside_the_laboratory(): void
+    {
+        $this->actingAs($this->verifiedAdmin());
+        $lab = session('active_lab_id');
+        $limits = ['temperature_min_c' => 2, 'temperature_max_c' => 8];
+
+        $this->reading($lab, 'Sala estável', now()->subHour(), ['temperature_c' => 5, ...$limits]);
+        $this->reading($lab, 'Câmara fria', now()->subDays(40), ['temperature_c' => 12, ...$limits]);
+        $this->reading($lab, 'Câmara fria', now()->subDays(2), ['temperature_c' => 4.25, 'location' => 'Cave', ...$limits]);
+        $this->reading($lab, 'Câmara fria', now()->subHour(), ['temperature_c' => 9.3, 'location' => 'Armazém', ...$limits]);
+        $this->reading($lab, 'Sala de balanças', now()->subDays(3), ['temperature_c' => 6, ...$limits]);
+        $this->reading($lab, 'Recepção', now()->subHours(2), ['temperature_c' => 24]);
+        $this->reading($lab, 'Sala antiga', now()->subDays(200), ['temperature_c' => 20, ...$limits]);
+        $this->reading(VAPLab::factory()->create()->id, 'Outro laboratório', now(), ['temperature_c' => 99, ...$limits]);
+
+        $this->get(route('environmental-conditions.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('period', 30)
+            ->has('areas', 5)
+            ->where('areas.0.area', 'Câmara fria')
+            ->where('areas.0.state', 'critical')
+            ->where('areas.0.location', 'Armazém')
+            ->where('areas.0.latest.temperature_c', '9.30')
+            ->where('areas.0.limits.temperature_max_c', '8.00')
+            ->where('areas.0.readings', 2)
+            ->where('areas.0.excursions', 1)
+            ->where('areas.0.compliance', 50)
+            ->where('areas.0.range.temperature', ['4.25', '9.30'])
+            ->where('areas.0.trend.0.temperature', 4.25)
+            ->where('areas.0.trend.1.status', 'critical')
+            ->where('areas.1.state', 'late')
+            ->where('areas.2.state', 'pending')
+            ->where('areas.2.compliance', null)
+            ->where('areas.3.state', 'within_limits')
+            ->where('areas.4.state', 'idle')
+            ->has('areas.4.trend', 0));
+
+        $this->get(route('environmental-conditions.index', ['period' => 90]))
+            ->assertInertia(fn (Assert $page) => $page->where('areas.0.readings', 3)->where('areas.0.excursions', 2));
+        $this->get(route('environmental-conditions.index', ['period' => 12]))->assertSessionHasErrors('period');
+    }
+
+    public function test_readings_can_be_narrowed_to_an_area_and_dates_and_exported(): void
+    {
+        $this->actingAs($this->verifiedAdmin());
+        $lab = session('active_lab_id');
+        $this->reading($lab, 'Câmara fria', now()->subDays(10), ['temperature_c' => 3]);
+        $this->reading($lab, 'Câmara fria', now()->subDay(), ['temperature_c' => 4.5, 'notes' => '=1+1']);
+        $this->reading($lab, 'Câmara fria 2', now()->subDay(), ['temperature_c' => 5]);
+        $this->reading(VAPLab::factory()->create()->id, 'Câmara fria', now()->subDay(), ['temperature_c' => 6]);
+        $filters = ['area' => 'Câmara fria', 'from' => now()->subDays(2)->toDateString(), 'to' => now()->toDateString()];
+
+        $this->get(route('environmental-conditions.index', $filters))->assertInertia(fn (Assert $page) => $page
+            ->has('conditions.data', 1)
+            ->where('conditions.data.0.temperature_c', '4.50')
+            ->where('filters.area', 'Câmara fria'));
+
+        $response = $this->get(route('environmental-conditions.export', $filters))->assertOk();
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame(2, $sheet->getHighestDataRow());
+        $this->assertContains('Câmara fria', $sheet->rangeToArray('A2:O2')[0]);
+        $this->assertContains('=1+1', array_map(strval(...), $sheet->rangeToArray('A2:O2', formatData: false, calculateFormulas: false)[0]));
+
+        $this->get(route('environmental-conditions.index', ['from' => '2026-02-02', 'to' => '2026-01-01']))->assertSessionHasErrors('to');
+    }
+
+    public function test_readers_without_permission_cannot_export_readings(): void
+    {
+        $this->verifiedAdmin();
+        $user = User::factory()->create(['is_active' => true]);
+        DB::table('lab_user')->insert(['lab_id' => session('active_lab_id'), 'user_id' => $user->id]);
+
+        $this->actingAs($user)->get(route('environmental-conditions.export'))->assertForbidden();
+    }
+
+    /** @param array<string, mixed> $values */
+    private function reading(int $lab, string $area, \DateTimeInterface $at, array $values): EnvironmentalCondition
+    {
+        $record = new EnvironmentalCondition(['area' => $area, 'recorded_at' => $at->format('Y-m-d H:i:s'), ...$values]);
+        $record->forceFill(['lab_id' => $lab, 'status' => $record->evaluateStatus()])->save();
+
+        return $record;
     }
 
     public function test_inventory_item_reports_metrology_hold_when_controls_are_overdue(): void

@@ -1,540 +1,86 @@
-<template>
-  <div class="pl-page space-y-6">
-    <Head title="Não conformidades" />
-    <p v-if="downloads.error.value" role="alert" class="ds-alert ds-alert-danger">{{ downloads.error.value }}</p>
-    <p v-if="downloads.processing.value" role="status">A preparar exportação…</p>
-    <p v-if="archive.failed.value" role="alert" class="ds-alert ds-alert-danger">{{ archive.message.value }}</p>
-    <p v-if="archive.processing.value" role="status">A guardar…</p>
-    <PageHeader :title="$t('gestlab.general.labels.vap_non_conformities.details_title')" :lede="$t('gestlab.general.labels.vap_non_conformities.details_description')">
-      <template #badges>
-        <span :class="['inline-flex items-center gap-2 rounded-full px-2 py-1 text-xs font-black ring-1 ring-inset', statusClasses]">
-          <span :class="['h-2 w-2 rounded-full', statusDotClass]"></span>
-          {{ $t(`gestlab.general.labels.vap_non_conformities.status.${nonConformity.status}`) }}
-        </span>
-      </template>
-      <template #actions>
-        <button type="button" :disabled="downloads.processing.value" @click="downloads.download(route('vap_non_conformities.export.details.pdf', nonConformity.id))" class="ds-button ds-button-secondary">
-          PDF<ArrowDownTrayIcon aria-hidden="true" />
-        </button>
-        <button type="button" :disabled="downloads.processing.value" @click="downloads.download(route('vap_non_conformities.export.details.excel', nonConformity.id))" class="ds-button ds-button-secondary">
-          Excel<DocumentArrowDownIcon aria-hidden="true" />
-        </button>
-        <Link v-if="can.edit && !nonConformity.deleted_at" :href="route('vap_non_conformities.edit', nonConformity.id)" class="ds-button ds-button-primary">
-          {{ $t('gestlab.general.labels.vap_non_conformities.buttons.edit') }}<PencilSquareIcon aria-hidden="true" />
-        </Link>
-      </template>
-      <dl class="pl-cells mt-8">
-        <div v-for="card in summaryCards" :key="card.label" class="pl-cell">
-          <dt class="pl-k pl-muted">{{ card.label }}</dt>
-          <dd class="pl-cell-text" :class="card.valueClass">{{ card.value }}</dd>
-          <dd class="text-sm text-[var(--pl-muted)]">{{ card.detail }}</dd>
-        </div>
-      </dl>
-    </PageHeader>
-
-    <nav class="mt-5 flex overflow-x-auto border-t border-[var(--ds-border)] pt-1" aria-label="Secções do dossier CAPA">
-      <button
-        v-for="section in dossierSections"
-        :key="section.value"
-        type="button"
-        class="-mb-px min-h-12 shrink-0 border-b-2 px-4 text-sm font-bold transition"
-        :class="activeDossierSection === section.value ? 'border-[rgb(var(--primary-700-rgb))] text-[rgb(var(--primary-800-rgb))] dark:border-[rgb(var(--accent-200-rgb))] dark:text-[rgb(var(--accent-100-rgb))]' : 'border-transparent text-[var(--ds-text-muted)] hover:border-[var(--ds-border-strong)] hover:text-[var(--ds-text)]'"
-        @click="activeDossierSection = section.value"
-      >
-        {{ section.label }}
-      </button>
-    </nav>
-
-    <NonConformityLifecycle :record="nonConformity" :can="can" :closure-steps="closureSteps" />
-    <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-      <div class="space-y-6">
-        <section v-show="activeDossierSection === 'overview'" class="ds-panel overflow-hidden">
-          <div class="ds-table-summary px-5 py-4">
-            <div class="flex items-start gap-3">
-              <InformationCircleIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
-              <div>
-                <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.basic_info') }}</h2>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Classificação, rastreabilidade e descrição do evento.</p>
-              </div>
-            </div>
-          </div>
-
-          <dl class="grid gap-4 p-5 md:grid-cols-2">
-            <div v-for="field in basicFields" :key="field.label" class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
-              <dt class="text-xs font-black uppercase tracking-[0.12em] text-[var(--ds-text-soft)]">{{ field.label }}</dt>
-              <dd class="mt-2 text-sm font-bold" :class="field.valueClass">{{ field.value }}</dd>
-            </div>
-            <div class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4 md:col-span-2">
-              <dt class="text-xs font-black uppercase tracking-[0.12em] text-[var(--ds-text-soft)]">{{ $t('gestlab.general.labels.vap_non_conformities.description') }}</dt>
-              <dd class="mt-2 whitespace-pre-line text-sm font-semibold leading-6 text-[var(--ds-text)]">{{ nonConformity.description }}</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section v-show="activeDossierSection === 'overview'" class="ds-panel overflow-hidden">
-          <div class="ds-table-summary px-5 py-4">
-            <div class="flex items-start gap-3">
-              <LinkIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
-              <div>
-                <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.related_info') }}</h2>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Amostras, métodos, equipamento, lote e local de ocorrência.</p>
-              </div>
-            </div>
-          </div>
-
-          <dl class="grid gap-4 p-5 md:grid-cols-2">
-            <div v-for="field in relatedFields" :key="field.label" class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
-              <dt class="text-xs font-black uppercase tracking-[0.12em] text-[var(--ds-text-soft)]">{{ field.label }}</dt>
-              <dd class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ field.value }}</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section v-show="activeDossierSection === 'capa'" class="ds-table-shell">
-          <div class="ds-table-summary px-5 py-4">
-            <div class="flex items-start gap-3">
-              <WrenchScrewdriverIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
-              <div>
-                <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.corrective_actions') }}</h2>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Correcções e acções correctivas registadas no dossier.</p>
-              </div>
-            </div>
-            <span class="ds-chip">{{ actionRows.length }} acções</span>
-          </div>
-
-          <div v-if="actionRows.length" class="divide-y divide-[var(--ds-border)]">
-            <article v-for="(action, index) in actionRows" :key="action.id || index" class="p-5">
-              <p v-if="action.deleted_at" class="ds-chip mb-3">Arquivada · Histórico preservado</p>
-              <div class="flex items-start justify-between gap-4">
-                <div class="flex min-w-0 items-start gap-3">
-                  <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] text-sm font-black text-[var(--ds-text)]">
-                    {{ index + 1 }}
-                  </span>
-                  <div class="min-w-0">
-                    <h3 class="text-sm font-black text-[var(--ds-text)]">
-                      {{ $t('gestlab.general.labels.vap_non_conformities.action') }} #{{ index + 1 }}
-                    </h3>
-                    <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">
-                      {{ action.due_at ? $t('gestlab.general.labels.vap_non_conformities.due') + ': ' + formatDateTime(action.due_at) : $t('gestlab.general.labels.vap_non_conformities.no_due_date') }}
-                    </p>
-                  </div>
-                </div>
-                <span v-if="action.approved_at" class="rounded-full bg-emerald-50 px-2 py-1 text-xs font-black text-emerald-800 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-400/20">
-                  {{ $t('gestlab.general.labels.vap_non_conformities.approved') }}
-                </span>
-              </div>
-
-              <div class="mt-4 grid gap-4 md:grid-cols-2">
-                <div v-if="action.correction" class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
-                  <h4 class="text-xs font-black uppercase tracking-[0.12em] text-[var(--ds-text-soft)]">{{ $t('gestlab.general.labels.vap_non_conformities.correction') }}</h4>
-                  <p class="mt-2 whitespace-pre-line text-sm font-semibold leading-6 text-[var(--ds-text)]">{{ action.correction }}</p>
-                </div>
-                <div v-if="action.corrective_action" class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
-                  <h4 class="text-xs font-black uppercase tracking-[0.12em] text-[var(--ds-text-soft)]">{{ $t('gestlab.general.labels.vap_non_conformities.corrective_action') }}</h4>
-                  <p class="mt-2 whitespace-pre-line text-sm font-semibold leading-6 text-[var(--ds-text)]">{{ action.corrective_action }}</p>
-                </div>
-              </div>
-            </article>
-          </div>
-
-          <div v-else class="ds-empty-state p-10 text-center">
-            <WrenchScrewdriverIcon class="mx-auto h-9 w-9 text-[var(--ds-text-soft)]" />
-            <h3 class="mt-4 text-base font-black text-[var(--ds-text)]">
-              {{ $t('gestlab.general.labels.vap_non_conformities.no_actions_title') }}
-            </h3>
-            <p class="mx-auto mt-2 max-w-md text-sm font-medium text-[var(--ds-text-muted)]">
-              {{ $t('gestlab.general.labels.vap_non_conformities.no_actions_description') }}
-            </p>
-          </div>
-        </section>
-
-        <section v-show="activeDossierSection === 'evidence'" class="ds-panel overflow-hidden">
-          <div class="ds-table-summary px-5 py-4">
-            <div class="flex items-start gap-3">
-              <ClipboardDocumentCheckIcon class="mt-1 h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
-              <div>
-                <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.additional_info') }}</h2>
-                <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Causa raiz, prevenção, acções globais e comentários.</p>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="additionalNarratives.length" class="grid gap-4 p-5">
-            <article v-for="item in additionalNarratives" :key="item.label" class="ds-card p-4">
-              <h3 class="text-xs font-black uppercase tracking-[0.12em] text-[var(--ds-text-soft)]">{{ item.label }}</h3>
-              <p class="mt-2 whitespace-pre-line text-sm font-semibold leading-6 text-[var(--ds-text)]">{{ item.value }}</p>
-            </article>
-          </div>
-          <div v-else class="ds-empty-state m-5 p-8 text-center text-sm text-[var(--ds-text-muted)]">Ainda não existem conclusões narrativas registadas.</div>
-        </section>
-      </div>
-
-      <aside class="space-y-4 xl:sticky xl:top-20 xl:self-start">
-        <section class="ds-command-surface p-5">
-          <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.timeline') }}</h2>
-          <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Responsabilidade, reporte e marcos do fluxo.</p>
-
-          <dl class="mt-5 space-y-3">
-            <div v-for="field in timelineFields" :key="field.label" class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] p-3">
-              <dt class="text-xs font-black uppercase tracking-[0.12em] text-[var(--ds-text-soft)]">{{ field.label }}</dt>
-              <dd class="mt-2 text-sm font-bold" :class="field.valueClass">{{ field.value }}</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section v-show="activeDossierSection === 'evidence'" class="ds-panel overflow-hidden">
-          <div class="border-b border-[var(--ds-border)] px-5 py-4">
-            <h2 class="ds-heading flex items-center gap-2 text-base">
-              <PaperClipIcon class="h-5 w-5 text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]" />
-              {{ $t('gestlab.general.labels.vap_non_conformities.attachments_notes') }}
-            </h2>
-            <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Evidência documental anexada ao registo.</p>
-          </div>
-
-          <div class="space-y-2 p-5">
-            <a
-              v-for="attachment in mediaAttachments"
-              :key="attachment.id"
-              :href="attachment.url"
-              target="_blank"
-              rel="noreferrer"
-              class="flex items-center justify-between gap-3 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2 text-sm transition hover:border-[rgb(var(--primary-300-rgb))]"
-            >
-              <span class="truncate font-semibold text-[var(--ds-text)]">{{ attachment.name || attachment.file_name }}</span>
-              <span class="shrink-0 text-xs font-bold text-[var(--ds-text-soft)]">{{ attachment.human_readable_size }}</span>
-            </a>
-
-            <p v-if="!mediaAttachments.length" class="rounded-lg border border-dashed border-[var(--ds-border)] px-4 py-6 text-center text-sm font-semibold text-[var(--ds-text-muted)]">
-              Nenhum anexo registado para esta não conformidade.
-            </p>
-          </div>
-        </section>
-
-        <section class="ds-command-surface p-5">
-          <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_non_conformities.actions.title') }}</h2>
-          <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">Acções administrativas para este dossier.</p>
-          <div class="mt-5 space-y-2">
-            <button v-if="can.restore && nonConformity.deleted_at" type="button" :disabled="archive.processing.value" class="ds-button ds-button-primary w-full" @click="archive.submit('restore', [nonConformity.id])">Restaurar não conformidade</button>
-            <Link v-if="can.edit && !nonConformity.deleted_at" :href="route('vap_non_conformities.edit', nonConformity.id)" class="ds-button ds-button-primary w-full">
-              <PencilSquareIcon class="h-4 w-4" />
-              {{ $t('gestlab.general.labels.vap_non_conformities.buttons.edit_nc') }}
-            </Link>
-            <button v-if="can.archive && !nonConformity.deleted_at" type="button" :disabled="archive.processing.value" class="ds-button ds-button-danger w-full" @click="openDeleteModal">
-              <TrashIcon class="h-4 w-4" />
-              Arquivar não conformidade
-            </button>
-          </div>
-        </section>
-      </aside>
-    </div>
-
-    <section class="ds-command-surface p-5">
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <p class="text-sm font-semibold text-[var(--ds-text-soft)]">
-          {{ $t('gestlab.general.labels.vap_non_conformities.created_at') }}:
-          <span class="font-bold text-[var(--ds-text)]">{{ formatDateTime(nonConformity.created_at) }}</span>
-          <span v-if="nonConformity.updated_at" class="ml-0 mt-1 block sm:ml-4 sm:mt-0 sm:inline">
-            {{ $t('gestlab.general.labels.vap_non_conformities.updated_at') }}:
-            <span class="font-bold text-[var(--ds-text)]">{{ formatDateTime(nonConformity.updated_at) }}</span>
-          </span>
-        </p>
-
-        <Link :href="route('vap_non_conformities.index')" class="ds-button ds-button-secondary">
-          {{ $t('gestlab.general.labels.vap_non_conformities.buttons.back_to_list') }}
-        </Link>
-      </div>
-    </section>
-
-    <confirm-dialog
-      v-if="showDeleteModal"
-      title="Arquivar não conformidade?"
-      description="O dossier, as acções e os anexos serão preservados. Pode restaurar o registo com autorização."
-      :cancel="$t('gestlab.general.labels.vap_non_conformities.buttons.cancel')"
-      :disabled="archive.processing.value"
-      :keep-open-on-confirm="true"
-      confirm="Arquivar"
-      variant="danger"
-      @confirmed="deleteNc"
-      @canceled="closeDeleteModal"
-    >
-      <p v-if="archive.failed.value" role="alert" class="ds-alert ds-alert-danger">{{ archive.message.value }}</p>
-      <div class="mt-4 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4 text-left">
-        <p class="font-mono text-xs font-black text-[var(--ds-text-soft)]">{{ nonConformity.nc_number }}</p>
-        <p class="mt-1 text-sm font-bold text-[var(--ds-text)]">{{ nonConformity.title }}</p>
-      </div>
-    </confirm-dialog>
-  </div>
-</template>
-
 <script setup>
-import NonConformityLifecycle from '@/Pages/VAPNonConformities/NonConformityLifecycle.vue'
+import { computed, ref } from 'vue'
+import { Head, Link } from '@inertiajs/vue3'
+import { Archive, Check, CopyPlus, Download, FileSpreadsheet, Paperclip, RotateCcw, SquarePen } from '@lucide/vue'
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import Journey from '@/Components/plano/Journey.vue'
+import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
+import StatusChip from '@/Components/plano/StatusChip.vue'
 import { useFileDownload } from '@/Composables/useFileDownload'
 import { useRecordArchive } from '@/Composables/useRecordArchive'
-import ConfirmDialog from '@/Components/confirm-dialog.vue'
-import { Head, Link, router } from '@inertiajs/vue3'
-import {
-  Download as ArrowDownTrayIcon,
-  ClipboardCheck as ClipboardDocumentCheckIcon,
-  Clock as ClockIcon,
-  FileDown as DocumentArrowDownIcon,
-  CircleAlert as ExclamationCircleIcon,
-  Info as InformationCircleIcon,
-  Link as LinkIcon,
-  Paperclip as PaperClipIcon,
-  SquarePen as PencilSquareIcon,
-  Trash2 as TrashIcon,
-  Wrench as WrenchScrewdriverIcon,
-} from '@lucide/vue'
-import { computed, ref } from 'vue'
+import NonConformityLifecycle from '@/Pages/VAPNonConformities/NonConformityLifecycle.vue'
+import NonConformityTriage from '@/Pages/VAPNonConformities/NonConformityTriage.vue'
+import { categories, isOpen, journeyOf, readiness, recurrenceLabels, severities, stageOf, stages } from '@/Support/nonConformity.mjs'
+import { counted, formatDate, laboratoryInstant, timeFromNow } from '@/Utils/presentation.mjs'
 
-const downloads = useFileDownload()
 const props = defineProps({
   can: { type: Object, default: () => ({}) },
   // The laboratory's sign-off for non-conformities: with 2, verification closes the dossier.
   closureSteps: { type: Number, default: 3 },
-  nonConformity: {
-    type: Object,
-    required: true,
-  },
-  labs: {
-    type: Array,
-    default: () => [],
-  },
-  departments: {
-    type: Array,
-    default: () => [],
-  },
+  nonConformity: { type: Object, required: true },
+  // The agent it came from, when a person did not type it in.
+  agent: { type: String, default: null },
+  related: { type: Array, default: () => [] },
+  team: { type: Array, default: () => [] },
 })
 
+const downloads = useFileDownload()
+const lifecycle = ref(null)
+const triaging = ref(false)
+const showDeleteModal = ref(false)
 const archive = useRecordArchive({
   destroyUrl: ids => route('vap_non_conformities.destroy', ids[0]),
   restoreUrl: ids => route('vap_non_conformities.restore', ids[0]),
   onSuccess: () => { showDeleteModal.value = false },
 })
-const showDeleteModal = ref(false)
-const activeDossierSection = ref('overview')
 
-const dossierSections = [
-  { value: 'overview', label: 'Evento e rastreabilidade' },
-  { value: 'capa', label: 'Plano CAPA' },
-  { value: 'evidence', label: 'Evidência e conclusão' },
-]
+const stage = computed(() => stages[stageOf(props.nonConformity)])
+const severity = computed(() => severities[props.nonConformity.severity])
+const journey = computed(() => journeyOf(props.nonConformity, props.closureSteps === 2, value => formatDate(value)))
+const overdue = computed(() => isOpen(props.nonConformity) && props.nonConformity.due_date && laboratoryInstant(props.nonConformity.due_date) < new Date())
+const actions = computed(() => props.nonConformity.actions ?? [])
+const attachments = computed(() => props.nonConformity.media_attachments ?? [])
+const checklist = computed(() => readiness(props.nonConformity))
+const missing = computed(() => checklist.value.filter(item => !item.done))
+const owner = computed(() => props.nonConformity.assigned_to_user?.name ?? props.nonConformity.assigned_to)
 
-const statusClassMap = {
-  opened: 'bg-[rgb(var(--primary-50-rgb))] text-[rgb(var(--primary-800-rgb))] ring-[rgb(var(--primary-200-rgb))] dark:bg-[rgb(var(--primary-400-rgb)/0.12)] dark:text-[rgb(var(--accent-100-rgb))] dark:ring-[rgb(var(--primary-300-rgb)/0.22)]',
-  in_progress: 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20',
-  resolved: 'bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-400/20',
-  closed: 'bg-[var(--ds-panel-muted)] text-[var(--ds-text-muted)] ring-[var(--ds-border-strong)]',
-}
+const narratives = computed(() => [
+  { label: 'O que aconteceu', value: props.nonConformity.description },
+  { label: 'Causa raiz', value: props.nonConformity.root_cause, empty: 'Por determinar.' },
+  { label: 'Acções correctivas', value: props.nonConformity.corrective_actions, empty: actions.value.length ? 'Descritas no plano de acções.' : 'Por definir.' },
+  { label: 'Prevenção da repetição', value: props.nonConformity.preventive_actions, empty: 'Por definir.' },
+  { label: 'Observações', value: props.nonConformity.comments },
+].filter(item => item.value || item.empty))
 
-const statusDotMap = {
-  opened: 'bg-[rgb(var(--primary-700-rgb))]',
-  in_progress: 'bg-amber-500',
-  resolved: 'bg-emerald-500',
-  closed: 'bg-[var(--ds-text-soft)]',
-}
+const facts = computed(() => [
+  { label: 'Responsável', value: owner.value || 'Por atribuir' },
+  { label: 'Prazo', value: props.nonConformity.due_date ? `${formatDate(props.nonConformity.due_date, true)} (${timeFromNow(props.nonConformity.due_date)})` : 'Por definir', bad: overdue.value },
+  { label: 'Categoria', value: categories[props.nonConformity.category] },
+  { label: 'Departamento', value: props.nonConformity.department?.name },
+  { label: 'Área', value: props.nonConformity.occurrence_area },
+  { label: 'Equipamento', value: props.nonConformity.equipment_id },
+  { label: 'Lote', value: props.nonConformity.batch_number },
+  { label: 'Método', value: props.nonConformity.test_method },
+  { label: 'Amostra', value: props.nonConformity.sample_id },
+  { label: 'Reportada por', value: `${props.nonConformity.reported_by}${props.agent ? `, com o agente ${props.agent}` : ''}, ${formatDate(props.nonConformity.reported_at, true)}` },
+  { label: 'Laboratório', value: props.nonConformity.lab?.name },
+].filter(fact => fact.value))
 
-const severityClassMap = {
-  low: 'text-emerald-700 dark:text-emerald-300',
-  medium: 'text-amber-700 dark:text-amber-300',
-  high: 'text-orange-700 dark:text-orange-300',
-  critical: 'text-rose-700 dark:text-rose-300',
-}
-
-const categoryLabels = {
-  quality: 'Qualidade',
-  safety: 'Segurança',
-  environmental: 'Ambiental',
-  regulatory: 'Regulatório',
-  other: 'Outro',
-}
-
-const mediaAttachments = computed(() => props.nonConformity.media_attachments || [])
-const actionRows = computed(() => props.nonConformity.actions || [])
-const isOverdue = computed(() => {
-  if (!props.nonConformity.due_date || props.nonConformity.status === 'closed') {
-    return false
+/** The one thing to do now, in the words of the person who has to do it. */
+const next = computed(() => {
+  const record = props.nonConformity
+  if (record.deleted_at) return null
+  const action = lifecycle.value?.choices?.find(choice => choice !== 'reopen')
+  if (isOpen(record)) {
+    if (!owner.value || !record.due_date) return { text: 'Falta um responsável e um prazo para este desvio começar a ser tratado.', triage: props.can.edit }
+    const gaps = missing.value.filter(item => item.key !== 'owner').map(item => item.label.toLowerCase())
+    return { text: gaps.length ? `Antes de registar a resolução, complete: ${gaps.join(', ')}.` : 'O dossier está completo. Registe a resolução com a evidência do resultado.', edit: gaps.length > 0 && props.can.edit, action }
   }
-
-  return new Date(props.nonConformity.due_date) < new Date()
+  if (stageOf(record) === 'resolved') return { text: props.closureSteps === 2 ? 'Verifique a eficácia da resolução para encerrar o dossier.' : 'Verifique se a resolução eliminou a causa.', action }
+  if (stageOf(record) === 'verified') return { text: 'A eficácia está confirmada. Falta encerrar o dossier.', action }
+  return null
 })
-
-const statusClasses = computed(() => statusClassMap[props.nonConformity.status] || statusClassMap.opened)
-const statusDotClass = computed(() => statusDotMap[props.nonConformity.status] || statusDotMap.opened)
-const severityClasses = computed(() => severityClassMap[props.nonConformity.severity] || severityClassMap.medium)
-
-const summaryCards = computed(() => [
-  {
-    label: 'Número',
-    value: props.nonConformity.nc_number,
-    detail: 'Identificador rastreável do evento',
-    icon: ClipboardDocumentCheckIcon,
-    tone: 'text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]',
-    valueClass: 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Severidade',
-    value: severityLabel(props.nonConformity.severity),
-    detail: 'Nível de impacto declarado',
-    icon: ExclamationCircleIcon,
-    tone: severityClasses.value,
-    valueClass: severityClasses.value,
-  },
-  {
-    label: 'Acções',
-    value: actionRows.value.length,
-    detail: 'Correcções e CAPA associadas',
-    icon: WrenchScrewdriverIcon,
-    tone: 'text-[rgb(var(--primary-700-rgb))] dark:text-[rgb(var(--accent-200-rgb))]',
-    valueClass: 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Prazo',
-    value: props.nonConformity.due_date ? formatDateTime(props.nonConformity.due_date) : '--',
-    detail: isOverdue.value ? 'Prazo ultrapassado' : 'Data alvo de resolução',
-    icon: ClockIcon,
-    tone: isOverdue.value ? 'text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300',
-    valueClass: isOverdue.value ? 'text-rose-700 dark:text-rose-300' : 'text-[var(--ds-text)]',
-  },
-])
-
-const basicFields = computed(() => [
-  {
-    label: 'Número',
-    value: props.nonConformity.nc_number,
-    valueClass: 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Título',
-    value: props.nonConformity.title,
-    valueClass: 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Severidade',
-    value: severityLabel(props.nonConformity.severity),
-    valueClass: severityClasses.value,
-  },
-  {
-    label: 'Categoria',
-    value: categoryLabel(props.nonConformity.category),
-    valueClass: 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Laboratório',
-    value: props.nonConformity.lab?.name || '--',
-    valueClass: 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Departamento',
-    value: props.nonConformity.department?.name || '--',
-    valueClass: 'text-[var(--ds-text)]',
-  },
-])
-
-const relatedFields = computed(() => [
-  {
-    label: 'Amostra',
-    value: props.nonConformity.sample_id || '--',
-  },
-  {
-    label: 'Método',
-    value: props.nonConformity.test_method || '--',
-  },
-  {
-    label: 'Equipamento',
-    value: props.nonConformity.equipment_id || '--',
-  },
-  {
-    label: 'Lote',
-    value: props.nonConformity.batch_number || '--',
-  },
-  {
-    label: 'Área de ocorrência',
-    value: props.nonConformity.occurrence_area || '--',
-  },
-])
-
-const timelineFields = computed(() => [
-  {
-    label: 'Reportado por',
-    value: props.nonConformity.reported_by || '--',
-    valueClass: 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Reportado em',
-    value: formatDateTime(props.nonConformity.reported_at),
-    valueClass: 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Responsável',
-    value: props.nonConformity.assigned_to || '--',
-    valueClass: 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Prazo',
-    value: props.nonConformity.due_date ? formatDateTime(props.nonConformity.due_date) : '--',
-    valueClass: isOverdue.value ? 'text-rose-700 dark:text-rose-300' : 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Resolvido em',
-    value: props.nonConformity.resolved_at ? formatDateTime(props.nonConformity.resolved_at) : '--',
-    valueClass: 'text-[var(--ds-text)]',
-  },
-  {
-    label: 'Fechado em',
-    value: props.nonConformity.closed_at ? formatDateTime(props.nonConformity.closed_at) : '--',
-    valueClass: 'text-[var(--ds-text)]',
-  },
-])
-
-const additionalNarratives = computed(() => [
-  {
-    label: 'Causa raiz',
-    value: props.nonConformity.root_cause,
-  },
-  {
-    label: 'Acções correctivas gerais',
-    value: props.nonConformity.corrective_actions,
-  },
-  {
-    label: 'Acções preventivas',
-    value: props.nonConformity.preventive_actions,
-  },
-  {
-    label: 'Comentários',
-    value: props.nonConformity.comments,
-  },
-].filter(item => Boolean(item.value)))
-
-function formatDateTime(dateString) {
-  if (!dateString) {
-    return '--'
-  }
-
-  const date = new Date(dateString)
-
-  if (Number.isNaN(date.getTime())) {
-    return '--'
-  }
-
-  return `${date.toLocaleDateString('pt-PT')} ${date.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}`
-}
-
-function categoryLabel(category) {
-  return categoryLabels[category] || category || '--'
-}
-
-function severityLabel(severity) {
-  const labels = {
-    low: 'Baixa',
-    medium: 'Média',
-    high: 'Alta',
-    critical: 'Crítica',
-  }
-
-  return labels[severity] || severity || '--'
-}
 
 function openDeleteModal() {
   showDeleteModal.value = true
@@ -549,3 +95,153 @@ function deleteNc() {
   archive.submit('delete', [props.nonConformity.id])
 }
 </script>
+
+<template>
+  <div class="pl-page space-y-6" data-template="dossier">
+    <Head :title="nonConformity.nc_number" />
+    <PageHeader
+      :trail="[{ title: 'Não conformidades', url: route('vap_non_conformities.index') }, { title: nonConformity.nc_number }]"
+      :title="nonConformity.title"
+      :lede="`${nonConformity.nc_number} · registada ${timeFromNow(nonConformity.reported_at)} por ${nonConformity.reported_by}`"
+    >
+      <template #badges>
+        <StatusChip :tone="stage.tone">{{ stage.label }}</StatusChip>
+        <StatusChip :tone="severity?.tone">Severidade {{ severity?.label.toLowerCase() }}</StatusChip>
+        <StatusChip v-if="overdue" tone="bad">Prazo vencido</StatusChip>
+      </template>
+      <template #actions>
+        <button type="button" class="ds-button ds-button-ghost" :disabled="downloads.processing.value" @click="downloads.download(route('vap_non_conformities.export.details.pdf', nonConformity.id))"><Download aria-hidden="true" /> PDF</button>
+        <button type="button" class="ds-button ds-button-ghost" :disabled="downloads.processing.value" @click="downloads.download(route('vap_non_conformities.export.details.excel', nonConformity.id))"><FileSpreadsheet aria-hidden="true" /> Excel</button>
+        <button v-if="can.archive && !nonConformity.deleted_at" type="button" class="ds-button ds-button-ghost" @click="openDeleteModal"><Archive aria-hidden="true" /> Arquivar</button>
+        <button v-if="can.restore && nonConformity.deleted_at" type="button" class="ds-button ds-button-secondary" :disabled="archive.processing.value" @click="archive.submit('restore', [nonConformity.id])"><RotateCcw aria-hidden="true" /> Restaurar</button>
+        <Link v-if="can.edit && !nonConformity.deleted_at" :href="route('vap_non_conformities.edit', nonConformity.id)" class="ds-button ds-button-secondary"><SquarePen aria-hidden="true" /> {{ nonConformity.status === 'closed' ? 'Observações' : 'Editar dossier' }}</Link>
+      </template>
+    </PageHeader>
+
+    <p v-if="downloads.processing.value" role="status">A preparar exportação…</p>
+    <p v-if="downloads.error.value" role="alert" class="ds-alert ds-alert-danger">{{ downloads.error.value }}</p>
+    <p v-if="archive.failed.value && !showDeleteModal" role="alert" class="ds-alert ds-alert-danger">{{ archive.message.value }}</p>
+    <p v-if="nonConformity.deleted_at" class="pl-banner text-sm">Arquivada · Histórico preservado</p>
+
+    <Journey :steps="journey" label="Percurso da não conformidade" />
+
+    <div class="pl-dossier-grid">
+      <div class="grid min-w-0 gap-6">
+        <section class="pl-panel" aria-labelledby="nc-investigation">
+          <div class="pl-panel-head"><h2 id="nc-investigation" class="font-semibold">Investigação</h2></div>
+          <dl>
+            <div v-for="item in narratives" :key="item.label" class="pl-prose-row">
+              <dt>{{ item.label }}</dt>
+              <dd :class="{ 'pl-prose-none': !item.value }">{{ item.value || item.empty }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="pl-panel" aria-labelledby="nc-actions">
+          <div class="pl-panel-head">
+            <h2 id="nc-actions" class="font-semibold">Plano de acções</h2>
+            <span class="text-sm text-[var(--pl-muted)]">{{ actions.length ? counted(actions.length, 'acção', 'acções') : 'Sem acções' }}</span>
+          </div>
+          <DataTable v-if="actions.length">
+            <thead><tr><th scope="col">Correcção imediata</th><th scope="col">Acção correctiva</th><th scope="col">Prazo</th></tr></thead>
+            <tbody>
+              <tr v-for="action in actions" :key="action.id" :data-archived="action.deleted_at ? '' : undefined">
+                <td class="!whitespace-pre-line align-top">{{ action.correction || '—' }}</td>
+                <td class="!whitespace-pre-line align-top">{{ action.corrective_action || '—' }}</td>
+                <td class="align-top">
+                  {{ action.due_at ? formatDate(action.due_at) : 'Sem prazo' }}
+                  <StatusChip v-if="action.deleted_at" class="mt-1">Retirada do plano</StatusChip>
+                  <span v-else-if="action.due_at" class="block text-xs text-[var(--pl-muted)]">{{ timeFromNow(action.due_at) }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </DataTable>
+          <p v-else class="p-4 text-sm text-[var(--pl-muted)]">Ainda não há acções com prazo próprio. Acrescente-as ao editar o dossier.</p>
+        </section>
+
+        <NonConformityLifecycle ref="lifecycle" :record="nonConformity" :can="can" :closure-steps="closureSteps" />
+      </div>
+
+      <aside class="grid min-w-0 gap-6">
+        <section v-if="isOpen(nonConformity)" class="pl-panel" aria-labelledby="nc-readiness">
+          <div class="pl-panel-head">
+            <h2 id="nc-readiness" class="font-semibold">Pronto para resolver</h2>
+            <span class="pl-num text-sm text-[var(--pl-muted)]">{{ checklist.length - missing.length }}/{{ checklist.length }}</span>
+          </div>
+          <ul class="divide-y divide-[var(--pl-line)]">
+            <li v-for="item in checklist" :key="item.key" class="flex min-h-11 items-center gap-3 px-4 text-sm" :class="{ 'text-[var(--pl-muted)]': !item.done }">
+              <span class="grid size-5 shrink-0 place-items-center border" :class="item.done ? 'border-[var(--pl-ok)] text-[var(--pl-ok)]' : 'border-[var(--pl-line-strong)]'"><Check v-if="item.done" class="size-3.5" aria-hidden="true" /></span>
+              {{ item.label }}<span class="sr-only">{{ item.done ? ': preenchido' : ': em falta' }}</span>
+            </li>
+          </ul>
+        </section>
+
+        <section class="pl-panel" aria-labelledby="nc-facts">
+          <div class="pl-panel-head">
+            <h2 id="nc-facts" class="font-semibold">Identificação</h2>
+            <button v-if="can.edit && isOpen(nonConformity) && !nonConformity.deleted_at" type="button" class="ds-link text-sm" @click="triaging = true">{{ owner ? 'Alterar atribuição' : 'Atribuir' }}</button>
+          </div>
+          <dl class="pl-facts">
+            <div v-for="fact in facts" :key="fact.label" class="pl-fact"><dt>{{ fact.label }}</dt><dd :class="{ 'text-[var(--pl-bad)]': fact.bad }">{{ fact.value }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="pl-panel" aria-labelledby="nc-evidence">
+          <div class="pl-panel-head"><h2 id="nc-evidence" class="font-semibold">Evidências</h2><span class="pl-num text-sm text-[var(--pl-muted)]">{{ attachments.length }}</span></div>
+          <ul v-if="attachments.length" class="divide-y divide-[var(--pl-line)]">
+            <li v-for="file in attachments" :key="file.id">
+              <a :href="file.url" target="_blank" rel="noopener noreferrer" class="flex min-h-12 items-center gap-3 px-4 py-2 text-sm hover:bg-[var(--pl-layer)]">
+                <Paperclip class="size-4 shrink-0 text-[var(--pl-muted)]" aria-hidden="true" />
+                <span class="min-w-0 flex-1 break-words">{{ file.file_name || file.name }}<span class="sr-only"> (abre noutra janela)</span></span>
+                <span class="pl-num shrink-0 text-xs text-[var(--pl-muted)]">{{ file.human_readable_size }}</span>
+              </a>
+            </li>
+          </ul>
+          <p v-else class="p-4 text-sm text-[var(--pl-muted)]">Sem ficheiros anexados.</p>
+        </section>
+
+        <section v-if="related.length || can.create" class="pl-panel" aria-labelledby="nc-related">
+          <div class="pl-panel-head">
+            <h2 id="nc-related" class="font-semibold">Repetições</h2>
+            <Link v-if="can.create && !nonConformity.deleted_at" :href="route('vap_non_conformities.create', { repeats: nonConformity.id })" class="ds-link inline-flex items-center gap-1.5 text-sm"><CopyPlus class="size-4" aria-hidden="true" /> Voltou a acontecer</Link>
+          </div>
+          <ul v-if="related.length" class="divide-y divide-[var(--pl-line)]">
+            <li v-for="item in related" :key="item.id" class="grid gap-1 px-4 py-3 text-sm">
+              <Link :href="route('vap_non_conformities.show', item.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ item.title }}</Link>
+              <span class="text-xs text-[var(--pl-muted)]">{{ item.nc_number }} · {{ stages[stageOf(item)].label }} · {{ timeFromNow(item.reported_at) }}</span>
+              <span class="text-xs text-[var(--pl-muted)]">Mesmo: {{ item.shared.map(key => recurrenceLabels[key].toLowerCase()).join(', ') }}</span>
+            </li>
+          </ul>
+          <p v-else class="p-4 text-sm text-[var(--pl-muted)]">Nos últimos 12 meses, nenhum outro registo partilha o equipamento, lote, método ou área deste.</p>
+        </section>
+      </aside>
+    </div>
+
+    <NextStepBar v-if="next && (next.triage || next.edit || next.action)">
+      {{ next.text }}
+      <template #actions>
+        <button v-if="next.triage" type="button" class="ds-button ds-button-primary" @click="triaging = true">Atribuir</button>
+        <template v-else>
+          <button v-if="next.action" type="button" class="ds-button" :class="next.edit ? 'ds-button-secondary' : 'ds-button-primary'" @click="lifecycle.choose(next.action)">{{ lifecycle?.labels[next.action] }}</button>
+          <Link v-if="next.edit" :href="route('vap_non_conformities.edit', nonConformity.id)" class="ds-button ds-button-primary">Completar dossier</Link>
+        </template>
+      </template>
+    </NextStepBar>
+
+    <NonConformityTriage v-if="triaging" :record="nonConformity" :team="team" @closed="triaging = false" />
+    <ConfirmDialog
+      v-if="showDeleteModal"
+      title="Arquivar não conformidade?"
+      :description="`${nonConformity.nc_number} · ${nonConformity.title}. O histórico e os anexos ficam preservados no arquivo.`"
+      confirm="Arquivar"
+      cancel="Cancelar"
+      variant="warning"
+      :keep-open-on-confirm="true"
+      :disabled="archive.processing.value"
+      @confirmed="deleteNc"
+      @canceled="closeDeleteModal"
+    >
+      <p v-if="archive.failed.value" role="alert" class="ds-field-error">{{ archive.message.value }}</p>
+    </ConfirmDialog>
+  </div>
+</template>

@@ -1,147 +1,129 @@
 <script setup>
+import { computed, ref, watch } from 'vue'
+import { Head, Link, router, useForm } from '@inertiajs/vue3'
+import { ClipboardPen, Plus, Search, X } from '@lucide/vue'
 import ControlChartForm from '@/Components/control-charts/ControlChartForm.vue'
+import ControlPlot from '@/Components/control-charts/ControlPlot.vue'
+import RunSheet from '@/Components/control-charts/RunSheet.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
+import StateCells from '@/Components/plano/StateCells.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import SlideOver from '@/Components/slide-over.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
-import { Head, Link, router, useForm } from '@inertiajs/vue3'
-import { ChevronRight as ChevronRightIcon, Plus as PlusIcon, Search as MagnifyingGlassIcon } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
+import { attention, byUrgency, distance, figure, states } from '@/Support/controlCharts.mjs'
+import { counted, formatDate, laboratoryDate } from '@/Utils/presentation.mjs'
 
+/**
+ * The wall of control charts: every method's recent control at a glance, what needs
+ * somebody first. The figures of a run are written for all its charts in one sheet.
+ */
 defineOptions({ layout: Layout })
 
 const props = defineProps({
   charts: { type: Array, default: () => [] },
   filters: { type: Object, default: () => ({}) },
-  totals: { type: Object, default: () => ({}) },
   types: { type: Array, default: () => [] },
+  rules: { type: Object, default: () => ({}) },
   permissions: { type: Object, default: () => ({}) },
 })
 
+const today = laboratoryDate(new Date())
 const search = ref(props.filters.search ?? '')
 const status = ref(props.filters.status ?? 'active')
+const need = ref('')
 const creating = ref(false)
+const recording = ref(false)
 
-const form = useForm({
-  name: '',
-  chart_type: 'mean',
-  parameter_id: null,
-  control_product_id: null,
-  method: '',
-  matrix: '',
-  control_material: '',
-  material_lot: '',
-  unit: '',
-  centre_line: '',
-  standard_deviation: '',
-  limits_basis: '',
-  notes: '',
-})
-
+const count = key => props.charts.filter(chart => attention(chart, today) === key).length
 const cells = computed(() => [
-  { label: 'Cartas activas', value: props.totals.active ?? 0 },
-  { label: 'Fora de controlo', value: props.totals.out_of_control ?? 0, bad: (props.totals.out_of_control ?? 0) > 0 },
-  { label: 'Sem acção registada', value: props.totals.open_actions ?? 0, bad: (props.totals.open_actions ?? 0) > 0 },
-  { label: 'Sem limites', value: props.totals.without_limits ?? 0 },
+  { key: 'action', label: 'Fora de controlo, sem acção', value: count('action'), tone: count('action') ? 'bad' : null },
+  { key: 'late', label: 'Controlo em atraso', value: count('late'), tone: count('late') ? 'wait' : null },
+  { key: 'warning', label: 'Último ponto em aviso', value: count('warning') },
+  { key: 'unset', label: 'Sem limites', value: count('unset') },
+  { key: 'steady', label: 'Sem nada a fazer', value: count('steady') },
 ])
+const wall = computed(() => props.charts.filter(chart => !need.value || attention(chart, today) === need.value).sort(byUrgency(today)))
+const asks = {
+  action: chart => counted(chart.open_actions, 'ponto sem acção registada', 'pontos sem acção registada'),
+  late: chart => `Controlo esperado até ${formatDate(chart.control_due_at)}`,
+  unset: chart => `Limites por definir, ${chart.point_count ? counted(chart.point_count, 'ponto', 'pontos') : 'sem pontos'}`,
+}
 
-const stateTone = (state) => ({ in_control: 'ok', warning: 'wait', out_of_control: 'bad' }[state] ?? 'neutral')
-
-let searchTimer = null
+let timer = null
 watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(reload, 300)
+  clearTimeout(timer)
+  timer = setTimeout(reload, 300)
 })
-
 function setStatus(value) {
   status.value = value
+  need.value = ''
   reload()
 }
-
 function reload() {
-  router.get(route('control-charts.index'), { search: search.value || undefined, status: status.value }, { preserveState: true, preserveScroll: true, replace: true })
+  router.get(route('control-charts.index'), { search: search.value || undefined, status: status.value === 'active' ? undefined : status.value }, { preserveState: true, preserveScroll: true, replace: true })
 }
 
-function submit() {
-  form.post(route('control-charts.store'), {
-    onSuccess: () => {
-      creating.value = false
-      form.reset()
-    },
-  })
-}
+const form = useForm({
+  name: '', chart_type: 'mean', parameter_id: null, control_product_id: null, method: '', matrix: '', control_material: '', material_lot: '', unit: '',
+  centre_line: '', standard_deviation: '', limits_basis: '', reference_value: '', reference_uncertainty: '', control_interval_days: '', notes: '',
+})
+const submit = () => form.post(route('control-charts.store'), { onSuccess: () => { creating.value = false; form.reset() } })
 </script>
 
 <template>
-  <Head title="Cartas de controlo" />
-
   <div class="pl-page space-y-6">
-    <PageHeader title="Cartas de controlo" lede="Controlo interno da qualidade dos ensaios: registe os valores de controlo de cada corrida e actue quando um ponto sai de controlo.">
+    <Head title="Cartas de controlo" />
+    <PageHeader :trail="[{ title: 'Cartas de controlo' }]" title="Cartas de controlo" lede="Um valor de controlo em cada corrida diz se os resultados dessa corrida podem sair.">
       <template #actions>
-        <button v-if="permissions.add" type="button" class="ds-button ds-button-primary" @click="creating = true">
-          <PlusIcon class="h-4 w-4" aria-hidden="true" />
-          Nova carta
-        </button>
+        <button v-if="permissions.add" type="button" class="ds-button ds-button-secondary" @click="creating = true"><Plus aria-hidden="true" /> Nova carta</button>
+        <button v-if="permissions.edit && status === 'active' && charts.length" type="button" class="ds-button ds-button-primary" @click="recording = true"><ClipboardPen aria-hidden="true" /> Registar corrida</button>
       </template>
     </PageHeader>
 
-    <dl class="pl-cells">
-      <div v-for="cell in cells" :key="cell.label" class="pl-cell" :class="{ 'pl-cell-bad': cell.bad }">
-        <dt class="pl-k pl-muted">{{ cell.label }}</dt>
-        <dd class="pl-cell-value">{{ cell.value }}</dd>
+    <StateCells v-if="status === 'active'" :model-value="need" :items="cells" label="Filtrar cartas pelo que precisam" @update:model-value="need = need === $event ? '' : $event" />
+
+    <form class="pl-filter" role="search" @submit.prevent="reload">
+      <label for="chart-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
+      <BaseInput id="chart-search" v-model="search" type="search" data-bare class="pl-filter-input" placeholder="carta, método ou material de controlo" />
+      <div class="pl-segmented" aria-label="Estado das cartas">
+        <button type="button" :aria-pressed="status === 'active'" @click="setStatus('active')">Activas</button>
+        <button type="button" :aria-pressed="status === 'archived'" @click="setStatus('archived')">Arquivadas</button>
       </div>
-    </dl>
+      <button v-if="need" type="button" class="ds-chip" @click="need = ''">{{ cells.find(cell => cell.key === need)?.label }} <X class="h-3.5 w-3.5" aria-hidden="true" /></button>
+    </form>
 
-    <section class="pl-panel">
-      <header class="pl-panel-head flex-wrap gap-3">
-        <div class="relative min-w-[16rem] flex-1">
-          <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--pl-faint)]" aria-hidden="true" />
-          <BaseInput v-model="search" type="search" class="ds-field pl-10" placeholder="Pesquisar por carta, método ou material" aria-label="Pesquisar cartas" />
-        </div>
-        <div class="pl-segmented" role="radiogroup" aria-label="Estado das cartas">
-          <button type="button" role="radio" :aria-checked="status === 'active'" @click="setStatus('active')">Activas</button>
-          <button type="button" role="radio" :aria-checked="status === 'archived'" @click="setStatus('archived')">Arquivadas</button>
-        </div>
-      </header>
+    <ul v-if="wall.length" class="cc-wall">
+      <li v-for="chart in wall" :key="chart.id" :data-need="status === 'active' ? attention(chart, today) : undefined">
+        <Link :href="route('control-charts.show', chart.id)">
+          <span class="head">
+            <span class="min-w-0">
+              <strong>{{ chart.name }}</strong>
+              <small>{{ [chart.parameter, chart.method, chart.control_material].filter(Boolean).join(' · ') || chart.type_label }}</small>
+            </span>
+            <StatusChip v-if="chart.state && chart.has_limits" :tone="states[chart.state].tone">{{ chart.state_label }}</StatusChip>
+          </span>
+          <ControlPlot compact :points="chart.points" :limits="chart.limits" :is-range="chart.is_range" :label="`${chart.name}: ${chart.state_label ?? 'sem pontos'}, ${counted(chart.point_count, 'ponto', 'pontos')}`" />
+          <span class="last">
+            <b>{{ chart.latest_value === null ? '—' : figure(chart.latest_value) }}<small v-if="chart.unit && chart.latest_value !== null">{{ chart.unit }}</small></b>
+            <span class="pl-num">{{ distance(chart.latest_value, chart.limits, chart.is_range) }}</span>
+            <span class="when">{{ chart.last_measured_at ?? 'Sem pontos' }}</span>
+          </span>
+          <span v-if="status === 'active' && asks[attention(chart, today)]" class="ask">{{ asks[attention(chart, today)](chart) }}</span>
+        </Link>
+      </li>
+    </ul>
 
-      <ul v-if="charts.length" class="divide-y divide-[var(--pl-line)]">
-        <li v-for="chart in charts" :key="chart.id">
-          <Link :href="route('control-charts.show', chart.id)" class="grid gap-3 px-5 py-4 hover:bg-[var(--pl-layer)] md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_8rem_10rem_auto] md:items-center">
-            <div class="min-w-0">
-              <p class="truncate text-sm font-bold text-[var(--pl-fg)]">{{ chart.name }}</p>
-              <p class="mt-1 truncate text-xs text-[var(--pl-muted)]">{{ [chart.parameter, chart.method].filter(Boolean).join(' · ') || chart.type_label }}</p>
-            </div>
-            <div class="min-w-0 text-xs text-[var(--pl-muted)]">
-              <p class="pl-k">{{ chart.type_label }}</p>
-              <p class="mt-1 truncate">{{ chart.control_material || '—' }}</p>
-            </div>
-            <div class="text-xs text-[var(--pl-muted)]">
-              <p class="pl-num text-sm text-[var(--pl-fg)]">{{ chart.point_count }} pontos</p>
-              <p class="mt-1">{{ chart.last_measured_at || 'Sem pontos' }}</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <StatusChip v-if="!chart.has_limits" tone="neutral">Sem limites</StatusChip>
-              <StatusChip v-else-if="chart.state" :tone="stateTone(chart.state)">{{ chart.state_label }}</StatusChip>
-              <StatusChip v-if="chart.open_actions" tone="bad">{{ chart.open_actions }} sem acção</StatusChip>
-            </div>
-            <ChevronRightIcon class="hidden h-4 w-4 text-[var(--pl-faint)] md:block" aria-hidden="true" />
-          </Link>
-        </li>
-      </ul>
+    <div v-else class="ds-empty-state grid justify-items-start gap-2 p-6">
+      <strong>{{ need || search ? 'Nenhuma carta neste filtro' : status === 'archived' ? 'Sem cartas arquivadas' : 'Ainda não há cartas de controlo' }}</strong>
+      <p v-if="!need && !search && status === 'active'" class="max-w-xl text-sm text-[var(--pl-muted)]">Crie uma carta por ensaio e material de controlo. Com 10 pontos registados já pode calcular os limites a partir dos próprios dados; 20 dão limites em que se pode confiar.</p>
+      <button v-if="!need && !search && status === 'active' && permissions.add" type="button" class="ds-button ds-button-primary mt-2" @click="creating = true">Criar a primeira carta</button>
+    </div>
 
-      <div v-else class="px-5 py-12 text-center">
-        <p class="text-sm font-bold text-[var(--pl-fg)]">{{ status === 'archived' ? 'Sem cartas arquivadas.' : 'Ainda não há cartas de controlo.' }}</p>
-        <p v-if="status !== 'archived'" class="mx-auto mt-2 max-w-md text-sm text-[var(--pl-muted)]">
-          Crie uma carta por ensaio e material de controlo. Com 20 pontos registados pode calcular os limites a partir dos próprios dados.
-        </p>
-      </div>
-    </section>
+    <RunSheet v-if="recording" :charts="charts" :rules="rules" @close="recording = false" />
 
-    <SlideOver v-if="creating" title="Nova carta de controlo" description="O tipo de carta não muda depois de criada." :disabled="form.processing" @close="creating = false">
+    <SlideOver v-if="creating" title="Nova carta de controlo" description="O tipo de carta não muda depois de criada." :disabled="form.processing" @closed="creating = false">
       <template #content>
-        <form id="control-chart-create" class="px-6 py-5" @submit.prevent="submit">
-          <ControlChartForm :form="form" :types="types" creating />
-        </form>
+        <form id="control-chart-create" class="px-6 py-5" @submit.prevent="submit"><ControlChartForm :form="form" :types="types" creating /></form>
       </template>
       <template #action_buttons>
         <div class="flex justify-end gap-2">
@@ -152,3 +134,23 @@ function submit() {
     </SlideOver>
   </div>
 </template>
+
+<style scoped>
+.cc-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1px; padding: 1px; }
+.cc-wall > li { min-width: 0; outline: 1px solid var(--pl-line); }
+.cc-wall a { display: grid; grid-template-rows: auto auto auto 1fr; gap: 14px; height: 100%; padding: 16px; transition: background-color 120ms var(--pl-ease); }
+.cc-wall a:hover { background: var(--pl-layer); }
+.cc-wall a:focus-visible { outline-offset: -3px; }
+[data-need="action"] { box-shadow: inset 0 3px var(--pl-bad); }
+[data-need="late"] { box-shadow: inset 0 3px var(--pl-warn); }
+.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-height: 42px; }
+.head strong { display: block; font-size: var(--type-lead); font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; overflow-wrap: anywhere; }
+.head small { display: block; color: var(--pl-muted); font-size: var(--type-caption); overflow-wrap: anywhere; }
+.last { display: flex; align-items: baseline; gap: 12px; color: var(--pl-muted); font-size: var(--type-caption); }
+.last b { color: var(--pl-fg); font: 700 var(--type-section)/1 var(--pl-sans); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.last b small { margin-left: 4px; font: 500 var(--type-caption)/1 var(--pl-sans); letter-spacing: 0; color: var(--pl-muted); }
+.when { margin-left: auto; font-family: var(--pl-mono); }
+.ask { align-self: end; border-top: 1px solid var(--pl-line); padding-top: 10px; font-size: var(--type-caption); font-weight: 600; }
+[data-need="action"] .ask { color: var(--pl-bad); }
+[data-need="late"] .ask { color: var(--pl-warn); }
+</style>

@@ -14,7 +14,7 @@ class CheckProficiencyTestDeadlines implements ShouldQueue
     public function handle(ProficiencyTestNotifier $notifier): void
     {
         $rounds = ProficiencyTest::query()
-            ->whereNot('status', 'closed')
+            ->whereIn('status', ['planned', 'in_progress'])
             ->whereRaw(ProficiencyTest::DEADLINE_SQL.' < ?', [today()->addDays(ProficiencyTest::REMINDER_DAYS + 1)])
             ->lazyById(100);
 

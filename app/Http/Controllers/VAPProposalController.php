@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\CreateProposal;
 use App\Actions\DownloadStaffProposalPdf;
+use App\Actions\RemindProposalCustomer;
 use App\Actions\ReviseProposal;
 use App\Actions\SendProposal;
 use App\Actions\SetProposalArchived;
@@ -25,17 +26,19 @@ use App\Services\ProposalPdfDocument;
 use App\Settings\GeneralSettings;
 use App\Support\LaboratoryDossierService;
 use App\Support\ProposalAuthoringPayload;
+use App\Support\ProposalPipeline;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
 class VAPProposalController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, ProposalPipeline $pipeline): InertiaResponse
     {
         $status = $request->string('status')->value() ?: 'all';
         $search = $request->string('search')->value();
@@ -61,10 +64,8 @@ class VAPProposalController extends Controller
         }
 
         $today = today()->toDateString();
-        $groups = [
-            'READY' => ['PENDING', 'REVISED'],
-            'WAITING' => ['SENT', 'VIEWED'],
-        ];
+        $groups = ['READY' => ProposalPipeline::READY, 'WAITING' => ProposalPipeline::WAITING];
+        $matching = clone $query;
         $counts = (clone $query)->selectRaw(
             "case when expiry_date < ? and status not in ('ACCEPTED', 'REJECTED') then 'EXPIRED' else status end as queue_status,
              count(*) as records, sum(total) as amount", [$today]
@@ -79,18 +80,23 @@ class VAPProposalController extends Controller
             'rejected' => $counts['REJECTED']->records ?? 0,
             'expired' => $counts['EXPIRED']->records ?? 0,
             'total_value' => $counts['ACCEPTED']->amount ?? 0,
+            'open_value' => $counts->only([...ProposalPipeline::READY, ...ProposalPipeline::WAITING])->sum('amount'),
+            'follow_up' => $pipeline->followUp(clone $matching)->count(),
         ];
 
         if (isset($groups[$status])) {
-            $query->whereIn('status', $groups[$status])
-                ->where(fn ($dates) => $dates->whereNull('expiry_date')->orWhere('expiry_date', '>=', $today));
+            $pipeline->valid($query)->whereIn('status', $groups[$status]);
+        } elseif ($status === 'FOLLOW_UP') {
+            $pipeline->followUp($query);
+        } elseif (in_array($status, ['SENT', 'VIEWED', 'LOST'], true)) {
+            $pipeline->inStage($query, strtolower($status));
         } elseif ($status === 'EXPIRED') {
             $query->expired();
         } elseif ($status !== 'all') {
             $query->where('status', $status);
         }
 
-        $proposals = $query->with([
+        $proposals = $pipeline->withStage($query)->with([
             'customer:id,name,code', 'department:id,name', 'user:id,name', 'template:id,name,category',
         ])->withCount('items')->withSum('items', 'tax_amount')->withSum('items', 'discount_amount')
             ->latest()->orderByDesc('id')->paginate(20)->withQueryString()
@@ -105,6 +111,8 @@ class VAPProposalController extends Controller
                 'period' => $period,
             ],
             'stats' => $stats,
+            'board' => $pipeline->lanes(clone $matching, $request),
+            'performance' => $pipeline->performance(clone $matching),
             'selectedTemplate' => $templateId
                 ? VAPProposalTemplate::query()->select(['id', 'name', 'category'])->find($templateId)
                 : null,
@@ -114,14 +122,41 @@ class VAPProposalController extends Controller
     public function create(Request $request): InertiaResponse
     {
         $options = $this->editorOptions($request);
-        $templateId = $request->integer('template_id');
+        $source = $request->user()->can('view_proposals') ? $this->sourceProposal($request) : null;
+        $templateId = $request->integer('template_id') ?: $source['template_id'] ?? null;
 
         return Inertia::render('VAPProposals/Create', [
             ...$options,
+            'source' => $source,
             'selectedTemplateId' => $options['templates']->containsStrict('id', $templateId) ? $templateId : null,
             'customers' => Customer::active()->orderBy('name')->get(['id', 'name', 'code']),
             'departments' => Department::active()->orderBy('name')->get(['id', 'name']),
         ]);
+    }
+
+    /**
+     * An earlier proposal whose customer and services start a new one. The laboratory scope
+     * on the model keeps proposals of other laboratories out of reach.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function sourceProposal(Request $request): ?array
+    {
+        $proposal = $request->integer('from')
+            ? VAPProposal::query()->with(['customer', 'warehouse', 'department', 'items.standard', 'items.unit'])->find($request->integer('from'))
+            : null;
+        if (! $proposal) {
+            return null;
+        }
+
+        return [
+            ...collect(VAPProposalResource::make($proposal)->resolve($request))->only([
+                'id', 'proposal_number', 'template_id', 'service_location', 'tolerance_days', 'use_matrix_price',
+                'withhold_tax', 'customer', 'warehouse', 'department', 'items',
+            ])->all(),
+            // A rejection is written into the notes of the proposal it ended; it says nothing about the next one.
+            'obs' => trim(Str::before((string) $proposal->obs, 'Motivo da rejeição: ')),
+        ];
     }
 
     public function store(ProposalAuthoringRequest $request, CreateProposal $create): RedirectResponse
@@ -140,25 +175,27 @@ class VAPProposalController extends Controller
         LaboratoryDossierService $laboratoryDossierService
     ) {
         $proposal->load(ProposalPdfDocument::RELATIONS);
-        $canSend = $request->user()->can('edit_proposals') && in_array($proposal->status, ['PENDING', 'REVISED'], true);
+        $canSend = $request->user()->can('edit_proposals') && in_array($proposal->status, ['PENDING', 'REVISED'], true) && ! $proposal->isExpired();
         $revision = $canSend ? $document->fingerprint($proposal) : null;
         $proposal->template?->load('user:id,name');
 
-        // Get revision history
-        $revisions = $proposal->activitiesAsSubject()
-            ->where(fn ($query) => $query->whereIn('event', ['updated', 'revised'])->orWhere('description', 'revised'))
-            ->with('causer')
-            ->latest()
-            ->get()->map(fn ($revision): array => ProposalRevisionResource::make($revision)->resolve($request));
+        $history = $proposal->activitiesAsSubject()
+            ->where(fn ($query) => $query->whereIn('description', ProposalPipeline::movements())->orWhere('event', 'revised'))
+            ->with('causer')->latest()->orderByDesc('id')->get();
+        $waiting = in_array($proposal->status, ProposalPipeline::WAITING, true) && ! $proposal->isExpired();
+        $contactedAt = $history->whereIn('description', ['sent', 'reminded'])->max('created_at');
 
         return Inertia::render('VAPProposals/Show', [
             'proposal' => VAPProposalResource::make($proposal)->resolve($request),
-            'revisions' => $revisions,
+            'history' => $history->map(fn ($movement): array => ProposalRevisionResource::make($movement)->resolve($request)),
             'parsedTemplateContent' => $proposal->template?->content
                 ? VAPProposalTemplate::parseContent($proposal->template->content, $proposal, $settings)
                 : null,
             'canSend' => $canSend,
             'revision' => $revision,
+            'canDuplicate' => $request->user()->can('add_proposals'),
+            'canRemind' => $waiting && $proposal->warehouse_id && $request->user()->can('edit_proposals'),
+            'contactedToday' => (bool) $contactedAt?->isToday(),
             'canRevise' => $request->user()->can('edit_proposals') && in_array($proposal->status, ['PENDING', 'SENT', 'VIEWED', 'REJECTED'], true),
             'laboratoryDossier' => $proposal->status === 'ACCEPTED'
                 ? $laboratoryDossierService->summarize($proposal, auth()->user())
@@ -217,6 +254,13 @@ class VAPProposalController extends Controller
         $send->execute((int) $request->attributes->get('proposal_laboratory_id'), $request->user()->id, $proposal, $data['revision'] ?? null);
 
         return back()->with('success', 'Proposta marcada como enviada e pronta para acompanhamento.');
+    }
+
+    public function remind(Request $request, VAPProposal $proposal, RemindProposalCustomer $remind): RedirectResponse
+    {
+        $remind->execute((int) $request->attributes->get('proposal_laboratory_id'), $request->user()->id, $proposal);
+
+        return back()->with('success', 'Lembrete enviado ao cliente.');
     }
 
     public function generatePdf(Request $request, VAPProposal $proposal, DownloadStaffProposalPdf $download): Response

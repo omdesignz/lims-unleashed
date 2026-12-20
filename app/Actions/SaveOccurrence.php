@@ -21,6 +21,7 @@ class SaveOccurrence
                 ? Occurrence::query()->where('lab_id', $labId)->lockForUpdate()->findOrFail($occurrenceId)
                 : new Occurrence;
 
+            $from = $occurrence->exists ? $occurrence->stage() : null;
             $validated = Validator::make(OccurrenceValidation::normalize($data), OccurrenceValidation::rules($labId))->validate();
             $occurrence->fill($validated);
 
@@ -30,7 +31,8 @@ class SaveOccurrence
             }
 
             abort_unless($occurrence->save(), 409);
-            activity()->causedBy($operator)->performedOn($occurrence)->withProperties(['lab_id' => $labId])
+            activity()->causedBy($operator)->performedOn($occurrence)
+                ->withProperties(['lab_id' => $labId, 'from' => $from, 'stage' => $occurrence->stage()])
                 ->log($occurrenceId ? 'actualizou a ocorrência' : 'registou a ocorrência');
 
             return $occurrence;

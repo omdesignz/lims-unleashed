@@ -124,9 +124,16 @@ export function formatAxisValue(value, format = 'count') {
         return ''
     }
 
+    // A measured quantity says how many decimals its ticks need.
+    if (typeof format === 'function') {
+        return format(value)
+    }
+
     const number = Number(value)
     const compact = Math.abs(number) >= 10000
         ? numberFormat({ notation: 'compact', maximumFractionDigits: 1 }).format(number)
+        : format !== 'count' && number !== 0 && Math.abs(number) < 0.1
+        ? numberFormat({ maximumSignificantDigits: 3 }).format(number)
         : numberFormat({ maximumFractionDigits: format === 'count' ? 0 : 1 }).format(number)
 
     return { percent: `${compact} %`, hours: `${compact} h`, days: `${compact} d` }[format] ?? compact
@@ -176,6 +183,12 @@ export function tooltipMarkup({ title, rows }) {
     return `<div class="pl-chart-tip">${title ? `<p class="pl-chart-tip-title">${escapeHtml(title)}</p>` : ''}${body}</div>`
 }
 
+/** The round number (1, 2, 2,5 or 5 times a power of ten) closest above a step, so axis ticks read cleanly. */
+export function roundStep(step, factors = [1, 2, 2.5, 5, 10]) {
+    const power = 10 ** Math.floor(Math.log10(step))
+    return factors.find((factor) => factor * power >= step * 0.999) * power
+}
+
 /**
  * ApexCharts options for one Plano chart.
  *
@@ -206,6 +219,8 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
     const thickness = Math.min(70, Math.max(8, Math.round(((24 * groupSize) / (plotLength / bandCount)) * 100)))
 
     const value = (number) => formatChartValue(number, format, unit)
+    // Money written in full does not fit at a bar end or inside the ring: both use the short form (265,7 mil).
+    const shortValue = (number) => (format === 'currency' ? formatAxisValue(number, format) : value(number))
 
     // Whole-number measures never get fractional ticks: small maxima get one tick per unit.
     const peak = stacked
@@ -214,6 +229,19 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
     const wholeTicks = format === 'count' ? Math.max(1, Math.min(4, Math.ceil(peak))) : 4
     const hasNegative = series.some((item) => (item.data ?? []).some((entry) => Number(entry) < 0))
     const showBarLabels = horizontal && !multiSeries && categories.length <= 12
+    const barLabelWidth = showBarLabels ? Math.max(0, ...(series[0]?.data ?? []).map((entry) => shortValue(entry).length)) * 7.4 + 16 : 0
+
+    // A bar that reached the end of the axis would leave no room for its value: the axis runs past the longest one.
+    const barStep = showBarLabels && !hasNegative && peak > 0
+        ? (format === 'count' ? Math.max(1, roundStep(peak / 4, [1, 2, 5, 10])) : roundStep(peak / 4))
+        : null
+    const barAxis = barStep ? { min: 0, max: Number((barStep * Math.ceil((peak * 1.2) / barStep)).toPrecision(12)), tickAmount: Math.ceil((peak * 1.2) / barStep) } : {}
+
+    // As many category labels as fit side by side: a long timestamp gets fewer ticks than a month.
+    const labelWidth = Math.max(1, ...categories.map((label) => String(label).length)) * 7.4 + 16
+    const labelsThatFit = Math.max(2, Math.floor((width - 72) / labelWidth))
+    // A line starts and ends on the plot edges: half of its first and last label needs room there.
+    const overhang = isBar ? 0 : Math.round(labelWidth / 2)
 
     const options = {
         chart: {
@@ -237,7 +265,7 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
             strokeDashArray: 0,
             xaxis: { lines: { show: horizontal } },
             yaxis: { lines: { show: !horizontal } },
-            padding: { top: 0, right: showBarLabels ? 48 : 12, bottom: 0, left: 4 },
+            padding: { top: 0, right: showBarLabels ? Math.max(48, barLabelWidth) : Math.max(12, overhang - 8), bottom: 0, left: Math.max(4, overhang - 40) },
         },
         stroke: isShare
             ? { show: true, width: 2, colors: [tokens.bg] }
@@ -261,15 +289,15 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
                     labels: {
                         show: true,
                         name: { show: true, fontFamily: chartFontFamily, fontSize: '12px', color: tokens.muted, offsetY: 18 },
-                        value: { show: true, fontFamily: chartSansFamily, fontSize: '24px', fontWeight: 700, color: tokens.fg, offsetY: -12, formatter: (raw) => value(raw) },
-                        total: { show: true, showAlways: true, label: 'TOTAL', fontFamily: chartFontFamily, fontSize: '12px', color: tokens.muted, formatter: (context) => value(context.globals.seriesTotals.reduce((sum, item) => sum + item, 0)) },
+                        value: { show: true, fontFamily: chartSansFamily, fontSize: '24px', fontWeight: 700, color: tokens.fg, offsetY: -12, formatter: (raw) => shortValue(raw) },
+                        total: { show: true, showAlways: true, label: 'TOTAL', fontFamily: chartFontFamily, fontSize: '12px', color: tokens.muted, formatter: (context) => shortValue(context.globals.seriesTotals.reduce((sum, item) => sum + item, 0)) },
                     },
                 },
             },
         },
         dataLabels: showBarLabels ? {
             enabled: true,
-            formatter: (raw) => value(raw),
+            formatter: (raw) => shortValue(raw),
             offsetX: 28,
             textAnchor: 'start',
             style: { fontFamily: chartFontFamily, fontSize: '12px', fontWeight: 500, colors: [tokens.muted] },
@@ -283,14 +311,16 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
             axisTicks: { show: false },
             crosshairs: { show: !isBar, stroke: { color: tokens.lineStrong, width: 1, dashArray: 0 } },
             tooltip: { enabled: false },
-            tickAmount: horizontal ? (format === 'count' && !hasNegative ? wholeTicks : undefined) : categories.length > 12 ? 8 : undefined,
+            tickAmount: horizontal ? (format === 'count' && !hasNegative ? wholeTicks : undefined) : categories.length > 12 ? Math.max(1, Math.min(8, labelsThatFit - 1)) : undefined,
             decimalsInFloat: horizontal && format === 'count' ? 0 : undefined,
+            ...barAxis,
             labels: {
                 rotate: 0,
                 hideOverlappingLabels: true,
                 trim: false,
                 style: { colors: tokens.muted, fontSize: '12px', fontFamily: chartFontFamily },
-                formatter: horizontal ? (raw) => formatAxisValue(raw, format) : undefined,
+                // A share never passes 100 %: the extra room at the end of the axis stays unnamed.
+                formatter: horizontal ? (raw) => (format === 'percent' && peak <= 100 && raw > 100 ? '' : formatAxisValue(raw, format)) : undefined,
             },
         },
         yaxis: isShare ? undefined : {
@@ -367,8 +397,12 @@ export function planoChartOptions({ kind, stacked = false, categories = [], seri
             const low = Math.min(...plotted)
             const high = Math.max(...plotted)
             const pad = (high - low) * 0.08 || Math.abs(high) * 0.1 || 1
-            options.yaxis.min = options.yaxis.min === 0 && low >= 0 ? 0 : low - pad
-            options.yaxis.max = high + pad
+            // Counts and amounts that never fall below zero do not get an axis that does.
+            const floor = low >= 0 ? (options.yaxis.min === 0 ? 0 : Math.max(0, low - pad)) : low - pad
+            const step = roundStep((high + pad - floor) / 5)
+            const tick = (number) => Number((number * step).toPrecision(12))
+            const [first, last] = [Math.floor(floor / step), Math.ceil((high + pad) / step)]
+            Object.assign(options.yaxis, { min: tick(first), max: tick(last), tickAmount: last - first, forceNiceScale: false })
         }
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Inventory;
 use App\Services\InventoryCatalogueAccess;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -26,6 +27,18 @@ class InventoryCatalogueItemResource extends JsonResource
                     'name' => $this->category->name, 'inventory_type' => $type?->value]),
                 'type' => $this->whenLoaded('type', fn (): array => ['id' => $this->type->id, 'name' => $this->type->name]),
                 'status' => $this->whenLoaded('status', fn (): array => ['id' => $this->status->id, 'name' => $this->status->name]),
+                'unit' => $this->whenLoaded('unit', fn (): ?string => $this->unit?->code),
+                'reagent_expiry_date' => $this->is_reagent ? $this->reagent_expiry_date?->toDateString() : null,
+                'next_calibration_date' => $this->next_calibration_date?->toDateString(),
+                'positions' => $this->whenLoaded('inventory', fn () => $this->inventory->map(fn (Inventory $stock): array => [
+                    'id' => $stock->id,
+                    'warehouse_id' => $stock->warehouse_id,
+                    'warehouse' => ['id' => $stock->warehouse_id, 'name' => $stock->warehouse?->name],
+                    'qty_available' => $stock->qty_available,
+                    'min_stock_level' => $stock->min_stock_level,
+                    'reorder_point' => $stock->reorder_point,
+                    'next_expiry' => $stock->relationLoaded('batches') ? $stock->batches->min('expiry_date')?->toDateString() : null,
+                ])->values()),
                 'is_archived' => $this->resource->trashed(),
                 'can_edit' => $canMutate && ! $this->resource->trashed() && $type !== null && (bool) $request->user()?->can($access->permission('edit', $type)),
                 'can_delete' => $canMutate && ! $this->resource->trashed() && $type !== null && (bool) $request->user()?->can($access->permission('delete', $type)),

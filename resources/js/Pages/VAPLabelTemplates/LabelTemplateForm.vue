@@ -309,7 +309,6 @@ function submit() {
               <label class="flex items-center gap-3 text-sm font-bold text-[var(--ds-text)]"><CheckboxInput v-model="form.template_data.has_barcode" type="checkbox" class="ds-checkbox" /> Código de barras</label>
               <div v-if="form.template_data.has_barcode" class="grid gap-3 sm:grid-cols-2">
                 <BaseInput v-model="form.template_data.barcode_content" label="Conteúdo" />
-                <BaseSelect v-model="form.template_data.barcode_type" label="Simbologia"><option value="CODE128">CODE128</option><option value="EAN13">EAN-13</option><option value="CODE39">CODE39</option></BaseSelect>
                 <BaseInput v-model="form.template_data.barcode_width" type="number" min="1" max="80" label="Largura (mm)" />
                 <BaseInput v-model="form.template_data.barcode_height" type="number" min="1" max="80" label="Altura (mm)" />
               </div>

@@ -15,7 +15,7 @@ const emit = defineEmits(['update:modelValue'])
       :key="item.key"
       type="button"
       class="pl-cell"
-      :class="{ 'pl-cell-bad': item.tone === 'bad' }"
+      :class="{ 'pl-cell-bad': item.tone === 'bad' && Number(item.value) !== 0 }"
       :aria-pressed="props.modelValue === item.key"
       @click="emit('update:modelValue', item.key)"
     >

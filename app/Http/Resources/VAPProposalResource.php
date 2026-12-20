@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\ProposalPipeline;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -23,6 +24,8 @@ class VAPProposalResource extends JsonResource
                 'global_discount_amount', 'global_discount_percentage', 'withholding_tax_amount', 'withholding_tax_percentage',
                 'created_at', 'updated_at', 'expiry_date', 'days_until_expiry',
             ]),
+            'stage_at' => $this->when($this->resource->hasAttribute('stage_at'), fn () => $this->resource->stage_at),
+            'signal' => $this->when($this->resource->hasAttribute('stage_at'), fn (): ?string => ProposalPipeline::signal($this->resource)),
             'has_document' => filled($this->file_path),
             'is_expired' => $this->resource->isExpired(),
             'can_revise' => (bool) $request->user()?->can('edit_proposals')

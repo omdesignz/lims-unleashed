@@ -194,7 +194,7 @@
         </article>
 
         <div v-if="canEditItems">
-          <button type="button" class="ds-button ds-button-secondary" @click="addOrderItem">
+          <button type="button" class="ds-button ds-button-secondary" @click="addOrderItem()">
             <PlusIcon class="h-4 w-4" aria-hidden="true" />
             {{ form.order_items.length ? 'Adicionar item' : 'Adicionar primeiro item' }}
           </button>
@@ -253,6 +253,11 @@ const props = defineProps({
     default: () => [],
   },
   warehouses: {
+    type: Array,
+    default: () => [],
+  },
+  /** Lines chosen on another page: [{ item_id, warehouse_id, supplier_id, quantity, unit_price }]. */
+  prefill: {
     type: Array,
     default: () => [],
   },
@@ -513,35 +518,48 @@ function getSelectedItemDetails(itemId) {
 
 function getCurrentStock(itemId, warehouseId) {
   if (!itemId || !warehouseId) {
-    return 'N/A'
+    return '—'
   }
 
   const item = getSelectedItemDetails(itemId)
 
   if (!item || !Array.isArray(item.inventory)) {
-    return 'N/A'
+    return '—'
   }
 
   const inventory = item.inventory.find((entry) => entry.warehouse_id == warehouseId)
 
-  return inventory ? inventory.qty_available : 0
+  return formatQuantity(inventory?.qty_available)
 }
 
 let nextLine = 1
-function addOrderItem() {
+function addOrderItem(line = {}) {
+  const item_obj = itemOptions.value.find((option) => option.value === line.item_id) ?? null
+  const warehouse_obj = warehouseOptions.value.find((option) => option.value === line.warehouse_id) ?? null
   form.order_items.push({
     lineKey: `new-${nextLine++}`,
-    item_obj: null,
-    item_id: '',
-    qty: 1,
-    warehouse_obj: null,
-    warehouse_id: '',
+    item_obj,
+    item_id: item_obj?.value ?? '',
+    qty: line.quantity ?? 1,
+    warehouse_obj,
+    warehouse_id: warehouse_obj?.value ?? '',
     expected_date: '',
     status: 'PENDING',
-    unit_price: 0,
+    unit_price: line.unit_price ?? 0,
     received_qty: 0,
   })
   itemErrors.value.push({})
+}
+
+/** Starts from the chosen items; when they all come from one supplier, that supplier too. */
+function startFromPrefill() {
+  const lines = props.prefill.filter((line) => itemOptions.value.some((option) => option.value === line.item_id))
+  lines.forEach(addOrderItem)
+  const suppliers = new Set(lines.map((line) => line.supplier_id))
+  if (suppliers.size === 1) {
+    selectedSupplierOption.value = supplierOptions.value.find((option) => option.value === lines[0].supplier_id) ?? null
+  }
+  return lines.length > 0
 }
 
 function removeOrderItem(index) {
@@ -664,7 +682,7 @@ onMounted(() => {
 
   selectedStatusOption.value = statusOptions.find((status) => status.value === normalizeStatus(form.status)) || statusOptions[0]
 
-  if (form.order_items.length === 0 && props.mode === 'create') {
+  if (form.order_items.length === 0 && props.mode === 'create' && !startFromPrefill()) {
     addOrderItem()
   }
 

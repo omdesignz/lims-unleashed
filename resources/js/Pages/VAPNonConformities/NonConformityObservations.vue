@@ -1,5 +1,6 @@
 <script setup>
 import { useForm } from '@inertiajs/vue3'
+import BaseTextarea from '@/Components/base/BaseTextarea.vue'
 
 const props = defineProps({ record: { type: Object, required: true } })
 const form = useForm({ comments: props.record.comments ?? '' })
@@ -15,12 +16,15 @@ function submit() {
 </script>
 
 <template>
-  <form class="ds-panel space-y-4 p-5" @submit.prevent="submit">
-    <h2 class="ds-heading">Dossier encerrado</h2>
-    <p class="text-sm text-[var(--ds-text-muted)]">Dados, acções e anexos estão bloqueados. Apenas as observações podem ser alteradas; para corrigir o dossier, use a reabertura auditada.</p>
-    <label for="closed-comments" class="block text-sm font-semibold">Observações</label>
-    <textarea id="closed-comments" v-model="form.comments" class="ds-input w-full" rows="5" maxlength="20000" :disabled="form.processing" :aria-invalid="!!form.errors.comments" aria-describedby="comments-errors" />
-    <div id="comments-errors" role="alert"><p v-for="(error, key) in form.errors" :key="key">{{ error }}</p></div>
-    <button class="ds-button ds-button-primary" :disabled="form.processing">{{ form.processing ? 'A guardar…' : 'Guardar observações' }}</button>
+  <form class="pl-form-section" @submit.prevent="submit">
+    <header>
+      <h2 class="pl-d3">Dossier encerrado</h2>
+      <p>Dados, acções e anexos estão bloqueados. Apenas as observações podem ser alteradas; para corrigir o dossier, use a reabertura auditada.</p>
+    </header>
+    <div class="space-y-4">
+      <BaseTextarea id="closed-comments" v-model="form.comments" label="Observações" :rows="5" maxlength="20000" :disabled="form.processing" :aria-invalid="!!form.errors.comments" aria-describedby="comments-errors" />
+      <div id="comments-errors" role="alert" class="ds-field-error"><p v-for="(error, key) in form.errors" :key="key">{{ error }}</p></div>
+      <button class="ds-button ds-button-primary" :disabled="form.processing">{{ form.processing ? 'A guardar…' : 'Guardar observações' }}</button>
+    </div>
   </form>
 </template>

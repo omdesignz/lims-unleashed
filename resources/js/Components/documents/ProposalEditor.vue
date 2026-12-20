@@ -3,7 +3,7 @@ import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { router, useForm, useHttp } from '@inertiajs/vue3'
 import { trans } from 'laravel-vue-i18n'
 import { DialogTitle } from '@headlessui/vue'
-import { Copy, Eye, FileDown, Plus, Trash2, X } from '@lucide/vue'
+import { ChevronDown, Copy, Eye, FileDown, Plus, Trash2, X } from '@lucide/vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
@@ -15,10 +15,13 @@ import Modal from '@/Components/modal.vue'
 import { prepareProposalLine, proposalPreview, proposalPayload } from '@/Composables/useCommercialAuthoring'
 import { useCustomerSiteOptions } from '@/Composables/useCustomerSiteOptions'
 import { loadSelectOptions } from '@/Utils/selectOptions'
-import { formatCurrency, formatDate } from '@/Utils/presentation.mjs'
+import { lineSummary } from '@/Support/proposals.mjs'
+import { formatCurrency, formatDate, laboratoryDate } from '@/Utils/presentation.mjs'
 
 const props = defineProps({
   proposal: Object,
+  /** An earlier proposal this new one starts from. */
+  source: Object,
   selectedTemplateId: Number,
   revision: String,
   proposalDate: { type: String, required: true },
@@ -31,6 +34,7 @@ const props = defineProps({
 
 const text = key => trans(`gestlab.general.labels.vap_proposals.editor.${key}`)
 const record = props.proposal
+const start = record ?? props.source
 const back = record ? route('vap-proposals.show', record.id) : route('vap-proposals.index')
 const title = computed(() => record ? `${text('edit')} ${record.proposal_number}` : text('new'))
 const fields = computed(() => [
@@ -39,15 +43,23 @@ const fields = computed(() => [
   { key: 'department_id', label: text('department'), value: record?.department?.name, options: props.departments },
   { key: 'template_id', label: text('template'), value: selectedTemplate.value?.name, options: props.templates },
 ])
+const unitCode = id => props.units.find(row => row.id === id)?.code
 const unitOptions = props.units.map(row => ({ value: row.id, label: [row.code, row.description].filter(Boolean).join(' · ') }))
 const standardOptions = [{ value: null, label: text('optional') }, ...props.standards.map(row => ({ value: row.id, label: [row.code, row.description].filter(Boolean).join(' · ') }))]
 let nextKey = 0
 const newLine = row => ({ ...prepareProposalLine(row), key: nextKey++ })
+// A customer or department that was archived since has to be chosen again.
+const known = (options, row) => Boolean(row) && options.some(({ id }) => id === row.id)
+const sourceCustomer = known(props.customers, props.source?.customer) ? props.source.customer : null
+const sourceSite = sourceCustomer && props.source.warehouse
 const form = useForm({
-  customer_id: null, warehouse_id: null, department_id: null, template_id: record?.template_id ?? props.selectedTemplateId ?? null,
-  service_location: record?.service_location ?? '', tolerance_days: record?.tolerance_days ?? 7,
-  obs: record?.obs ?? '', withhold_tax: record?.withhold_tax ?? false, use_matrix_price: record?.use_matrix_price ?? true,
-  items: record?.items?.length ? record.items.map(newLine) : [newLine()],
+  customer_id: sourceCustomer && { value: sourceCustomer.id, label: [sourceCustomer.code, sourceCustomer.name].filter(Boolean).join(' · ') },
+  warehouse_id: sourceSite ? { value: sourceSite.id, label: sourceSite.address || sourceSite.name } : null,
+  department_id: known(props.departments, props.source?.department) ? props.source.department.id : null,
+  template_id: record?.template_id ?? props.selectedTemplateId ?? null,
+  service_location: start?.service_location ?? '', tolerance_days: start?.tolerance_days ?? 7,
+  obs: start?.obs ?? '', withhold_tax: start?.withhold_tax ?? false, use_matrix_price: start?.use_matrix_price ?? true,
+  items: start?.items?.length ? start.items.map(newLine) : [newLine()],
   revision: props.revision, revision_reason: '',
 })
 form.transform(proposalPayload)
@@ -61,6 +73,23 @@ const importer = useHttp({})
 const importIssue = ref('')
 const busy = computed(() => form.processing || importer.processing)
 const summary = computed(() => proposalPreview(form.items))
+
+// --- Lines: one sentence each, opened to edit. A line nobody has described yet opens by itself.
+const openLines = ref(new Set(form.items.filter(line => !line.item_description || form.items.length === 1).map(({ key }) => key)))
+function toggleLine(key, open = !openLines.value.has(key)) {
+  if (open) openLines.value.add(key)
+  else openLines.value.delete(key)
+}
+function openLinesWithProblems(keys) {
+  for (const key of keys) {
+    const line = form.items[key.match(/^items\.(\d+)\./)?.[1]]
+    if (line) toggleLine(line.key, true)
+  }
+}
+// Validity counts from the day the proposal was created, so a late revision has to reach at least today.
+const elapsed = record ? Math.max(0, Math.round((new Date(laboratoryDate(new Date())) - new Date(props.proposalDate)) / 864e5)) : 0
+const renewing = Boolean(record?.is_expired)
+const usualValidities = [7, 15, 30, 60].map(days => ({ days, value: renewing ? elapsed + days : days }))
 const expiry = computed(() => {
   const days = Number(form.tolerance_days)
   if (!Number.isInteger(days) || days < 1 || days > 365) return null
@@ -77,6 +106,9 @@ const validation = computed(() => {
   }
   if (!form.service_location.trim()) problems.push({ key: 'service_location', id: 'service_location', label: text('site') })
   if (!expiry.value) problems.push({ key: 'tolerance_days', id: 'tolerance_days', label: text('validity') })
+  else if (Number(form.tolerance_days) < elapsed) {
+    problems.push({ key: 'tolerance_days', id: 'tolerance_days', label: text('validity'), message: `Já teria terminado a ${expiry.value}. Indique pelo menos ${elapsed} dias.` })
+  }
   if (record && form.revision_reason.trim().length < 10) {
     problems.push({ key: 'revision_reason', id: 'revision_reason', label: text('revision'), message: text('reason_hint') })
   }
@@ -102,8 +134,12 @@ const errors = computed(() => attempted.value
   ? { ...Object.fromEntries(validation.value.map(({ key, message }) => [key, message ?? text('required')])), ...form.errors }
   : form.errors)
 
-function goToMissingField() {
-  const field = document.getElementById(validation.value[0]?.id)
+async function goToMissingField() {
+  const problem = validation.value[0]
+  if (!problem) return
+  openLinesWithProblems([problem.key])
+  await nextTick()
+  const field = document.getElementById(problem.id)
   field?.scrollIntoView({ block: 'center' })
   field?.focus({ preventScroll: true })
 }
@@ -162,6 +198,7 @@ function insertLine(index) {
   const position = index == null ? form.items.length : index + 1
   const line = index == null ? newLine() : { ...form.items[index], key: nextKey++ }
   form.items.splice(position, 0, line)
+  toggleLine(line.key, true)
   form.clearErrors()
   nextTick(() => document.getElementById(`service-${line.key}`)?.focus())
 }
@@ -173,7 +210,7 @@ function removeLine(line) {
       const index = form.items.indexOf(line)
       form.items.splice(index, 1)
       form.clearErrors()
-      nextTick(() => document.getElementById(`service-${form.items[Math.min(index, form.items.length - 1)].key}`)?.focus())
+      nextTick(() => document.getElementById(`line-${form.items[Math.min(index, form.items.length - 1)].key}`)?.focus())
     },
   }
 }
@@ -185,6 +222,7 @@ function reset() {
       attempted.value = false
       code.value = null
       form.resetAndClearErrors()
+      openLines.value = new Set(form.items.filter(line => !line.item_description).map(({ key }) => key))
       document.getElementById('proposal-details')?.focus()
     },
   }
@@ -195,12 +233,16 @@ function submit() {
   form.clearErrors()
   attempted.value = validation.value.length > 0
   if (attempted.value) {
+    openLinesWithProblems(validation.value.map(({ key }) => key))
     nextTick(goToMissingField)
     return
   }
   const options = {
     preserveScroll: 'errors',
-    onError: () => nextTick(() => errorSummary.value?.focus()),
+    onError: problems => {
+      openLinesWithProblems(Object.keys(problems))
+      nextTick(() => errorSummary.value?.focus())
+    },
     onNetworkError: () => form.setError('request', text('lost')),
     onHttpException: () => form.setError('request', record
       ? trans('gestlab.general.labels.vap_proposals.form.update_error')
@@ -213,7 +255,7 @@ function submit() {
 
 <template>
   <div class="pl-page min-w-0 space-y-6" data-template="form">
-    <PageHeader :title="title" :crumbs="[{ title: text('heading') }, { title: record ? text('edit') : text('new') }]">
+    <PageHeader :title="title" :lede="source ? `Cliente e serviços copiados de ${source.proposal_number}. Confirme os preços antes de criar.` : ''" :crumbs="[{ title: text('heading') }, { title: record ? text('edit') : text('new') }]">
       <template #badges>
         <span v-if="record?.status_badge?.text" class="pl-k">{{ record.status_badge.text }}</span>
       </template>
@@ -253,21 +295,28 @@ function submit() {
               </div>
             </div>
             <div v-if="selectedTemplate" class="flex min-w-0 flex-wrap items-center justify-between gap-3 bg-[var(--ds-panel-subtle)] p-3">
-              <span class="min-w-0 break-words text-sm">{{ selectedTemplate.user?.name || '—' }}</span>
+              <span class="min-w-0 break-words text-sm">Modelo preparado por {{ selectedTemplate.user?.name || '—' }}</span>
               <button type="button" class="ds-button ds-button-secondary" @click="preview = true">
                 <Eye class="size-4" aria-hidden="true" /> {{ text('preview') }}
               </button>
             </div>
-            <div class="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
+            <div class="grid min-w-0 items-start gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
               <BaseInput class="ds-field" id="service_location" v-model="form.service_location" :label="text('site')" maxlength="255"
                 required :error="errors.service_location" />
-              <BaseInput id="tolerance_days" v-model="form.tolerance_days" type="number" min="1" max="365" step="1"
-                :label="text('validity')" :hint="text('valid_from') + ' ' + formatDate(proposalDate)" required :error="errors.tolerance_days" />
+              <div>
+                <BaseInput id="tolerance_days" v-model="form.tolerance_days" type="number" min="1" max="365" step="1"
+                  :label="text('validity')" :hint="text('valid_from') + ' ' + formatDate(proposalDate)" required :error="errors.tolerance_days" />
+                <p v-if="renewing" class="ds-field-hint mt-2">Renovar a contar de hoje</p>
+                <div class="mt-2 flex gap-1" role="group" :aria-label="renewing ? 'Renovar a contar de hoje' : 'Validades habituais'">
+                  <button v-for="{ days, value } in usualValidities" :key="days" type="button" class="ds-chip" :disabled="value > 365" :aria-pressed="Number(form.tolerance_days) === value"
+                    :aria-label="`${days} dias`" @click="form.tolerance_days = value">{{ days }}</button>
+                </div>
+              </div>
             </div>
             <label class="ds-field-label flex min-h-11 cursor-pointer items-center gap-2">
               <CheckboxInput id="withhold_tax" v-model="form.withhold_tax" class="ds-checkbox min-h-6 min-w-6" /> {{ text('withhold') }}
             </label>
-            <details :open="!!record?.obs || !!errors.obs">
+            <details :open="!!start?.obs || !!errors.obs">
               <summary class="cursor-pointer py-2 text-sm font-medium text-[var(--pl-accent-text)]">{{ text('notes') }}</summary>
               <BaseTextarea id="proposal-notes" v-model="form.obs" :aria-label="text('notes')" :placeholder="text('optional')"
                 :rows="2" :error="errors.obs" />
@@ -293,54 +342,58 @@ function submit() {
             <p v-if="importIssue" class="ds-field-error" role="alert">{{ importIssue }}</p>
           </fieldset>
           <fieldset v-for="(line, index) in form.items" :key="line.key" :disabled="busy"
-            :aria-labelledby="'item-' + line.key" class="grid min-w-0 gap-4 border-t border-[var(--ds-border)] p-4 sm:p-5">
-            <div class="flex flex-wrap items-center gap-2">
-              <h3 :id="'item-' + line.key" class="mr-auto font-semibold">{{ text('item') }} {{ index + 1 }}</h3>
+            :aria-labelledby="'item-' + line.key" class="grid min-w-0 gap-4 border-t border-[var(--ds-border)] px-4 py-2 sm:px-5">
+            <div class="flex items-center gap-2">
+              <h3 :id="'item-' + line.key" class="mr-auto min-w-0 flex-1">
+                <button :id="`line-${line.key}`" type="button" class="flex min-h-11 w-full flex-wrap items-center gap-x-4 gap-y-1 text-left"
+                  :aria-expanded="openLines.has(line.key)" :aria-controls="`line-fields-${line.key}`" @click="toggleLine(line.key)">
+                  <ChevronDown class="size-4 shrink-0 transition-transform" :class="{ '-rotate-90': !openLines.has(line.key) }" aria-hidden="true" />
+                  <span class="min-w-0 flex-1 break-words font-semibold">{{ line.item_description.trim() || `${text('item')} ${index + 1}` }}</span>
+                  <span v-if="!openLines.has(line.key)" class="pl-num text-sm font-normal text-[var(--pl-muted)]">{{ lineSummary(line, unitCode(line.unit_id)) }}</span>
+                  <span class="pl-num text-sm font-semibold">{{ formatCurrency(summary.rows[index]?.gross) }}</span>
+                </button>
+              </h3>
               <button type="button" class="ds-table-action" :title="text('duplicate')" :aria-label="text('duplicate') + ' ' + (index + 1)"
                 @click="insertLine(index)"><Copy class="size-4" aria-hidden="true" /></button>
               <button type="button" class="ds-table-action" :title="text('remove')" :aria-label="text('remove') + ' ' + (index + 1)"
                 :disabled="form.items.length === 1" @click="removeLine(line)"><Trash2 class="size-4" aria-hidden="true" /></button>
             </div>
-            <div class="grid min-w-0 gap-4 sm:grid-cols-2">
-              <Combobox :id="`service-${line.key}`" :key="String(form.use_matrix_price)" :model-value="line.service"
-                :load-options="loadServices" :disable-input="busy" :title-label="text(form.use_matrix_price ? 'matrix' : 'parameter')"
-                :placeholder="text('search')" :has-error="errors[`items.${index}.itemable_id`]"
-                @update:model-value="chooseService(line, $event)" />
-              <BaseInput :id="`description-${line.key}`" v-model="line.item_description" :label="text('description')" maxlength="255"
-                required :error="errors[`items.${index}.item_description`]" />
-              <BaseSelect :id="`unit-${line.key}`" v-model="line.unit_id" :label="text('unit')" required
-                :options="unitOptions" :error="errors[`items.${index}.unit_id`]" />
-              <BaseSelect v-model="line.standard_id" :label="text('standard')" :options="standardOptions"
-                :error="errors[`items.${index}.standard_id`]" />
-            </div>
-            <div class="grid min-w-0 grid-cols-2 gap-4 lg:grid-cols-4">
-              <BaseInput :id="`qty-${line.key}`" v-model="line.qty" type="number" min="0.01" step="0.01" required
-                :label="text('quantity')" :error="errors[`items.${index}.qty`]" />
-              <BaseInput :id="`price-${line.key}`" v-model="line.unit_price" type="number" min="0" step="0.01" required
-                :label="text('price') + ' (AOA)'" :error="errors[`items.${index}.unit_price`]" />
-              <BaseSelect v-model="line.discount_mode" :label="text('discount_type')" @change="line.discount_id = null">
-                <option value="percentage">{{ text('rate') }}</option>
-                <option value="fixed">{{ text('fixed') }}</option>
-              </BaseSelect>
-              <BaseInput :id="`discount-${line.key}`" v-model="line.discount_value" type="number" min="0" step="0.01"
-                :max="line.discount_mode === 'fixed' ? undefined : 100"
-                :label="text('discount') + (line.discount_mode === 'fixed' ? ' (AOA)' : ' (%)')"
-                :error="errors[`items.${index}.discount_${line.discount_mode === 'fixed' ? 'amount' : 'percentage'}`]" />
-            </div>
-            <div class="grid min-w-0 grid-cols-2 items-end gap-4 sm:grid-cols-[auto_9rem_minmax(0,1fr)]">
-              <label class="ds-field-label flex min-h-10 items-center gap-2">
-                <CheckboxInput v-model="line.charge_tax" class="ds-checkbox" /> {{ text('charge') }}
-              </label>
-              <BaseInput :id="`tax-${line.key}`" v-model="line.tax_percentage" type="number" min="0" max="100" step="0.01"
-                :disabled="!line.charge_tax || busy" :label="text('tax') + ' (%)'" :error="errors[`items.${index}.tax_percentage`]" />
-              <div class="col-span-2 sm:col-span-1">
-                <span class="ds-field-label">{{ text('line_total') }}</span>
-                <output class="flex min-h-10 items-center font-semibold tabular-nums">
-                  {{ formatCurrency(summary.rows[index]?.gross) }}
-                </output>
+            <div v-if="openLines.has(line.key)" :id="`line-fields-${line.key}`" class="grid min-w-0 gap-4">
+              <div class="grid min-w-0 gap-4 sm:grid-cols-2">
+                <Combobox :id="`service-${line.key}`" :key="String(form.use_matrix_price)" :model-value="line.service"
+                  :load-options="loadServices" :disable-input="busy" :title-label="text(form.use_matrix_price ? 'matrix' : 'parameter')"
+                  :placeholder="text('search')" :has-error="errors[`items.${index}.itemable_id`]"
+                  @update:model-value="chooseService(line, $event)" />
+                <BaseInput :id="`description-${line.key}`" v-model="line.item_description" :label="text('description')" maxlength="255"
+                  required :error="errors[`items.${index}.item_description`]" />
+                <BaseSelect :id="`unit-${line.key}`" v-model="line.unit_id" :label="text('unit')" required
+                  :options="unitOptions" :error="errors[`items.${index}.unit_id`]" />
+                <BaseSelect v-model="line.standard_id" :label="text('standard')" :options="standardOptions"
+                  :error="errors[`items.${index}.standard_id`]" />
               </div>
+              <div class="grid min-w-0 grid-cols-2 gap-4 lg:grid-cols-4">
+                <BaseInput :id="`qty-${line.key}`" v-model="line.qty" type="number" min="0.01" step="0.01" required
+                  :label="text('quantity')" :error="errors[`items.${index}.qty`]" />
+                <BaseInput :id="`price-${line.key}`" v-model="line.unit_price" type="number" min="0" step="0.01" required
+                  :label="text('price') + ' (AOA)'" :error="errors[`items.${index}.unit_price`]" />
+                <BaseSelect v-model="line.discount_mode" :label="text('discount_type')" @change="line.discount_id = null">
+                  <option value="percentage">{{ text('rate') }}</option>
+                  <option value="fixed">{{ text('fixed') }}</option>
+                </BaseSelect>
+                <BaseInput :id="`discount-${line.key}`" v-model="line.discount_value" type="number" min="0" step="0.01"
+                  :max="line.discount_mode === 'fixed' ? undefined : 100"
+                  :label="text('discount') + (line.discount_mode === 'fixed' ? ' (AOA)' : ' (%)')"
+                  :error="errors[`items.${index}.discount_${line.discount_mode === 'fixed' ? 'amount' : 'percentage'}`]" />
+              </div>
+              <div class="grid min-w-0 grid-cols-2 items-end gap-4 sm:grid-cols-[auto_9rem]">
+                <label class="ds-field-label flex min-h-10 items-center gap-2">
+                  <CheckboxInput v-model="line.charge_tax" class="ds-checkbox" /> {{ text('charge') }}
+                </label>
+                <BaseInput :id="`tax-${line.key}`" v-model="line.tax_percentage" type="number" min="0" max="100" step="0.01"
+                  :disabled="!line.charge_tax || busy" :label="text('tax') + ' (%)'" :error="errors[`items.${index}.tax_percentage`]" />
+              </div>
+              <BaseInput v-model="line.obs" :label="text('notes')" :placeholder="text('optional')" :error="errors[`items.${index}.obs`]" />
             </div>
-            <BaseInput v-model="line.obs" :label="text('notes')" :placeholder="text('optional')" :error="errors[`items.${index}.obs`]" />
           </fieldset>
           <div class="border-t border-[var(--ds-border)] p-4 sm:p-5">
             <button type="button" class="ds-button ds-button-secondary" :disabled="busy" @click="insertLine()">

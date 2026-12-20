@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\AgentRequest;
 use App\Models\ISOActivityLog;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +20,7 @@ class SystemActivityDetailResource extends JsonResource
     {
         return [...$this->resource->attributesToArray(),
             'causer' => $this->identity($this->resource->causer),
+            'agent' => AgentRequest::agentsBehind([$this->resource->id])->first(),
             'subject' => $this->identity($this->resource->subject),
             'is_retained' => in_array($this->log_name, ISOActivityLog::RETAINED_LOGS, true),
         ];

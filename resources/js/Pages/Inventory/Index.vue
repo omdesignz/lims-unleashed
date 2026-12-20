@@ -8,6 +8,9 @@ import Combobox from "@/Components/combobox.vue";
 import { usePermission } from "@/Composables/usePermissions";
 import Layout from "@/Shared/Layouts/Layout.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
+import StatusChip from "@/Components/plano/StatusChip.vue";
+import { stockMeter, stockStatus, stockStatuses } from "@/Support/inventory.mjs";
+import { formatQuantity } from "@/Utils/presentation.mjs";
 import {
   ExternalLink as ArrowTopRightOnSquareIcon,
   ArrowUp as ArrowUpIcon,
@@ -52,6 +55,9 @@ const rows = computed(() => props.record?.data ?? []);
 const totalRecords = computed(() => props.record?.meta?.total ?? rows.value.length);
 const lowStockCount = computed(() => rows.value.filter((row) => Number(row.qty_available) <= Number(row.reorder_point)).length);
 const outOfStockCount = computed(() => rows.value.filter((row) => Number(row.qty_available) <= 0).length);
+/** Limits only mean something for materials: equipment is counted, not replenished. */
+const needsStock = (row) => row.inventory_type === "material" && stockStatus(row) !== "in_stock";
+const meterOf = (row) => (row.inventory_type === "material" ? stockMeter({ available: row.qty_available, reorder: row.reorder_point }) : null);
 const tracksThresholds = computed(() => form.item_id?.inventory_type === 'material');
 const editorTitle = computed(() => form.id ? "Editar posição de existências" : "Nova posição de existências");
 const editorDescription = computed(() => form.id
@@ -245,6 +251,18 @@ function executeBulkAction() {
       @create-record="openCreate"
       @slideover-on="openEdit"
     >
+      <template #cell-qty_available="{ data }">
+        <span class="grid min-w-40 max-w-64 gap-1.5">
+          <span class="flex items-baseline justify-between gap-3">
+            <span class="pl-num font-medium">{{ formatQuantity(data.qty_available) }}</span>
+            <StatusChip v-if="needsStock(data)" :tone="stockStatuses[stockStatus(data)].tone">{{ stockStatuses[stockStatus(data)].label }}</StatusChip>
+          </span>
+          <template v-if="meterOf(data)">
+            <span class="pl-level" :data-level="stockStatuses[stockStatus(data)].level" aria-hidden="true"><i :style="{ width: `${meterOf(data).fill}%` }" /><b :style="{ left: `${meterOf(data).mark}%` }" /></span>
+            <span class="pl-num text-xs text-[var(--pl-muted)]">repor aos {{ formatQuantity(data.reorder_point) }}</span>
+          </template>
+        </span>
+      </template>
       <template #actions="{ id, data }">
         <Link
           v-if="hasPermission('view_inventory')"
@@ -317,7 +335,7 @@ function executeBulkAction() {
             </div>
             <div v-else class="border border-[var(--pl-line)] p-4">
               <p class="pl-k pl-muted">Quantidade disponível</p>
-              <p class="pl-num mt-2 text-xl font-semibold">{{ form.qty_available }}</p>
+              <p class="pl-num mt-2 text-xl font-semibold">{{ formatQuantity(form.qty_available) }}</p>
               <p class="mt-2 text-sm text-[var(--pl-muted)]">Para alterar este saldo, registe um ajuste com motivo no dossier do item.</p>
               <Link v-if="form.item_id?.can_open_item" :href="route('vap-inventory.items.show', { item: form.item_id?.value })" class="ds-button ds-button-secondary mt-3">Ajustar existências</Link>
             </div>

@@ -206,9 +206,14 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  /** Lines chosen on another page: [{ item_id, warehouse_id, quantity, unit_price }]. */
+  prefill: {
+    type: Array,
+    default: () => [],
+  },
 })
 
-let nextClientId = 2
+let nextClientId = 1
 const minimumNeedDate = laboratoryDate(new Date())
 
 const form = useForm({
@@ -216,7 +221,7 @@ const form = useForm({
   lab_id: '',
   needed_by_date: '',
   justification: '',
-  items: [newNeedItem(1)],
+  items: startingItems(),
 })
 
 const filteredLabs = computed(() => {
@@ -229,7 +234,7 @@ const filteredLabs = computed(() => {
 
 const itemOptions = computed(() => props.items.map((item) => ({
   value: item.id,
-  label: `${item.name}${item.code ? ` · ${item.code}` : ''}`,
+  label: inventoryItemLabel(item.id),
 })))
 const itemCount = computed(() => form.items.filter((item) => item.inventory_item_id).length)
 const validQuantityCount = computed(() => form.items.filter((item) => isValidQuantity(item.quantity_requested)).length)
@@ -302,6 +307,27 @@ function newNeedItem(clientId = nextClientId++) {
     estimated_unit_price: '',
     notes: '',
   }
+}
+
+function startingItems() {
+  const lines = props.prefill
+    .filter((line) => props.items.some((item) => item.id === line.item_id))
+    .map((line) => ({
+      ...newNeedItem(),
+      inventory_item_id: line.item_id,
+      inventory_item_option: { value: line.item_id, label: inventoryItemLabel(line.item_id) },
+      warehouse_id: line.warehouse_id ?? '',
+      quantity_requested: line.quantity,
+      estimated_unit_price: line.unit_price ?? '',
+    }))
+
+  return lines.length ? lines : [newNeedItem()]
+}
+
+function inventoryItemLabel(itemId) {
+  const item = props.items.find((candidate) => candidate.id === itemId)
+
+  return `${item.name}${item.code ? ` · ${item.code}` : ''}`
 }
 
 function inventoryItemName(itemId) {
