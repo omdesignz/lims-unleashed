@@ -117,6 +117,8 @@ jobs:
           cp .env.example .env
           composer install --prefer-dist --no-interaction --no-progress &
           composer_pid=$!
+          # A test that builds its own schema holds about 5,000 locks, and four can do so at once. The default pool is smaller than that.
+          echo 'max_locks_per_transaction = 512' | sudo tee /etc/postgresql/*/main/conf.d/test-locks.conf
           sudo systemctl start postgresql
           password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
@@ -124,6 +126,7 @@ jobs:
           CREATE ROLE lims_unleashed_test LOGIN PASSWORD '$password';
           CREATE DATABASE lims_unleashed_test OWNER lims_unleashed_test;
           SQL
+          test "$(sudo -u postgres psql -Atc 'SHOW max_locks_per_transaction')" = 512
           install -m 600 /dev/null "$RUNNER_TEMP/pgpass"
           echo "127.0.0.1:5432:lims_unleashed_test:lims_unleashed_test:$password" > "$RUNNER_TEMP/pgpass"
           echo "PGPASSFILE=$RUNNER_TEMP/pgpass" >> "$GITHUB_ENV"
