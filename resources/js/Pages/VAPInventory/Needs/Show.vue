@@ -1,14 +1,14 @@
 <template>
   <div class="pl-page" data-template="dossier">
     <PageHeader
-      :crumbs="[{ title: 'Inventário' }, { title: 'Necessidades', url: route('vap-inventory.needs.index') }, { title: need.reference }]"
+      :crumbs="[{ title: 'Inventário' }, { title: 'Necessidades', url: readsPurchasing ? route('vap-inventory.needs.index') : undefined }, { title: need.reference }]"
       :title="`Necessidade ${need.reference}`"
       :lede="[needTitle, need.needed_by_date ? `necessária até ${formatDate(need.needed_by_date)}` : null, `${itemRows.length} ${itemRows.length === 1 ? 'linha' : 'linhas'}`].filter(Boolean).join(' · ')"
     >
       <template #badges><StatusChip :tone="statusTone">{{ statusLabel }}</StatusChip></template>
       <template #actions>
         <a :href="route('vap-inventory.needs.pdf', need.id)" target="_blank" rel="noopener noreferrer" class="ds-button ds-button-secondary">Exportar PDF<span class="sr-only"> (abre noutra janela)</span></a>
-        <Link v-if="need.inventory_order" :href="route('vap-inventory.orders.show', need.inventory_order.id)" class="ds-button ds-button-quiet">Pedido {{ need.inventory_order.reference || `#${need.inventory_order.id}` }}</Link>
+        <Link v-if="need.inventory_order && readsPurchasing" :href="route('vap-inventory.orders.show', need.inventory_order.id)" class="ds-button ds-button-quiet">Pedido {{ need.inventory_order.reference || `#${need.inventory_order.id}` }}</Link>
       </template>
     </PageHeader>
 
@@ -173,9 +173,9 @@
         </section>
 
         <section class="pl-panel" aria-label="Ligações">
-          <Link v-if="need.inventory_order" :href="route('vap-inventory.orders.show', need.inventory_order.id)" class="pl-row"><span>Pedido de compra <span class="pl-num">{{ need.inventory_order.reference || `#${need.inventory_order.id}` }}</span></span><ArrowRightIcon class="h-4 w-4" aria-hidden="true" /></Link>
+          <Link v-if="need.inventory_order && readsPurchasing" :href="route('vap-inventory.orders.show', need.inventory_order.id)" class="pl-row"><span>Pedido de compra <span class="pl-num">{{ need.inventory_order.reference || `#${need.inventory_order.id}` }}</span></span><ArrowRightIcon class="h-4 w-4" aria-hidden="true" /></Link>
           <a :href="route('vap-inventory.needs.pdf', need.id)" target="_blank" rel="noopener noreferrer" class="pl-row"><span>PDF da necessidade<span class="sr-only"> (abre noutra janela)</span></span><DownloadIcon class="h-4 w-4" aria-hidden="true" /></a>
-          <Link :href="route('vap-inventory.needs.index')" class="pl-row"><span>Todas as necessidades</span><ArrowRightIcon class="h-4 w-4" aria-hidden="true" /></Link>
+          <Link v-if="readsPurchasing" :href="route('vap-inventory.needs.index')" class="pl-row"><span>Todas as necessidades</span><ArrowRightIcon class="h-4 w-4" aria-hidden="true" /></Link>
         </section>
       </aside>
     </div>
@@ -197,7 +197,7 @@
         <button v-else-if="canConvertToOrder" type="button" class="ds-button ds-button-primary" :disabled="conversionForm.processing" @click="convertToOrder">
           {{ conversionForm.processing ? 'A converter…' : 'Converter em pedido' }}
         </button>
-        <Link v-else-if="need.inventory_order" :href="route('vap-inventory.orders.show', need.inventory_order.id)" class="ds-button ds-button-secondary">Ver pedido</Link>
+        <Link v-else-if="need.inventory_order && readsPurchasing" :href="route('vap-inventory.orders.show', need.inventory_order.id)" class="ds-button ds-button-secondary">Ver pedido</Link>
       </template>
     </NextStepBar>
   </div>
@@ -212,6 +212,7 @@ import Journey from '@/Components/plano/Journey.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
+import { usePermission } from '@/Composables/usePermissions'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import { Link, useForm } from '@inertiajs/vue3'
 import { ArrowRight as ArrowRightIcon, Download as DownloadIcon } from '@lucide/vue'
@@ -252,6 +253,10 @@ const props = defineProps({
     default: () => ({ steps: 1, decision: 'approve', awaits_other_approver: false }),
   },
 })
+
+// Who only asked for this need follows it here, without the purchasing pages around it.
+const { hasPermission } = usePermission()
+const readsPurchasing = computed(() => hasPermission('view_iorders'))
 
 const isReview = computed(() => props.approvalFlow.decision === 'review')
 const isFinalApproval = computed(() => props.need.status === 'reviewed')

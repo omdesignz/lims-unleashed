@@ -130,7 +130,7 @@
             <li v-for="item in alert.items" :key="item" class="pl-row"><span class="min-w-0">{{ item }}</span></li>
           </ul>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem ocorrências nesta categoria.</p>
-          <div v-if="alert.key === 'critical' && alert.count > 0" class="border-t border-[var(--pl-line)] px-4 py-3">
+          <div v-if="alert.key === 'critical' && alert.count > 0 && hasPermission('add_iorders')" class="border-t border-[var(--pl-line)] px-4 py-3">
             <button type="button" class="ds-button ds-button-secondary" @click="restockDialogOpen = true">
               <ShoppingCartIcon class="h-4 w-4" aria-hidden="true" />
               Criar rascunho de reposição
@@ -267,6 +267,7 @@ import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
+import { usePermission } from '@/Composables/usePermissions'
 import { counted } from '@/Utils/presentation.mjs'
 import {
   RefreshCw as ArrowPathIcon,
@@ -280,6 +281,7 @@ const props = defineProps({
   warehouses: { type: Array, default: () => [] },
 })
 
+const { hasPermission } = usePermission()
 const analyticsData = ref(normalizeData(props.initialData))
 const isLoading = ref(false)
 const requestError = ref('')

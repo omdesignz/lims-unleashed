@@ -10,6 +10,7 @@ import Pagination from '@/Components/pagination.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StateCells from '@/Components/plano/StateCells.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
+import { usePermission } from '@/Composables/usePermissions'
 import { Eye as EyeIcon, SquarePen as PencilSquareIcon, X as XMarkIcon } from '@lucide/vue'
 
 /**
@@ -24,6 +25,7 @@ const props = defineProps({
   stats: { type: Object, default: () => ({}) },
 })
 
+const { hasPermission } = usePermission()
 const loading = ref(false)
 const exporting = ref(false)
 const exportError = ref('')
@@ -188,8 +190,8 @@ watch(
     >
       <template #actions>
         <Link :href="route('vap-inventory.needs.create')" class="ds-button ds-button-quiet">Registar necessidade</Link>
-        <Link :href="route('vap-inventory.orders.create')" class="ds-button ds-button-quiet">Preparar ordem</Link>
-        <button type="button" class="ds-button ds-button-secondary" :disabled="exporting" @click="exportReport">
+        <Link v-if="hasPermission('add_iorders')" :href="route('vap-inventory.orders.create')" class="ds-button ds-button-quiet">Preparar ordem</Link>
+        <button v-if="hasPermission('view_inventory')" type="button" class="ds-button ds-button-secondary" :disabled="exporting" @click="exportReport">
           {{ exporting ? 'A preparar…' : 'Exportar PDF' }}
         </button>
       </template>

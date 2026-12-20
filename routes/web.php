@@ -1640,12 +1640,12 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     // VAP Inventory Routes
 
     // Mobile API Routes
-    Route::get('/api/inventory/batch-lookup/{id}', [InventoryBatchController::class, 'lookup'])->name('inventory.batches.lookup');
+    Route::get('/api/inventory/batch-lookup/{id}', [InventoryBatchController::class, 'lookup'])->middleware('can:view_inventory')->name('inventory.batches.lookup');
     Route::post('/api/inventory/mobile-action', [InventoryBatchController::class, 'handleMobileAction'])->name('inventory.batches.mobile-action');
     Route::post('/api/inventory/audit', [InventoryBatchController::class, 'performAudit'])->name('inventory.batches.audit');
 
     // Label Printing Route
-    Route::get('/reports/labels/batches', [InventoryBatchController::class, 'printBatchLabels'])->name('printBatchLabels');
+    Route::get('/reports/labels/batches', [InventoryBatchController::class, 'printBatchLabels'])->middleware('can:view_inventory')->name('printBatchLabels');
 
     // VAP Proposals
     Route::prefix('vap-proposals')->name('vap-proposals.')->group(function () {
@@ -1746,9 +1746,9 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         });
 
         Route::prefix('needs')->name('needs.')->group(function () {
-            Route::get('/', [VAPInventoryNeedController::class, 'index'])->name('index');
-            Route::get('/create', [VAPInventoryNeedController::class, 'create'])->name('create');
-            Route::post('/', [VAPInventoryNeedController::class, 'store'])->name('store');
+            Route::get('/', [VAPInventoryNeedController::class, 'index'])->middleware('can:view_iorders')->name('index');
+            Route::get('/create', [VAPInventoryNeedController::class, 'create'])->middleware('can:requestStock')->name('create');
+            Route::post('/', [VAPInventoryNeedController::class, 'store'])->middleware('can:requestStock')->name('store');
             Route::get('/{need}', [VAPInventoryNeedController::class, 'show'])->name('show');
             Route::get('/{need}/pdf', [VAPInventoryNeedController::class, 'exportPdf'])->name('pdf');
             Route::post('/{need}/approve', [VAPInventoryNeedController::class, 'approve'])->name('approve');
@@ -1830,13 +1830,13 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
             Route::delete('/units/{unit}', [InventoryUnitController::class, 'destroy'])->name('units.destroy');
         });
 
-        Route::prefix('analytics')->name('analytics.')->group(function () {
+        Route::prefix('analytics')->name('analytics.')->middleware('can:view_inventory')->group(function () {
             Route::get('/', [VAPInventoryAnalyticsController::class, 'index'])->name('index');
             Route::get('/data', [VAPInventoryAnalyticsController::class, 'getAnalyticsData'])->name('data');
             Route::get('/realtime', [VAPInventoryAnalyticsController::class, 'getRealtimeData'])->name('realtime');
             Route::post('/export', [VAPInventoryAnalyticsController::class, 'exportChart'])->name('export');
             Route::post('/report', [VAPInventoryAnalyticsController::class, 'generateReport'])->name('report');
-            Route::post('/restock', [VAPInventoryAnalyticsController::class, 'createProcurementDraft'])->name('restock');
+            Route::post('/restock', [VAPInventoryAnalyticsController::class, 'createProcurementDraft'])->middleware('can:add_iorders')->name('restock');
             Route::get('/summary', [VAPInventoryAnalyticsController::class, 'getDashboardSummary'])->name('summary');
         });
 
@@ -1906,7 +1906,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
 
     });
 
-    Route::prefix('vap-labels')->name('vap_labels.')->group(function () {
+    Route::prefix('vap-labels')->name('vap_labels.')->middleware('can:readSomeInventory')->group(function () {
         Route::post('/label-generation/from-source', [VAPLabelController::class, 'generateFromSource'])->name('label-generation.from-source');
         Route::post('/print-sheet', [VAPLabelController::class, 'printSheet'])->name('print-sheet');
         Route::resource('labels', VAPLabelController::class);
