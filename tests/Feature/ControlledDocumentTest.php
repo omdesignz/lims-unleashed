@@ -208,8 +208,10 @@ class ControlledDocumentTest extends TestCase
         }
 
         // Nothing recorded, nothing printed: no filler values and no internal workflow state.
+        // The QR code is left out: its encoded bytes change with each code and can spell "N/A" by chance.
+        $text = preg_replace('/data:image\/[a-z+]+;base64,[A-Za-z0-9+\/=]+/', '', $html);
         foreach (['N/D', 'N/A', 'POR_INICIAR', 'Observações'] as $absent) {
-            $this->assertStringNotContainsString($absent, $html);
+            $this->assertStringNotContainsString($absent, $text);
         }
         preg_match_all('/<span class="doc-section-number">(\d+)\.<\/span>/', $html, $numbers);
         $this->assertSame(range(1, count($numbers[1])), array_map('intval', $numbers[1]));
