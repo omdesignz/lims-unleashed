@@ -9,10 +9,11 @@ use App\Models\VAPSampleEntry;
 use App\Services\CalibrationQualityLinks;
 use App\Services\ControlChartSignals;
 use App\Services\EnvironmentalImpacts;
-use App\Services\ProficiencyImpacts;
 use App\Services\InternalQualityControlQueue;
 use App\Services\InternalQualityControlReview;
 use App\Services\ManagementReviewDecisions;
+use App\Services\ProficiencyImpacts;
+use App\Services\RawMaterialControl;
 use App\Services\ReagentQualityControl;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\PdfResponse;
@@ -104,7 +105,8 @@ class InternalQualityControlController extends Controller
             'filters' => ['stage' => $stage, ...Arr::only($filters, ['search', 'discipline'])],
             'counts' => Arr::only($counts, ['open', 'held', 'pending', 'closed', 'total', 'deviations']),
             'samples' => $samples->through(fn (VAPSampleEntry $entry): array => [...$this->summary($entry), 'pending_deviations' => (int) $entry->pending_deviations, 'pending_traceability' => (int) $entry->pending_traceability, 'pending_environmental' => (int) $entry->pending_environmental, 'pending_proficiency' => (int) $entry->pending_proficiency, 'pending_reagents' => (int) $entry->pending_reagents, 'progress' => $this->progress($entry)]),
-            'selected' => $selected ? $this->detail($selected) : null,
+            'selected' => $selected ? [...$this->detail($selected), 'stock' => RawMaterialControl::stock($selected, $user)] : null,
+            'awaitingLots' => fn (): array => RawMaterialControl::waiting($this->access->activeLabId(), $user),
             'reviewDecisions' => fn () => app(ManagementReviewDecisions::class)->forSource($user, $this->access->activeLabId(), 'qc_entry', $selected ? [$selected->id] : []),
             'chartOverview' => $canViewCharts ? fn (): array => $signals->overview($this->access->activeLabId()) : null,
             'permissions' => [

@@ -12,6 +12,7 @@ use App\Services\InventoryAvailability;
 use App\Services\InventoryCatalogueAccess;
 use App\Services\InventoryLotRegister;
 use App\Services\LaboratoryWorkflowMutationAccess;
+use App\Services\RawMaterialControl;
 use App\Services\ReagentQualityControl;
 use App\Services\ReagentTraceability;
 use App\Services\ReferenceMaterialRegister;
@@ -70,7 +71,12 @@ final class ControlInventoryLot
             if ($lot->is_reference_material || ($values['quarantine'] ?? false) || ($expiry && $expiry < today()->toDateString()) || ($item->is_reagent && ! $expiry)) {
                 $lot->release_state = 'held';
             }
-            $lot->recordDecision($actor, 'identify', $values['reason']);
+            $lot->control_required = ! $lot->is_reference_material && RawMaterialControl::required($item);
+            $controlOnly = $lot->control_required && $lot->release_state === 'released';
+            if ($lot->control_required) {
+                $lot->release_state = 'held';
+            }
+            $lot->recordDecision($actor, 'identify', $values['reason'], ['by_control' => $controlOnly]);
             abort_unless($lot->save() && $position->fresh()?->qty_available === $position->qty_available, 409);
             $this->catalogue->authorize($this->operator($lab, $user), $item, 'view');
 
@@ -120,6 +126,9 @@ final class ControlInventoryLot
                 if ($active || $context['block']) {
                     throw ValidationException::withMessages(['operation' => $active
                         ? 'Conclua e encerre a investigação antes da libertação.' : 'Regularize a qualificação do fornecedor antes da libertação.']);
+                }
+                if ($problem = RawMaterialControl::releaseBlock($context['root'])) {
+                    throw ValidationException::withMessages(['operation' => $problem]);
                 }
                 if ($context['root']->is_reference_material && ($problem = ReferenceMaterialRegister::releaseBlock($context['root']))) {
                     throw ValidationException::withMessages(['operation' => $problem]);

@@ -35,6 +35,7 @@ class SampleIntakeResource extends JsonResource
             'packaging_id' => $this->packaging_id,
             'warehouse_id' => $this->warehouse_id,
             'proposal_id' => $this->proposal_id,
+            'inventory_batch_id' => $this->inventory_batch_id,
             'customer_request_id' => $this->customer_request_id,
             'requested_services' => $this->requested_services,
             'client_submitted_info' => $this->client_submitted_info,

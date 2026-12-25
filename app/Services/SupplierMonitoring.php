@@ -63,7 +63,7 @@ final class SupplierMonitoring
         $ids = $supplier ? collect([$supplier]) : collect(array_keys($delivery))->merge($tasks->keys())->merge($cases->keys())->merge($outstanding->keys())->unique();
 
         return $ids->mapWithKeys(fn (int $id): array => [$id => [
-            ...($delivery[$id] ?? ['deliveries' => 0, 'on_time' => 0, 'on_time_rate' => null, 'deviations' => 0, 'delivery_score' => null, 'quality_score' => null]),
+            ...($delivery[$id] ?? ['deliveries' => 0, 'on_time' => 0, 'on_time_rate' => null, 'deviations' => 0, 'rejected_lots' => 0, 'delivery_score' => null, 'quality_score' => null]),
             'overdue_lines' => (int) $outstanding->get($id, 0),
             'services' => (int) ($tasks[$id]->services ?? 0), 'failed_calibrations' => (int) ($tasks[$id]->failed_calibrations ?? 0),
             'scheduled' => (int) ($tasks[$id]->scheduled ?? 0), 'punctual' => (int) ($tasks[$id]->punctual ?? 0),

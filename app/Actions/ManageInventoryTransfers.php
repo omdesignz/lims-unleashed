@@ -96,6 +96,7 @@ class ManageInventoryTransfers
                     'is_reference_material' => $sourceBatch->is_reference_material, 'material_certificate_id' => $sourceBatch->material_certificate_id,
                     'material_released_on' => $sourceBatch->material_released_on,
                     'opened_on' => $sourceBatch->opened_on, 'sealed_expiry_date' => $sourceBatch->sealed_expiry_date,
+                    'control_required' => $sourceBatch->control_required,
                     'qty_received' => $actualQty, 'qty_remaining' => $actualQty, 'received_date' => $receivedDate,
                     'release_state' => $sourceBatch->release_state === 'released' ? 'released' : 'held',
                 ]);

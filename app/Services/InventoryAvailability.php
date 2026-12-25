@@ -59,6 +59,13 @@ final class InventoryAvailability
         if ($reason = self::block($item, $position, $lot, $date) ?? ($lot ? null : self::unlabelledBlock($item))) {
             throw ValidationException::withMessages([$lot ? 'batch_id' : 'warehouse_id' => $reason]);
         }
+        if ($lot?->control_required) {
+            $root = $lot->root_batch_id
+                ? InventoryBatch::where('lab_id', $lot->lab_id)->findOrFail($lot->originId()) : $lot;
+            if ($reason = RawMaterialControl::releaseBlock($root)) {
+                throw ValidationException::withMessages(['batch_id' => $reason]);
+            }
+        }
         if ($lot?->is_reference_material) {
             $root = $lot->root_batch_id
                 ? InventoryBatch::where('lab_id', $lot->lab_id)->findOrFail($lot->originId()) : $lot;

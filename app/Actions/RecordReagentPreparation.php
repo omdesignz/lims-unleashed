@@ -12,6 +12,7 @@ use App\Services\CalibrationTraceUsage;
 use App\Services\InventoryAvailability;
 use App\Services\InventoryUsage;
 use App\Services\LaboratoryWorkflowMutationAccess;
+use App\Services\RawMaterialControl;
 use App\Services\ReagentRegister;
 use App\Support\InventoryQuantity;
 use Illuminate\Support\Collection;
@@ -110,6 +111,7 @@ final class RecordReagentPreparation
                 ])->values()->all(),
             ];
             $batch->preparation = $proof;
+            $batch->control_required = RawMaterialControl::required($product);
             $batch->recordDecision($actor, 'prepare', 'Preparação registada. Aguarda verificação para libertação.');
             $decision = $batch->quality_log;
             if (! $batch->save()) {

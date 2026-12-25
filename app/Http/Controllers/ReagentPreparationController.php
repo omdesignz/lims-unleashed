@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\RecordReagentPreparation;
+use App\Actions\RegisterRawMaterialSamples;
 use App\Http\Requests\RecordQualityReagentRequest;
 use App\Http\Requests\StoreReagentPreparationRequest;
 use App\Services\ReagentQualityControl;
@@ -58,11 +59,14 @@ class ReagentPreparationController extends Controller
             ->header('Cache-Control', 'no-store, private');
     }
 
-    public function store(StoreReagentPreparationRequest $request, RecordReagentPreparation $prepare): RedirectResponse
+    public function store(StoreReagentPreparationRequest $request, RecordReagentPreparation $prepare, RegisterRawMaterialSamples $register): RedirectResponse
     {
         $batch = $prepare->execute($this->access->activeLabId(), $request->user()->id, $request->values());
+        $samples = $register->afterReceipt($request->user(), [$batch]);
 
-        return to_route('vap-inventory.lots.show', $batch->id)->with('success', 'Preparação registada. Consulte o estado do lote antes de utilizar.');
+        return to_route('vap-inventory.lots.show', $batch->id)->with('success', $samples
+            ? 'Preparação registada. Amostras de controlo: '.implode(', ', $samples).'.'
+            : 'Preparação registada. Consulte o estado do lote antes de utilizar.');
     }
 
     public function quality(RecordQualityReagentRequest $request, int $entry, ReagentQualityControl $control): RedirectResponse

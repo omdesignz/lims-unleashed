@@ -51,6 +51,7 @@ use App\Services\InventoryForecast;
 use App\Services\InventoryLotRegister;
 use App\Services\InventoryUsage;
 use App\Services\MethodValidationEvidence;
+use App\Services\RawMaterialControl;
 use App\Services\ReagentQualityControl;
 use App\Services\ReagentRegister;
 use App\Services\SampleLaboratoryAccess;
@@ -298,6 +299,9 @@ class VAPInventoryItemController extends Controller
                     (float) $stock->usable_quantity, (float) $stock->reorder_point, (float) $item->reorder_qty)) ?: null,
                 'history' => $forecast->balanceHistory($labId, $item),
             ],
+            'rawMaterial' => ! $isEquipment && $item->consumption_mode !== 'reference' && request()->user()->can('view_samples')
+                ? RawMaterialControl::panel($item, request()->user()) : null,
+            'rawMaterialOptions' => Inertia::optional(fn (): array => RawMaterialControl::options($labId, request()->user())),
             'canAdjust' => $mayWrite && request()->user()->can('edit_inventory'),
             'canReport' => $mayWrite && request()->user()->can('add_occurrences'),
             'canEdit' => ! request()->session()->has('impersonate') && request()->user()->can(

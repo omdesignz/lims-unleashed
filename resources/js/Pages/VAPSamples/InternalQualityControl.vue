@@ -3,12 +3,15 @@ import ReviewDecisions from '@/Components/ReviewDecisions.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import { ArrowLeft, ArrowRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, CopyPlus, Plus, Search, X } from '@lucide/vue'
+import AwaitingLots from '@/Components/vap-inventory/AwaitingLots.vue'
 import InternalQualityReview from '@/Components/InternalQualityReview.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StateCells from '@/Components/plano/StateCells.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import { disciplines, disposition, purposes, stageNames } from '@/Support/internalQualityControl.mjs'
+import { lotStates, sampleState } from '@/Support/rawMaterialControl.mjs'
+import { withUnit } from '@/Support/inventory.mjs'
 import { sampleDate } from '@/Utils/samplePresentation'
 
 defineOptions({ layout: Layout })
@@ -18,6 +21,7 @@ const props = defineProps({
   counts: { type: Object, required: true },
   filters: { type: Object, required: true },
   selected: { type: Object, default: null },
+  awaitingLots: { type: Object, default: null },
   chartOverview: { type: Object, default: null },
   permissions: { type: Object, required: true },
   flash: { type: Object, default: () => ({}) },
@@ -116,6 +120,8 @@ function openSample(id) {
 
     <div v-if="flash.message" role="status" class="mb-4 border-l-2 border-[var(--pl-ok)] bg-[var(--pl-layer)] px-4 py-3 text-sm">{{ flash.message }}</div>
 
+    <AwaitingLots v-if="awaitingLots?.total" :record="awaitingLots" :can-register="permissions.add" class="mb-5" />
+
     <form class="pl-filter qc-search" role="search" @submit.prevent="filter()">
       <label for="qc-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Código, amostra, produto, lote ou fornecedor</span></label>
       <BaseInput id="qc-search" v-model="search" type="search" data-bare class="pl-filter-input" maxlength="120" placeholder="Código, produto, lote ou fornecedor" />
@@ -196,6 +202,21 @@ function openSample(id) {
               <div><dt>Disciplina</dt><dd>{{ disciplines[selected.analysis_discipline] || selected.department || 'Não indicada' }}</dd></div>
               <div><dt>Objectivo</dt><dd>{{ purposes[selected.quality_control_purpose] || 'Controlo interno' }}</dd></div>
             </dl>
+            <div v-if="selected.stock" class="grid gap-2 border-t border-[var(--pl-line)] pt-3 text-sm">
+              <p class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span class="text-[var(--pl-muted)]">No inventário</span>
+                <Link v-if="selected.stock.url" class="ds-link font-medium" :href="selected.stock.url">Lote {{ selected.stock.number }}</Link>
+                <span v-else class="font-medium">Lote {{ selected.stock.number }}</span>
+                <span class="pl-num">{{ withUnit(selected.stock.quantity, selected.stock.unit) }}</span>
+                <StatusChip :tone="lotStates[selected.stock.state].tone">{{ lotStates[selected.stock.state].label }}</StatusChip>
+              </p>
+              <p v-if="selected.stock.others.length" class="text-[var(--pl-muted)]">O lote só é libertado quando todos os departamentos o aprovarem.</p>
+              <p v-for="other in selected.stock.others" :key="other.id" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <button type="button" class="ds-link pl-num" @click="openSample(other.id)">{{ other.code }}</button>
+                <span class="text-[var(--pl-muted)]">{{ other.department }}</span>
+                <StatusChip :tone="sampleState(other).tone">{{ sampleState(other).label }}</StatusChip>
+              </p>
+            </div>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
               <Link class="ds-button ds-button-secondary" :href="route('vap_samples.show', selected.id)">Ficha da amostra<ArrowRight aria-hidden="true" /></Link>
               <Link v-if="permissions.add" :href="route('vap_samples.index', { repeat_qc: selected.id })" class="ds-button ds-button-quiet"><CopyPlus aria-hidden="true" />Novo lote com este plano</Link>

@@ -60,6 +60,7 @@ export function receiptHold(line, field, supplierBlocked, caseOpened, today = la
   const reagent = line.item?.consumption_mode ? line.item.consumption_mode === 'reagent'
     : line.item?.category?.inventory_type !== 'equipment' && (line.item?.is_reagent || suggestedMaterialUse(line.item?.category) === 'reagent')
   if (field.is_reference_material || line.item?.consumption_mode === 'reference') return 'Material de referência com certificado por verificar'
+  if (line.item?.control_required) return 'Controlo interno do lote pendente'
   if (!limit && reagent) return 'Falta confirmar a validade'
   return field.quarantine ? 'Inspecção pendente' : ''
 }

@@ -96,7 +96,7 @@ final class ReagentTraceability
     }
 
     /** @param list<int> $roots */
-    public static function quarantine(int $lab, array $roots, User $actor, string $reason): void
+    public static function quarantine(int $lab, array $roots, ?User $actor, string $reason): void
     {
         if (! $roots) {
             return;
@@ -112,7 +112,7 @@ final class ReagentTraceability
         ReagentQualityControl::markBatches($lab, $roots);
     }
 
-    public static function flagSource(InventoryBatch $batch, User $actor, ?string $after = null): void
+    public static function flagSource(InventoryBatch $batch, ?User $actor, ?string $after = null): void
     {
         $root = $batch->originId();
         $lab = $batch->lab_id;

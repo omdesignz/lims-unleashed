@@ -91,7 +91,7 @@ class SupplierPerformanceTest extends TestCase
         $this->receptionProblem($supplier);
 
         $this->assertSame([
-            'deliveries' => 4, 'on_time' => 3, 'on_time_rate' => 75, 'deviations' => 1, 'delivery_score' => 3, 'quality_score' => 2,
+            'deliveries' => 4, 'on_time' => 3, 'on_time_rate' => 75, 'deviations' => 1, 'rejected_lots' => 0, 'delivery_score' => 3, 'quality_score' => 2,
         ], app(SupplierPerformance::class)->bySupplier($this->lab->id)[$supplier->id]);
     }
 

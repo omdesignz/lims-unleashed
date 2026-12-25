@@ -68,9 +68,8 @@ class InternalQualityControlObserver
 
         VAPSampleEntry::query()
             ->whereIn('collection_product_id', $products)
-            ->whereNull('qc_recheck_required_at')
             ->internalRawMaterialQualityControl()
             ->where('client_submitted_info->qc_release->decision', 'released')
-            ->toBase()->update(['qc_recheck_required_at' => now()]);
+            ->requireRecheck();
     }
 }

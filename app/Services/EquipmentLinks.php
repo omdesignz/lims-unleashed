@@ -184,8 +184,8 @@ final class EquipmentLinks
     {
         if ($lot && ! $answered) {
             VAPSampleEntry::query()->where('lab_id', $control->lab_id)->internalRawMaterialQualityControl()
-                ->whereKey($lot)->whereNull('qc_recheck_required_at')
-                ->where('client_submitted_info->qc_release->decision', 'released')->toBase()->update(['qc_recheck_required_at' => now()]);
+                ->whereKey($lot)
+                ->where('client_submitted_info->qc_release->decision', 'released')->requireRecheck();
         }
 
         return DB::table('equipment_links')->insertGetId([

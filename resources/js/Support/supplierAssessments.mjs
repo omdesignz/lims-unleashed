@@ -105,7 +105,7 @@ export function bySupplier(assessments, suppliers = [], today = new Date(), perf
     const isLate = days !== null && days < 0
     const actionLate = remaining !== null && remaining < 0
     const isDue = days !== null && days <= REVIEW_AHEAD
-    const alert = Boolean(metrics.unresolved || metrics.failed_calibrations || metrics.overdue_lines || metrics.deviations ||
+    const alert = Boolean(metrics.unresolved || metrics.failed_calibrations || metrics.overdue_lines || metrics.deviations || metrics.rejected_lots ||
       (metrics.on_time_rate != null && metrics.on_time_rate < 85))
     const priority = archived ? 9 : actionLate || metrics.critical ? 0 : ['pending', 'returned'].includes(work?.phase) ? 1 :
       action || isLate ? 2 : isBlocked || alert ? 3 : isDue || work ? 4 : current ? 5 : 6
@@ -134,12 +134,13 @@ export const supplierScopes = {
 export const suggestedRecord = entry => (entry.actionLate && entry.action) || entry.work || entry.action || entry.current || entry.history[0]
 
 export function performanceSummary(metrics) {
-  const { deliveries = 0, on_time_rate: rate, services = 0, cases = 0 } = metrics || {}
+  const { deliveries = 0, on_time_rate: rate, services = 0, cases = 0, rejected_lots: rejected = 0 } = metrics || {}
   return [
     deliveries ? deliveries + (deliveries === 1 ? ' linha recebida' : ' linhas recebidas') : null,
     rate != null ? rate + '% no prazo' : null,
     services ? services + (services === 1 ? ' serviço' : ' serviços') : null,
     cases ? cases + (cases === 1 ? ' desvio' : ' desvios') : null,
+    rejected ? rejected + (rejected === 1 ? ' lote rejeitado no controlo' : ' lotes rejeitados no controlo') : null,
   ].filter(Boolean).join(' · ') || 'Sem actividade nos últimos 12 meses'
 }
 
@@ -149,5 +150,7 @@ export function performanceNote(performance) {
   const deliveries = performance.deliveries === 1 ? '1 entrega no último ano' : `${performance.deliveries} entregas no último ano`
   const punctuality = performance.on_time_rate == null ? '' : `, ${performance.on_time_rate}% a tempo`
   const deviations = performance.deviations ? `, ${performance.deviations} com não conformidade` : ', nenhuma com não conformidade'
-  return `${deliveries}${punctuality}${deviations}.`
+  const rejected = performance.rejected_lots
+    ? `. O controlo interno rejeitou ${performance.rejected_lots === 1 ? '1 lote' : `${performance.rejected_lots} lotes`}` : ''
+  return `${deliveries}${punctuality}${deviations}${rejected}.`
 }

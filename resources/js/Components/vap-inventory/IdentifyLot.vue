@@ -8,7 +8,7 @@ import SlideOver from '@/Components/slide-over.vue'
 import { withUnit } from '@/Support/inventory.mjs'
 import { laboratoryDate } from '@/Utils/presentation.mjs'
 
-const props = defineProps({ canIdentifyMaterial: Boolean, item: { type: Object, required: true }, position: { type: Object, required: true } })
+const props = defineProps({ canIdentifyMaterial: Boolean, controlled: Boolean, item: { type: Object, required: true }, position: { type: Object, required: true } })
 const emit = defineEmits(['close'])
 const today = laboratoryDate(new Date())
 const form = useForm({
@@ -39,7 +39,8 @@ function submit() {
         </label>
         <p v-if="form.is_reference_material" class="pl-banner text-sm">Indique o lote do produtor e a data de recepção. O saldo fica em quarentena até verificar o documento e libertar o lote.</p>
         <label v-else class="flex items-center gap-2 text-sm"><CheckboxInput v-model="form.quarantine" type="checkbox" /> Manter em quarentena</label>
-        <p v-if="!form.is_reference_material" class="text-sm text-[var(--pl-muted)]">Os lotes vencidos e os reagentes sem validade confirmada ficam em quarentena.</p>
+        <p v-if="controlled && !form.is_reference_material" class="pl-banner text-sm">Este material exige controlo. O lote fica em quarentena até o laboratório decidir. Registe depois as amostras na ficha do lote.</p>
+        <p v-else-if="!form.is_reference_material" class="text-sm text-[var(--pl-muted)]">Os lotes vencidos e os reagentes sem validade confirmada ficam em quarentena.</p>
         <BaseTextarea v-model="form.reason" label="Evidência da identificação" :rows="3" required minlength="5" maxlength="1500" placeholder="Documento de entrada ou etiqueta conferida" :error="form.errors.reason" />
       </form>
     </template>

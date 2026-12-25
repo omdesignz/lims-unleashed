@@ -91,8 +91,8 @@ final class EnvironmentalImpacts
     {
         if ($ids) {
             VAPSampleEntry::where('lab_id', $lab)->internalRawMaterialQualityControl()->whereKey($ids)
-                ->whereNull('qc_recheck_required_at')->whereIn('client_submitted_info->qc_release->decision', ['released', 'trend_recorded'])
-                ->toBase()->update(['qc_recheck_required_at' => now()]);
+                ->whereIn('client_submitted_info->qc_release->decision', ['released', 'trend_recorded'])
+                ->requireRecheck();
         }
     }
 

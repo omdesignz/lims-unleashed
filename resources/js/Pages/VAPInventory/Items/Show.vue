@@ -267,6 +267,8 @@
           <p v-if="item.description" class="border-t border-[var(--pl-line)] p-4 text-sm">{{ item.description }}</p>
         </section>
 
+        <MaterialControl v-if="rawMaterial && (rawMaterial.plan || rawMaterial.editable)" :item="item" :record="rawMaterial" :options="rawMaterialOptions" />
+
         <section v-if="controlFields.length" class="pl-panel" aria-labelledby="item-control-title">
           <div class="pl-panel-head"><h2 id="item-control-title" class="pl-k">Custos e conservação</h2></div>
           <dl class="pl-facts">
@@ -313,7 +315,7 @@
       @success="transferStockModal = false"
     />
 
-    <IdentifyLot v-if="identifying" :can-identify-material="isReagent || isConsumable" :position="identifying" :item="item" @close="identifying = null" />
+    <IdentifyLot v-if="identifying" :controlled="Boolean(rawMaterial?.plan?.active)" :can-identify-material="isReagent || isConsumable" :position="identifying" :item="item" @close="identifying = null" />
     <ConsumeReagentModal
       v-if="item.is_reagent || isReagent || isConsumable"
       :show="consumeReagentModal" :can-use-in-control="canUseInControl"
@@ -340,6 +342,7 @@
 <script setup>
 import { lotStatus } from '@/Support/inventoryLots.mjs'
 import IdentifyLot from '@/Components/vap-inventory/IdentifyLot.vue'
+import MaterialControl from '@/Components/vap-inventory/MaterialControl.vue'
 import InventoryUsage from '@/Components/vap-inventory/InventoryUsage.vue'
 import SupplierNotice from '@/Components/vap-inventory/SupplierNotice.vue'
 import { computed, h, ref } from 'vue'
@@ -387,6 +390,8 @@ const props = defineProps({
   /** Equipment only: { can_record, kinds, suppliers, history } */
   calibration: { type: Object, default: null },
   equipment: { type: Object, default: null },
+  rawMaterial: { type: Object, default: null },
+  rawMaterialOptions: { type: Object, default: null },
   recentTransactions: { type: Array, default: () => [] },
   recentOrders: { type: Array, default: () => [] },
   recentTransfers: { type: Array, default: () => [] },
