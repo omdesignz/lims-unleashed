@@ -1866,7 +1866,8 @@ test('validation and process progress components follow the shared contract', ()
 
 test('authentication keeps the login action above marketing content on mobile', () => {
   assert.match(staffLoginSource, /<AuthExperienceShell/)
-  assert.match(staffLoginSource, /eyebrow="Área interna"/)
+  assert.match(authExperienceShellSource, /label: 'Portal do cliente', route: 'portal\.login'[\s\S]*label: 'Área interna', route: 'login'/)
+  assert.match(authExperienceShellSource, /:aria-current="area\.mode === mode/)
   assert.match(staffLoginSource, /brandLoginHeadline/)
   assert.match(staffLoginSource, /<LoginForm :status="status"/)
   assert.match(staffLoginSource, /route\('auth.redirect', provider.service\)/)
@@ -1889,7 +1890,7 @@ test('authentication keeps the login action above marketing content on mobile', 
   }
   assert.match(authExperienceShellSource, /class="auth-canvas min-h-dvh"/)
   assert.match(authExperienceShellSource, /<section class="auth-form"[\s\S]*<slot \/>[\s\S]*<aside class="auth-visual"/)
-  assert.match(authExperienceShellSource, /branding.portal_enabled !== false/)
+  assert.match(authExperienceShellSource, /branding\.value\.portal_enabled === false/)
   assert.match(authExperienceShellSource, /class="auth-title" id="auth-title"/)
   assert.match(authExperienceShellSource, /:aria-label="brandLabName \+ ' · Página inicial'"/)
   assert.doesNotMatch(authExperienceShellSource, /buildBrandingCssVariables|motion\.li|RevealGroup|radial-gradient/)
@@ -3552,8 +3553,10 @@ test('each app header reserves the logo space before the image loads', () => {
 
 test('public landing presents the LIMS as a professional laboratory control surface', () => {
   assert.equal(existsSync(publicLandingHero), true)
-  assert.match(publicLandingSource, /<picture class="landing-photo">/)
-  assert.match(publicLandingSource, /\/images\/lims-laboratory-hero\.webp/)
+  assert.match(authExperienceShellSource, /<WellPlate ref="plate" :scene="scene"/)
+  assert.match(publicLandingSource, /<WellPlate v-if="!flat" :scene="stage"/)
+  assert.match(publicLandingSource, /<WellPlate :scene="doors\.client\[/)
+  assert.match(publicLandingSource, /<WellPlate :scene="doors\.staff\[/)
   assert.match(publicLandingSource, /Da recepção da amostra ao certificado/)
   assert.match(publicLandingSource, /class="[^"]*operations-readout[^"]*"/)
   assert.match(publicLandingSource, /id: 'workflow'/)

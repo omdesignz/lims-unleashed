@@ -1,11 +1,11 @@
 <script setup>
 import BrandMark from '@/Components/brand/BrandMark.vue'
-import { computed, ref, shallowRef } from 'vue'
+import WellPlate from '@/Components/brand/WellPlate.vue'
+import { computed, reactive, ref, shallowRef } from 'vue'
+import { useIntersectionObserver, useMediaQuery } from '@vueuse/core'
 import { Head, Link, usePage } from '@inertiajs/vue3'
-import {
-  ArrowRight, ArrowUpRight, ChevronDown, CirclePlay, FileCheck2, FlaskConical,
-  LogIn, Menu, MessagesSquare, Microscope, ShieldCheck, X,
-} from '@lucide/vue'
+import { ArrowDown, ArrowRight, ArrowUpRight, FileText, LogIn, Menu, Plus, X } from '@lucide/vue'
+import { certificate, control, dilution, drop, flask, label, mix } from '@/Support/wellPlate.mjs'
 import AgentFlow from './AgentFlow.vue'
 
 defineOptions({ layout: false })
@@ -23,39 +23,131 @@ const publicMetrics = computed(() => [
   { label: 'Itens de inventário', count: props.metrics.inventory_items },
   { label: 'Pedidos de clientes', count: props.metrics.customer_requests },
 ])
+const paper = 'var(--paper)'
+const ink = 'var(--ink)'
+const blue = 'var(--action)'
+const foreground = 'var(--pl-fg)'
+const sky = mix(blue, 24)
+const opening = { order: 0, text: paper, picture: drop, ground: blue, liquid: paper, inks: { fill: paper, rim: mix(paper, 28, 'transparent') } }
 const sections = [
   {
-    id: 'workflow', label: 'Amostras', icon: FlaskConical, title: 'Recepção e custódia',
+    id: 'workflow', order: 1, label: 'Amostras', title: 'Recepção e custódia',
+    caption: 'Na placa: o código da etiqueta da amostra.',
     description: 'Registe a origem, as condições de recepção e quem recebeu a amostra. O código de entrada liga cada recolha aos ensaios pedidos.',
+    text: foreground, picture: label, ground: 'var(--pl-bg)', inks: { fill: foreground, rim: mix(foreground, 20, 'transparent') },
   },
   {
-    id: 'control', label: 'Ensaios', icon: Microscope, title: 'Execução e revisão',
+    id: 'control', order: 2, label: 'Ensaios', title: 'Execução e revisão',
+    caption: 'Na placa: amostras em triplicado, cada vez mais diluídas.',
     description: 'Consulte o método, o equipamento e os registos de cada ensaio. A equipa técnica verifica os resultados antes da aprovação.',
+    text: ink, picture: dilution, ground: sky, inks: { deep: ink, fill: blue, soft: mix(blue, 66), rim: mix(blue, 48) },
   },
   {
-    id: 'quality', label: 'Qualidade', icon: ShieldCheck, title: 'Auditorias e acções',
+    id: 'quality', order: 3, label: 'Qualidade', title: 'Auditorias e acções',
+    caption: 'Na placa: uma carta de controlo com um resultado fora dos limites.',
     description: 'Identifique não conformidades, acompanhe as acções correctivas e reúna os registos necessários para as auditorias da ISO/IEC 17025.',
+    text: paper, picture: control, ground: ink, inks: { fill: mix(blue, 26), soft: mix(blue, 62), signal: mix('var(--critical)', 76), rim: mix(paper, 22, 'transparent') },
   },
   {
-    id: 'documents', label: 'Certificados', icon: FileCheck2, title: 'Emissão e histórico',
+    id: 'documents', order: 4, label: 'Certificados', title: 'Emissão e histórico',
+    caption: 'Na placa: o certificado aprovado.',
     description: 'Associe o certificado aos resultados aprovados e consulte as versões anteriores. Cada revisão conserva o motivo da alteração.',
+    text: paper, picture: certificate, ground: blue, liquid: ink, inks: { fill: paper, rim: mix(paper, 28, 'transparent') },
   },
 ]
+const stage = shallowRef(opening)
+const markers = ref([])
+const pin = ref(null)
+// On narrow screens the picture goes below the text; on very short ones the stages are plain blocks.
+const flat = useMediaQuery('(height < 32rem)')
+const stacked = useMediaQuery('(width < 61.75rem)')
+useIntersectionObserver(markers, (entries) => {
+  const entry = entries.find((item) => item.isIntersecting)
+  if (entry) stage.value = sections.find((item) => item.id === entry.target.id) ?? opening
+}, { rootMargin: '-50% 0px -49%' })
+
+/** Where the text of the current stage ends, for the picture to start below it. */
+function textEnd() {
+  const panel = pin.value?.querySelector(`[data-order="${stage.value.order}"]`)
+  return panel ? panel.offsetTop + panel.offsetHeight : 0
+}
+
+/** Reaching a link of a stage that has passed brings that stage back. */
+function reveal(order) {
+  if (!flat.value && stage.value.order !== order) markers.value[order]?.scrollIntoView()
+}
+
+const doors = {
+  client: {
+    rest: { order: 0, text: paper, picture: certificate, ground: blue, inks: { fill: paper, rim: mix(paper, 28, 'transparent') } },
+    lit: { order: 1, text: ink, picture: certificate, ground: paper, inks: { fill: blue, rim: mix(ink, 20) } },
+  },
+  staff: {
+    rest: { order: 0, text: paper, picture: flask, ground: ink, inks: { fill: mix(blue, 30), rim: mix(paper, 22, 'transparent') } },
+    lit: { order: 1, text: ink, picture: flask, ground: sky, inks: { fill: ink, rim: mix(blue, 48) } },
+  },
+}
+const lit = reactive({ client: false, staff: false })
+
 const examples = [
   {
     title: 'Rever um certificado', steps: ['Ler o certificado', 'Verificar os limites', 'Decidir e assinar'],
     text: 'O agente assinala resultados fora dos limites e requisitos em falta. A equipa decide se devolve o certificado para correcção ou se o assina.',
+    rows: [
+      { name: 'pH', value: '7,2', note: '6,5 a 9,5' },
+      { name: 'Turvação', value: '6,1 NTU', note: 'até 4,0', flag: 'Acima do limite' },
+      { name: 'Nitratos', value: '12 mg/L', note: 'até 50' },
+      { name: 'Ferro', value: '90 µg/L', note: 'até 200' },
+    ],
   },
   {
     title: 'Preparar o dia', steps: ['Consultar a agenda', 'Sinalizar atrasos', 'Definir prioridades'],
     text: 'O agente consulta a agenda da qualidade e identifica prazos em atraso. A equipa define as prioridades do dia.',
+    rows: [
+      { name: 'Calibração da balança', value: 'Ontem', note: 'Metrologia', flag: 'Prazo ultrapassado' },
+      { name: 'Auditoria interna', value: 'Hoje', note: 'Qualidade' },
+      { name: 'Rever procedimento', value: 'Amanhã', note: 'Documentos' },
+      { name: 'Avaliar fornecedor', value: 'Sexta-feira', note: 'Compras' },
+    ],
   },
   {
     title: 'Analisar a actividade', steps: ['Consultar registos', 'Agrupar por mês', 'Avaliar a tendência'],
     text: 'O agente agrupa os registos por mês e calcula os totais. A equipa compara os períodos e decide onde ajustar a operação.',
+    rows: [
+      { name: 'Agosto', value: '412', note: 'amostras' },
+      { name: 'Setembro', value: '436', note: 'amostras' },
+      { name: 'Outubro', value: '298', note: 'amostras', flag: 'Menos 32% do que em Setembro' },
+      { name: 'Novembro', value: '441', note: 'amostras' },
+    ],
   },
 ]
 const example = shallowRef(examples[0])
+const conversation = [
+  {
+    title: 'Peça uma análise ou colheita',
+    description: 'Complete um pedido preparado pelo laboratório, repita análises anteriores ou peça uma colheita.',
+    messages: [
+      { client: true, body: 'Precisamos de repetir as análises da água em dois lotes novos.' },
+      { body: 'O pedido está preparado. Confirme os lotes e a data de entrega.' },
+    ],
+  },
+  {
+    title: 'Acompanhe cada entrega',
+    description: 'Corrija os dados antes da aprovação, confirme as amostras recebidas e fale com a equipa na mesma conversa.',
+    messages: [
+      { body: 'Recebemos a primeira amostra em boas condições. Falta a segunda.' },
+      { client: true, body: 'Segue amanhã de manhã.' },
+    ],
+  },
+  {
+    title: 'Consulte os documentos',
+    description: 'Descarregue certificados, facturas e recibos do seu local.',
+    messages: [
+      { body: 'As análises estão concluídas e o certificado foi emitido.' },
+      { file: true, body: 'Certificado de análise' },
+    ],
+  },
+]
 const questions = computed(() => [
   ...(portalEnabled.value ? [
     ['Como peço uma análise?', 'No portal, escolha «Solicitar análise». Se já tiver um pedido preparado pelo laboratório, escolha «Completar pedido». Confirme as análises, indique as amostras e reveja os dados antes de enviar.'],
@@ -75,106 +167,113 @@ const questions = computed(() => [
       <meta name="description" content="Gestão laboratorial com rastreabilidade de amostras, ensaios e certificados. Ligue agentes de IA com permissões definidas pela equipa." />
     </Head>
     <a class="pl-skip" href="#main">Saltar para o conteúdo</a>
-    <header class="landing-header wrap">
-      <Link :href="route('landing')" class="landing-logo" :aria-label="brandName + ' · Página inicial'">
-        <BrandMark :src="branding.logo_url" :width="72" />
-        <strong>{{ brandName }}</strong>
-      </Link>
-      <button ref="menuToggle" type="button" class="ds-icon-button landing-toggle" aria-controls="landing-navigation" :aria-expanded="mobileNavigationOpen" :aria-label="mobileNavigationOpen ? 'Fechar menu' : 'Abrir menu'" @click="mobileNavigationOpen = !mobileNavigationOpen">
-        <component :is="mobileNavigationOpen ? X : Menu" aria-hidden="true" />
-      </button>
-      <nav id="landing-navigation" :class="{ open: mobileNavigationOpen }" aria-label="Navegação principal" @click="mobileNavigationOpen = false">
-        <a href="#plataforma">Plataforma</a>
-        <a href="#agentes">Agentes de IA</a>
-        <a v-if="portalEnabled" href="#clientes">Para clientes</a>
-        <a href="#perguntas">Perguntas frequentes</a>
-      </nav>
-      <Link :href="route('login')" class="button staff"><LogIn aria-hidden="true" />Área interna</Link>
+    <header class="landing-bar">
+      <div class="landing-header wrap">
+        <Link :href="route('landing')" class="landing-logo" :aria-label="brandName + ' · Página inicial'">
+          <BrandMark :src="branding.logo_url" :width="72" />
+          <strong>{{ brandName }}</strong>
+        </Link>
+        <nav id="landing-navigation" :class="{ open: mobileNavigationOpen }" aria-label="Navegação principal" @click="mobileNavigationOpen = false">
+          <a href="#workflow">Plataforma</a>
+          <a href="#agentes">Agentes de IA</a>
+          <a v-if="portalEnabled" href="#clientes">Para clientes</a>
+          <a href="#perguntas">Perguntas frequentes</a>
+        </nav>
+        <Link :href="route('login')" class="button staff"><LogIn aria-hidden="true" />Área interna</Link>
+        <button ref="menuToggle" type="button" class="ds-icon-button landing-toggle" aria-controls="landing-navigation" :aria-expanded="mobileNavigationOpen" :aria-label="mobileNavigationOpen ? 'Fechar menu' : 'Abrir menu'" @click="mobileNavigationOpen = !mobileNavigationOpen">
+          <component :is="mobileNavigationOpen ? X : Menu" aria-hidden="true" />
+        </button>
+      </div>
     </header>
     <main id="main">
-      <section class="landing-hero" aria-labelledby="hero-heading">
-        <div class="wrap">
-          <div class="landing-intro">
-            <p class="eyebrow">Gestão laboratorial</p>
-            <h1 id="hero-heading">O seu laboratório,<br /><span>mais inteligente.</span></h1>
-            <p>Da amostra ao certificado, acompanhe cada etapa numa só plataforma. Ligue agentes de IA para rever resultados e identificar o que precisa da sua atenção.</p>
+      <div class="scenes" :class="{ flat }">
+        <div ref="pin" class="pin" :style="{ background: stage.ground }">
+          <WellPlate v-if="!flat" :scene="stage" :place="stacked ? 'below' : 'side'" :clear="textEnd" :drips="3" lively />
+          <section data-order="0" class="panel wrap" :class="{ current: stage.order === 0 }" :style="{ '--ground': opening.ground, '--text': opening.text }" aria-labelledby="hero-heading" @focusin="reveal(0)">
+            <h1 id="hero-heading">Siga cada amostra até ao certificado.</h1>
+            <p>Registe a entrada, execute os ensaios, controle a qualidade e emita o documento numa só plataforma.</p>
             <div class="landing-actions">
-              <Link v-if="portalEnabled" :href="route('portal.login')" class="button primary">Portal do cliente <ArrowRight aria-hidden="true" /></Link>
+              <Link v-if="portalEnabled" :href="route('portal.login')" class="button primary">Entrar no portal <ArrowRight aria-hidden="true" /></Link>
               <Link v-else :href="route('login')" class="button primary">Aceder ao laboratório <ArrowRight aria-hidden="true" /></Link>
-              <a href="#agentes" class="button secondary"><CirclePlay aria-hidden="true" />Ver agentes em acção</a>
+              <a href="#workflow" class="button secondary">Ver o percurso <ArrowDown aria-hidden="true" /></a>
             </div>
-          </div>
+          </section>
+          <h2 class="sr-only">Da recepção da amostra ao certificado</h2>
+          <section v-for="item in sections" :id="flat ? item.id : null" :key="item.id" :data-order="item.order" class="panel wrap" :class="{ current: stage === item }" :style="{ '--ground': item.ground, '--text': item.text }">
+            <h3>{{ item.title }}</h3>
+            <p>{{ item.description }}</p>
+            <small v-if="!flat">{{ item.caption }}</small>
+          </section>
+          <nav v-if="!flat" class="stages wrap" :class="{ current: stage.order }" :style="{ '--text': stage.text }" aria-label="Etapas do laboratório">
+            <a v-for="item in sections" :key="item.id" :href="'#' + item.id" :aria-current="stage === item ? 'step' : null">{{ item.label }}</a>
+          </nav>
         </div>
-        <picture class="landing-photo">
-          <img src="/images/lims-precision.webp" alt="" width="1961" height="802" fetchpriority="high" />
-        </picture>
-      </section>
-      <section id="plataforma" class="wrap" aria-labelledby="flow-heading">
-        <nav class="stages" aria-label="Etapas do laboratório">
-          <a v-for="item in sections" :key="item.id" :href="'#' + item.id">
-            <component :is="item.icon" aria-hidden="true" />
-            <span><strong>{{ item.label }}</strong>{{ item.title }}</span>
-          </a>
-        </nav>
-        <div class="spread process">
-          <div>
-            <p class="eyebrow">A plataforma</p>
-            <h2 id="flow-heading">Da recepção da amostra ao certificado.</h2>
-            <ol>
-              <li v-for="(item, index) in sections" :id="item.id" :key="item.id" tabindex="-1">
-                <span>0{{ index + 1 }}</span><div><h3>{{ item.title }}</h3><p>{{ item.description }}</p></div>
-              </li>
-            </ol>
+        <div v-if="!flat" class="track">
+          <span v-for="item in [opening, ...sections]" :id="item.id" :key="item.order" ref="markers" />
+        </div>
+      </div>
+
+      <section id="agentes" aria-labelledby="agents-heading">
+        <div class="wrap agents">
+          <div class="agents-intro">
+            <h2 id="agents-heading">O agente verifica.<br />A sua equipa decide.</h2>
+            <p>Ligue um agente ao laboratório por MCP, defina o que pode consultar ou registar e acompanhe cada acção no histórico.</p>
           </div>
-          <img loading="lazy" src="/images/lims-laboratory-hero.webp" alt="Técnico a trabalhar na bancada de análise" width="1672" height="941" />
+          <div class="examples" role="group" aria-label="Exemplos de utilização">
+            <button v-for="item in examples" :key="item.title" type="button" :aria-pressed="example === item" @click="example = item">{{ item.title }}<ArrowRight aria-hidden="true" /></button>
+            <p aria-live="polite">{{ example.text }}</p>
+          </div>
+          <AgentFlow :key="example.title" class="agents-sheet" :steps="example.steps" :rows="example.rows" />
         </div>
       </section>
+
       <dl v-if="metrics" class="operations-readout" aria-label="Actividade de todos os laboratórios">
         <div v-for="metric in publicMetrics" :key="metric.label">
           <dt>{{ metric.label }}</dt>
           <dd>{{ metric.count == null ? '—' : number.format(metric.count) }}</dd>
         </div>
       </dl>
-      <section id="agentes" aria-labelledby="agents-heading">
-        <div class="wrap spread">
-          <div>
-            <p class="eyebrow">Agentes de IA · MCP</p>
-            <h2 id="agents-heading">O agente verifica.<br />A sua equipa decide.</h2>
-            <p>Ligue um agente ao laboratório, defina o que pode consultar ou registar e acompanhe cada acção no histórico.</p>
-            <div class="examples" role="group" aria-label="Exemplos de utilização">
-              <button v-for="item in examples" :key="item.title" type="button" :aria-pressed="example === item" @click="example = item">{{ item.title }}</button>
+
+      <section v-if="portalEnabled" id="clientes" aria-labelledby="customer-heading">
+        <div class="wrap">
+        <h2 id="customer-heading">Uma conversa com o laboratório para cada pedido.</h2>
+        <ol class="thread" aria-label="Exemplo de um pedido no portal">
+          <li v-for="part in conversation" :key="part.title">
+            <div>
+              <h3>{{ part.title }}</h3>
+              <p>{{ part.description }}</p>
             </div>
-            <p aria-live="polite">{{ example.text }}</p>
-          </div>
-          <AgentFlow :key="example.title" :steps="example.steps" />
+            <div class="messages">
+              <p v-for="message in part.messages" :key="message.body" :class="{ client: message.client, file: message.file }">
+                <span class="sr-only">{{ message.client ? 'Cliente: ' : 'Laboratório: ' }}</span>
+                <FileText v-if="message.file" aria-hidden="true" />{{ message.body }}
+              </p>
+            </div>
+          </li>
+        </ol>
         </div>
       </section>
-      <section v-if="portalEnabled" id="clientes" class="wrap spread" aria-labelledby="customer-heading">
-        <div>
-          <p class="eyebrow">Portal do cliente</p>
-          <h2 id="customer-heading">Uma conversa com o laboratório para cada pedido.</h2>
-          <Link :href="route('portal.login')" class="button primary">Entrar no portal <ArrowRight aria-hidden="true" /></Link>
-        </div>
-        <ul>
-          <li><FlaskConical aria-hidden="true" /><div><h3>Peça uma análise ou colheita</h3><p>Complete um pedido preparado pelo laboratório, repita análises anteriores ou peça uma colheita.</p></div></li>
-          <li><MessagesSquare aria-hidden="true" /><div><h3>Acompanhe cada entrega</h3><p>Corrija os dados antes da aprovação, confirme as amostras recebidas e fale com a equipa na mesma conversa.</p></div></li>
-          <li><FileCheck2 aria-hidden="true" /><div><h3>Consulte os documentos</h3><p>Descarregue certificados, facturas e recibos do seu local.</p></div></li>
-        </ul>
-      </section>
-      <section id="perguntas" class="wrap spread" aria-labelledby="questions-heading">
+
+      <section id="perguntas" class="wrap" aria-labelledby="questions-heading">
         <h2 id="questions-heading">Perguntas frequentes</h2>
-        <div>
-          <details v-for="[question, answer] in questions" :key="question">
-            <summary>{{ question }}<ChevronDown aria-hidden="true" /></summary>
-            <p>{{ answer }}</p>
-          </details>
-        </div>
+        <details v-for="[question, answer] in questions" :key="question" name="perguntas">
+          <summary>{{ question }}<Plus aria-hidden="true" /></summary>
+          <p>{{ answer }}</p>
+        </details>
       </section>
     </main>
-    <footer class="wrap">
-      <strong>{{ brandName }}</strong>
-      <Link :href="route('login')">Área interna <ArrowUpRight aria-hidden="true" /></Link>
-      <Link v-if="portalEnabled" :href="route('portal.login')">Portal do cliente <ArrowUpRight aria-hidden="true" /></Link>
+
+    <footer>
+      <Link v-if="portalEnabled" :href="route('portal.login')" class="door" :style="{ color: doors.client[lit.client ? 'lit' : 'rest'].text }" @pointerenter="lit.client = true" @pointerleave="lit.client = false" @focus="lit.client = true" @blur="lit.client = false">
+        <WellPlate :scene="doors.client[lit.client ? 'lit' : 'rest']" place="corner" lively />
+        <span>Sou cliente</span>
+        <strong>Entrar no portal <ArrowUpRight aria-hidden="true" /></strong>
+      </Link>
+      <Link :href="route('login')" class="door" :style="{ color: doors.staff[lit.staff ? 'lit' : 'rest'].text }" @pointerenter="lit.staff = true" @pointerleave="lit.staff = false" @focus="lit.staff = true" @blur="lit.staff = false">
+        <WellPlate :scene="doors.staff[lit.staff ? 'lit' : 'rest']" place="corner" lively />
+        <span>Trabalho no laboratório</span>
+        <strong>Área interna <ArrowUpRight aria-hidden="true" /></strong>
+      </Link>
     </footer>
   </div>
 </template>
@@ -184,146 +283,160 @@ const questions = computed(() => [
   font-family: var(--font-sans);
   color: var(--pl-fg);
   background: var(--pl-bg);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  overflow-x: clip;
   font-size: 1rem;
-  --gutter: clamp(24px, 6.2vw, 112px);
+  --gutter: clamp(20px, 5vw, 96px);
+  --header: 76px;
+  --space: clamp(80px, 10vw, 176px);
 }
-.wrap, .operations-readout { margin-inline: auto; width: min(calc(100% - var(--gutter) * 2), 87rem); }
-.landing-header, .landing-logo, nav, .landing-actions, .button, footer, footer a {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.landing-header { min-height: 84px; justify-content: space-between; padding-block: 12px; }
-.landing-logo { font-size: 1.4rem; letter-spacing: -.04em; gap: 13px; }
+.wrap, .operations-readout { margin-inline: auto; width: min(calc(100% - var(--gutter) * 2), 96rem); }
+a, summary, button { font-weight: 600; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
+h1, h2, h3 { font-weight: 650; text-wrap: balance; }
+h1 { font-size: clamp(2.9rem, 7.3vw, 8.25rem); line-height: .96; letter-spacing: -.055em; }
+h2 { font-size: clamp(2.3rem, 5.2vw, 5.75rem); line-height: 1; letter-spacing: -.05em; max-width: 15ch; }
+h3 { font-size: clamp(1.6rem, 2.5vw, 2.6rem); line-height: 1.08; letter-spacing: -.04em; }
+section p { line-height: 1.55; }
+
+section[id], .track span { scroll-margin-top: var(--header); }
+
+.landing-bar { position: sticky; top: 0; z-index: 10; background: var(--pl-bg); }
+.landing-header, .landing-logo, .landing-actions, .button { display: flex; align-items: center; gap: 16px; }
+.landing-header { height: var(--header); justify-content: space-between; }
+.landing-logo { min-height: 44px; font-size: 1.4rem; letter-spacing: -.04em; gap: 13px; }
 .landing-logo strong { border-left: 1px solid var(--pl-line-strong); padding-left: 13px; line-height: 1.15; }
 .landing-toggle { display: none; }
-#landing-navigation { gap: clamp(22px, 3vw, 48px); }
-a, summary, button { font-weight: 600; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
-#landing-navigation a, footer a { line-height: 48px; font-size: .96rem; }
-#landing-navigation a:hover, footer a:hover, summary:hover, .stages a:hover { color: var(--pl-accent-text); }
-.button { display: inline-flex; min-height: 54px; padding: 0 23px; border-radius: 9px; gap: 12px; justify-content: center; }
-.button svg, summary svg { width: 20px; flex-shrink: 0; }
+#landing-navigation { display: flex; gap: clamp(22px, 3vw, 48px); }
+#landing-navigation a { line-height: 48px; font-size: .96rem; }
+#landing-navigation a:hover { color: var(--pl-accent-text); }
+.button { display: inline-flex; min-height: 58px; padding: 0 26px; justify-content: center; }
+.button svg { width: 20px; flex-shrink: 0; }
 .staff { font-size: .94rem; min-height: 44px; padding-inline: 18px; border: 1px solid var(--pl-line-strong); gap: 10px; }
 .staff svg { width: 17px; }
-.staff:hover { background: var(--pl-layer); }
-.primary { background: var(--action); color: var(--paper); gap: 24px; }
-.primary:hover { background: var(--ink); }
-.secondary { border: 1px solid #061f4640; background: #ffffff60; }
-.secondary:hover { background: white; border-color: var(--action); }
-.landing-hero { position: relative; isolation: isolate; overflow: hidden; background: #eff6fc; color: var(--ink); }
-.landing-photo, .landing-photo img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.landing-photo { z-index: -1; }
-.landing-photo img { object-fit: cover; object-position: 63% 46%; }
-.landing-intro { padding-block: clamp(78px, 7.8vw, 152px); }
-.eyebrow { display: flex; align-items: center; gap: 13px; font: 600 .78rem/1.5 var(--pl-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--pl-accent-text); }
-.eyebrow::before { content: ''; width: 36px; height: 2px; background: currentColor; }
-h1, h2, h3 { font-weight: 650; letter-spacing: -.05em; text-wrap: balance; }
-h1 { margin: 24px 0; font-size: clamp(3.35rem, 5.55vw, 6rem); line-height: 1.02; letter-spacing: -.048em; }
-h1 span, .landing-intro .eyebrow { color: var(--action); }
-h1 + p { max-width: min(41vw, 33rem); font-size: clamp(1.05rem, 1.4vw, 1.32rem); line-height: 1.55; color: #334d6b; }
-.landing-actions { flex-wrap: wrap; margin-top: 36px; }
-.stages, .operations-readout { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-bottom: 1px solid var(--pl-line); padding-block: 40px; }
-.stages a { display: flex; gap: 18px; align-items: center; }
-.stages a + a, .operations-readout div + div { border-left: 1px solid var(--pl-line); padding-left: clamp(16px, 3vw, 54px); }
-.stages svg, li svg { flex: none; width: 34px; height: 34px; color: var(--pl-accent-text); stroke-width: 1.65; }
-.stages span { display: grid; gap: 3px; font-size: .93rem; font-weight: 400; color: var(--pl-muted); }
-.stages strong { color: var(--pl-fg); font-size: 1.16rem; font-weight: 650; letter-spacing: -.025em; }
-.stages a:hover strong { color: var(--pl-accent-text); }
-.spread { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 7%; padding-block: clamp(70px, 7vw, 126px); }
-h2 { font-size: clamp(2.15rem, 3.45vw, 3.75rem); line-height: 1.06; }
-.eyebrow + h2 { margin: 20px 0 28px; }
-h3, summary { font-size: 1.21rem; letter-spacing: -.025em; }
-li { display: flex; align-items: flex-start; gap: 24px; border-top: 1px solid var(--pl-line); padding-block: 18px; scroll-margin-block: 32px; }
-li:target { border-color: var(--pl-accent-text); }
-li span, dd { font: 600 .86rem/2 var(--pl-mono); color: var(--pl-accent-text); }
-li p, details p { margin-top: 6px; color: var(--pl-muted); line-height: 1.55; }
-.process img { object-fit: cover; object-position: 82% center; width: 100%; height: 100%; max-height: 690px; border-radius: 12px; }
-.operations-readout { padding-top: 0; border-bottom: none; }
-.operations-readout div { display: flex; flex-direction: column-reverse; gap: 6px; }
-dd { font-size: 2rem; line-height: 1.2; }
-#agentes { background: var(--ink); color: var(--paper); }
-#agentes p { color: #d3e2f6; line-height: 1.6; max-width: 56ch; }
-#agentes .eyebrow { color: #8ddfff; }
-.examples { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 28px 20px; }
-.examples button { border-radius: 6px; border: 1px solid #ffffff50; padding: 10px 14px; font-size: .9rem; }
-.examples button:hover { border-color: white; }
-.examples button[aria-pressed=true] { background: white; color: var(--ink); }
-#perguntas { align-items: start; border-top: 1px solid var(--pl-line); }
-details { border-bottom: 1px solid var(--pl-line); }
-summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 18px; }
+.staff:hover { background: var(--pl-fg); color: var(--pl-bg); border-color: var(--pl-fg); }
+
+/* One plate for the whole journey. It stays while the stages pass, and each
+   stage floods it with its own colour before drawing its picture. */
+.scenes { --screen: calc(100svh - var(--header)); position: relative; height: calc(var(--screen) * 5.4); }
+.pin { position: sticky; top: var(--header); isolation: isolate; display: grid; height: var(--screen); overflow: hidden; }
+.track { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.track span { display: block; height: calc(var(--screen) * 1.1); }
+.track span:first-child { height: var(--screen); }
+.panel { grid-area: 1 / 1; align-self: center; padding-bottom: 72px; color: var(--text); opacity: 0; pointer-events: none; transition: opacity .16s; }
+.panel.current { opacity: 1; pointer-events: auto; transition: opacity .4s .42s; }
+.panel:first-of-type.current { transition-delay: 0s; }
+.panel > * { max-width: 47%; }
+.panel h3 { font-size: clamp(2.5rem, 6.2vw, 7rem); line-height: .96; letter-spacing: -.055em; }
+.panel p { margin-top: 28px; font-size: clamp(1.1rem, 1.5vw, 1.5rem); line-height: 1.45; }
+.panel > p { max-width: min(45%, 38rem); }
+.panel small { display: block; margin-top: 24px; font-size: 1rem; }
+.landing-actions { flex-wrap: wrap; margin-top: 36px; gap: 12px; }
+.primary { background: var(--paper); color: var(--action); }
+.primary:hover { background: var(--ink); color: var(--paper); }
+.secondary { background: var(--action); border: 1px solid color-mix(in srgb, var(--paper) 60%, transparent); }
+.secondary:hover { background: var(--paper); color: var(--action); }
+.pin :focus-visible { outline-color: currentColor; }
+.stages { grid-area: 1 / 1; align-self: end; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); color: var(--text); opacity: 0; pointer-events: none; transition: opacity .3s, color .3s .3s; }
+.stages.current, .stages:focus-within { opacity: 1; pointer-events: auto; }
+.stages a { position: relative; padding-block: 20px 24px; font-size: 1.05rem; }
+.stages a::before { content: ''; position: absolute; inset: 0 0 auto; height: 4px; background: currentColor; opacity: .3; transition: opacity .2s; }
+.stages a:hover::before, .stages a[aria-current]::before { opacity: 1; }
+.scenes.flat, .flat .pin { height: auto; }
+.flat .pin { position: static; display: block; }
+.flat .panel { width: 100%; padding: 40px var(--gutter); background: var(--ground); opacity: 1; pointer-events: auto; }
+.flat .panel > * { max-width: 44rem; }
+
+.operations-readout { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; padding-block: clamp(56px, 6vw, 104px); }
+.operations-readout div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 8px; }
+dd { font-size: clamp(2.2rem, 4.6vw, 4.75rem); font-weight: 650; line-height: 1; letter-spacing: -.05em; color: var(--pl-accent-text); font-variant-numeric: tabular-nums; }
+
+/* Agents: a real sheet, read line by line, then handed to a person. */
+#agentes { background: var(--ink); color: var(--paper); padding-block: clamp(64px, 6.5vw, 120px); }
+.agents { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px clamp(32px, 6vw, 112px); align-items: end; }
+.agents-intro { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 24px 48px; }
+.agents-intro p { max-width: 30rem; font-size: 1.15rem; }
+.agents-sheet { grid-row: 2; }
+.examples { align-self: stretch; display: flex; flex-direction: column; }
+.examples button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 22px 0; border-bottom: 1px solid color-mix(in srgb, var(--paper) 30%, transparent); font-size: clamp(1.35rem, 2.2vw, 2.2rem); letter-spacing: -.035em; text-align: left; color: color-mix(in srgb, var(--paper) 66%, var(--ink)); }
+.examples button svg { width: 28px; flex: none; opacity: 0; translate: -12px; transition: opacity .2s, translate .2s; }
+.examples button:hover { color: var(--paper); }
+.examples button[aria-pressed=true] { color: var(--paper); border-color: var(--paper); }
+.examples button[aria-pressed=true] svg { opacity: 1; translate: 0; }
+.examples p { margin-top: auto; padding-top: 32px; max-width: 34rem; font-size: 1.1rem; }
+#agentes :focus-visible { outline-color: var(--paper); }
+
+/* The portal: what the client can do beside the conversation it happens in. */
+#clientes { padding-block: clamp(64px, 7.5vw, 136px); background: color-mix(in srgb, var(--action) 24%, var(--paper)); color: var(--ink); }
+.thread { margin-top: clamp(40px, 5vw, 80px); }
+.thread li { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px clamp(32px, 6vw, 112px); padding-block: clamp(32px, 3.4vw, 56px); border-top: 1px solid color-mix(in srgb, var(--ink) 26%, transparent); }
+.thread h3 + p { margin-top: 14px; max-width: 30rem; font-size: 1.15rem; }
+.messages { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.messages p { max-width: min(38rem, 90%); padding: 22px 28px; background: var(--paper); font-size: clamp(1.15rem, 1.9vw, 1.95rem); line-height: 1.25; letter-spacing: -.02em; }
+.messages .client { align-self: flex-end; background: var(--action); color: var(--paper); }
+.messages .file { display: flex; align-items: center; gap: 14px; background: var(--ink); color: var(--paper); font-weight: 600; }
+.messages svg { width: 1.4em; height: 1.4em; flex: none; }
+
+#perguntas { padding-block: var(--space); }
+#perguntas h2 { margin-bottom: clamp(32px, 4vw, 64px); }
+details { border-top: 1px solid var(--pl-line); }
+details:last-child { border-bottom: 1px solid var(--pl-line); }
+summary { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px 8px 24px 0; font-size: clamp(1.2rem, 1.9vw, 1.85rem); line-height: 1.2; letter-spacing: -.03em; list-style: none; }
 summary::-webkit-details-marker { display: none; }
-details[open] svg { transform: rotate(180deg); }
-details p { margin: 0 0 24px; }
-footer { border-top: 1px solid var(--pl-line); padding-block: 24px; flex-wrap: wrap; gap: 12px 32px; }
-footer strong { margin-right: auto; }
-footer a { gap: 8px; }
-footer svg { width: 16px; }
-@media (width < 75rem) {
-  .landing-shell { --gutter: 4vw; }
-  .stages a { gap: 12px; }
-  .stages a + a { padding-inline: 16px 6px; }
-  .stages span { font-size: .82rem; }
-  .button { padding-inline: 16px; gap: 10px; }
-  .landing-actions { gap: 10px; }
-}
-@media (width < 62rem) {
-  .landing-header { min-height: 72px; flex-wrap: wrap; gap: 8px; }
-  .landing-toggle { display: inline-grid; order: 1; }
+summary:hover { color: var(--pl-accent-text); }
+summary svg { width: 26px; flex: none; transition: rotate .25s var(--pl-ease); }
+details[open] summary svg { rotate: 45deg; }
+details p { max-width: 44rem; padding-bottom: 32px; font-size: 1.1rem; color: var(--pl-muted); }
+
+/* Two ways in, one for each reader of this page. */
+footer { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.door { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; min-height: clamp(20rem, 42vw, 44rem); padding: clamp(28px, 3.4vw, 56px) var(--gutter); transition: color .3s .25s; }
+.door span { max-width: 45%; font-size: 1.25rem; line-height: 1.3; }
+.door strong { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; font-size: clamp(2.2rem, 4.8vw, 5.4rem); font-weight: 650; line-height: 1; letter-spacing: -.055em; }
+.door svg { width: .9em; height: .9em; flex: none; transition: translate .25s var(--pl-ease); }
+.door:hover svg { translate: 6px -6px; }
+.door:focus-visible { outline-color: currentColor; outline-offset: -8px; }
+
+@media (width < 61.75rem) {
+  .landing-toggle { display: inline-grid; }
   .landing-logo { margin-right: auto; }
-  #landing-navigation { display: none; order: 2; width: 100%; gap: 0; }
+  #landing-navigation { display: none; position: absolute; top: 100%; left: 0; width: 100%; padding: 0 var(--gutter) 16px; gap: 0; background: var(--pl-bg); border-bottom: 1px solid var(--pl-line); }
   #landing-navigation.open { display: grid; }
   #landing-navigation a { border-top: 1px solid var(--pl-line); }
-  .landing-photo img { object-position: 56% center; }
-  .landing-intro { padding-block: 64px; }
-  .landing-actions { font-size: .9rem; }
-  .stages, .operations-readout { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 24px; padding-block: 28px; }
-  .stages a:nth-child(odd), .operations-readout div:nth-child(odd) { padding-left: 0; border-left: none; }
-  .stages span { font-size: .93rem; }
-  .spread { gap: 32px; }
-  #agentes .spread { grid-template-columns: 1fr; }
-  .flow { max-width: 34rem; width: 100%; justify-self: center; }
+  .scenes:not(.flat) .panel { align-self: start; padding: clamp(28px, 5svh, 72px) 0 0; }
+  .panel > *, .panel > p { max-width: 40rem; }
+  .panel p { margin-top: 16px; }
+  .panel small { margin-top: 14px; }
+  .landing-actions { margin-top: 24px; }
+  .agents { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .agents-sheet { grid-row: auto; }
 }
 @media (width < 48rem) {
-  .landing-shell { --gutter: 6vw; }
+  .landing-shell { --header: 68px; }
   .landing-logo { font-size: 1.15rem; gap: 8px; }
   .landing-logo .brand-mark { max-width: 48px; }
   .landing-logo strong { padding-left: 8px; }
+  .landing-header { gap: 8px; }
   .staff { font-size: .85rem; padding-inline: 12px; }
-  .landing-intro { padding: 48px 0 16px; }
-  h1 { font-size: clamp(2rem, 10.8vw, 4.25rem); margin-block: 16px; }
-  h1 + p { max-width: 33rem; font-size: 1.03rem; }
-  .eyebrow { font-size: .69rem; }
-  .landing-photo { position: relative; display: block; height: clamp(235px, 65vw, 370px); }
-  .landing-photo img { object-position: 97% 48%; }
-  .landing-actions { margin-top: 24px; }
-  .landing-actions .button { font-size: .87rem; min-height: 48px; gap: 7px; padding-inline: 10px; }
-  .stages a { display: grid; align-content: start; gap: 8px; }
-  .stages { align-items: stretch; }
-  .stages svg { width: 28px; height: 28px; }
-  .stages strong { font-size: 1.05rem; }
-  .stages span, dt { font-size: .85rem; }
-  .spread { grid-template-columns: 1fr; padding-block: 52px; }
-  .process img { height: 300px; }
-  .operations-readout div + div { padding-left: 12px; }
-  li { gap: 16px; }
-  footer { gap: 0 16px; }
-  footer strong { width: 100%; }
+  .landing-actions { gap: 8px; }
+  .button:not(.staff) { min-height: 52px; padding-inline: 14px; gap: 9px; font-size: .95rem; }
+  .stages a { padding-block: 12px 14px; font-size: .84rem; }
+  .operations-readout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .thread li { grid-template-columns: minmax(0, 1fr); }
+  footer { grid-auto-flow: row; }
 }
-@media (width < 25rem) {
-  .landing-actions .button { width: 100%; }
-  .staff svg { display: none; }
-}
+@media (width < 25rem) { .staff svg { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  .landing-intro > * { animation: enter .72s var(--pl-ease) backwards; }
-  .landing-intro h1 { animation-delay: 80ms; }
-  h1 + p { animation-delay: 160ms; }
-  .landing-actions { animation-delay: 240ms; }
-  .landing-photo img { animation: focus-in 1.8s var(--pl-ease) backwards; transform-origin: 72% 42%; }
-  @keyframes enter { from { opacity: 0; transform: translateY(14px); } }
-  @keyframes focus-in { from { transform: scale(1.045); } }
+  .landing-shell { interpolate-size: allow-keywords; }
+  details::details-content { height: 0; overflow: clip; transition: height .3s var(--pl-ease), content-visibility .3s allow-discrete; }
+  details[open]::details-content { height: auto; }
+  /* The conversation is written as it is read, each message from its own side. */
+  @supports (animation-timeline: view()) {
+    .messages p { animation: said linear both; animation-timeline: view(); animation-range: entry 20% cover 26%; --from: -48px; }
+    .messages .client { --from: 48px; }
+  }
+  @keyframes said { from { opacity: 0; translate: var(--from) 0; } }
 }
 @media (prefers-reduced-motion: reduce) {
-  a, button, summary { transition: none; }
+  a, button, summary, svg, .panel, .stages, .door { transition: none !important; }
 }
 </style>

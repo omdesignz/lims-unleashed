@@ -38,7 +38,7 @@ function submit() {
 
 <template>
   <AuthExperienceShell
-    :mode="portal ? 'portal' : 'staff'" :eyebrow="portal ? 'Portal do cliente' : 'Área interna'"
+    :mode="portal ? 'portal' : 'staff'" picture="lock"
     title="Confirme a sua identidade"
     :description="recovery
       ? 'Introduza um código de recuperação. Só pode usá-lo uma vez.'

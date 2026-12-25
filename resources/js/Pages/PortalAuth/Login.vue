@@ -10,7 +10,7 @@ defineProps({ status: String })
 
 <template>
   <AuthExperienceShell
-    mode="portal" title="Entrar no portal" eyebrow="Portal do cliente"
+    mode="portal" title="Entrar no portal"
     description="Consulte pedidos, resultados e certificados com o correio electrónico ou NIF da sua conta."
     context-title="Acesso da organização" context-description="Consulte os registos do cliente e do local associados à sua conta."
   >

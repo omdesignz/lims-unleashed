@@ -122,8 +122,9 @@ test('calendar keys keep end-of-month navigation in the requested month', async 
 
 test('the public agent examples, inboxes and request conversation compile and expose named actions', () => {
   for (const [file, patterns] of [
-    ['Pages/Public/Landing', ['id="agentes"', 'id="clientes"', 'id="perguntas"', 'portalEnabled', 'lims-precision.webp', '<AgentFlow', 'example.steps', '«Completar pedido»', '«Corrigir dados»', '«Repetir análises»', '«Imprimir etiquetas»']],
-    ['Pages/Public/AgentFlow', ['useIntersectionObserver', 'prefers-reduced-motion', 'Repetir animação']],
+    ['Pages/Public/Landing', ['id="agentes"', 'id="clientes"', 'id="perguntas"', 'portalEnabled', '<WellPlate', '<AgentFlow', 'example.steps', 'example.rows', '«Completar pedido»', '«Corrigir dados»', '«Repetir análises»', '«Imprimir etiquetas»']],
+    ['Pages/Public/AgentFlow', ['useIntersectionObserver', 'prefers-reduced-motion', 'Repetir animação', 'Exemplo ilustrativo']],
+    ['Components/brand/WellPlate', ['aria-hidden="true"', 'prefersReducedMotion()', 'useIntersectionObserver', 'cancelAnimationFrame(frame)']],
     ['Pages/ClientPortal/Requests/Conversation', ['layout: PortalLayout', '<RequestConversation portal']],
     ['Pages/CustomerRequests/Conversation', ['layout: Layout', '<RequestConversation />']],
     ['Components/customer-requests/RequestConversation', ['messages.store', 'messages.read', 'aria-live="polite"', 'maxlength="3000"', 'reply.processing', 'usePoll(', 'portal.qualitycertificates.getQualityCertificatePDF']],
