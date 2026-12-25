@@ -134,7 +134,7 @@ function run(event, row) {
             <h2 id="studies-title" class="font-semibold">{{ planning ? 'Critérios de aceitação' : 'Avaliação das características' }}</h2>
             <button v-if="canManage && planning" type="button" class="ds-button ds-button-secondary" @click="run('add')"><Plus aria-hidden="true" class="size-4" /> Característica</button>
           </header>
-          <p v-if="!studies.length" class="ds-empty-state p-5 text-sm">Ainda sem características neste plano.</p>
+          <p v-if="!studies.length" class="ds-empty-state grid gap-2 p-5 text-sm">Ainda sem características neste plano.</p>
           <article v-for="row in studies" :key="row.id" class="pl-panel min-w-0 wrap-anywhere" :aria-label="nameOf(row)">
             <header class="pl-panel-head flex-wrap gap-3">
               <h3 class="min-w-0 text-sm font-semibold">{{ nameOf(row) }}<small v-if="row.title" class="block font-normal text-[var(--pl-muted)]">{{ characteristics[row.characteristic] }}</small></h3>

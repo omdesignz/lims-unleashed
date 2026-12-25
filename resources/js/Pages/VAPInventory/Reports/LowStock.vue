@@ -274,7 +274,7 @@ const summaryCards = computed(() => [
   {
     label: 'Sem saldo disponível',
     value: props.stats?.out_of_stock || 0,
-    detail: 'Inclui stock bloqueado',
+    detail: 'Inclui existências bloqueadas',
     bad: true,
   },
   {

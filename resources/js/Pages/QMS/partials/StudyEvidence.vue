@@ -13,7 +13,7 @@ const reference = form.characteristic === 'trueness'
 const originChoices = [
   ['', reference ? 'Indicar referência' : 'Sem material'],
   ['usage', 'Ligar consumo'],
-  ...(props.access.consume ? [['material', 'Usar stock']] : []),
+  ...(props.access.consume ? [['material', 'Usar existências']] : []),
 ]
 const property = computed(() => propertyOf(form))
 const values = computed(() => referenceFields(form))
@@ -68,7 +68,7 @@ function removeControl(id) {
         <template v-if="form.origin">
           <ValidationSourcePicker :key="form.origin" :validation="validation" :kind="form.origin" :model-value="form.material"
             :error="form.errors.batch_id || form.errors.material_use_id || form.errors.material_certificate_id" @update:model-value="select" />
-          <p v-if="form.origin === 'usage'" class="text-sm text-[var(--pl-muted)]">O registo usa a data do consumo e mantém o saldo em stock.</p>
+          <p v-if="form.origin === 'usage'" class="text-sm text-[var(--pl-muted)]">O registo usa a data do consumo e mantém o saldo das existências.</p>
           <div v-if="form.material" class="grid gap-3 text-sm wrap-anywhere">
             <div class="grid gap-1">
               <a :href="form.material.url || form.material.certificate.url" target="_blank" rel="noopener" class="w-fit font-semibold underline underline-offset-4">
@@ -79,7 +79,7 @@ function removeControl(id) {
             <template v-if="form.origin === 'material'">
               <BaseInput v-model="form.quantity_used" :label="'Quantidade usada (' + (form.material.unit || 'un.') + ')'" inputmode="decimal" required :error="form.errors.quantity_used" />
               <p class="pl-banner text-sm" role="status">
-                Ao guardar, será registada uma saída de stock. Saldo actual de {{ exact(+form.material.quantity) }} {{ form.material.unit }}.
+                Ao guardar, será registada uma saída de existências. Saldo actual de {{ exact(+form.material.quantity) }} {{ form.material.unit }}.
                 <strong v-if="remaining != null">{{ remaining < 0 ? 'Saldo insuficiente.' : 'Saldo previsto de ' + exact(remaining) + ' ' + form.material.unit + '.' }}</strong>
               </p>
             </template>

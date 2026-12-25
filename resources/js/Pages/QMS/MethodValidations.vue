@@ -81,7 +81,7 @@ function clear() {
           </div>
         </li>
       </ul>
-      <p v-else class="ds-empty-state p-6 text-sm">Nenhum estudo corresponde aos filtros.</p>
+      <p v-else class="ds-empty-state grid gap-2 p-6 text-sm">Nenhum estudo corresponde aos filtros.</p>
     </template>
     <ValidationForm v-if="creating" :lab-id="labId" :actor-id="actorId" :kinds="kinds" :people="people" :parameters="parameters"
       :characteristics="characteristics" :starters="starters" :expressions="expressions" :today="today" @closed="creating = false" />
