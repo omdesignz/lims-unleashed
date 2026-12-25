@@ -1,4 +1,4 @@
-import { counted, formatQuantity, shiftCalendarDay, laboratoryDate } from '../Utils/presentation.mjs'
+import { counted, formatDate, formatQuantity, shiftCalendarDay, laboratoryDate } from '../Utils/presentation.mjs'
 
 /**
  * How stock reads on every inventory screen. The thresholds are those of the
@@ -6,7 +6,7 @@ import { counted, formatQuantity, shiftCalendarDay, laboratoryDate } from '../Ut
  * reorder point, available.
  */
 export function stockStatus(position) {
-  const available = Number(position.qty_available ?? 0)
+  const available = Number(position.usable_quantity ?? position.qty_available ?? 0)
   if (available <= 0) return 'out_of_stock'
   if (available <= Number(position.min_stock_level ?? 0)) return 'critical_stock'
   if (available <= Number(position.reorder_point ?? 0)) return 'low_stock'
@@ -14,7 +14,7 @@ export function stockStatus(position) {
 }
 
 export const stockStatuses = {
-  out_of_stock: { label: 'Sem existências', tone: 'bad', level: 'out' },
+  out_of_stock: { label: 'Sem saldo disponível', tone: 'bad', level: 'out' },
   critical_stock: { label: 'Abaixo do mínimo', tone: 'bad', level: 'critical' },
   low_stock: { label: 'A repor', tone: 'wait', level: 'low' },
   in_stock: { label: 'Disponível', tone: 'ok', level: 'ok' },
@@ -25,11 +25,16 @@ const urgency = Object.keys(stockStatuses)
 export function itemStock(positions = []) {
   const sum = key => positions.reduce((total, position) => total + Number(position[key] ?? 0), 0)
   return {
-    available: sum('qty_available'),
+    available: positions.reduce((total, row) => total + Number(row.usable_quantity ?? row.qty_available ?? 0), 0),
     minimum: sum('min_stock_level'),
     reorder: sum('reorder_point'),
     status: positions.map(stockStatus).sort((a, b) => urgency.indexOf(a) - urgency.indexOf(b))[0] ?? 'out_of_stock',
   }
+}
+
+export function itemStockBadge({ status, available }) {
+  const badge = stockStatuses[status]
+  return status === 'out_of_stock' && available > 0 ? { ...badge, label: 'Rutura parcial' } : badge
 }
 
 /** Widths, in percent, of a stock meter. Twice the reorder point fills it. Null without a reorder point. */
@@ -41,6 +46,21 @@ export function stockMeter({ available, reorder }) {
 }
 
 export const withUnit = (quantity, unit) => `${formatQuantity(quantity)}${unit ? ` ${unit}` : ''}`
+
+/** Show quantities only when every result has the same known unit. */
+export function consumptionCards(stats, itemCount, activeDays) {
+  const unit = stats.single_unit
+  const frequent = stats.most_frequent_item
+  const busiest = stats.busiest_day
+  return [
+    { label: 'Consumos', value: formatQuantity(stats.total_uses ?? 0), detail: counted(activeDays, 'dia com utilização', 'dias com utilização') },
+    unit
+      ? { label: 'Quantidade total', value: withUnit(stats.total_consumption, unit), detail: 'Média diária de ' + withUnit(stats.avg_daily_consumption, unit) }
+      : { label: 'Itens', value: formatQuantity(itemCount), detail: 'Quantidades discriminadas por item' },
+    { label: 'Uso mais frequente', value: frequent?.reagent_name || 'Sem dados', detail: counted(frequent?.usage_count ?? 0, 'registo') },
+    { label: 'Dia mais activo', value: busiest ? formatDate(busiest.date) : 'Sem dados', detail: counted(busiest?.usage_count ?? 0, 'registo') },
+  ]
+}
 
 /** "dura cerca de 23 dias": how long the stock lasts at the current pace. */
 export function stockLasts(daysLeft) {
@@ -97,7 +117,13 @@ const reasons = {
   other: 'Outro motivo',
 }
 export const adjustmentReasons = Object.entries(reasons).map(([value, label]) => ({ value, label }))
-export const movementReason = reason => reasons[reason] ?? (reason || 'Sem motivo registado')
+export function movementReason(reason) {
+  if (!reason) return 'Sem motivo registado'
+  if (reason === 'Transfer quantity difference') return 'Diferença devolvida à origem'
+  if (reason.startsWith('Transfer to ')) return 'Transferência para ' + reason.slice(12)
+  if (reason.startsWith('Transfer from ')) return 'Transferência de ' + reason.slice(14)
+  return Object.hasOwn(reasons, reason) ? reasons[reason] : reason
+}
 
 /** Exact difference between what was counted and what was recorded, to four decimals; null until counted. */
 export function countDifference(line) {
@@ -109,11 +135,15 @@ export function countDifference(line) {
 
 /** Lots still holding stock, the first to expire first; expired ones stay last so they are never the default. */
 export function usableLots(position, today = laboratoryDate(new Date())) {
-  const day = batch => batch.expiry_date?.slice(0, 10) ?? '9999-12-31'
+  const day = batch => batch.effective_expiry ?? batch.expiry_date?.slice(0, 10) ?? '9999-12-31'
   return (position?.batches ?? [])
     .filter(batch => Number(batch.qty_remaining) > 0)
-    .map(batch => ({ ...batch, expired: day(batch) < today }))
-    .sort((a, b) => Number(a.expired) - Number(b.expired) || day(a).localeCompare(day(b)) || a.id - b.id)
+    .map(batch => ({
+      ...batch,
+      expired: day(batch) < today,
+      blocked: Boolean(batch.issue_block || day(batch) < today || (batch.release_state && batch.release_state !== 'released')),
+    }))
+    .sort((a, b) => Number(a.blocked) - Number(b.blocked) || Number(a.expired) - Number(b.expired) || day(a).localeCompare(day(b)) || a.id - b.id)
 }
 
 /** The same day some months later, or the last day of a shorter month. */
@@ -152,5 +182,47 @@ export function scannedLine(lines, code) {
   const wanted = String(code ?? '').trim().toLowerCase()
   if (!wanted) return null
   const is = text => String(text ?? '').trim().toLowerCase() === wanted
-  return lines.find(line => is(line.batch)) ?? lines.find(line => [line.item.barcode, line.item.code, line.item.internal_code].some(is)) ?? null
+  if (/^batch:\d+$/.test(wanted)) return lines.find(line => is('batch:' + line.batch_id)) ?? null
+  const lots = lines.filter(line => is(line.batch))
+  const matches = lots.length ? lots : lines.filter(line => [line.item.barcode, line.item.code, line.item.internal_code].some(is))
+  if (matches.length > 1 && matches.some(line => line.batch_id)) return null
+  return matches[0] ?? null
+}
+
+/** Warehouse display objects and local row keys must never be submitted as stock evidence. */
+export function openingStock(rows) {
+  const keys = ['qty_available', 'min_stock_level', 'reorder_point']
+  const emptyRow = rows.length === 1 && !rows[0].id && keys.every(key => Number(rows[0][key] || 0) === 0)
+  if (emptyRow) return { warehouses: [], errors: {} }
+
+  const errors = {}
+  const seen = new Set()
+  const warehouses = rows.map((row, index) => {
+    const id = Number(row.id)
+    const fields = {}
+    if (!Number.isSafeInteger(id) || id < 1) fields.id = 'Escolha o armazém desta linha.'
+    else if (seen.has(id)) fields.id = 'Este armazém já consta de outra linha.'
+    else seen.add(id)
+    const position = { id }
+    for (const key of keys) {
+      const value = row[key] === '' || row[key] == null ? (key === 'qty_available' ? '' : 0) : row[key]
+      if (!/^\d{1,14}(?:\.\d{1,4})?$/.test(String(value))) fields[key] = 'Indique um valor não negativo com até quatro casas decimais.'
+      position[key] = value
+    }
+    if (Object.keys(fields).length) errors[index] = fields
+    return position
+  })
+  return { warehouses, errors }
+}
+
+export function warehouseFieldErrors(errors) {
+  const result = {}
+  for (const [path, message] of Object.entries(errors)) {
+    const match = /^warehouses\.(\d+)(?:\.(id|qty_available|min_stock_level|reorder_point))?$/.exec(path)
+    if (!match) continue
+    const [, index, key = 'id'] = match
+    result[index] ??= {}
+    result[index][key] = message
+  }
+  return result
 }

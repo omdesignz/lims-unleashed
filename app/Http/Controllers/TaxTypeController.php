@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Http\Requests\TaxTypeRequest;
 use App\Http\Resources\TaxTypeResource;
 use App\Models\TaxType;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class TaxTypeController extends Controller
@@ -173,20 +175,16 @@ class TaxTypeController extends Controller
         ]);
     }
 
-    public function getTaxType()
+    public function getTaxType(Request $request): JsonResponse
     {
-        $data = [];
-
-        if (request()->has('q')) {
-            $search = request()->q;
-
-            $data = DB::table('tax_types')
-                ->select('tax_types.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('description', 'LIKE', "%$search%")
-                ->get();
+        $request->validate(['q' => ['nullable', 'string']]);
+        if (! $request->has('q')) {
+            return response()->json([]);
         }
+        $search = '%'.addcslashes($request->string('q')->trim()->value(), '%_\\').'%';
 
-        return response()->json($data);
+        return response()->json(TaxType::query()
+            ->where(fn (Builder $query): Builder => $query->whereLike('name', $search)->orWhereLike('description', $search))
+            ->orderBy('name')->orderBy('id')->get());
     }
 }

@@ -1395,7 +1395,7 @@ class LimsWriteSmokeTest extends TestCase
                 'received_at' => now()->toDateTimeString(),
                 'status' => 'POR_INICIAR',
                 'client_submitted_info' => [
-                    'request_origin' => 'internal',
+                    'request_origin' => 'client',
                     'product_id' => $product->id,
                     'matrix_id' => $product->matrix_id,
                     'requested_profile_ids' => [$profile->id],
@@ -3181,10 +3181,33 @@ class LimsWriteSmokeTest extends TestCase
                 'corrective_action' => 'Redistributed workload',
                 'follow_up_notes' => 'Customer informed',
             ])
-            ->assertRedirect();
+            ->assertRedirect()->assertSessionHasErrors('status');
+        $this->assertSame('open', $complaint->refresh()->status);
+
+        $reviewer = User::factory()->create(['is_active' => true]);
+        $reviewer->assignRole(Role::findOrCreate('admin', 'web'));
+        DB::table('lab_user')->insert(['lab_id' => $complaint->lab_id, 'user_id' => $reviewer->id]);
+        $this->postJson(route('complaints.work', $complaint), [
+            'operation' => 'acknowledge', 'revision' => $complaint->revision(),
+            'assigned_to_id' => $user->id, 'category' => 'delay', 'severity' => 'high',
+            'response_due_on' => today()->addDays(3)->toDateString(),
+        ])->assertRedirect();
+        $this->postJson(route('complaints.work', $complaint), [
+            'operation' => 'propose', 'revision' => $complaint->refresh()->revision(),
+            'investigation' => 'Reviewed the intake queue and dispatch times.', 'outcome' => 'upheld',
+            'root_cause' => 'Queue backlog', 'corrective_action' => 'Redistributed workload',
+            'response' => 'The backlog has been cleared. Your report is now available.',
+            'reviewer_id' => $reviewer->id,
+        ])->assertRedirect();
+        $this->assertNull($complaint->refresh()->resolved_at);
+        $this->actingAs($reviewer)->postJson(route('complaints.work', $complaint), [
+            'operation' => 'approve', 'revision' => $complaint->revision(), 'independent' => true,
+            'channel' => 'phone', 'follow_up_on' => today()->addWeek()->toDateString(),
+        ])->assertRedirect();
 
         $complaint->refresh();
         $this->assertSame('resolved', $complaint->status);
+        $this->assertSame($reviewer->id, $complaint->reviewer_id);
         $this->assertNotNull($complaint->resolved_at);
 
         $this->actingAs($user)

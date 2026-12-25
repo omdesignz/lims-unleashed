@@ -108,3 +108,19 @@ test('integration page script and template compile with the existing form and co
     compilerOptions: { bindingMetadata: script.bindings } })
   assert.deepEqual(template.errors, [])
 })
+
+test('only the instrument of a matched transmission can suspend its import', () => {
+  const code = source.slice(source.indexOf('const transmissionBlock = computed'), source.indexOf('const importProblem = ref'))
+  const props = { connectors: [{ id: 1, equipment_block: { reason: 'Fora de serviço', url: '/instrument/4' } }, { id: 2, equipment_block: null }] }
+  const selected = ref({ connector_id: 1, status: 'matched' })
+  const block = new Function('computed', 'props', 'selectedTransmission', `${code}; return transmissionBlock`)(computed, props, selected)
+  assert.equal(block.value.url, '/instrument/4')
+  selected.value = { connector_id: 2, status: 'matched' }
+  assert.equal(block.value, null)
+  selected.value = { connector_id: 1, status: 'imported' }
+  assert.equal(block.value, null)
+  selected.value = null
+  assert.equal(block.value, null)
+  assert.match(source, /:disabled="Boolean\(transmissionBlock\) \|\| importingId !== null"/)
+  assert.match(source, /v-if="transmissionBlock.url"[^>]+:href="transmissionBlock.url"/)
+})

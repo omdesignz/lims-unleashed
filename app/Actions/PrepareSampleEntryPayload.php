@@ -20,7 +20,7 @@ class PrepareSampleEntryPayload
         'linked_lab_code_id', 'linked_sample_ids', 'linked_collection_type',
         'resolved_profile_ids', 'resolved_profiles', 'required_parameters',
         'required_parameter_count', 'matrix_description', 'quality_control_path',
-        'batch_sample',
+        'batch_sample', 'intake_revision', 'intake_method',
     ];
 
     public const EVIDENCE_FIELDS = ['qc_release', 'qc_release_history', 'archived_by', 'decision_rule_agreement'];
@@ -85,7 +85,8 @@ class PrepareSampleEntryPayload
         array $validated,
         ?CustomerRequest $portalRequest,
         ?VAPSampleEntry $sampleEntry = null,
-        ?Proposal $proposal = null
+        ?Proposal $proposal = null,
+        ?array $approvedSnapshot = null,
     ): array {
         unset($validated['portal_request_id']);
 
@@ -107,7 +108,10 @@ class PrepareSampleEntryPayload
                     'request_title' => $portalRequest->title,
                     'request_description' => $portalRequest->description,
                     'preferred_date' => optional($portalRequest->preferred_date)?->format('Y-m-d'),
-                    'details' => $portalRequest->extra_data,
+                    'details' => collect($portalRequest->extra_data)->only([
+                        'product_id', 'product_name', 'matrix_id', 'matrix', 'packaging_id', 'packaging', 'sample_name',
+                        'lot', 'quantity', 'requested_profiles', 'notes', 'sample_count', 'collection_required',
+                    ])->all(),
                 ])
                 ->all();
             if (blank($validated['requested_services'] ?? null)) {
@@ -132,6 +136,12 @@ class PrepareSampleEntryPayload
                 $validated['client_submitted_info']['batch_sample_index'] = (int) $batchIndex;
                 $validated['client_submitted_info']['batch_sample'] = $batchSample;
                 $sourceDetails = array_replace($sourceDetails, Arr::where($batchSample, fn (mixed $value): bool => $value !== null && $value !== ''));
+            }
+
+            if ($approved = data_get($portalDetails, 'intake_approval.scope')) {
+                $validated['client_submitted_info']['intake_revision'] = data_get($portalDetails, 'intake_approval.revision');
+                $sourceDetails = array_replace($sourceDetails, Arr::only($approved, ['product_id', 'product_name', 'matrix_id', 'matrix']));
+                $sourceDetails['packaging_id'] = $validated['packaging_id'] ?? null;
             }
 
             $sourceMetadata = Arr::only($sourceDetails, [
@@ -172,7 +182,9 @@ class PrepareSampleEntryPayload
             $validated['client_submitted_info'], array_replace($sampleEntry?->getAttributes() ?? [], $validated), $sampleEntry
         );
 
-        if (! $sampleEntry?->collection_product_id) {
+        if ($approvedSnapshot !== null && $portalRequest && ! $sampleEntry) {
+            $validated['client_submitted_info'] = array_replace($validated['client_submitted_info'], $approvedSnapshot);
+        } elseif (! $sampleEntry?->collection_product_id) {
             $validated['client_submitted_info'] = $this->attachAnalyticalScopeSnapshot(
                 $validated['client_submitted_info'],
                 $validated['department_id'] ?? $sampleEntry?->department_id
@@ -276,10 +288,28 @@ class PrepareSampleEntryPayload
             return $clientSubmittedInfo;
         }
 
+        $profileIds = collect($clientSubmittedInfo['requested_profile_ids'] ?? [])->filter()->map(fn (mixed $id): int => (int) $id)->values()->all();
+
+        return array_replace($clientSubmittedInfo, $this->analyticalScopeSnapshot((int) $productId, $profileIds, $departmentId));
+    }
+
+    /**
+     * Resolve the definition used for both approval and sample registration.
+     *
+     * @param  list<int>  $requestedProfileIds
+     * @return array<string, mixed>
+     */
+    public function analyticalScopeSnapshot(int $productId, array $requestedProfileIds, ?int $departmentId): array
+    {
         $product = Product::query()
             ->with([
                 'matrix:id,description',
-                'matrix.profiles' => function ($query) use ($departmentId) {
+                'matrix.profiles' => function ($query) use ($departmentId, $requestedProfileIds): void {
+                    $query->orderBy('profiles.id');
+                    if ($requestedProfileIds !== []) {
+                        $query->whereIn('profiles.id', $requestedProfileIds);
+                    }
+
                     $query->with([
                         'type:id,name,department_id',
                         'activeParameters:id,name,code,requires_calculation,result_is_qualitative,result_type,active,decimal_places,formula_expression,formula_id,calculation_parameters,optimal_analysis_time',
@@ -301,19 +331,10 @@ class PrepareSampleEntryPayload
             ->find($productId);
 
         if (! $product) {
-            return $clientSubmittedInfo;
+            return [];
         }
 
-        $availableProfiles = $product->matrix?->profiles ?? collect();
-        $requestedProfileIds = collect(data_get($clientSubmittedInfo, 'requested_profile_ids', []))
-            ->filter()
-            ->map(fn ($id) => (int) $id)
-            ->values();
-
-        $resolvedProfiles = $requestedProfileIds->isNotEmpty()
-            ? $availableProfiles->whereIn('id', $requestedProfileIds)->values()
-            : $availableProfiles->values();
-
+        $resolvedProfiles = $product->matrix?->profiles ?? collect();
         $resolvedParameters = $resolvedProfiles
             ->flatMap(fn (Profile $profile) => $profile->activeParameters->map(function ($parameter) use ($profile) {
                 return [
@@ -395,25 +416,23 @@ class PrepareSampleEntryPayload
                     ])->values()->all(),
                 ];
             })
-            ->sortBy('name')
+            ->sortBy([['name', 'asc'], ['id', 'asc']])
             ->values();
 
-        return collect($clientSubmittedInfo)
-            ->merge([
-                'matrix_id' => $product->matrix_id,
-                'matrix_description' => $product->matrix?->description,
-                'resolved_profile_ids' => $resolvedProfiles->pluck('id')->values()->all(),
-                'resolved_profiles' => $resolvedProfiles->map(fn (Profile $profile) => [
-                    'id' => $profile->id,
-                    'name' => $profile->name,
-                    'analysis_type' => $profile->type?->name,
-                    'department_id' => $profile->type?->department_id,
-                    'parameter_count' => $profile->activeParameters->unique('id')->count(),
-                ])->values()->all(),
-                'required_parameter_count' => $resolvedParameters->count(),
-                'required_parameters' => $resolvedParameters->all(),
-            ])
-            ->all();
+        return [
+            'matrix_id' => $product->matrix_id,
+            'matrix_description' => $product->matrix?->description,
+            'resolved_profile_ids' => $resolvedProfiles->pluck('id')->values()->all(),
+            'resolved_profiles' => $resolvedProfiles->map(fn (Profile $profile) => [
+                'id' => $profile->id,
+                'name' => $profile->name,
+                'analysis_type' => $profile->type?->name,
+                'department_id' => $profile->type?->department_id,
+                'parameter_count' => $profile->activeParameters->unique('id')->count(),
+            ])->values()->all(),
+            'required_parameter_count' => $resolvedParameters->count(),
+            'required_parameters' => $resolvedParameters->all(),
+        ];
     }
 
     private function resolveRetentionStatus(?string $retentionDueAt): string

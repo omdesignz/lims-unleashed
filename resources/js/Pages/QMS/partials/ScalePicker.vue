@@ -6,7 +6,7 @@ import { impacts, levelFor, levelOf, likelihoods } from '@/Support/risks.mjs'
 /** Likelihood and impact, each from 1 to 5, with what the pair amounts to. */
 const props = defineProps({ likelihood: { type: Number, default: null }, impact: { type: Number, default: null }, kind: { type: String, default: 'risk' }, optional: Boolean, errors: { type: Object, default: () => ({}) } })
 const emit = defineEmits(['update:likelihood', 'update:impact'])
-const scales = computed(() => [['likelihood', 'Probabilidade', likelihoods], ['impact', 'Impacto', impacts]])
+const scales = computed(() => [['likelihood', 'Probabilidade', likelihoods], ['impact', props.kind === 'opportunity' ? 'Benefício' : 'Impacto', impacts]])
 const level = computed(() => (props.likelihood && props.impact ? levelFor({ kind: props.kind, level: levelOf(props.likelihood, props.impact) }) : null))
 const pick = (name, value) => emit(`update:${name}`, props.optional && props[name] === value ? null : value)
 </script>

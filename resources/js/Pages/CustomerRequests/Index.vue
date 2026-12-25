@@ -1,14 +1,20 @@
 <script setup>
 import ConfirmDialog from "@/Components/confirm-dialog.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
+import StatusChip from "@/Components/plano/StatusChip.vue";
+import { formatDate, requestStatuses } from "@/Utils/presentation.mjs";
+import AnalysisSelection from "@/Components/portal/AnalysisSelection.vue";
+import RecordSelect from "@/Components/plano/RecordSelect.vue";
 import CustomerRequestForm from "@/Components/customer-requests/CustomerRequestForm.vue";
 import RecordsTable from "@/Components/records-table.vue";
 import SlideOver from "@/Components/slide-over.vue";
 import { usePermission } from "@/Composables/usePermissions";
 import Layout from "@/Shared/Layouts/Layout.vue";
-import { router, useForm } from "@inertiajs/vue3";
+import { Link, router, useForm } from "@inertiajs/vue3";
 import {
   Plus as PlusIcon,
+  MailPlus,
+  MessagesSquare,
 } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { trans } from "laravel-vue-i18n";
@@ -27,6 +33,7 @@ const props = defineProps({
     default: () => [],
   },
   model: String,
+  invitationCatalogue: Object,
   abilities: {
     type: Array,
     default: () => [],
@@ -57,7 +64,31 @@ const emptyForm = () => ({
 });
 
 const form = useForm(emptyForm());
-const invitationForm = useForm({ recipient_email: "" });
+const invitationForm = useForm({ recipient_email: "", details: null });
+const loadingCatalogue = ref(false);
+const inviting = ref(false);
+const filters = [
+  { id: null, label: "gestlab.filter.filter" },
+  { id: "unread", label: "Mensagens por ler" },
+  { id: "complaints", label: "Reclamações" },
+  { id: "review", label: "Análises por aprovar" },
+  { id: "correction", label: "Aguarda o cliente" },
+  { id: "receipt", label: "Amostras por receber" },
+  { id: "trashed", label: "gestlab.filter.excluded" },
+];
+
+function prepareAnalysis(enabled) {
+  invitationForm.clearErrors();
+  invitationForm.details = enabled ? {
+    product_id: null, requested_profiles: [], packaging_id: null, collection_required: false,
+  } : null;
+  if (!enabled || props.invitationCatalogue || loadingCatalogue.value) return;
+  loadingCatalogue.value = true;
+  router.reload({
+    only: ["invitationCatalogue"],
+    onFinish: () => { loadingCatalogue.value = false; },
+  });
+}
 
 function issueInvitation() {
   if (invitationForm.processing) return;
@@ -163,8 +194,12 @@ function executeBulkAction() {
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.customer_requests.page_title')" lede="Registo, classificação e encaminhamento de necessidades comunicadas pelos clientes ao laboratório.">
+    <PageHeader :title="$t('gestlab.general.labels.customer_requests.page_title')" lede="Consulte os pedidos e responda aos clientes do laboratório activo.">
       <template #actions>
+        <button v-if="hasPermission('add_customer_requests')" type="button" class="ds-button ds-button-secondary"
+          :aria-expanded="inviting" aria-controls="service-invitation" @click="inviting = !inviting">
+          <MailPlus aria-hidden="true" />Convidar cliente
+        </button>
         <button
           v-if="hasPermission('add_customer_requests')"
           type="button"
@@ -177,7 +212,7 @@ function executeBulkAction() {
       </template>
     </PageHeader>
 
-    <section v-if="hasPermission('add_customer_requests')" class="ds-panel p-5 sm:p-6" aria-labelledby="service-invitation-heading">
+    <section v-if="hasPermission('add_customer_requests')" v-show="inviting" id="service-invitation" class="ds-panel p-5 sm:p-6" aria-labelledby="service-invitation-heading">
       <h2 id="service-invitation-heading" class="ds-heading text-base">Convidar cliente pelo portal</h2>
       <p class="ds-copy mt-1 text-sm">Convite de uso único, válido por 30 dias. O pedido fica privado neste laboratório.</p>
       <form class="mt-4 space-y-3" @submit.prevent="issueInvitation">
@@ -186,8 +221,29 @@ function executeBulkAction() {
           <BaseInput id="service-invitation-email" v-model="invitationForm.recipient_email" type="email" required autocomplete="off" class="ds-field" :aria-invalid="Boolean(invitationForm.errors.recipient_email)" aria-describedby="service-invitation-error" />
         </label>
         <p v-if="invitationForm.errors.recipient_email" id="service-invitation-error" class="ds-field-error" role="alert">{{ invitationForm.errors.recipient_email }}</p>
+        <label class="flex min-h-11 items-center gap-3 text-sm font-medium">
+          <CheckboxInput :model-value="Boolean(invitationForm.details)" class="ds-checkbox" :disabled="invitationForm.processing" @update:model-value="prepareAnalysis" />
+          Pré-preencher um pedido de análises
+        </label>
+        <div v-if="invitationForm.details" class="space-y-4 border-y border-[var(--pl-line)] py-5">
+          <template v-if="invitationCatalogue">
+            <AnalysisSelection :form="invitationForm" staff :profiles="invitationCatalogue.analysis_profiles"
+              :profile-details="invitationCatalogue.profile_details" :products="invitationCatalogue.products" :matrixes="invitationCatalogue.matrixes" />
+            <div class="grid items-center gap-4 sm:grid-cols-2">
+              <RecordSelect v-model="invitationForm.details.packaging_id" :records="invitationCatalogue.packaging_categories" label="Embalagem sugerida"
+                placeholder="Escolher embalagem" :error="invitationForm.errors['details.packaging_id']" />
+              <label class="flex min-h-11 items-center gap-3 text-sm font-medium">
+                <CheckboxInput v-model="invitationForm.details.collection_required" class="ds-checkbox" />Sugerir recolha pelo laboratório
+              </label>
+            </div>
+            <p class="ds-copy text-sm">O cliente confirma a selecção e preenche os lotes, as quantidades e os dados de entrega no portal.</p>
+          </template>
+          <p v-else-if="loadingCatalogue" class="ds-copy text-sm" role="status">A carregar o catálogo…</p>
+          <p v-else class="ds-field-error" role="alert">Não foi possível carregar o catálogo. <button type="button" class="ds-link" @click="prepareAnalysis(true)">Tentar de novo</button></p>
+          <p v-if="invitationForm.errors.details" class="ds-field-error" role="alert">{{ invitationForm.errors.details }}</p>
+        </div>
         <p v-if="invitationForm.recentlySuccessful" role="status" class="ds-copy">Convite disponível na conta do portal.</p>
-        <button type="submit" class="ds-button ds-button-secondary" :disabled="invitationForm.processing" :aria-busy="invitationForm.processing">{{ invitationForm.processing ? "A emitir…" : "Emitir convite" }}</button>
+        <button type="submit" class="ds-button ds-button-secondary" :disabled="invitationForm.processing || (invitationForm.details && (!invitationForm.details.product_id || !invitationForm.details.requested_profiles.length))" :aria-busy="invitationForm.processing">{{ invitationForm.processing ? "A emitir…" : "Emitir convite" }}</button>
       </form>
     </section>
 
@@ -198,13 +254,38 @@ function executeBulkAction() {
       :fields="props.fields"
       :slide-over-edit="props.slideOverEdit"
       :query="props.query"
+      :filter-options="filters"
       :actions="actions"
       :action-methods="{ delete: 'delete', restore: 'post' }"
       :create-action="false"
       @execute-action="requestBulkAction"
       @create-record="openCreatePanel"
       @slideover-on="openEditPanel"
-    />
+    >
+      <template #cell-description="{ data }">
+        <div class="grid min-w-48 max-w-lg gap-1 whitespace-normal wrap-anywhere">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="pl-num text-xs">{{ data.reference || 'REQ-' + data.id }}</span>
+            <StatusChip v-if="data.request_type === 'complaint'" tone="wait">Reclamação</StatusChip>
+            <StatusChip v-else-if="requestStatuses[data.status]" :tone="requestStatuses[data.status].tone">{{ requestStatuses[data.status].label }}</StatusChip>
+          </div>
+          <strong v-if="data.title">{{ data.title }}</strong>
+          <span :class="{ 'line-clamp-2': data.can_contact }">{{ data.description }}</span>
+          <Link v-if="data.complaint?.url" :href="data.complaint.url" class="ds-link inline-flex min-h-10 items-center" @click.stop>
+            Abrir reclamação {{ data.complaint.reference }}
+          </Link>
+          <Link v-if="data.can_contact && data.intake && hasPermission('add_samples') && ['pending', 'in_progress'].includes(data.status)"
+            :href="route('vap_samples.review', data.id)" class="ds-link inline-flex min-h-10 items-center" @click.stop>
+            {{ data.intake.awaiting_correction ? 'Aguarda correcção' : data.intake.received === data.intake.total ? 'Recepção concluída' : data.intake.approved_at ? 'Recepção · ' + data.intake.received + ' / ' + data.intake.total : 'Rever pedido de análises' }}
+          </Link>
+          <Link v-if="data.can_contact" :href="route('customerrequests.conversation', data.id)" class="ds-link inline-flex min-h-10 items-center gap-2" @click.stop>
+            <MessagesSquare class="size-4 shrink-0" aria-hidden="true" />
+            {{ data.unread_messages ? `Por ler (${data.unread_messages})` : 'Conversa com o cliente' }}
+          </Link>
+          <span v-if="data.last_message_at" class="pl-muted text-xs">Última mensagem · {{ formatDate(data.last_message_at, true) }}</span>
+        </div>
+      </template>
+    </RecordsTable>
 
     <SlideOver
       v-if="isPanelOpen"

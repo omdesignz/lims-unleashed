@@ -25,8 +25,10 @@ use App\Services\LaboratoryResultSignatures;
 use App\Services\LaboratoryResultStageIntegrity;
 use App\Services\LaboratoryWorkflowMutationAccess;
 use App\Services\LaboratoryWorkflowOwnership;
+use App\Services\ResultUncertainty;
 use App\Support\EquipmentMetrologyGate;
 use App\Support\PersonnelQualificationGate;
+use App\Support\ResultReading;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -49,6 +51,7 @@ class ProcessLaboratoryResults
         private readonly IssuedAnalyticalScope $issuedScope,
         private readonly LaboratoryResultStageIntegrity $stages,
         private readonly LaboratoryApprovalChain $approvalChains,
+        private readonly ResultUncertainty $uncertainty,
     ) {}
 
     /** @param array<int, array<string, mixed>> $rows */
@@ -78,7 +81,7 @@ class ProcessLaboratoryResults
                 $root->load('profile');
                 $sample = $this->ownership->samplesForLaboratory($labId)->lockForUpdate()->findOrFail($root->sample_id);
                 $code = $this->ownership->labCodesForLaboratory($labId)->lockForUpdate()->findOrFail($sample->cl_id);
-                $product = CollectionProduct::query()->with('product', 'sampleEntry')->lockForUpdate()->findOrFail($code->collection_id);
+                $product = CollectionProduct::query()->with('product.matrix', 'sampleEntry')->lockForUpdate()->findOrFail($code->collection_id);
                 $root->setRelation('sample', $sample->setRelation('collection', $code));
                 $this->qualifications->ensure($operator, $permission, $root->department_id, $labId);
                 if (! $root->profile || ($root instanceof Analysis && $root->product_id && (int) $root->product_id !== (int) $product->product_id)) {
@@ -93,14 +96,14 @@ class ProcessLaboratoryResults
                 $root->profile->setRelation('parameters', $this->issuedScope->parametersFor($root, $product));
 
                 $prepared = $this->preflight($labId, $root, $product, $rows, $stage, $individual);
-                $this->equipment->ensureResultsReady($prepared->flatMap(fn (array $item): array => $item['equipment'])->all(), $labId);
+                $checked = $this->equipment->ensureResultsReady($prepared->flatMap(fn (array $item): array => $item['equipment'])->all(), $labId);
                 $signed = $stage === 'analyze' ? null : $this->signatures->prepare($operator, $signature);
                 $changed = collect();
                 $intendedAudits = collect();
                 $intendedResults = Result::query()->where('sample_id', $root->sample_id)->get()->keyBy('id');
-                foreach ($prepared as $item) {
+                foreach ($prepared as $index => $item) {
                     $result = $item['result'];
-                    $attributes = $this->attributes($root, $product, $item['parameter'], $item['row'], $stage, $operator, $individual, $result);
+                    $attributes = $this->attributes($labId, $root, $product, $item['parameter'], $item['row'], $stage, $operator, $individual, $result, $checked, $index);
                     $prefix = $stage === 'analyze' ? 'inserted' : ($stage === 'verify' ? 'verified' : 'approved');
                     $replay = $result->exists && filled($result->{$prefix.'_date'})
                         && $this->sameEvidence($result, $attributes, $prefix)
@@ -111,6 +114,13 @@ class ProcessLaboratoryResults
                     }
                     if ($result->exists && ($result->approved_date || ($stage === 'analyze' && $result->verified_date))) {
                         throw ValidationException::withMessages(['results' => 'O resultado revisto não pode ser reescrito sem um fluxo de revisão autorizado.']);
+                    }
+                    // Only an exact retry may reuse a historical approval. Recheck any amendment under lock.
+                    if ($result->{$prefix.'_date'} && $result->uncertainty_snapshot
+                        && ($attributes['uncertainty_snapshot'] ?? null) === $result->uncertainty_snapshot) {
+                        $attributes = array_replace($attributes, $this->uncertainty->resolve(
+                            $labId, $item['parameter'], $product, $result, $item['row'], $stage, $index, lock: true
+                        ));
                     }
                     $this->stages->ensureIndependentReviewer($result, $stage, (int) $operator->id);
                     $result->fill($attributes);
@@ -132,7 +142,9 @@ class ProcessLaboratoryResults
                     $description = $verb.' o resultado '.$result->{$prefix.'_value'}.' no parâmetro: '.$result->parameter_label.' da CL: '.$code->code;
                     $intendedAudit = null;
                     $audit = activity()->causedBy($operator)->performedOn($result)
-                        ->withProperties(['result_value' => $result->{$prefix.'_value'}, 'parameter_label' => $result->parameter_label, 'lab_code' => $code->code])
+                        ->withProperties(['result_value' => $result->{$prefix.'_value'}, 'parameter_label' => $result->parameter_label, 'lab_code' => $code->code,
+                            'uncertainty' => $result->uncertainty_value, 'budget' => data_get($result->uncertainty_snapshot, 'reference'),
+                            'version' => data_get($result->uncertainty_snapshot, 'version')])
                         ->tap(function (Activity $activity) use ($description, &$intendedAudit): void {
                             $intendedAudit = clone $activity;
                             $intendedAudit->description = $description;
@@ -263,7 +275,7 @@ class ProcessLaboratoryResults
     }
 
     /** @param array<string,mixed> $row @return array<string,mixed> */
-    private function attributes(Analysis|CounterAnalysis $root, CollectionProduct $product, Parameter $parameter, array $row, string $stage, User $operator, bool $individual, Result $result): array
+    private function attributes(int $labId, Analysis|CounterAnalysis $root, CollectionProduct $product, Parameter $parameter, array $row, string $stage, User $operator, bool $individual, Result $result, Collection $checked, int $index): array
     {
         $prefix = match ($stage) {
             'analyze' => 'inserted', 'verify' => 'verified', 'approve' => 'approved'
@@ -303,17 +315,29 @@ class ProcessLaboratoryResults
             }
             $attributes['type_id'] = $parameter->pivot->category_id;
             $attributes['category_label'] = $parameter->pivot->category_label;
-            $extra['equipment'] = ['equipment_id' => data_get($row, 'equipment_id.value',
-                data_get($row, 'equipment_id', data_get($row, 'extra_data.equipment.equipment_id')))];
+            $equipmentId = data_get($row, 'equipment_id.value',
+                data_get($row, 'equipment_id', data_get($row, 'extra_data.equipment.equipment_id', data_get($extra, 'equipment.equipment_id'))));
+            $extra['equipment'] = $this->equipment->evidence($equipmentId ? (int) $equipmentId : null, $labId,
+                is_array($extra['equipment'] ?? null) ? $extra['equipment'] : null, $checked);
         }
         $value = $attributes[$prefix.'_value'] ?? $result->{$prefix.'_value'};
         $min = array_key_exists('min_ref_value', $attributes) ? $attributes['min_ref_value'] : $result->min_ref_value;
         $max = array_key_exists('max_ref_value', $attributes) ? $attributes['max_ref_value'] : $result->max_ref_value;
-        $withinLimits = is_numeric($value) ? ((! is_numeric($min) || (float) $value >= (float) $min)
-            && (! is_numeric($max) || (float) $value <= (float) $max)) : null;
+        $withinLimits = ResultReading::withinLimits($value, $min, $max);
         $extra['specification_check'] = ['action' => $stage, 'value' => $value, 'min_ref_value' => $min,
             'max_ref_value' => $max, 'within_limits' => $withinLimits, 'unit_id' => $attributes['unit_id'] ?? $result->unit_id,
             'unit_label' => $attributes['unit_label'] ?? $result->unit_label, 'checked_at' => now()->toIso8601String()];
+        $uncertainty = $this->uncertainty->resolve($labId, $parameter, $product, $result, $row, $stage, $index, lock: true, replayCandidate: true);
+        if ($result->uncertainty_snapshot && data_get($uncertainty, 'uncertainty_snapshot.revision') !== $result->uncertainty_snapshot['revision']) {
+            $extra['uncertainty_changes'][] = [
+                'previous' => $result->uncertainty_snapshot,
+                'replacement' => data_get($uncertainty, 'uncertainty_snapshot.reference'),
+                'version' => data_get($uncertainty, 'uncertainty_snapshot.version'),
+                'reason' => $row['uncertainty_manual_reason'] ?? null,
+                'by' => $operator->name, 'user_id' => $operator->id, 'at' => now()->toIso8601String(), 'stage' => $stage,
+            ];
+        }
+        $attributes = array_replace($attributes, $uncertainty);
         $attributes['extra_data'] = $extra;
 
         return $attributes;

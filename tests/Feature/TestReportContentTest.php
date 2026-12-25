@@ -8,6 +8,7 @@ use App\Models\LabCode;
 use App\Models\QualityCertificate;
 use App\Models\QualityCertificateRevision;
 use App\Models\Result;
+use App\Models\UncertaintyBudget;
 use App\Models\User;
 use App\Models\VAPLab;
 use App\Models\VAPSampleEntry;
@@ -480,5 +481,46 @@ class TestReportContentTest extends TestCase
         $this->assertStringContainsString('só pode ser reproduzido na íntegra', $data['footerHtml']);
         $this->assertStringContainsString('Fim do relatório de ensaio', $data['bodyHtml']);
         $this->assertSame('#ffffff', data_get(ReportStudioDefaultTemplates::make('analysis')->layout_schema, 'page_background_color'));
+    }
+
+    public function test_report_identifies_the_exact_budget_version_and_factor_without_exposing_internal_review_notes(): void
+    {
+        $certificate = $this->certificate(['validated_at' => now(), 'validated_by' => 'Ana Técnica']);
+        $budget = UncertaintyBudget::factory()->create();
+        $this->analysisResult($certificate, [
+            'uncertainty_budget_id' => $budget->id, 'parameter_label' => 'Desvio de espessura', 'approved_value' => '0', 'verified_value' => '8',
+            'uncertainty_value' => '0.12', 'unit_label' => 'mm', 'uncertainty_coverage_factor' => '2.0254',
+            'uncertainty_snapshot' => ['reference' => $budget->reference(), 'version' => 3, 'title' => 'Título interno'],
+        ]);
+        $budget->delete();
+        $content = $this->content($certificate);
+        $this->assertStringContainsString('>0</td>', $content['{results_block}']);
+        $this->assertStringContainsString('± 0.12', $content['{results_block}']);
+        $this->assertStringContainsString($budget->reference().' · v3', $content['{results_block}']);
+        $this->assertStringContainsString('k = 2,0254', $content['{uncertainty_statement}']);
+        $this->assertStringNotContainsString('Título interno', $content['{results_block}']);
+    }
+
+    public function test_a_scientific_display_never_changes_the_decision_based_on_the_approved_reading_and_uncertainty(): void
+    {
+        $certificate = $this->certificate(entryAttributes: ['client_submitted_info' => ['decision_rule' => ReportDecisionRule::GUARD_BAND]]);
+        $budget = UncertaintyBudget::factory()->create();
+        $attributes = [
+            'uncertainty_budget_id' => $budget->id, 'uncertainty_value' => '0.10', 'unit_label' => 'mm',
+            'uncertainty_coverage_factor' => '2.025', 'extra_data' => ['display_format' => 'scientific'],
+            'uncertainty_snapshot' => ['reference' => $budget->reference(), 'version' => 1],
+        ];
+        $this->analysisResult($certificate, [...$attributes, 'parameter_label' => 'Espessura', 'approved_value' => '9,904', 'max_ref_value' => '10']);
+        $this->analysisResult($certificate, [...$attributes, 'parameter_label' => 'Desvio', 'approved_value' => '−1,3', 'min_ref_value' => '-1.4']);
+
+        $this->assertNull(ReportDecisionRule::releaseIssue($certificate->fresh()));
+        $content = $this->content($certificate);
+        $this->assertStringContainsString('9,90 × 10<sup>0</sup>', $content['{results_table}']);
+        $this->assertStringContainsString('valor registado antes do arredondamento', $content['{results_block}']);
+        $this->assertStringContainsString('-1,30 × 10<sup>0</sup>', $content['{results_table}']);
+        $this->assertStringContainsString('± 0,10', $content['{results_table}']);
+        $this->assertStringContainsString('Não satisfazem o critério de aceitação da regra de decisão: Espessura', $content['{conformity_block}']);
+        $this->assertStringContainsString('<td>Conforme</td>', $content['{results_table}']);
+        $this->assertSame(2, substr_count($content['{results_table}'], $budget->reference().' · v1'));
     }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { complaintJourney, describeComplaintEntry, isUnanswered, nextMove } from '../../resources/js/Support/complaints.mjs'
-import { byYear, decisionLines, missingToConclude } from '../../resources/js/Support/managementReviews.mjs'
+import { byYear, changedDecisionSources, decisionDates, decisionLines, decisionOptions, inputsWithoutDecision, remainingInputs, missingForApproval, missingToConclude, reviewInputState, reviewTopics } from '../../resources/js/Support/managementReviews.mjs'
 import { describeOccurrenceEntry, nextEvidence, occurrenceJourney, occurrenceStages } from '../../resources/js/Support/occurrences.mjs'
 import { bySupplier, performanceNote, supplierScopes, totalScore } from '../../resources/js/Support/supplierAssessments.mjs'
 
@@ -94,4 +94,68 @@ test('the score follows the server rule and the orders are summed up in one sent
   assert.equal(performanceNote({ deliveries: 1, on_time_rate: null, deviations: 0 }), '1 entrega no último ano, nenhuma com não conformidade.')
   assert.equal(performanceNote({ deliveries: 4, on_time_rate: 75, deviations: 1 }), '4 entregas no último ano, 75% a tempo, 1 com não conformidade.')
   assert.equal(performanceNote(undefined), '')
+})
+
+test('review preparation prioritises changed inputs, keeps prior numbers comparable and does not invent a baseline', () => {
+  const inputs = [
+    { key: 'audits', value: 0, previous_value: 2, alert: true },
+    { key: 'internal_qc', value: 4, previous_value: 0 },
+    { key: 'complaints', value: 2, changed: true, assessment: { assessment: 'reviewed' } },
+  ]
+  const rows = reviewTopics(inputs, { key: 'corrective_actions', value: 3, alert: true }, null)
+  assert.deepEqual(rows.map(row => row.key), ['complaints', 'audits', 'corrective_actions', 'internal_qc'])
+  assert.deepEqual(rows.map(row => row.delta), [null, -2, null, 4])
+  assert.equal(reviewInputState(rows[0]).tone, 'bad')
+  assert.equal(reviewInputState({ assessment: { assessment: 'attention' } }).tone, 'wait')
+  assert.equal(reviewInputState({ assessment: { assessment: 'reviewed' } }).tone, 'ok')
+  assert.equal(reviewInputState({}).label, 'Por analisar')
+})
+
+test('the minutes can contain a narrative, actionable decisions or both, and must be current before approval', () => {
+  const review = { summary: 'Adequado', decisions: ' ', approved_by_id: 14, conducted_by_id: 5, review_date: '2026-12-20' }
+  assert.deepEqual(missingForApproval(review, [{ state: 'proposed' }], [], '2026-12-20'), [])
+  assert.deepEqual(missingForApproval(review, [{ state: 'withdrawn' }], [], '2026-12-20'), ['as decisões'])
+  assert.deepEqual(missingForApproval({ ...review, decisions: 'Manter o plano.' }, [], [], '2026-12-20'), [])
+  assert.equal(missingForApproval(review, [], [{ changed: true }], '2026-12-19').length, 3)
+})
+
+test('decision controls respect the owner, approval, blocked sources and the verification stage', () => {
+  const editor = { canWork: true, canEdit: true, writable: true }
+  assert.deepEqual(decisionOptions({ state: 'proposed' }, editor), ['edit', 'discard'])
+  assert.deepEqual(decisionOptions({ state: 'proposed' }, { ...editor, writable: false }), [])
+  assert.deepEqual(decisionOptions({ state: 'proposed', restricted: true }, editor), [])
+  assert.deepEqual(decisionOptions({ state: 'open', mine: true }, { canWork: true }), ['implement', 'note'])
+  assert.deepEqual(decisionOptions({ state: 'rework', mine: false }, { canWork: true }), [])
+  assert.deepEqual(decisionOptions({ state: 'implemented', mine: true }, { canWork: true }), ['note'])
+  assert.ok(!decisionOptions({ state: 'implemented', blocked: true }, editor).includes('verify'))
+  assert.ok(decisionOptions({ state: 'implemented', blocked: false }, editor).includes('verify'))
+  assert.deepEqual(decisionOptions({ state: 'verified' }, editor), ['reopen'])
+  assert.deepEqual(decisionOptions({ state: 'open', mine: true }, { ...editor, canWork: false }), [])
+})
+
+test('a proposed decision is scheduled from the future meeting, or from today for an earlier meeting', () => {
+  assert.deepEqual(decisionDates('2026-12-10', '2026-12-31', 7, 14), { due_on: '2027-01-07', verify_on: '2027-01-14' })
+  assert.deepEqual(decisionDates('2028-02-22', '2028-02-01', 7, 14), { due_on: '2028-02-29', verify_on: '2028-03-07' })
+})
+
+test('guided assessment skips completed entries, repeats changed ones and points out interventions without a decision', () => {
+  const pending = { key: 'audits' }
+  const changed = { key: 'previous', changed: true, assessment: { assessment: 'reviewed' } }
+  const reviewed = { key: 'samples', assessment: { assessment: 'not_applicable' } }
+  const attention = { key: 'charts', assessment: { assessment: 'attention' } }
+  const topics = [changed, pending, reviewed, attention]
+  assert.deepEqual(remainingInputs(topics), [changed, pending])
+  assert.deepEqual(remainingInputs(topics, 'previous'), [pending])
+  assert.deepEqual(inputsWithoutDecision(topics, [{ state: 'withdrawn', input_key: 'charts' }]), [attention])
+  assert.deepEqual(inputsWithoutDecision(topics, [{ state: 'proposed', input_key: 'charts' }]), [])
+})
+
+test('an approver can distinguish a change to an open proposal from a later follow-up or a restricted origin', () => {
+  const before = { id: 8, state: 'proposed', source: { reference: 'NC-27', state: 'Aberta', title: 'Documentos' } }
+  const current = { ...before, source: { ...before.source, state: 'Encerrada' } }
+  assert.deepEqual(changedDecisionSources([before], [before]), [])
+  assert.deepEqual(changedDecisionSources([before], [current]), [current])
+  assert.equal(changedDecisionSources([before], [{ ...current, source: null }]).length, 1)
+  assert.deepEqual(changedDecisionSources([before], [{ ...current, restricted: true }]), [])
+  assert.deepEqual(changedDecisionSources([before], [{ ...current, state: 'open' }]), [])
 })

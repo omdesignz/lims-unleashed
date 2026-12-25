@@ -43,4 +43,16 @@ class UncertaintyBudgetCalculationTest extends TestCase
             ? $this->assertEqualsWithDelta($expected, $actual, max(1e-12, abs($expected) * 1e-9), $label)
             : $this->assertSame($expected, $actual, $label);
     }
+
+    public function test_repeated_values_keep_the_selected_denominator_and_constant_series_are_exact(): void
+    {
+        $this->assertSame(0.0, UncertaintyBudgetCalculation::replicates(array_fill(0, 200, 5.1))['standard']);
+        $this->assertSame(1.0, UncertaintyBudgetCalculation::replicates([4, 6], 2)['standard']);
+        $component = UncertaintyBudgetCalculation::evaluate(['level' => 20], [
+            ['value' => 6, 'is_relative' => true, 'distribution' => 'normal', 'coverage_factor' => 3, 'sensitivity' => -2],
+        ])['components'][0];
+        $this->assertSame(2.0, $component['input_standard']);
+        $this->assertSame(-2.0, $component['coefficient']);
+        $this->assertSame(0.8, $component['contribution']);
+    }
 }

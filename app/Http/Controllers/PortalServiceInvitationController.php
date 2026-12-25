@@ -11,8 +11,11 @@ class PortalServiceInvitationController extends Controller
 {
     public function store(IssuePortalServiceInvitationRequest $request, SampleLaboratoryAccess $access, IssuePortalServiceInvitation $issue): RedirectResponse
     {
-        $issue->execute($access->activeLabId(), $request->user()->id, $request->validated());
+        $invite = $issue->execute($access->activeLabId(), $request->user()->id, $request->validated());
 
-        return back()->with('toast', ['title' => 'Convite emitido', 'message' => 'O convite está disponível na conta do portal durante 30 dias.']);
+        return back()->with('toast', [
+            'title' => $invite->wasRecentlyCreated ? 'Convite emitido' : 'Convite já disponível',
+            'message' => 'O cliente pode utilizar o convite no portal até '.$invite->expires_at->format('d/m/Y').'.',
+        ]);
     }
 }

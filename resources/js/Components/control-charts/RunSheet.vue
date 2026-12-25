@@ -1,9 +1,11 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { useForm } from '@inertiajs/vue3'
+import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import { useConfirmation } from '@/Composables/useConfirmation'
 import SlideOver from '@/Components/slide-over.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
-import { distance, entryValue, figure, judgeNext, states } from '@/Support/controlCharts.mjs'
+import { distance, entryValue, figure, judgeReading, states } from '@/Support/controlCharts.mjs'
 import { counted, laboratoryDate } from '@/Utils/presentation.mjs'
 
 /**
@@ -19,29 +21,49 @@ const emit = defineEmits(['close'])
 const form = useForm({ measured_at: laboratoryDate(new Date()), run_reference: '', entries: [] })
 const entries = reactive(Object.fromEntries(props.charts.map(chart => [chart.id, { value: '', replicate_a: '', replicate_b: '' }])))
 const method = ref('')
+const { confirm, decision } = useConfirmation()
 const methods = computed(() => [...new Set(props.charts.map(chart => chart.method).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt')))
 const shown = computed(() => props.charts.filter(chart => !method.value || chart.method === method.value))
 
 const touched = chart => Object.values(entries[chart.id]).some(value => String(value).trim() !== '')
 // A value typed and then hidden by the method filter is still part of the run.
 const filled = computed(() => props.charts.filter(touched))
-const verdict = chart => {
+const verdicts = computed(() => Object.fromEntries(filled.value.map(chart => {
   const value = entryValue(entries[chart.id], chart.is_range)
-  return value === null ? null : { value, ...judgeNext(chart.points, chart.limits, value) }
-}
+  const reading = judgeReading(chart.points, chart.limits, value, form.measured_at, chart.point_count)
+  return [chart.id, reading ? { value, ...reading } : null]
+})))
+const verdict = chart => verdicts.value[chart.id]
+const incomplete = computed(() => filled.value.filter(chart => !verdict(chart)))
+const hidden = computed(() => filled.value.filter(chart => !shown.value.includes(chart)))
 const out = computed(() => filled.value.filter(chart => verdict(chart)?.state === 'out_of_control').length)
 
 // The server answers by position in what was sent.
 const sent = ref([])
 const errorOf = chart => {
   const index = sent.value.indexOf(chart.id)
-  return index < 0 ? null : ['chart_id', 'value', 'replicate_a', 'replicate_b'].map(field => form.errors[`entries.${index}.${field}`]).find(Boolean)
+  return index < 0 ? null : form.errors['entries.' + index] || ['chart_id', 'value', 'replicate_a', 'replicate_b'].map(field => form.errors[`entries.${index}.${field}`]).find(Boolean)
+}
+
+function close() {
+  if (!filled.value.length && !form.run_reference) emit('close')
+  else confirm({ title: 'Descartar corrida?', description: 'Os valores introduzidos ainda não foram registados.', confirm: 'Descartar', cancel: 'Continuar a editar', variant: 'warning' })
+    .then(ok => { if (ok) emit('close') })
+  return false
 }
 
 function submit() {
+  if (form.processing || incomplete.value.length || !filled.value.length) return
   sent.value = filled.value.map(chart => chart.id)
   form.transform(data => ({ ...data, entries: filled.value.map(chart => ({ chart_id: chart.id, ...entries[chart.id] })) }))
-    .post(route('control-charts.runs.store'), { preserveScroll: true, onSuccess: () => emit('close') })
+    .post(route('control-charts.runs.store'), {
+      preserveScroll: true,
+      onSuccess: () => emit('close'),
+      onError: () => {
+        method.value = ''
+        nextTick(() => list.value?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center' }))
+      },
+    })
 }
 
 const list = ref(null)
@@ -52,8 +74,9 @@ function next(event) {
 </script>
 
 <template>
-  <SlideOver size="wide" title="Registar corrida" description="Escreva os valores de controlo desta corrida. As cartas em branco ficam como estão." :disabled="form.processing" @closed="$emit('close')">
+  <SlideOver size="wide" title="Registar corrida" description="Escreva os valores de controlo desta corrida. As cartas em branco ficam como estão." :disabled="form.processing" :before-close="close">
     <template #content>
+      <ConfirmDialog v-if="decision" v-bind="decision" />
       <form id="control-run" class="grid gap-6 px-6 py-5" @submit.prevent="submit">
         <div class="grid gap-4 sm:grid-cols-3">
           <BaseInput v-model="form.measured_at" type="date" label="Data da medição" :error="form.errors.measured_at" required />
@@ -63,6 +86,12 @@ function next(event) {
             <option v-for="name in methods" :key="name" :value="name">{{ name }}</option>
           </BaseSelect>
         </div>
+        <p v-if="hidden.length" role="status" class="pl-banner pl-banner-warn p-3 text-sm">
+          <span class="min-w-0 wrap-anywhere">
+            {{ counted(hidden.length, 'carta preenchida fora do filtro', 'cartas preenchidas fora do filtro') }} · {{ hidden.map(chart => chart.name).join(', ') }}.
+            <button type="button" class="font-medium underline" @click="method = ''">Conferir todas</button>
+          </span>
+        </p>
         <p v-if="form.errors.entries" role="alert" class="ds-field-error">{{ form.errors.entries }}</p>
 
         <ol ref="list" class="cc-sheet" aria-label="Cartas desta corrida">
@@ -79,10 +108,13 @@ function next(event) {
               <BaseInput v-else v-model="entries[chart.id].value" inputmode="decimal" autocomplete="off" :aria-label="`Valor de ${chart.name}`" @keydown.enter.prevent="next" />
             </div>
             <div class="says" aria-live="polite">
-              <template v-if="verdict(chart)">
+              <span v-if="verdict(chart)?.incomplete" class="last">Data anterior ao histórico visível. Avaliação no registo.</span>
+              <template v-else-if="verdict(chart)">
+                <span v-if="verdict(chart).backdated" class="last">Medição anterior</span>
                 <StatusChip :tone="states[verdict(chart).state].tone">{{ states[verdict(chart).state].label }}</StatusChip>
                 <span class="pl-num">{{ distance(verdict(chart).value, chart.limits, chart.is_range) ?? figure(verdict(chart).value) }}</span>
               </template>
+              <span v-else-if="touched(chart)" class="text-[var(--pl-bad)]">{{ chart.is_range ? 'Confira a data e as duas réplicas.' : 'Confira a data e o valor.' }}</span>
               <span v-else class="last">{{ chart.last_measured_at ? `Último em ${chart.last_measured_at}` : 'Sem pontos' }}</span>
             </div>
             <p v-if="errorOf(chart)" role="alert" class="ds-field-error note">{{ errorOf(chart) }}</p>
@@ -95,10 +127,11 @@ function next(event) {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm" :class="out ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">
           {{ filled.length ? counted(filled.length, 'carta preenchida', 'cartas preenchidas') : 'Nenhum valor escrito' }}<template v-if="out">, {{ out }} fora de controlo</template>
+          <template v-if="incomplete.length"> · {{ counted(incomplete.length, 'por completar', 'por completar') }}</template>
         </p>
         <div class="flex gap-2">
-          <button type="button" class="ds-button ds-button-secondary" :disabled="form.processing" @click="$emit('close')">Cancelar</button>
-          <button type="submit" form="control-run" class="ds-button ds-button-primary" :disabled="form.processing || !filled.length">Registar corrida</button>
+          <button type="button" class="ds-button ds-button-secondary" :disabled="form.processing" @click="close">Cancelar</button>
+          <button type="submit" form="control-run" class="ds-button ds-button-primary" :disabled="form.processing || !filled.length || Boolean(incomplete.length)">Registar corrida</button>
         </div>
       </div>
     </template>

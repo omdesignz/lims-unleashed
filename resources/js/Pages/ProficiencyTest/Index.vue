@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
-import { Archive, ArchiveRestore, Columns3, Pencil, Plus, Rows3, Search, TrendingUp, X } from '@lucide/vue'
+import { Archive, ArchiveRestore, ClipboardList, Columns3, Pencil, Plus, Rows3, Search, TrendingUp, X } from '@lucide/vue'
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import Pagination from '@/Components/pagination.vue'
 import LaneBoard from '@/Components/plano/LaneBoard.vue'
@@ -11,9 +11,10 @@ import RecordTicket from '@/Components/plano/RecordTicket.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import { useConfirmation } from '@/Composables/useConfirmation'
 import Layout from '@/Shared/Layouts/Layout.vue'
-import { deadlineLabel, outcomesByYear, outcomeTones, roundLabels, scoring, showScore, stageOrder, stages } from '@/Utils/proficiencyRound.mjs'
+import { deadlineLabel, outcomesByYear, outcomeTones, planGaps, roundLabels, scoring, showScore, stageOrder, stages } from '@/Utils/proficiencyRound.mjs'
 import { counted, formatDate } from '@/Utils/presentation.mjs'
 import ParameterRecord from './partials/ParameterRecord.vue'
+import ParticipationPlan from './partials/ParticipationPlan.vue'
 import ProgrammeForm from './partials/ProgrammeForm.vue'
 
 defineOptions({ layout: Layout })
@@ -23,6 +24,11 @@ const props = defineProps({
   board: { type: Object, default: () => ({}) },
   performance: { type: Array, default: () => [] },
   summary: { type: Object, required: true },
+  plan: { type: Array, default: () => [] },
+  planSuggestions: { type: Array, default: () => [] },
+  team: { type: Array, default: () => [] },
+  contextLabId: { type: Number, default: null },
+  laboratory: { type: String, default: '' },
   editor: { type: Object, default: null },
   query: { type: [Object, Array], default: () => ({}) },
   statusOptions: { type: Array, default: () => [] },
@@ -52,14 +58,18 @@ function clearFilters() {
 
 // --- Views -------------------------------------------------------------------
 const views = [
+  { value: 'plan', label: 'Plano', icon: ClipboardList },
   { value: 'board', label: 'Quadro', icon: Columns3 },
   { value: 'performance', label: 'Desempenho', icon: TrendingUp },
   { value: 'register', label: 'Registo', icon: Rows3 },
 ]
-const view = ref(filters.status || archived.value ? 'register' : 'board')
+const view = ref(query.view === 'plan' ? 'plan' : filters.status || archived.value ? 'register' : 'board')
 const lanes = computed(() => stageOrder.map(key => ({ key, label: stages[key].label, note: stages[key].note, count: 0, records: [], ...props.board[key] })))
 const years = computed(() => outcomesByYear(props.performance))
 const warned = computed(() => props.performance.filter(parameter => parameter.alert))
+const gaps = computed(() => planGaps(props.plan))
+const activePlan = computed(() => props.plan.filter(entry => entry.active))
+const counts = computed(() => ({ plan: gaps.value.length, performance: warned.value.length }))
 
 function openLane(lane) {
   filters.status = lane.key
@@ -76,16 +86,19 @@ const lede = computed(() => {
   if (!props.record.meta.total && !hasFilters.value) return 'Registe cada ronda em que o laboratório participa ou que organiza. As pontuações e a evolução de cada parâmetro saem daqui.'
   const open = props.record.meta.total - props.summary.closed
   const attention = props.summary.attention ? `${counted(props.summary.attention, 'ronda pede', 'rondas pedem')} atenção.` : 'Nenhuma pede atenção.'
+  const planned = gaps.value.length ? ` ${counted(gaps.value.length, 'parâmetro do plano por programar', 'parâmetros do plano por programar')}.` : ''
   const deadline = next.value ? ` Próximo prazo: ${next.value.round_reference}, ${formatDate(next.value.deadline_date)}.` : ''
-  return `${counted(open, 'ronda aberta', 'rondas abertas')}. ${attention}${deadline}`
+  return `${counted(open, 'ronda aberta', 'rondas abertas')}. ${attention}${deadline}${planned}`
 })
 
 // --- Editing -----------------------------------------------------------------
 const editing = ref(null)
+const chosen = ref([])
 if (props.editor) openEdit(props.editor)
 
-function openEdit(item) {
+function openEdit(item, lines = []) {
   editing.value = item
+  chosen.value = lines
 }
 
 function closeEditor() {
@@ -118,13 +131,13 @@ function restore(item) {
       <div class="pl-tabs" role="group" aria-label="Vista">
         <button v-for="item in views" :key="item.value" type="button" class="pl-tab" :aria-pressed="view === item.value" @click="view = item.value">
           <component :is="item.icon" class="h-4 w-4" aria-hidden="true" /> {{ item.label }}
-          <span v-if="item.value === 'performance' && warned.length" class="pl-num text-[var(--pl-bad)]">{{ warned.length }}</span>
+          <span v-if="counts[item.value]" class="pl-num text-[var(--pl-bad)]">{{ counts[item.value] }}</span>
         </button>
       </div>
       <button v-if="view === 'register'" type="button" class="pl-tab" :aria-pressed="filters.filter === 'trashed'" @click="toggleArchived"><Archive class="h-4 w-4" aria-hidden="true" /> Arquivadas</button>
     </div>
 
-    <form v-if="view !== 'performance'" class="pl-filter border-b border-[var(--pl-line)]" role="search" @submit.prevent>
+    <form v-if="['board', 'register'].includes(view)" class="pl-filter border-b border-[var(--pl-line)]" role="search" @submit.prevent>
       <label for="round-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar rondas</span></label>
       <BaseInput id="round-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" maxlength="255" placeholder="programa, provedor ou referência" />
       <BaseSelect v-model="filters.scheme_type" class="w-52" aria-label="Tipo de ensaio">
@@ -146,7 +159,7 @@ function restore(item) {
             <StatusChip v-else-if="round.role === 'organizer'">Organizamos</StatusChip>
           </template>
           <p class="text-xs text-[var(--pl-muted)]">{{ round.provider_name }}</p>
-          <p v-if="round.needs_action" class="text-xs font-medium text-[var(--pl-bad)]">Falta escrever o que foi feito</p>
+          <p v-if="round.needs_action" class="text-xs font-medium text-[var(--pl-bad)]">{{ round.role === 'organizer' ? 'Falta escrever o que foi feito' : 'Seguimento por concluir' }}</p>
           <template #meta>
             <span>{{ round.role === 'organizer' ? counted(round.participant_count, 'participante', 'participantes') : counted(round.parameter_count, 'parâmetro', 'parâmetros') }}</span>
             <span v-if="round.worst_score !== null" class="pl-num" title="Pontuação mais afastada">{{ scoring[round.scoring_method]?.symbol }} {{ showScore(round.worst_score) }}</span>
@@ -155,6 +168,9 @@ function restore(item) {
         </RecordTicket>
       </template>
     </LaneBoard>
+
+    <ParticipationPlan v-else-if="view === 'plan'" :entries="plan" :suggestions="planSuggestions" :team="team" :context-lab-id="contextLabId"
+      :can-plan="Boolean(permissions.plan)" :can-schedule="Boolean(permissions.add)" @schedule="openEdit({}, $event)" />
 
     <section v-else-if="view === 'performance'" class="grid gap-8" aria-label="Desempenho por parâmetro">
       <p v-if="!performance.length" class="ds-empty-state p-6 text-sm">A evolução aparece aqui depois da primeira ronda com resultados deste laboratório.</p>
@@ -193,7 +209,7 @@ function restore(item) {
             <td><StatusChip :tone="outcomeTones[item.outcome]">{{ roundLabels[item.outcome] || roundLabels.pending }}</StatusChip></td>
             <td class="text-right">
               <div class="flex justify-end gap-1">
-                <button v-if="permissions.edit && !item.deleted" type="button" class="ds-icon-button" :aria-label="`Editar ${item.name}`" @click="openEdit(item)"><Pencil aria-hidden="true" /></button>
+                <button v-if="permissions.edit && !item.deleted && item.status !== 'closed'" type="button" class="ds-icon-button" :aria-label="`Editar ${item.name}`" @click="openEdit(item)"><Pencil aria-hidden="true" /></button>
                 <button v-if="permissions.delete && !item.deleted" type="button" class="ds-icon-button" :aria-label="`Arquivar ${item.name}`" @click="destroy(item)"><Archive aria-hidden="true" /></button>
                 <button v-if="permissions.restore && item.deleted" type="button" class="ds-icon-button" :aria-label="`Reactivar ${item.name}`" @click="restore(item)"><ArchiveRestore aria-hidden="true" /></button>
               </div>
@@ -208,6 +224,6 @@ function restore(item) {
       <Pagination v-if="record.meta.last_page > 1" v-bind="record.meta" preserve-state />
     </section>
 
-    <ProgrammeForm v-if="editing" :round="editing.id ? editing : null" @close="closeEditor" />
+    <ProgrammeForm v-if="editing" :round="editing.id ? editing : null" :plan="activePlan" :chosen="chosen" :team="team" :laboratory="laboratory" @close="closeEditor" />
   </div>
 </template>

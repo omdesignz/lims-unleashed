@@ -66,12 +66,12 @@
     ],
     "expected": {
       "basis": "relative",
-      "combined": 5.0,
+      "combined": 5,
       "degrees_of_freedom": null,
-      "coverage_factor": 2.0,
+      "coverage_factor": 2,
       "absolute": null,
-      "relative": 10.0,
-      "reported": 10.0,
+      "relative": 10,
+      "reported": 10,
       "meets_target": false,
       "missing": 0
     },
@@ -108,7 +108,7 @@
       "basis": "absolute",
       "combined": 1.1135528725660044,
       "degrees_of_freedom": null,
-      "coverage_factor": 2.0,
+      "coverage_factor": 2,
       "absolute": 2.227105745132009,
       "relative": 4.454211490264018,
       "reported": 4.454211490264018,
@@ -144,7 +144,7 @@
       "basis": "absolute",
       "combined": 2.1213203435596424,
       "degrees_of_freedom": null,
-      "coverage_factor": 2.0,
+      "coverage_factor": 2,
       "absolute": 4.242640687119285,
       "relative": null,
       "reported": 4.242640687119285,
@@ -153,7 +153,7 @@
     },
     "shares": [
       null,
-      1.0
+      1
     ]
   },
   {
@@ -203,7 +203,7 @@
       "basis": "absolute",
       "combined": 1.02,
       "degrees_of_freedom": null,
-      "coverage_factor": 2.0,
+      "coverage_factor": 2,
       "absolute": 2.04,
       "relative": null,
       "reported": 2.04,
@@ -211,7 +211,137 @@
       "missing": 0
     },
     "shares": [
-      1.0
+      1
+    ]
+  },
+  {
+    "name": "justified factor and sensitivity applied once",
+    "budget": {
+      "expression": "absolute",
+      "level": 5,
+      "fixed_factor": 1.96
+    },
+    "sources": [
+      {
+        "id": 1,
+        "value": 0.6,
+        "distribution": "normal",
+        "coverage_factor": 3,
+        "sensitivity": -2,
+        "degrees_of_freedom": 4
+      }
+    ],
+    "expected": {
+      "combined": 0.4,
+      "absolute": 0.784,
+      "coverage_factor": 1.96,
+      "automatic_factor": 2.87,
+      "degrees_of_freedom": 4,
+      "relative": 15.68
+    },
+    "shares": [
+      1
+    ]
+  },
+  {
+    "name": "coincident observations and no spurious dispersion",
+    "budget": {
+      "expression": "absolute"
+    },
+    "sources": [
+      {
+        "id": 1,
+        "value": 0,
+        "distribution": "standard",
+        "degrees_of_freedom": 2
+      }
+    ],
+    "expected": {
+      "combined": 0,
+      "coverage_factor": 2,
+      "absolute": 0,
+      "missing": 0
+    },
+    "shares": [
+      null
+    ]
+  },
+  {
+    "name": "a documented sensitivity transforms a standard input into the result unit",
+    "budget": {
+      "unit": "mm"
+    },
+    "sources": [
+      {
+        "id": 1,
+        "value": 20,
+        "distribution": "standard",
+        "input_unit": "µm",
+        "output_unit": "mm",
+        "sensitivity": 0.001
+      }
+    ],
+    "expected": {
+      "combined": 0.02,
+      "absolute": 0.04,
+      "missing": 0
+    },
+    "shares": [
+      1
+    ]
+  },
+  {
+    "name": "an amended output unit invalidates even a previously converted source",
+    "budget": {
+      "unit": "cm"
+    },
+    "sources": [
+      {
+        "id": 1,
+        "value": 20,
+        "distribution": "standard",
+        "input_unit": "µm",
+        "output_unit": "mm",
+        "sensitivity": 0.001
+      },
+      {
+        "id": 2,
+        "value": 0.1,
+        "input_unit": "cm",
+        "output_unit": "cm",
+        "distribution": "standard"
+      }
+    ],
+    "expected": {
+      "combined": 0.1,
+      "absolute": 0.2,
+      "missing": 1
+    },
+    "shares": [
+      null,
+      1
+    ]
+  },
+  {
+    "name": "an incompatible input is never silently given a unit coefficient",
+    "budget": {
+      "unit": "mm"
+    },
+    "sources": [
+      {
+        "id": 1,
+        "value": 2,
+        "distribution": "standard",
+        "input_unit": "Mm"
+      }
+    ],
+    "expected": {
+      "combined": null,
+      "absolute": null,
+      "missing": 1
+    },
+    "shares": [
+      null
     ]
   }
 ]

@@ -2,6 +2,7 @@
 
 namespace App\Listeners;
 
+use App\Enums\Orders\InventoryOrderTrackingStatus;
 use App\Events\AnalysisResultsApproved;
 use App\Events\AnalysisResultsInserted;
 use App\Events\AnalysisResultsValidated;
@@ -14,6 +15,7 @@ use App\Events\InventoryOrderUpdatedEvent;
 use App\Events\OrderDeliveredEvent;
 use App\Events\ReagentConsumed;
 use App\Events\StockUpdated;
+use App\Models\InventoryOrder;
 use App\Services\LaboratoryApprovalChain;
 use App\Support\NotificationTemplateService;
 
@@ -83,12 +85,22 @@ class SendOperationalEventNotification
     }
 
     /** @return array<string, scalar|null> */
-    private function orderContext(object $order): array
+    private function orderContext(InventoryOrder $order): array
     {
         return [
+            'lab_id' => $order->lab_id,
             'order_number' => $order->reference ?: ('#'.$order->id),
-            'status' => is_object($order->status) ? ($order->status->value ?? (string) $order->status) : $order->status,
-            'order_url' => route('iorders.show', $order),
+            'status' => match ($order->status) {
+                InventoryOrderTrackingStatus::PARTIALLY_RECEIVED => 'recebido parcialmente',
+                InventoryOrderTrackingStatus::RECEIVED => 'recebido',
+                InventoryOrderTrackingStatus::ORDERED => 'encomendado',
+                InventoryOrderTrackingStatus::PENDING => 'pendente',
+                InventoryOrderTrackingStatus::CANCELLED => 'cancelado',
+                InventoryOrderTrackingStatus::APPROVED => 'aprovado',
+                InventoryOrderTrackingStatus::REJECTED => 'rejeitado',
+                default => $order->status?->value,
+            },
+            'order_url' => route('vap-inventory.orders.show', $order),
         ];
     }
 
@@ -96,10 +108,12 @@ class SendOperationalEventNotification
     private function stockContext(StockUpdated $event): array
     {
         return [
+            'lab_id' => $event->transaction->lab_id,
             'item_name' => $event->transaction->item?->name ?? 'Item',
             'quantity' => $event->transaction->qty,
             'unit' => $event->transaction->item?->unit?->code ?? '',
-            'inventory_url' => url('/vap-inventory'),
+            'inventory_url' => $event->transaction->batch_id
+                ? route('vap-inventory.lots.show', $event->transaction->batch_id) : route('inventory.index'),
         ];
     }
 
@@ -107,9 +121,10 @@ class SendOperationalEventNotification
     private function consumptionContext(ReagentConsumed $event): array
     {
         return [
+            'lab_id' => $event->consumption->lab_id,
             'item_name' => $event->consumption->reagent_name ?: 'Reagente',
             'quantity' => $event->consumption->quantity_used,
-            'inventory_url' => url('/vap-inventory/consumption'),
+            'inventory_url' => route('vap-inventory.reagents.consumption.show', $event->consumption),
         ];
     }
 }

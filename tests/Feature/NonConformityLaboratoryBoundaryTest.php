@@ -38,7 +38,6 @@ class NonConformityLaboratoryBoundaryTest extends TestCase
         $lab = VAPLab::factory()->create();
         $peer = VAPLab::factory()->create();
         $user = $this->member($lab);
-        $supplier = InventoryItemSupplier::create(['name' => 'Review supplier']);
         foreach ([[$lab, 13], [$peer, 1]] as [$owner, $count]) {
             for ($index = 0; $index < $count; $index++) {
                 $this->record($owner, $user, 'NC-COUNT-'.$owner->id.'-'.$index)->update(['occurrence_area' => 'procurement_receipt']);
@@ -48,17 +47,26 @@ class NonConformityLaboratoryBoundaryTest extends TestCase
                     'capability' => 'count-'.$index, 'authorized_from' => today()->subDay(),
                     'authorized_until' => today()->addDays(10), 'is_active' => true,
                 ]);
-                InventorySupplierAssessment::create([
+                $supplier = InventoryItemSupplier::create(['name' => 'Review supplier '.$owner->id.'-'.$index]);
+                $current = InventorySupplierAssessment::create([
                     'lab_id' => $owner->id, 'inventory_item_supplier_id' => $supplier->id,
                     'assessed_by_user_id' => $user->id, 'assessment_date' => today()->subDays($index),
                     'next_review_at' => today()->addDay(), 'status' => 'approved', 'risk_level' => 'low',
                     'total_score' => 80, 'delivery_score' => 4, 'quality_score' => 4,
                     'compliance_score' => 4, 'responsiveness_score' => 4, 'approved_supplier' => true, 'is_active' => true,
                 ]);
+                if ($index === 0) {
+                    $previous = $current->replicate();
+                    $previous->assessment_date = today()->subMonth();
+                    $previous->risk_level = 'critical';
+                    $previous->save();
+                }
             }
         }
         $response = $this->actingAs($user)->withSession(['active_lab_id' => $lab->id])->get(route('qms.index'))->assertOk();
         $props = data_get($response->viewData('page'), 'props');
+        $this->assertSame(0, $props['summary']['suppliers_high_risk']);
+        $this->assertCount(12, collect($props['dueSupplierAssessments'])->pluck('inventory_item_supplier_id')->unique());
         foreach (['expiring_qualifications', 'supplier_assessments_due', 'receiving_non_conformities_open', 'documents_due_review'] as $key) {
             $this->assertSame(13, data_get($props, 'summary.'.$key), $key);
         }

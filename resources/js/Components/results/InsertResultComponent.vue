@@ -133,25 +133,7 @@ function openIndividualEntryForResult(result) {
 }
 
 function handleIndividualResultSaved(resultData) {
-  const index = props.form.results.findIndex((result) => {
-    return (
-      result.result_id === resultData.result_id ||
-      (result.parameter_id?.value === resultData.parameter_id?.value && !result.result_id)
-    );
-  });
-
-  const updatedResult = {
-    ...(index >= 0 ? props.form.results[index] : {}),
-    ...resultData,
-    insertion_method: "individual",
-  };
-
-  if (index >= 0) {
-    props.form.results[index] = updatedResult;
-  } else {
-    props.form.results.push(updatedResult);
-  }
-
+  props.form.results = ResultsDataService.mergeIndividualResult(props.form.results, resultData);
   showIndividualEntry.value = false;
   selectedIndividualParameter.value = null;
   emit("update-results");
@@ -388,7 +370,8 @@ function removeResult(index) {
             </div>
             <div class="text-left sm:text-right">
               <p v-if="hasResultDisplayValue(result)" class="text-sm font-bold text-[var(--lims-release)]">
-                {{ getFormattedResultDisplayValue(result) }} {{ result.unit_id?.code }}
+                {{ getFormattedResultDisplayValue(result) }} {{ result.unit_label }}
+                <span v-if="result.uncertainty_value != null" class="block text-xs">± {{ result.uncertainty_value }} {{ result.uncertainty_label }}</span>
               </p>
               <p v-else class="text-xs font-bold text-[var(--lims-hold)]">
                 Aguardando {{ getCalculationReadiness(result).missingVariables.join(", ") }}
@@ -411,7 +394,7 @@ function removeResult(index) {
             v-for="(result, index) in groupedResults.inputVariables"
             :key="'input-' + index"
             :result="result"
-            :index="index"
+            :index="form.results.indexOf(result)"
             :form="form"
             :record="record"
             :is-input-variable="true"
@@ -438,15 +421,15 @@ function removeResult(index) {
         <div v-if="groupedResults.manual.length" class="space-y-4 p-5">
           <!-- One instrument usually serves the whole run: cite it once for every result without one. -->
           <div class="grid gap-3 border border-[var(--pl-line)] p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-            <ResultEquipmentField v-model="sharedEquipment" label="Equipamento para todos os resultados" hint="Aplica-se aos resultados que ainda não têm equipamento; pode alterar cada um abaixo." />
-            <button type="button" class="ds-button ds-button-secondary" :disabled="!sharedEquipment" @click="applySharedEquipment">Aplicar a todos</button>
+            <ResultEquipmentField v-model="sharedEquipment" label="Equipamento para todos os resultados" hint="Aplica-se aos resultados que ainda não têm equipamento. Pode alterar cada um abaixo." />
+            <button type="button" class="ds-button ds-button-secondary" :disabled="!sharedEquipment || sharedEquipment.disabled" @click="applySharedEquipment">Aplicar a todos</button>
             <p v-if="sharedEquipmentNote" class="text-xs text-[var(--pl-muted)] sm:col-span-2" role="status">{{ sharedEquipmentNote }}</p>
           </div>
           <ResultItem
             v-for="(result, index) in groupedResults.manual"
             :key="'manual-' + index"
             :result="result"
-            :index="form.results.findIndex((item) => item.id === result.id || item.parameter_id?.code === result.parameter_id?.code)"
+            :index="form.results.indexOf(result)"
             :form="form"
             :record="record"
             :is-input-variable="false"
@@ -477,7 +460,7 @@ function removeResult(index) {
       </section>
     </div>
 
-    <footer class="ds-command-toolbar sticky bottom-4 z-10 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <footer class="ds-command-toolbar sticky bottom-[var(--bottombar-height)] md:bottom-4 z-10 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <p class="ds-table-heading">Prontidão de submissão</p>
         <p class="ds-copy mt-1 text-xs">

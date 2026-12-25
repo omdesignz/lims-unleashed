@@ -6,14 +6,14 @@
         <StatusChip :tone="due.tone">{{ due.label }}</StatusChip>
       </template>
       <template #actions>
-        <Link v-if="can.edit" :href="route('vap-maintenance.tasks.edit', task.id)" class="ds-button ds-button-primary">
+        <Link v-if="can.edit && !task.is_executed" :href="route('vap-maintenance.tasks.edit', task.id)" class="ds-button ds-button-secondary">
           Editar<PencilIcon aria-hidden="true" />
         </Link>
       </template>
       <dl class="pl-cells mt-8">
         <div class="pl-cell">
-          <dt class="pl-k pl-muted">Vencimento</dt>
-          <dd class="pl-cell-text" :class="due.text">{{ formatDate(task.due_date) }}</dd>
+          <dt class="pl-k pl-muted">{{ task.is_executed ? 'Execução' : 'Vencimento' }}</dt>
+          <dd class="pl-cell-text" :class="due.text">{{ formatDate(task.is_executed ? task.previous_date : task.due_date) }}</dd>
           <dd class="text-sm text-[var(--pl-muted)]">{{ task.periodicity ? `A cada ${maintenancePeriod(task)}` : 'Sem recorrência' }}</dd>
         </div>
         <div class="pl-cell">
@@ -33,6 +33,35 @@
         </div>
       </dl>
     </PageHeader>
+
+    <section v-if="equipmentWork" class="pl-panel flex flex-wrap items-center justify-between gap-4 p-5" aria-labelledby="maintenance-control">
+      <div class="grid min-w-0 gap-2">
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 id="maintenance-control" class="pl-k">Disponibilidade do equipamento</h2>
+          <StatusChip :tone="equipmentTone(equipmentWork.status)">{{ equipmentWork.status.label }}</StatusChip>
+        </div>
+        <p class="max-w-prose text-sm pl-muted">{{ workHint }}</p>
+        <div v-if="equipmentWork.files.length" class="flex flex-wrap gap-3 text-sm">
+          <a v-for="file in equipmentWork.files" :key="file.id" :href="route('vap-inventory.equipment.evidence', [task.equipment.id, file.id])" class="ds-link wrap-anywhere">{{ file.name }}</a>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <template v-if="canWork">
+          <button v-if="pendingDecision" type="button" class="ds-button ds-button-primary" @click="operation = 'assess'">Decidir calibração</button>
+          <template v-else-if="!task.is_executed">
+            <button type="button" class="ds-button ds-button-primary" @click="operation = active ? 'complete' : 'start'">
+              {{ active ? 'Concluir intervenção' : 'Iniciar manutenção' }}
+            </button>
+            <button v-if="active" type="button" class="ds-button ds-button-secondary" @click="operation = 'stop'">Interromper</button>
+            <button v-else type="button" class="ds-button ds-button-secondary" @click="operation = 'complete'">Registar execução</button>
+          </template>
+        </template>
+        <Link :href="route('vap-inventory.items.show', task.equipment.id)" class="ds-table-action">
+          {{ task.is_executed && equipmentWork.status.key === 'verification' ? 'Verificar equipamento' : 'Ficha do equipamento' }} <ArrowRightIcon aria-hidden="true" />
+        </Link>
+      </div>
+    </section>
+    <EquipmentWorkForm v-if="operation && equipmentWork" :key="operation" :record="equipmentWork" :item="task.equipment" :task="equipmentWork.task" :operation="operation" @closed="operation = ''" />
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div class="space-y-6">
@@ -83,14 +112,14 @@
                 <p class="ds-field-label">Datas</p>
                 <dl class="mt-2 grid gap-2 text-sm">
                   <div class="flex items-center justify-between gap-4">
-                    <dt class="font-semibold text-[var(--ds-text-soft)]">Vencimento</dt>
+                    <dt class="font-semibold text-[var(--ds-text-soft)]">{{ task.is_executed ? 'Data de referência' : 'Vencimento' }}</dt>
                     <dd :class="['font-bold', due.text]">{{ formatDate(task.due_date) }}</dd>
                   </div>
                   <div v-if="task.previous_date" class="flex items-center justify-between gap-4">
-                    <dt class="font-semibold text-[var(--ds-text-soft)]">Anterior</dt>
+                    <dt class="font-semibold text-[var(--ds-text-soft)]">{{ task.is_executed ? 'Executada em' : 'Anterior' }}</dt>
                     <dd class="font-bold text-[var(--ds-text-muted)]">{{ formatDate(task.previous_date) }}</dd>
                   </div>
-                  <div v-if="task.next_date" class="flex items-center justify-between gap-4">
+                  <div v-if="task.next_date && !task.is_executed" class="flex items-center justify-between gap-4">
                     <dt class="font-semibold text-[var(--ds-text-soft)]">Próximo</dt>
                     <dd class="font-bold text-[var(--ds-text-muted)]">{{ formatDate(task.next_date) }}</dd>
                   </div>
@@ -155,11 +184,11 @@
             </div>
 
             <div class="space-y-4">
-              <div v-if="task.calibration_certificate_no">
+              <div v-if="task.calibration_certificate_no || task.calibration_status">
                 <p class="ds-field-label">Certificado de calibração</p>
                 <p class="mt-2 flex items-center gap-2 text-sm font-bold text-[rgb(var(--primary-700-rgb)/1)]">
                   <DocumentTextIcon class="h-4 w-4" />
-                  {{ task.calibration_certificate_no }}
+                  {{ task.calibration_certificate_no || 'Sem número de certificado' }}
                 </p>
                 <span v-if="task.calibration_status" :class="getCalibrationStatusClasses(task.calibration_status)">
                   {{ getCalibrationStatusText(task.calibration_status) }}
@@ -195,6 +224,7 @@
 
           <div v-if="task.supplier" class="mt-5 border-t border-[var(--ds-border)] pt-5">
             <p class="ds-field-label">Fornecedor</p>
+            <SupplierNotice v-if="task.executed_by_supplier" :supplier="task.supplier" :task="task.id" :decision="task.supplier_decision" :scope="serviceScope(task.category?.code)" class="mt-2" />
             <div class="mt-2 flex items-start gap-3 rounded-lg bg-[var(--ds-panel-subtle)] p-3">
               <TruckIcon class="mt-1 h-5 w-5 text-[var(--ds-text-soft)]" />
               <div>
@@ -223,15 +253,19 @@
           </div>
           <p v-if="notificationMessage" class="ds-copy mt-3 text-sm" role="status">{{ notificationMessage }}</p>
           <div class="mt-4 space-y-3">
-            <button v-if="can.edit && !task.is_executed" type="button" class="ds-button ds-button-primary w-full" :disabled="completionForm.processing" :aria-busy="completionForm.processing" @click="markAsExecuted">
-              <CheckCircleIcon class="h-4 w-4" />
-              Marcar como executada
-            </button>
-
-            <button v-if="can.edit" type="button" class="ds-button ds-button-secondary w-full" @click="recordResult">
-              <PencilIcon class="h-4 w-4" />
-              Registar resultado
-            </button>
+            <template v-if="!task.is_executed">
+              <template v-if="can.edit && !equipmentWork">
+                <BaseInput v-model="performedOn" type="date" label="Data de execução" :max="today" required :error="completionForm.errors.performed_on" />
+                <button type="button" class="ds-button ds-button-primary w-full" :disabled="completionForm.processing || !performedOn" :aria-busy="completionForm.processing" @click="markAsExecuted">
+                  <CheckCircleIcon class="h-4 w-4" />
+                  Marcar como executada
+                </button>
+              </template>
+              <button v-if="can.edit" type="button" class="ds-button ds-button-secondary w-full" @click="recordResult">
+                <PencilIcon class="h-4 w-4" />
+                Guardar resultado parcial
+              </button>
+            </template>
 
             <Link v-if="can.create" :href="route('vap-maintenance.tasks.create')" class="ds-button ds-button-secondary w-full">
               <DocumentDuplicateIcon class="h-4 w-4" />
@@ -248,7 +282,7 @@
               {{ notificationRequest.processing ? 'A enviar…' : 'Notificar conclusão' }}
             </button>
 
-            <button v-if="can.delete" type="button" class="ds-button ds-button-danger w-full" :disabled="archiving" :aria-busy="archiving" @click="deleteTask">
+            <button v-if="can.delete && !active && !pendingDecision" type="button" class="ds-button ds-button-danger w-full" :disabled="archiving" :aria-busy="archiving" @click="deleteTask">
               <TrashIcon class="h-4 w-4" />
               {{ archiving ? 'A arquivar…' : 'Arquivar tarefa' }}
             </button>
@@ -290,7 +324,7 @@
           </p>
         </div>
         <Link
-          v-if="task.equipment?.id"
+          v-if="equipmentWork"
           :href="route('vap-inventory.items.show', task.equipment.id)"
           class="ds-button ds-button-secondary"
         >
@@ -404,6 +438,12 @@
 </template>
 
 <script setup>
+import SupplierNotice from '@/Components/vap-inventory/SupplierNotice.vue'
+import { serviceScope } from '@/Support/supplierAssessments.mjs'
+import EquipmentWorkForm from '@/Components/vap-inventory/EquipmentWorkForm.vue'
+import { equipmentTone } from '@/Support/equipment.mjs'
+import BaseInput from '@/Components/base/BaseInput.vue'
+import BaseSelect from '@/Components/base/BaseSelect.vue'
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import { useConfirmation } from '@/Composables/useConfirmation'
 import { formatCurrency, formatDate } from '@/Utils/presentation.mjs'
@@ -440,9 +480,29 @@ const props = defineProps({
   can: { type: Object, default: () => ({}) },
   task: Object,
   equipmentHistory: Object,
+  equipmentWork: Object,
+  today: String,
 })
 
-// State
+const operation = ref('')
+const performedOn = ref(props.today)
+const active = computed(() => props.equipmentWork?.active_task_id === props.task.id)
+const pendingDecision = computed(() => props.equipmentWork?.pending_calibration_id === props.task.id)
+const canWork = computed(() => props.can.edit && props.equipmentWork && !['retired', 'calibrating'].includes(props.equipmentWork.status.key)
+  && (!props.equipmentWork.active_task_id || active.value))
+const workHint = computed(() => {
+  const { status, active_task_id } = props.equipmentWork
+  if (status.key === 'calibrating') return 'Aguarde a conclusão da ordem de calibração interna.'
+  if (status.state === 'retired') return 'Este equipamento foi retirado de serviço.'
+  if (active.value) return 'O uso está suspenso. Registe os trabalhos realizados e o resultado quando terminar.'
+  if (active_task_id) return 'Há outra intervenção em curso. Consulte a ficha antes de continuar.'
+  if (pendingDecision.value) return 'Confirme o certificado e a validade da calibração. Até à decisão, o uso permanece suspenso.'
+  if (status.calibration_issue) return status.calibration_issue
+  if (!props.task.is_executed) return 'Ao iniciar a manutenção, o equipamento fica indisponível até nova verificação e autorização.'
+  if (status.key === 'review') return 'A verificação está concluída. A decisão de autorizar o uso fica na ficha do equipamento.'
+  return status.ready ? 'O equipamento pode ser utilizado.' : 'Consulte a ficha para concluir o seguimento e confirmar a aptidão.'
+})
+
 const showRecordResultModal = ref(false)
 const equipmentHistory = computed(() => props.equipmentHistory ?? null)
 
@@ -510,9 +570,9 @@ const getCalibrationStatusClasses = (status) => {
 const markAsExecuted = async () => {
   if (!props.can.edit || completionForm.processing) return
   if (await confirm({
-    title: 'Concluir tarefa?', description: `${props.task.name || props.task.maintenance_task_no} será concluída com o resultado registado.`, confirm: 'Concluir tarefa',
+    title: 'Concluir tarefa?', description: `${props.task.name || props.task.maintenance_task_no} será concluída com o resultado registado. O equipamento ficará indisponível até nova verificação e autorização.`, confirm: 'Concluir tarefa',
   })) {
-    completionForm.put(route('vap-maintenance.tasks.update', props.task.id))
+    completionForm.transform(data => ({ ...data, performed_on: performedOn.value })).put(route('vap-maintenance.tasks.update', props.task.id))
   }
 }
 

@@ -1,11 +1,18 @@
 <script setup>
 import PageHeader from '@/Components/plano/PageHeader.vue'
+import LaboratoryContacts from '@/Components/portal/LaboratoryContacts.vue'
+import { computed, ref } from 'vue'
 import PortalLayout from '@/Shared/Layouts/PortalLayout.vue'
 import { Link } from '@inertiajs/vue3'
 import { ArrowRight, ArrowUpRight, Banknote, FileCheck2, FileText, FlaskConical, History, MessagesSquare, ShieldAlert, Truck } from '@lucide/vue'
 
 defineOptions({ layout: PortalLayout })
-defineProps({ services: { type: Array, required: true } })
+const props = defineProps({ services: { type: Array, required: true }, laboratories: Array })
+const search = ref('')
+const normalize = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+const results = computed(() => props.services.filter(service =>
+  normalize([service.title, service.label, service.description].join(' ')).includes(normalize(search.value.trim())),
+))
 
 const icons = {
   beaker: FlaskConical, truck: Truck, certificate: FileCheck2, document: FileText,
@@ -15,7 +22,6 @@ const resources = [
   ['Histórico de colheitas', 'portal.collections'],
   ['Certificados disponíveis', 'portal.qualitycertificates'],
   ['Conta corrente', 'portal.invoices'],
-  ['Perguntas frequentes', 'portal.faqs'],
 ]
 </script>
 
@@ -31,7 +37,14 @@ const resources = [
 
     <div class="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <nav aria-label="Escolher serviço" class="border-t border-[var(--pl-line)]">
-        <Link v-for="service in services" :key="service.type"
+        <div class="py-4">
+          <BaseInput v-model="search" label="Procurar serviço" type="search" placeholder="Análise, certificado, factura…" />
+        </div>
+        <div v-if="!results.length" class="space-y-3 py-4 text-sm">
+          <p role="status">Não encontrámos esse serviço. A equipa pode orientar o seu pedido.</p>
+          <Link :href="route('portal.requests.index', { new: 1, service: 'general_support', title: search.trim().slice(0, 255) })" class="ds-button ds-button-secondary">Perguntar ao laboratório</Link>
+        </div>
+        <Link v-for="service in results" :key="service.type"
           :href="route('portal.requests.index', { service: service.type, new: 1 })"
           class="portal-shortcut group py-4 sm:px-3">
           <component :is="icons[service.icon]" aria-hidden="true" class="size-5 shrink-0 self-start" />
@@ -44,6 +57,7 @@ const resources = [
       </nav>
 
       <aside aria-label="Apoio ao cliente" class="space-y-6">
+        <LaboratoryContacts :laboratories="laboratories" />
         <section class="bg-[var(--ink)] p-5 text-[var(--paper)]">
           <svg viewBox="0 0 248 88" class="mb-5 w-full" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M0 66h248M0 77h248M15 19h62M186 19h62M11 14v10m-5-5h10m220 0h10m-5-5v10" opacity=".33"/>

@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import CertificateResultValue from '@/Components/certificates/CertificateResultValue.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import Sparkline from '@/Components/plano/Sparkline.vue'
 import { failing, historyText, limitsText, trendOf, unusual } from '@/Support/certificates.mjs'
@@ -30,7 +31,7 @@ const out = computed(() => failing(props.results).length)
         <tr v-for="result in results" :key="result.id">
           <td><span class="font-medium">{{ result.parameter || `Resultado #${result.id}` }}</span><span v-if="result.method" class="block text-xs text-[var(--pl-muted)]">{{ result.method }}</span></td>
           <td>
-            <span class="pl-num">{{ result.value ?? '—' }}<template v-if="result.uncertainty"> ± {{ result.uncertainty }}</template></span><span v-if="result.unit" class="ml-1 text-[var(--pl-muted)]">{{ result.unit }}</span>
+            <CertificateResultValue :result="result" />
             <span v-if="!result.approved?.at" class="block text-xs text-[var(--pl-muted)]">{{ result.verified?.at ? 'Por aprovar' : result.inserted?.at ? 'Por verificar' : 'Por inserir' }}</span>
           </td>
           <td><span v-if="limitsText(result)" class="pl-num">{{ limitsText(result) }}</span><span v-else class="text-[var(--pl-muted)]">Sem limite</span><span v-if="result.conforms !== null" class="block text-xs" :class="result.conforms ? 'text-[var(--pl-ok)]' : 'font-semibold text-[var(--pl-bad)]'">{{ result.conforms ? 'Conforme' : 'Não conforme' }}</span></td>

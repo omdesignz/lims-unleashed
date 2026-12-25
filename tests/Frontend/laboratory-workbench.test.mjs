@@ -278,7 +278,8 @@ test('operational notices preserve urgent messages, coalesce repeated events and
   assert.doesNotMatch(read('Components/toast-list.vue'), /router\.on|bottom-0/)
   assert.doesNotMatch(read('Components/toast-list.vue'), /opacity|transition-all/)
   assert.match(read('Components/toast-list.vue'), /motion-safe:transition-transform/)
-  assert.match(read('Components/toast-list.vue'), /bottom-\[var\(--bottombar-height\)\]/)
+  assert.match(read('Components/toast-list.vue'), /pl-toast-stack/)
+  assert.match(read('../css/app.css'), /\.pl-toast-stack \{ bottom: var\(--bottombar-height\); \}/)
   const inbox = read('Pages/Notifications/Index.vue')
   assert.match(inbox, /flex-wrap" role="group" aria-label="Filtrar notificações nesta página"/)
   const filterButton = inbox.match(/<button\s+v-for="filter in filters"[^>]+>/)[0]

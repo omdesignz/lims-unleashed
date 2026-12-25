@@ -71,18 +71,7 @@
           <p v-if="form.errors.obs" id="observations-error" class="ds-field-error" role="alert">{{ form.errors.obs }}</p>
         </div>
 
-        <div v-if="selectedSupplierAssessment" class="pl-banner pl-span-2 text-sm" :class="supplierAssessmentBannerClass">
-          <div class="grid gap-1">
-            <span class="pl-k">Avaliação activa do fornecedor</span>
-            <span>{{ supplierAssessmentStatus }} · {{ supplierAssessmentRisk }} · Score {{ selectedSupplierAssessment.total_score }}/100 · Revisão {{ supplierAssessmentReviewLabel }}</span>
-          </div>
-        </div>
-        <div v-else-if="form.supplier_id" class="pl-banner pl-banner-warn pl-span-2 text-sm">
-          <div class="grid gap-1">
-            <span class="pl-k">Fornecedor sem avaliação formal registada</span>
-            <span>Confirme a aprovação do fornecedor antes de avançar o pedido.</span>
-          </div>
-        </div>
+        <SupplierNotice :supplier="selectedSupplier" editing class="pl-span-2" />
       </div>
     </section>
 
@@ -211,7 +200,7 @@
       <template v-else>Seleccione fornecedor, data e pelo menos uma linha válida para gravar.</template>
       <template #actions>
         <button type="button" class="ds-button ds-button-quiet" @click="goBack">Cancelar</button>
-        <button v-if="mode === 'create'" type="button" class="ds-button ds-button-quiet" :disabled="form.processing" @click="saveAsDraft">Guardar como rascunho</button>
+        <button v-if="mode === 'create'" type="button" class="ds-button ds-button-quiet" :disabled="form.processing || blockedSupplier" @click="saveAsDraft">Guardar como rascunho</button>
         <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing || !isFormValid">{{ submitLabel }}</button>
       </template>
     </NextStepBar>
@@ -219,6 +208,7 @@
 </template>
 
 <script setup>
+import SupplierNotice from '@/Components/vap-inventory/SupplierNotice.vue'
 import { laboratoryDate } from '@/Utils/presentation.mjs'
 import Combobox from '@/Components/combobox.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
@@ -321,6 +311,7 @@ const submitLabel = computed(() => {
 
 const supplierOptions = computed(() => props.suppliers.map((supplier) => ({
   value: supplier.id,
+  optionDetail: supplier.qualification?.blocked.supply || supplier.qualification?.warning || supplier.qualification?.conditions,
   label: supplier.address ? `${supplier.name} - ${supplier.address.substring(0, 30)}...` : supplier.name,
 })))
 
@@ -351,47 +342,7 @@ watch(selectedStatusOption, (status) => {
 })
 
 const selectedSupplier = computed(() => props.suppliers.find((supplier) => supplier.id == form.supplier_id))
-const selectedSupplierAssessment = computed(() => selectedSupplier.value?.latest_assessment ?? null)
-
-const supplierAssessmentStatus = computed(() => ({
-  approved: 'Aprovado',
-  conditional: 'Condicional',
-  suspended: 'Suspenso',
-  rejected: 'Rejeitado',
-}[selectedSupplierAssessment.value?.status] || 'Sem estado'))
-
-const supplierAssessmentRisk = computed(() => ({
-  low: 'Risco baixo',
-  medium: 'Risco médio',
-  high: 'Risco elevado',
-  critical: 'Risco crítico',
-}[selectedSupplierAssessment.value?.risk_level] || 'Risco não definido'))
-
-const supplierAssessmentReviewLabel = computed(() => {
-  if (!selectedSupplierAssessment.value?.next_review_at) {
-    return 'sem data'
-  }
-
-  return formatDate(selectedSupplierAssessment.value.next_review_at)
-})
-
-const supplierAssessmentBannerClass = computed(() => {
-  const assessment = selectedSupplierAssessment.value
-
-  if (!assessment) {
-    return 'pl-banner-warn'
-  }
-
-  if (['rejected', 'suspended'].includes(assessment.status) || assessment.risk_level === 'critical') {
-    return 'pl-banner-bad'
-  }
-
-  if (assessment.status === 'conditional' || assessment.risk_level === 'high') {
-    return 'pl-banner-warn'
-  }
-
-  return 'pl-banner-ok'
-})
+const blockedSupplier = computed(() => Boolean(selectedSupplier.value?.qualification?.blocked.supply))
 
 const canEditSupplier = computed(() => props.mode === 'create' || ['PENDING', 'APPROVED'].includes(normalizeStatus(props.order?.status)))
 const canEditStatus = computed(() => props.mode === 'create' || ['PENDING', 'APPROVED'].includes(normalizeStatus(props.order?.status)))
@@ -425,6 +376,7 @@ const orderTotals = computed(() => [
 
 const isFormValid = computed(() => (
   Boolean(form.supplier_id)
+  && !blockedSupplier.value
   && Boolean(form.date)
   && form.order_items.length > 0
   && form.order_items.every((item) => (
@@ -529,7 +481,7 @@ function getCurrentStock(itemId, warehouseId) {
 
   const inventory = item.inventory.find((entry) => entry.warehouse_id == warehouseId)
 
-  return formatQuantity(inventory?.qty_available)
+  return formatQuantity(inventory?.usable_quantity ?? inventory?.qty_available)
 }
 
 let nextLine = 1

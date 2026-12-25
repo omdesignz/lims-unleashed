@@ -87,6 +87,10 @@ test('statuses and reasons read in Portuguese and unknown ones stay readable', (
   assert.equal(orderStatus('CANCELLED').open, false)
   assert.equal(movementReason('physical_count'), 'Contagem física')
   assert.equal(movementReason(null), 'Sem motivo registado')
+  assert.equal(movementReason('Transfer to Anexo'), 'Transferência para Anexo')
+  assert.equal(movementReason('Transfer from Entrada'), 'Transferência de Entrada')
+  assert.equal(movementReason('Transfer quantity difference'), 'Diferença devolvida à origem')
+  assert.equal(movementReason('Verificação interna'), 'Verificação interna')
   assert.ok(adjustmentReasons.every(reason => reason.value && reason.label))
 })
 
@@ -95,11 +99,13 @@ test('the count can be done without seeing the recorded quantity and survives a 
   assert.match(count, /localStorage/)
   assert.match(count, /scannedLine\(/)
   assert.match(count, /route\('vap-inventory\.count\.store'/)
-  assert.match(read('Pages/VAPInventory/Items/Index.vue'), /v-if="canAdjust" :href="route\('vap-inventory\.count\.create'\)"/)
+  const catalogue = read('Pages/VAPInventory/Items/Index.vue')
+  assert.match(catalogue, /v-if="equipmentList" :href="route\('vap-inventory\.items\.calibration\.schedule'\)"/)
+  assert.match(catalogue, /v-else-if="canAdjust" :href="route\('vap-inventory\.count\.create'\)"/)
 })
 
 test('low stock hands the missing items and quantities to the order form', () => {
-  assert.match(read('Pages/VAPInventory/Reports/LowStock.vue'), /items: recommendedOrders\.value\.map\(\(item\) => \(\{ item_id: item\.id, qty: item\.recommended_qty \}\)\)/)
+  assert.match(read('Pages/VAPInventory/Reports/LowStock.vue'), /items: recommendedOrders\.value\.map\(\(item\) => \(\{ item_id: item\.id, warehouse_id: item\.warehouse_id, qty: item\.recommended_qty \}\)\)/)
   assert.match(read('Pages/VAPInventory/Orders/Create.vue'), /prefill/)
   assert.match(read('Pages/VAPInventory/Needs/Create.vue'), /prefill/)
 })

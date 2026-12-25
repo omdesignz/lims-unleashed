@@ -37,7 +37,7 @@ async function dismiss(id, button) {
     popover="manual"
     role="region"
     aria-label="Avisos"
-    class="pointer-events-none fixed inset-x-0 top-auto bottom-[var(--bottombar-height)] z-[90] m-0 flex w-full justify-center overflow-visible border-0 bg-transparent p-2 md:bottom-4 md:justify-end md:px-6"
+    class="pl-toast-stack pointer-events-none fixed inset-x-0 z-[90] m-0 flex w-full justify-center overflow-visible border-0 bg-transparent p-2 md:justify-end md:px-6"
     @focusin="rememberFocus"
   >
     <div class="flex w-full max-w-[26rem] flex-col items-stretch gap-2">

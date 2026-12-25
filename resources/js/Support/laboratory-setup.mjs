@@ -2,8 +2,8 @@ export function laboratorySetupSteps(coverage = {}, summary = {}) {
   return [
     { id: 'competence', title: 'Pessoas e autorizações', recorded: coverage.active_staff > 0 && coverage.staff_without_valid_qualification === 0,
       detail: `${coverage.staff_with_valid_qualification ?? 0}/${coverage.active_staff ?? 0} com qualificação válida`,
-      route: 'users.index', permission: 'view_users', action: 'Rever pessoas e competências',
-      tasks: ['Confirme a associação das pessoas ao laboratório.', 'Registe a evidência de formação e autorizações por departamento e função, incluindo recepção, inserção, verificação e aprovação.', 'Confirme datas de validade e substitutos. Uma autorização por pessoa é apenas um indicador mínimo de cobertura.'] },
+      route: 'competence-matrix.index', permission: 'view_users', action: 'Abrir matriz de competências',
+      tasks: ['Na cobertura, procure actividades sem substituto. Identifique quem precisa de formação e em que departamento.', 'Defina o formador, o avaliador e os critérios. Envie as revisões aplicáveis e confirme a leitura antes da avaliação.', 'Confira as evidências antes de autorizar a actividade. Acompanhe a validade e planeie a renovação.'] },
     { id: 'equipment', title: 'Equipamentos e rastreabilidade', recorded: coverage.equipment_records > 0,
       detail: `${coverage.equipment_records ?? 0} equipamentos`,
       route: 'vap-inventory.items.index', params: { inventory_type: 'equipment' }, permission: 'view_iequipments', action: 'Abrir equipamentos',

@@ -171,6 +171,12 @@ class InventoryConsumptionEvidence
     private function assertAuthority(array $context): void
     {
         $this->access->operator($context['userId'], $context['labId'], $context['permission']);
+        $categoryId = $context['scope']['category_id'];
+        $item = $this->record($context, InventoryItem::class, $context['scope']['item_id']);
+        $item?->setRelation('category', $categoryId ? $this->record($context, ItemCategory::class, (int) $categoryId) : null);
+        if ($item?->isConsumable()) {
+            $this->access->operator($context['userId'], $context['labId'], 'view_iitems');
+        }
         abort_if(request()->hasSession() && request()->session()->has('impersonate'), 403);
         if ((array) VAPLab::withTrashed()->whereKey($context['labId'])->toBase()->first() !== (array) $context['lab']
             || (array) User::withTrashed()->whereKey($context['userId'])->toBase()->first() !== (array) $context['actor']

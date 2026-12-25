@@ -9,10 +9,10 @@ export const states = {
   obsolete: { label: 'Obsoleto', tone: 'done' },
   archived: { label: 'No arquivo', tone: 'neutral' },
 }
-export const levels = { consult: 'Consulta', read: 'Leitura', write: 'Edição', admin: 'Gestão' }
+export const levels = { consult: 'Consulta', review: 'Parecer', read: 'Leitura', write: 'Edição', admin: 'Gestão' }
 export const levelNotes = { read: 'Vê todas as revisões', write: 'Altera e envia para revisão', admin: 'Aprova, partilha e elimina' }
 export const confidentiality = { public: 'Público', internal: 'Interno', confidential: 'Confidencial', restricted: 'Restrito' }
-export const taskStates = { pending: ['À espera', 'wait'], in_progress: ['Em curso', 'run'], completed: ['Sem objecções', 'ok'], rejected: ['Devolvido', 'bad'] }
+export const taskStates = { pending: ['À espera', 'wait'], in_progress: ['Em curso', 'run'], completed: ['Sem objecções', 'ok'], rejected: ['Devolvido', 'bad'], cancelled: ['Cancelado', 'neutral'] }
 
 const dot = name => { const at = String(name ?? '').lastIndexOf('.'); return at > 0 && name.length - at <= 6 ? at : -1 }
 export const titleOf = name => (dot(name) < 0 ? name : name.slice(0, dot(name)))
@@ -98,13 +98,12 @@ const onDay = date => (date ? formatDate(date) : '')
 export function journey(document, versions, tasks = []) {
   const order = ['draft', 'in_review', 'approved', 'effective']
   const working = versions.find(version => version.working) ?? versions[0]
-  // Only opinions about this revision count: it may be approved without asking anybody.
-  const asked = tasks.filter(task => !working || new Date(task.created_at) >= new Date(working.created_at))
+  const asked = tasks.filter(task => task.current ?? (!working || new Date(task.created_at) >= new Date(working.created_at)))
   const heard = asked.filter(task => task.status === 'completed').map(task => task.completed_at).sort().at(-1)
   const at = document.state === 'obsolete' ? order.length : order.indexOf(document.state)
   const steps = [
     { label: 'Rascunho', title: working?.creator, note: onDay(working?.created_at) },
-    { label: 'Em revisão', title: document.state === 'in_review' ? 'A decorrer' : at > 1 ? (asked.length ? 'Concluída' : 'Sem pedido de parecer') : '', note: onDay(heard) },
+    { label: 'Em revisão', title: document.state === 'in_review' ? (asked.length && asked.every(task => task.status === 'completed') ? 'Para aprovação' : 'A decorrer') : at > 1 ? (asked.length ? 'Concluída' : 'Sem pedido de parecer') : '', note: onDay(heard) },
     { label: 'Aprovado', title: working?.approver, note: onDay(working?.approved_at) },
     { label: document.state === 'obsolete' ? 'Obsoleto' : 'Em vigor', title: document.state === 'obsolete' ? 'Deixou de ser usado' : document.state === 'effective' ? 'Pode ser usado' : '', note: onDay(document.state === 'obsolete' ? document.obsolete_at : working?.effective_at) },
   ]
@@ -113,23 +112,77 @@ export function journey(document, versions, tasks = []) {
 
 /** The one thing this person can do next for this document. */
 export function nextStep({ document, can, reading, tasks = [] }) {
-  const open = tasks.filter(task => ['pending', 'in_progress'].includes(task.status))
+  const open = tasks.filter(task => task.current !== false && ['pending', 'in_progress'].includes(task.status))
   const mine = open.find(task => task.mine)
   const old = document.in_force && document.in_force.revision_code !== document.revision ? ` A ${document.in_force.revision_code} continua em vigor até lá.` : ''
-  if (document.state === 'archived') return { text: 'Está no arquivo e não pode ser usado.', actions: can.write ? ['restore'] : [] }
-  if (document.state === 'obsolete') return { text: `Obsoleto desde ${formatDate(document.obsolete_at)}. Já não pode ser usado.`, actions: can.write ? ['revise'] : [] }
-  if (mine && document.state === 'in_review') return { text: `Pediram a sua revisão${mine.due_date ? ` até ${formatDate(mine.due_date)}` : ''}. Leia a ${document.revision} e diga se pode ser aprovada.${old}`, actions: ['sendBack', can.approve ? 'approve' : 'agree'] }
+  if (document.state === 'archived') return { text: 'Está no arquivo e não pode ser usado.', actions: can.write && document.can_restore !== false ? ['restore'] : [] }
+  if (document.state === 'obsolete') return { text: `Obsoleto desde ${formatDate(document.obsolete_at)}. Já não pode ser usado.`, actions: [] }
+  if (mine && document.state === 'in_review') return { text: `Pediram a sua revisão${mine.due_date ? ` até ${formatDate(mine.due_date)}` : ''}. Leia a ${document.revision} e diga se pode ser aprovada.${old}`, actions: ['sendBack', can.approve && !document.requires_review && open.length === 1 ? 'approve' : 'agree'] }
+  if (document.state === 'in_review' && document.requires_review) {
+    const decision = !open.length && can.approve && document.can_decide
+    const waiting = open.map(task => task.assignee ?? 'Pessoa removida').join(', ')
+    const detail = open.length ? 'Faltam pareceres de ' + waiting + '.' : decision
+      ? 'Todos os pareceres são favoráveis. Pode decidir sobre a ' + document.revision + '.'
+      : 'A aguardar aprovação de ' + (document.designated_approver || 'quem gere o documento') + '.'
+    return { text: detail + old, actions: decision ? ['sendBack', 'approve'] : can.approve ? ['sendBack'] : [] }
+  }
   if (reading?.asked && !reading.mine) return { text: `Leia a revisão ${document.in_force.revision_code} e confirme que a compreendeu.`, actions: ['acknowledge'] }
   if (document.state === 'draft') {
+    if (document.requires_review) return can.write ? { text: 'Confirme o conteúdo da ' + document.revision + ' e escolha quem revê e quem aprova.' + old, actions: ['submit'] } : null
     return can.write ? { text: `A ${document.revision} é um rascunho: peça uma revisão${can.approve ? ' ou aprove-a' : ''} para poder ser usada.${old}`, actions: can.approve ? ['submit', 'approve'] : ['submit'] } : null
   }
   if (document.state === 'in_review') {
     const waiting = open.map(task => task.assignee).filter(Boolean)
-    if (can.approve) return { text: `${waiting.length ? `À espera da opinião de ${waiting.join(' e ')}.` : `A ${document.revision} está pronta para decisão.`}${old}`, actions: ['sendBack', 'approve'] }
+    if (can.approve) return { text: `${waiting.length ? `À espera da opinião de ${waiting.join(' e ')}.` : `A ${document.revision} está pronta para decisão.`}${old}`, actions: open.length ? ['sendBack'] : ['sendBack', 'approve'] }
     return { text: waiting.length ? `À espera da opinião de ${waiting.join(' e ')}.${old}` : `À espera de aprovação.${old}`, actions: [] }
   }
   if (document.state === 'approved') return { text: `A ${document.revision} está aprovada e entra em vigor a ${formatDate(document.effective_at)}.${old}`, actions: can.approve ? ['sendBack'] : [] }
   const due = reviewDue(document.review_due_at)
   if (due && can.approve) return { text: due === 'late' ? `A revisão periódica está em atraso desde ${formatDate(document.review_due_at)}. Releia e confirme, ou carregue uma nova revisão.` : `Tem de ser revisto até ${formatDate(document.review_due_at)}.`, actions: ['revise', 'reviewed'] }
   return null
+}
+
+/** Decisions always carry the identity of the edition visible when the form opened. */
+export function revisionGuard(document, issued = false) {
+  return {
+    context_lab_id: document.lab_id,
+    control_revision: document.control_revision,
+    version_id: issued ? document.in_force?.id : document.version_id,
+  }
+}
+
+export function previewStep(step, document, shown, readOnly = false) {
+  if (readOnly || !step) return null
+  const working = step.actions.some(action => ['submit', 'agree', 'sendBack', 'approve'].includes(action))
+  const issued = step.actions.some(action => ['acknowledge', 'reviewed'].includes(action))
+  const wanted = working ? document.version_id : issued ? document.in_force?.id : null
+  if (wanted && wanted !== shown?.id) {
+    const revision = working ? document.revision : document.in_force.revision_code
+    return { text: 'Está a consultar a ' + shown?.revision_code + '. Abra a ' + revision + ' antes de continuar.', actions: ['show'], version: wanted, revision }
+  }
+  return step
+}
+
+export function recipients(document, people, deliveries, reading) {
+  const excluded = new Set([document.operator_id, ...deliveries.filter(copy => copy.active).map(copy => copy.user_id)])
+  for (const person of reading?.people ?? []) if (person.at) excluded.add(person.id)
+  for (const copy of deliveries) if (copy.version_id === document.in_force?.id && copy.confirmed_at) excluded.add(copy.user_id)
+  return people.filter(person => !excluded.has(person.id))
+}
+
+export function draftFilename(title) {
+  const clean = title.trim().replace(/\.txt$/i, '').trim()
+  return !clean || /^[.]/.test(clean) || /[/\\\u0000-\u001f]/.test(clean) || new TextEncoder().encode(clean).length > 240 ? null : clean + '.txt'
+}
+
+export const procedureTemplate = ['Objectivo', 'Âmbito', 'Responsabilidades', 'Procedimento', 'Registos e referências']
+  .map((label, index) => (index + 1) + '. ' + label + '\n').join('\n\n')
+
+/** A proposed recipient list for the next release. Reissuing still requires an explicit decision. */
+export function previousRecipients(document, deliveries, available) {
+  const prior = deliveries.filter(copy => copy.version_id !== document.in_force?.id && !copy.withdrawn_at)
+    .sort((a, b) => b.revision.localeCompare(a.revision, 'pt', { numeric: true }))
+  const revision = prior[0]?.revision
+  const ids = new Set(prior.filter(copy => copy.revision === revision && copy.eligible).map(copy => copy.user_id))
+  return { revision, ids: available.filter(person => ids.has(person.id)).map(person => person.id) }
 }

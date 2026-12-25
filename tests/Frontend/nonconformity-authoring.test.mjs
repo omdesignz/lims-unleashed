@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc'
-import { journeyOf, readiness, textToWhys, whysToText } from '../../resources/js/Support/nonConformity.mjs'
+import toast from '../../resources/js/Stores/toast.js'
+import { assessmentSummary, dismissStepMessage, remainingAssessments, triageDeadline, journeyOf, nextIntervention, readiness, textToWhys, whysToText } from '../../resources/js/Support/nonConformity.mjs'
 
 const read = name => readFileSync(new URL(`../../resources/js/Pages/VAPNonConformities/${name}.vue`, import.meta.url), 'utf8')
 
-for (const name of ['Index', 'Show', 'NonConformityForm', 'Create', 'Edit', 'NonConformityLifecycle', 'NonConformityObservations', 'NonConformityTriage']) {
+for (const name of ['Index', 'Show', 'NonConformityForm', 'Create', 'Edit', 'NonConformityLifecycle', 'NonConformityObservations', 'NonConformityTriage', 'NonConformityWork', 'CorrectiveActionPlan', 'NonConformityPanel', 'QualityControlSource', 'AttachQualitySource']) {
   test(`${name} compiles with one root and persistent error feedback`, () => {
     const source = read(name)
     const { descriptor, errors } = parse(source)
@@ -111,6 +112,8 @@ test('filter errors persist and summary scope is explicit', () => {
   assert.match(source, /onNetworkError:/)
   assert.match(source, /onBeforeUnmount\(\(\) => window.clearTimeout\(filterTimeout\)\)/)
   assert.match(source, /Indicadores e exportações:/)
+  assert.match(source, /aria-controls="nc-filters" :aria-expanded="filtersExpanded"/)
+  assert.match(source, /:aria-pressed="taskFilter === key"/)
   assert.match(source, /stats\?\.attention/)
   assert.match(source, /Datas de relato dos registos filtrados/)
   assert.doesNotMatch(source, /Registos e resoluções dos últimos meses/)
@@ -147,4 +150,68 @@ test('the five whys stay plain text that reports can print and the form can reop
   assert.deepEqual(textToWhys(text), ['A sonda falhou', 'Não foi calibrada'])
   assert.equal(textToWhys('Uma causa escrita à mão'), null)
   assert.equal(textToWhys(''), null)
+})
+
+test('the next intervention guides only the permitted user to the missing work', () => {
+  const planned = { id: 8, stage: 'planned', can_implement: true }
+  const failed = { id: 9, stage: 'ineffective' }
+  const record = { status: 'in_progress', actions: [planned, failed] }
+  const plan = { tracked: true, checks: [{ key: 'containment', done: false }] }
+  assert.equal(nextIntervention(record, plan, true).item.id, 9)
+  assert.equal(nextIntervention(record, plan, false).item.id, 8)
+  assert.equal(nextIntervention({ ...record, actions: [] }, plan, true).work, 'investigate')
+  assert.equal(nextIntervention({ ...record, actions: [failed] }, plan, false), null)
+  assert.equal(nextIntervention({ ...record, status: 'resolved' }, plan, true), null)
+  assert.equal(nextIntervention(record, { ...plan, ready: true }, true), null)
+  assert.equal(nextIntervention(record, { ...plan, tracked: false }, true), null)
+})
+
+test('assessment requires explicit evidence for every action and preserves a negative result', () => {
+  const pass = { outcome: 'effective', evidence: 'Conferido' }
+  assert.equal(assessmentSummary([]).ready, false)
+  assert.equal(assessmentSummary([pass, { outcome: '', evidence: 'Conferido' }]).ready, false)
+  assert.equal(assessmentSummary([pass, { outcome: 'ineffective', evidence: ' ' }]).ready, false)
+  assert.deepEqual(assessmentSummary([pass, { outcome: 'ineffective', evidence: 'Repetiu-se' }]), { failed: 1, ready: true, complete: 2 })
+  assert.equal(assessmentSummary([pass, pass]).ready, true)
+  assert.match(read('NonConformityLifecycle'), /form\.source_revision !==/)
+  assert.match(read('NonConformityWork'), /crypto.randomUUID\(\)/)
+  assert.match(read('NonConformityWork'), /v-if="!form.containment && chartResponse.length <= 10000"/)
+  assert.match(read('NonConformityWork'), /@click="form.containment = chartResponse"/)
+  assert.match(read('Show'), /qualitySource\?\.kind === 'control_point' \? qualitySource.snapshot\?\.response : null/)
+  assert.match(read('NonConformityPanel'), /<DraftGuard/)
+  assert.match(read('NonConformityForm'), /<DraftGuard :dirty="form.isDirty/)
+  assert.match(read('NonConformityForm'), /actions: cloneInitialActions\(\)/)
+})
+
+test('triage carries forward the recorded deadline, including an overdue time, and only suggests a first deadline', () => {
+  const today = '2026-12-21'
+  assert.equal(triageDeadline({ due_date: '2026-11-05T13:40:00', severity: 'high' }, today), '2026-11-05T13:40')
+  assert.equal(triageDeadline({ severity: 'high' }, today), '2026-12-28T18:00')
+  assert.equal(triageDeadline({ severity: 'critical' }, today), '2026-12-23T18:00')
+  assert.match(read('NonConformityTriage'), /data\.due_date === originalDeadline \? props\.record\.due_date/)
+})
+
+test('incomplete assessments retain their action identifiers as other actions are completed', () => {
+  const checks = [
+    { action_id: 17, outcome: '', evidence: 'Observação' },
+    { action_id: 23, outcome: 'ineffective', evidence: 'Recorrência' },
+    { action_id: 45, outcome: 'effective', evidence: ' ' },
+  ]
+  assert.deepEqual(remainingAssessments(checks).map(check => check.action_id), [17, 45])
+  checks[0].outcome = 'effective'
+  assert.equal(remainingAssessments(checks)[0].action_id, 45)
+  assert.equal(assessmentSummary(checks).complete, 2)
+  assert.match(read('NonConformityLifecycle'), /@click="focusNextAssessment"/)
+  assert.match(read('NonConformityLifecycle'), /executionFiles\.get\(check\.action_id\)/)
+})
+
+test('opening another step removes the previous confirmation only for the current case', () => {
+  toast.add({ dedupeKey: 'nc-step-7', type: 'success', message: 'Atribuída' })
+  toast.add({ dedupeKey: 'nc-step-7', type: 'warning', message: 'Rever' })
+  toast.add({ dedupeKey: 'nc-step-9', type: 'success', message: 'Outra' })
+  toast.add({ dedupeKey: 'new-message', notificationSession: 'a', message: 'Notificação' })
+  assert.equal(toast.items.length, 3)
+  dismissStepMessage(7)
+  assert.deepEqual(toast.items.map(item => item.dedupeKey), ['nc-step-9', 'new-message'])
+  toast.clear()
 })

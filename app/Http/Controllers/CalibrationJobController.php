@@ -12,16 +12,19 @@ use App\Models\CalibrationJob;
 use App\Models\CalibrationProcedure;
 use App\Models\InventoryItem;
 use App\Models\User;
+use App\Services\CalibrationTraceability;
 use App\Services\CalibrationWorkflow;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\CalibrationReferences;
+use App\Support\EquipmentStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Activitylog\Models\Activity;
@@ -36,7 +39,7 @@ class CalibrationJobController extends Controller
         'submit' => ['ability' => 'edit_calibrations', 'field' => null, 'done' => 'Medições entregues para revisão.'],
         'return' => ['ability' => 'approve_calibrations', 'field' => 'reason', 'done' => 'Ordem devolvida para correcção.'],
         'issue' => ['ability' => 'approve_calibrations', 'field' => null, 'done' => 'Certificado emitido.'],
-        'amend' => ['ability' => 'approve_calibrations', 'field' => 'reason', 'done' => 'Ordem reaberta. O certificado actual mantém-se válido até emitir o corrigido.'],
+        'amend' => ['ability' => 'approve_calibrations', 'field' => 'reason', 'done' => 'Ordem reaberta. Confirme a rastreabilidade antes de emitir a correcção.'],
         'void' => ['ability' => 'approve_calibrations', 'field' => 'reason', 'done' => 'Certificado anulado.'],
         'deliver' => ['ability' => 'edit_calibrations', 'field' => 'receiver', 'done' => 'Entrega registada.'],
         'cancel' => ['ability' => 'edit_calibrations', 'field' => 'reason', 'done' => 'Ordem cancelada.'],
@@ -73,15 +76,21 @@ class CalibrationJobController extends Controller
         abort_unless($request->user()->can('add_calibrations'), 403);
         $labId = $this->labId();
         $chosen = $request->integer('instrument') ?: null;
-        $item = $request->integer('item') ? InventoryItem::query()->where('lab_id', $labId)->find($request->integer('item')) : null;
-        $chosen ??= $item ? CalibrationInstrument::query()->where('lab_id', $labId)->where('inventory_item_id', $item->id)->value('id') : null;
+        $item = $request->integer('item') ? InventoryItem::forLaboratory($labId)->equipment()
+            ->whereDoesntHave('equipmentControl', fn (Builder $control) => $control->where('state', 'retired'))->findOrFail($request->integer('item')) : null;
+        if ($item) {
+            abort_unless($request->user()->can('view_iequipments'), 403);
+            $chosen = CalibrationInstrument::query()->where('lab_id', $labId)->where('inventory_item_id', $item->id)
+                ->where('status', 'active')->whereNull('customer_id')->orderBy('id')->value('id');
+        }
         $instrument = $chosen ? CalibrationInstrument::query()->where('lab_id', $labId)->with(['customer:id,name', 'inventoryItem:id,name,code'])->find($chosen) : null;
 
         return Inertia::render('Calibration/Jobs/Create', [
+            'today' => today()->toDateString(),
             'procedures' => $this->activeProcedures(),
             'technicians' => $this->technicians(),
             'instrument' => $instrument ? CalibrationInstrumentController::option($instrument) : null,
-            'item' => $item && ! $instrument ? ['id' => $item->id, 'name' => $item->name, 'code' => $item->code] : null,
+            'item' => $item && ! $instrument ? $item->only('id', 'name', 'code', 'internal_code', 'serial_number', 'model', 'brand', 'location') : null,
             'disciplines' => CalibrationProcedure::DISCIPLINES,
         ]);
     }
@@ -90,11 +99,22 @@ class CalibrationJobController extends Controller
     {
         $labId = $this->labId();
         $data = $request->validated();
-        $jobs = DB::transaction(fn (): array => array_map(fn (array $item): CalibrationJob => $this->workflow->open(
-            $request->user(), $labId,
-            CalibrationInstrument::query()->where('lab_id', $labId)->findOrFail($item['calibration_instrument_id']),
-            [...collect($data)->except('items')->all(), 'calibration_procedure_id' => $item['calibration_procedure_id'], 'condition_notes' => $item['condition_notes'] ?? null],
-        ), $data['items']));
+        $jobs = DB::transaction(function () use ($request, $data, $labId): array {
+            DB::table('labs')->where('id', $labId)->lockForUpdate()->first();
+            $instruments = CalibrationInstrument::query()->where('lab_id', $labId)->where('status', 'active')
+                ->whereKey(array_column($data['items'], 'calibration_instrument_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $owners = $instruments->pluck('customer_id')->uniqueStrict();
+            if ($instruments->count() !== count($data['items']) || $owners->count() !== 1
+                || (array_key_exists('customer_id', $data) && (int) $data['customer_id'] !== (int) $owners->first())) {
+                throw ValidationException::withMessages(['items' => 'Confirme os instrumentos. Registe separadamente o equipamento do laboratório e as entregas de cada cliente.']);
+            }
+            $common = collect($data)->except(['items', 'customer_id'])->all();
+
+            return array_map(fn (array $item): CalibrationJob => $this->workflow->open(
+                $request->user(), $labId, $instruments->get($item['calibration_instrument_id']),
+                [...$common, 'calibration_procedure_id' => $item['calibration_procedure_id'], 'condition_notes' => $item['condition_notes'] ?? null],
+            ), $data['items']);
+        }, 3);
 
         return (count($jobs) === 1 ? to_route('calibration.jobs.show', $jobs[0]) : to_route('calibration.jobs.index'))->with('toast', [
             'title' => count($jobs) === 1 ? 'Instrumento recebido' : count($jobs).' instrumentos recebidos',
@@ -105,12 +125,14 @@ class CalibrationJobController extends Controller
     public function show(Request $request, CalibrationJob $job): Response
     {
         $this->authorizeJob($request, $job, 'view_calibrations');
-        $job->load(['instrument.customer:id,name', 'instrument.inventoryItem:id,name,code', 'customer:id,name', 'technician:id,name', 'measuredBy:id,name', 'procedure', 'certificates.issuedBy:id,name']);
+        $job->load(['instrument.customer:id,name', 'instrument.inventoryItem' => fn ($item) => $item->where('lab_id', $job->lab_id)->equipment()->with(EquipmentStatus::SUMMARY), 'customer:id,name', 'technician:id,name', 'measuredBy:id,name', 'procedure', 'certificates.issuedBy:id,name']);
         $procedure = $job->procedure_snapshot ?? $job->procedure->snapshot();
+        $held = CalibrationTraceability::holds($this->labId(), $job->certificates->where('status', 'issued')->pluck('id')->all());
         $open = in_array($job->status, CalibrationJob::OPEN, true);
         $user = $request->user();
 
         return Inertia::render('Calibration/Jobs/Show', [
+            'today' => today()->toDateString(),
             'job' => [
                 ...$job->only(['id', 'number', 'status', 'revision', 'site', 'site_address', 'customer_reference', 'condition_notes', 'conformity_requested',
                     'interval_agreed', 'environment', 'measurements', 'results', 'adjusted', 'adjustment_notes', 'remarks', 'deviation_notes', 'review_notes', 'amendment_reason',
@@ -122,16 +144,18 @@ class CalibrationJobController extends Controller
             ],
             'instrument' => [
                 ...($job->instrument_snapshot ?? $job->instrument->snapshot()),
-                'id' => $job->calibration_instrument_id, 'interval_months' => $job->instrument->interval_months, 'own_equipment' => $job->instrument->inventoryItem?->only(['id', 'name', 'code']),
+                'id' => $job->calibration_instrument_id, 'interval_months' => $job->instrument->interval_months, 'own_equipment' => EquipmentStatus::forCalibration($job->instrument->inventoryItem, $user, $this->labId()),
             ],
             'procedure' => $procedure,
             'newerProcedure' => $job->procedure_snapshot !== null && $open && $job->procedure->revision > $job->procedure_snapshot['revision'] ? $job->procedure->revision : null,
-            'standards' => $open ? CalibrationReferences::on($this->labId(), CarbonImmutable::parse($job->calibrated_at ?? today()))->values() : $this->workflow->standardsOf($job)->values(),
+            'savedReferences' => $job->reference_snapshot ?? [],
+            'standards' => in_array($job->status, [CalibrationJob::RECEIVED, CalibrationJob::MEASURING], true) ? CalibrationReferences::on($this->labId(), CarbonImmutable::parse($job->calibrated_at ?? today()))->values() : $this->workflow->standardsOf($job)->values(),
             'missing' => $job->status === CalibrationJob::MEASURING || $job->status === CalibrationJob::REVIEW ? $this->workflow->missing($job) : [],
             'certificates' => $job->certificates->map(fn (CalibrationCertificate $certificate): array => [
                 ...$certificate->only(['id', 'number', 'version', 'status', 'amendment_reason', 'void_reason']),
                 'issued_at' => $certificate->issued_at->toIso8601String(), 'issued_by' => $certificate->issuedBy?->name,
                 'conformity' => $certificate->payload['conformity'] ?? null, 'next_calibration_at' => $certificate->payload['next_calibration_at'] ?? null,
+                'held' => $held->has($certificate->id), 'holds' => $held->get($certificate->id, []),
                 'verify_url' => route('calibration.verify', $certificate->verification_code), 'intact' => $certificate->isIntact(),
             ]),
             'previous' => $this->previous($job),
@@ -139,7 +163,8 @@ class CalibrationJobController extends Controller
             'procedures' => fn () => $job->procedure_snapshot === null ? $this->activeProcedures() : [],
             'technicians' => fn () => $open ? $this->technicians() : [],
             'permissions' => [
-                'edit' => $user->can('edit_calibrations'), 'approve' => $user->can('approve_calibrations'),
+                'edit' => ! $request->session()->has('impersonate') && $user->can('edit_calibrations'),
+                'approve' => ! $request->session()->has('impersonate') && $user->can('approve_calibrations'),
                 'ownWork' => $job->status === CalibrationJob::REVIEW && $this->workflow->ownWork($user, $job),
             ],
         ]);
@@ -165,6 +190,7 @@ class CalibrationJobController extends Controller
 
     public function step(Request $request, CalibrationJob $job, string $step): RedirectResponse
     {
+        abort_if($request->session()->has('impersonate') || ! $request->user()->can('view_calibrations'), 403);
         ['ability' => $ability, 'field' => $field, 'done' => $done] = self::STEPS[$step];
         $this->authorizeJob($request, $job, $ability);
         $data = $request->validate([

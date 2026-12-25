@@ -4,6 +4,8 @@ namespace App\Http\Resources;
 
 use App\Models\AgentRequest;
 use App\Models\ISOActivityLog;
+use App\Models\MethodValidation;
+use App\Models\MethodValidationStudy;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -31,6 +33,10 @@ class SystemActivityDetailResource extends JsonResource
     {
         if ($model instanceof User) {
             return $model->only(['id', 'name']);
+        }
+
+        if ($model instanceof MethodValidation || $model instanceof MethodValidationStudy) {
+            return $model->only(['id', 'title']);
         }
 
         return $model?->toArray();

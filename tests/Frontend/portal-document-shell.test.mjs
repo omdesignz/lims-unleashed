@@ -119,3 +119,29 @@ test('calendar keys keep end-of-month navigation in the requested month', async 
   assert.equal(shiftCalendarDay('9999-12-31', 1), '9999-12-31')
   assert.equal(shiftCalendarDay('0001-01-01', -1), '0001-01-01')
 })
+
+test('the public agent examples, inboxes and request conversation compile and expose named actions', () => {
+  for (const [file, patterns] of [
+    ['Pages/Public/Landing', ['id="agentes"', 'id="clientes"', 'id="perguntas"', 'portalEnabled', 'lims-precision.webp', '<AgentFlow', 'example.steps', '«Completar pedido»', '«Corrigir dados»', '«Repetir análises»', '«Imprimir etiquetas»']],
+    ['Pages/Public/AgentFlow', ['useIntersectionObserver', 'prefers-reduced-motion', 'Repetir animação']],
+    ['Pages/ClientPortal/Requests/Conversation', ['layout: PortalLayout', '<RequestConversation portal']],
+    ['Pages/CustomerRequests/Conversation', ['layout: Layout', '<RequestConversation />']],
+    ['Components/customer-requests/RequestConversation', ['messages.store', 'messages.read', 'aria-live="polite"', 'maxlength="3000"', 'reply.processing', 'usePoll(', 'portal.qualitycertificates.getQualityCertificatePDF']],
+    ['Components/portal/LaboratoryContacts', ['lab: lab.id', 'mailto:', 'tel:']],
+    ['Pages/ClientPortal/Dashboard', ['portal.requests.conversation', 'unread_requests', 'invitation_count', '«Completar pedido»']],
+    ['Shared/Layouts/PortalLayout', ['page.props.unread_requests', 'labels.unread', 'labels.shortRequests', 'unread > 9', 'labels.certificates']],
+    ['Pages/ClientPortal/Services/Index', ['Procurar serviço', 'LaboratoryContacts']],
+    ['Components/portal/PortalDocumentLibrary', ['reference: document.reference']],
+    ['Pages/ClientPortal/Collections/Index', ['reference: collection.cl']],
+    ['Pages/CustomerRequests/Index', ['customerrequests.conversation', 'data.unread_messages', 'Mensagens por ler', ':filter-options="filters"', 'aria-controls="service-invitation"']],
+  ]) {
+    const filename = file + '.vue'
+    const source = readFileSync(new URL('../../resources/js/' + filename, import.meta.url), 'utf8')
+    const { descriptor, errors } = parse(source, { filename })
+    assert.deepEqual(errors, [])
+    const script = compileScript(descriptor, { id: filename })
+    const template = compileTemplate({ source: descriptor.template.content, filename, id: filename, compilerOptions: { bindingMetadata: script.bindings } })
+    assert.deepEqual(template.errors, [])
+    for (const pattern of patterns) assert.ok(source.includes(pattern), file + ' — ' + pattern)
+  }
+})

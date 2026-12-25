@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import Combobox from '@/Components/combobox.vue'
 
-/** Picks one record, or several, from a list of `{ id, name, code? }` and hands back ids. */
+/** Picks one record, or several, from a list of `{ id, name, code?, optionDetail? }` and hands back ids. */
 const props = defineProps({
   modelValue: { type: [Number, String, Array, null], default: null },
   records: { type: Array, default: () => [] },
@@ -13,7 +13,11 @@ const props = defineProps({
   disabled: Boolean,
 })
 const emit = defineEmits(['update:modelValue'])
-const options = computed(() => props.records.map(record => ({ value: record.id, label: record.code ? `${record.code} · ${record.name}` : record.name })))
+const options = computed(() => props.records.map(record => ({
+  value: record.id,
+  label: record.code ? `${record.code} · ${record.name}` : record.name,
+  optionDetail: record.optionDetail,
+})))
 const selected = computed(() => (props.multiple
   ? options.value.filter(option => (props.modelValue ?? []).includes(option.value))
   : options.value.find(option => option.value === props.modelValue) ?? null))

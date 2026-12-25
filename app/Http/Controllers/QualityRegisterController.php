@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ManageUncertaintySource;
 use App\Http\Requests\QualityRegisterRequest;
 use App\Models\ControlChart;
 use App\Models\Department;
@@ -50,16 +51,22 @@ final class QualityRegisterController extends Controller
         ]);
     }
 
-    public function save(QualityRegisterRequest $request, ?int $id = null): RedirectResponse
+    public function save(QualityRegisterRequest $request, ManageUncertaintySource $sources, ?int $id = null): RedirectResponse
     {
-        $model = $request->routeIs('responsibility-matrix.*') ? ResponsibilityMatrixEntry::class : UncertaintySource::class;
         $labId = $this->access->activeLabId();
+        if ($request->routeIs('uncertainty-sources.*')) {
+            $sources->execute($labId, $request->user()->id, $id, $request->validated(), $request->isMethod('delete'));
+
+            return back()->with('success', $request->isMethod('delete') ? 'Fonte arquivada.' : 'Fonte guardada.');
+        }
+        $model = ResponsibilityMatrixEntry::class;
         $event = $request->isMethod('delete') ? 'archived' : ($id ? 'updated' : 'created');
 
         DB::transaction(function () use ($request, $id, $model, $labId, $event): void {
             $record = $id === null ? new $model(['lab_id' => $labId])
                 : $model::where('lab_id', $labId)->lockForUpdate()->findOrFail($id);
-            if ($id !== null && $request->has('revision') && $request->validated('revision') !== $record->revision()) {
+            if ($id !== null && $request->has('revision')
+                && $request->validated('revision') !== $record->revision()) {
                 throw ValidationException::withMessages(['revision' => 'O registo mudou entretanto. Reabra a versão actual antes de continuar.']);
             }
 
@@ -75,7 +82,7 @@ final class QualityRegisterController extends Controller
                 $record->refresh();
             }
 
-            $label = $model === ResponsibilityMatrixEntry::class ? 'uma responsabilidade' : 'uma fonte de incerteza';
+            $label = 'uma responsabilidade';
             $verb = match ($event) {
                 'created' => 'Registou',
                 'archived' => 'Arquivou',
@@ -83,11 +90,6 @@ final class QualityRegisterController extends Controller
             };
             ISOActivityLog::recordQualityChange($record, $request->user(), $event, $verb.' '.$label, $before);
 
-            if ($record instanceof UncertaintySource) {
-                $touched = array_filter(array_unique([$before['budget_id'] ?? null, $record->budget_id]));
-                UncertaintyBudget::query()->where('lab_id', $labId)->whereKey($touched)->lockForUpdate()->get()
-                    ->each(fn (UncertaintyBudget $budget) => $budget->reopen($request->user()));
-            }
         });
 
         return back()->with('success', $event === 'archived' ? 'Registo arquivado.' : 'Registo guardado.');
@@ -176,7 +178,9 @@ final class QualityRegisterController extends Controller
         $sources = UncertaintySource::query()->where('lab_id', $labId)
             ->with(['department:id,name', 'parameter:id,name,code', 'inventoryItem' => fn (BelongsTo $item) => $item->where('lab_id', $labId)->select('id', 'name', 'code')])
             ->latest()->orderByDesc('id')->get();
-        $budgets = UncertaintyBudget::query()->where('lab_id', $labId)->with(['parameter:id,name,code', 'sources', 'approvedBy:id,name'])->latest('updated_at')->orderByDesc('id')->get();
+        $budgets = UncertaintyBudget::query()->where('lab_id', $labId)
+            ->with(['parameter:id,name,code,active', 'sources' => fn ($rows) => $rows->where('lab_id', $labId), 'approvedBy:id,name'])
+            ->latest('updated_at')->orderByDesc('id')->get();
         $budgeted = $budgets->pluck('parameter_id')->filter()->all();
 
         return [

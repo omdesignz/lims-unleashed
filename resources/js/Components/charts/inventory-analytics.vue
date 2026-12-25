@@ -93,11 +93,11 @@
 
       <section class="pl-panel min-w-0" aria-labelledby="analytics-top">
         <div class="pl-panel-head">
-          <h2 id="analytics-top" class="pl-k">Reagentes mais usados</h2>
+          <h2 id="analytics-top" class="pl-k">Itens mais usados</h2>
           <span class="pl-k pl-faint">Registos de consumo · 8 maiores</span>
         </div>
         <div v-if="topReagents.length" class="min-h-72 p-4">
-          <PlanoChart kind="bar" label="Reagentes mais usados" :categories="topReagents.slice(0, 8).map((item) => item.name || 'Sem nome')" :series="[{ name: 'Registos de consumo', data: topReagents.slice(0, 8).map((item) => Number(item.records ?? 0)) }]" />
+          <PlanoChart kind="bar" label="Itens mais usados" :categories="topReagents.slice(0, 8).map((item) => item.name || 'Sem nome')" :series="[{ name: 'Registos de consumo', data: topReagents.slice(0, 8).map((item) => Number(item.records ?? 0)) }]" />
         </div>
         <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
           <span class="pl-k">Sem consumo por reagente</span>
@@ -130,8 +130,8 @@
             <li v-for="item in alert.items" :key="item" class="pl-row"><span class="min-w-0">{{ item }}</span></li>
           </ul>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem ocorrências nesta categoria.</p>
-          <div v-if="alert.key === 'critical' && alert.count > 0 && hasPermission('add_iorders')" class="border-t border-[var(--pl-line)] px-4 py-3">
-            <button type="button" class="ds-button ds-button-secondary" @click="restockDialogOpen = true">
+          <div v-if="alert.key === 'critical' && metrics.minimumAlerts > 0 && hasPermission('add_iorders')" class="border-t border-[var(--pl-line)] px-4 py-3">
+            <button type="button" class="ds-button ds-button-secondary" :disabled="isLoading || !!requestError" @click="restockDialogOpen = true">
               <ShoppingCartIcon class="h-4 w-4" aria-hidden="true" />
               Criar rascunho de reposição
             </button>
@@ -165,10 +165,11 @@
                 <td>
                   <span class="font-medium">{{ event.reagent_name || 'Reagente não identificado' }}</span>
                   <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ event.item?.code || 'Sem código' }}</span>
+                  <Link v-if="event.batch" class="ds-link block text-xs" :href="route('vap-inventory.lots.show', event.batch.id)">Lote {{ event.batch.batch_number }}</Link>
                   <span v-if="event.remarks" class="block max-w-xs text-xs text-[var(--pl-muted)]">{{ event.remarks }}</span>
                 </td>
                 <td>{{ event.warehouse?.name || 'N/D' }}</td>
-                <td class="pl-num text-right">{{ formatNumber(event.quantity_used) }}</td>
+                <td class="pl-num text-right">{{ formatNumber(event.quantity_used) }} {{ event.item?.unit?.code }}</td>
                 <td>{{ event.used_by || 'N/D' }}</td>
                 <td class="min-w-44">
                   <div class="flex items-center justify-between gap-3">
@@ -211,8 +212,8 @@
 
         <section class="pl-panel" aria-labelledby="analytics-concentration">
           <div class="pl-panel-head">
-            <h2 id="analytics-concentration" class="pl-k">Concentração do consumo</h2>
-            <span class="pl-k pl-faint">Top 7</span>
+            <h2 id="analytics-concentration" class="pl-k">Consumo por item</h2>
+            <span class="pl-k pl-faint">7 mais usados</span>
           </div>
           <ol v-if="topReagents.length">
             <li v-for="(reagent, index) in topReagents.slice(0, 7)" :key="reagent.id || index" class="pl-row">
@@ -220,10 +221,10 @@
                 <span class="pl-num pl-faint w-5 shrink-0 text-xs">{{ String(index + 1).padStart(2, '0') }}</span>
                 <span class="truncate font-medium">{{ reagent.name || 'Sem nome' }}</span>
               </span>
-              <span class="pl-num text-xs">{{ formatNumber(reagent.consumption) }}</span>
+              <span class="pl-num text-xs">{{ formatNumber(reagent.consumption) }} {{ reagent.unit }}</span>
             </li>
           </ol>
-          <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem dados por reagente.</p>
+          <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem dados por item.</p>
         </section>
       </aside>
     </div>
@@ -239,6 +240,7 @@
               <DialogPanel class="ds-modal-panel w-full max-w-lg overflow-hidden text-left transition-all">
                 <div class="grid gap-2 px-5 py-5 sm:px-6">
                   <DialogTitle class="pl-d3">Criar rascunho de reposição?</DialogTitle>
+                  <p class="pl-banner text-sm">{{ metrics.minimumAlerts }} posições no mínimo ou abaixo dele · {{ warehouses.find(row => row.id === Number(filters.warehouseId))?.name || 'Todos os armazéns' }} · {{ categories.find(row => row.id === Number(filters.categoryId))?.name || 'Todas as categorias' }}</p>
                   <p class="text-sm leading-6 text-[var(--pl-muted)]">Será criado um pedido pendente por fornecedor, com os artigos que estão no nível mínimo ou abaixo dele. Os que já têm um pedido em aberto não se repetem. Cada pedido continua sujeito a revisão e aprovação.</p>
                 </div>
                 <div class="flex flex-col-reverse gap-3 border-t border-[var(--pl-line)] px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
@@ -261,7 +263,7 @@
 <script setup>
 import PlanoChart from '@/Components/plano/PlanoChart.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { router } from '@inertiajs/vue3'
+import { Link, router } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
 import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
@@ -281,6 +283,7 @@ const props = defineProps({
   warehouses: { type: Array, default: () => [] },
 })
 
+const emit = defineEmits(['scope-change', 'scope-pending'])
 const { hasPermission } = usePermission()
 const analyticsData = ref(normalizeData(props.initialData))
 const isLoading = ref(false)
@@ -291,8 +294,8 @@ let requestController
 
 const filters = reactive({
   dateRange: '30d',
-  categoryId: '',
-  warehouseId: '',
+  categoryId: props.initialData.scope?.categoryId ?? '',
+  warehouseId: props.initialData.scope?.warehouseId ?? '',
   startDate: '',
   endDate: '',
 })
@@ -316,28 +319,29 @@ const periodLabel = computed(() => {
 })
 
 const hasScopedFilters = computed(() => filters.dateRange !== '30d' || Boolean(filters.categoryId || filters.warehouseId))
-const totalAlerts = computed(() => Number(metrics.value.reorderAlerts || 0) + Number(metrics.value.criticalAlerts || 0) + Number(metrics.value.expiringAlerts || 0))
+const totalAlerts = computed(() => Number(metrics.value.reviewPositions || 0))
 const usageChangeLabel = computed(() => {
-  const change = Number(metrics.value.usageChange || 0)
+  if (metrics.value.recordsChange == null) return 'Sem registos no período anterior'
+  const change = Number(metrics.value.recordsChange)
   if (change === 0) return 'Sem variação vs. período anterior'
   return `${change > 0 ? '+' : ''}${formatNumber(change)}% vs. período anterior`
 })
 
 const metricCards = computed(() => [
   {
-    label: 'Consumo total',
-    value: formatNumber(metrics.value.totalConsumption),
-    detail: `${formatNumber(metrics.value.monthlyConsumption)} unidades no mês`,
+    label: 'Registos de consumo',
+    value: formatNumber(metrics.value.usageRecords),
+    detail: `${counted(metrics.value.monthlyRecords || 0, 'registo')} no mês actual`,
   },
   {
-    label: 'Média diária',
-    value: formatNumber(metrics.value.dailyAverage),
+    label: 'Registos por dia',
+    value: formatNumber(metrics.value.recordsPerDay),
     detail: usageChangeLabel.value,
   },
   {
-    label: 'Alertas activos',
+    label: 'Posições a rever',
     value: formatNumber(totalAlerts.value),
-    detail: counted(Number(metrics.value.criticalAlerts || 0), 'crítico'),
+    detail: counted(Number(metrics.value.criticalAlerts || 0), 'sem saldo disponível', 'sem saldo disponível'),
     bad: Number(metrics.value.criticalAlerts || 0) > 0,
   },
   {
@@ -350,19 +354,19 @@ const metricCards = computed(() => [
 const alertGroups = computed(() => [
   {
     key: 'critical',
-    label: 'Sem existências ou expirado',
+    label: 'Sem saldo disponível',
     count: Number(metrics.value.criticalAlerts || 0),
     items: arrayValue(metrics.value.alertDetails?.critical),
   },
   {
     key: 'reorder',
-    label: 'Abaixo do nível mínimo',
+    label: 'No ponto de reposição ou abaixo',
     count: Number(metrics.value.reorderAlerts || 0),
     items: arrayValue(metrics.value.alertDetails?.reorder),
   },
   {
     key: 'expiring',
-    label: 'Validade próxima',
+    label: 'Validade até 30 dias',
     count: Number(metrics.value.expiringAlerts || 0),
     items: arrayValue(metrics.value.alertDetails?.expiring),
   },
@@ -401,7 +405,7 @@ function arrayValue(value) {
 }
 
 function formatNumber(value) {
-  return new Intl.NumberFormat('pt-AO', { maximumFractionDigits: 2 }).format(Number(value || 0))
+  return new Intl.NumberFormat('pt-AO', { maximumFractionDigits: 4 }).format(Number(value || 0))
 }
 
 function formatCurrency(value) {
@@ -426,31 +430,34 @@ function clearScopedFilters() {
 function queryParameters() {
   const parameters = new URLSearchParams()
   Object.entries(filters).forEach(([key, value]) => {
+    if (filters.dateRange !== 'custom' && ['startDate', 'endDate'].includes(key)) return
     if (value !== '' && value !== null && value !== undefined) parameters.set(key, value)
   })
   return parameters
 }
 
 async function loadAnalytics() {
-  if (filters.dateRange === 'custom' && (!filters.startDate || !filters.endDate)) return
-
-  requestController?.abort()
-  requestController = new AbortController()
-  isLoading.value = true
-  requestError.value = ''
+  const controller = new AbortController()
+  requestController = controller
 
   try {
     const response = await fetch(`${route('vap-inventory.analytics.data')}?${queryParameters().toString()}`, {
       headers: { Accept: 'application/json' },
-      signal: requestController.signal,
+      signal: controller.signal,
     })
     if (!response.ok) throw new Error('Não foi possível actualizar os indicadores de inventário.')
-    analyticsData.value = normalizeData(await response.json())
+    const data = await response.json()
+    if (controller.signal.aborted) return
+    analyticsData.value = normalizeData(data)
+    emit('scope-change', { ...filters, metrics: analyticsData.value.metrics })
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return
+    if (controller.signal.aborted) return
     requestError.value = error instanceof Error ? error.message : 'Não foi possível actualizar os indicadores.'
   } finally {
-    isLoading.value = false
+    if (!controller.signal.aborted) {
+      isLoading.value = false
+      emit('scope-pending', Boolean(requestError.value))
+    }
   }
 }
 
@@ -460,7 +467,7 @@ function stockPercentage(event) {
 }
 
 function stockLabel(event) {
-  if (Number(event.current_stock || 0) <= 0) return 'Sem existências'
+  if (Number(event.current_stock || 0) <= 0) return Number(event.physical_stock) > 0 ? 'Indisponível' : 'Sem existências'
   if (Number(event.current_stock || 0) <= Number(event.min_level || 0)) return 'Existências baixas'
   return 'Saudável'
 }
@@ -485,17 +492,34 @@ function coverageTone(event) {
 }
 
 function createRestockDraft() {
+  if (isLoading.value || requestError.value || creatingDrafts.value) return
   creatingDrafts.value = true
-  router.post(route('vap-inventory.analytics.restock'), {}, {
+  router.post(route('vap-inventory.analytics.restock'), {
+    categoryId: filters.categoryId || null, warehouseId: filters.warehouseId || null,
+  }, {
     preserveScroll: true,
     onSuccess: () => { restockDialogOpen.value = false },
     onFinish: () => { creatingDrafts.value = false },
   })
 }
 
-watch(filters, debounce(loadAnalytics, 350), { deep: true })
+const scheduleRefresh = debounce(loadAnalytics, 350)
+watch(filters, () => {
+  requestController?.abort()
+  scheduleRefresh.cancel()
+  emit('scope-pending', true)
+  requestError.value = ''
+  if (filters.dateRange === 'custom' && (!filters.startDate || !filters.endDate || filters.startDate > filters.endDate)) {
+    isLoading.value = false
+    requestError.value = 'Indique um intervalo de datas válido para actualizar os indicadores.'
+    return
+  }
+  isLoading.value = true
+  scheduleRefresh()
+}, { deep: true })
 
 onBeforeUnmount(() => {
+  scheduleRefresh.cancel()
   requestController?.abort()
 })
 </script>

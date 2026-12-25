@@ -21,6 +21,7 @@ class CalibrationReceptionRequest extends FormRequest
         $labId = app(SampleLaboratoryAccess::class)->activeLabId();
 
         return [
+            'customer_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'items' => ['required', 'array', 'min:1', 'max:60'],
             'items.*.calibration_instrument_id' => ['required', 'integer', 'distinct', Rule::exists('calibration_instruments', 'id')->where('lab_id', $labId)->where('status', 'active')->whereNull('deleted_at')],
             'items.*.calibration_procedure_id' => ['required', 'integer', Rule::exists('calibration_procedures', 'id')->where('lab_id', $labId)->where('status', 'active')->whereNull('deleted_at')],

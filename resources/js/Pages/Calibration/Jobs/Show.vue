@@ -3,9 +3,12 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { Download, ShieldCheck, SquarePen, Tag } from '@lucide/vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
+import ReferenceChain from '../partials/ReferenceChain.vue'
+import { fetchReferences } from '@/Support/calibrationTrace.mjs'
 import Combobox from '@/Components/combobox.vue'
 import Journey from '@/Components/plano/Journey.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
+import EquipmentStatusNotice from '../partials/EquipmentStatusNotice.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import SlideOver from '@/Components/slide-over.vue'
@@ -13,7 +16,7 @@ import DataTable from '@/Components/tables/DataTable.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import { evaluateRun, toNumber } from '@/Support/calibration.mjs'
 import { changeSince, composePieces, conformities, decisionRules, formatMeasure, isMaterialMeasure, jobJourney, jobStages, piecesOf, sheetOf } from '@/Support/calibrationJobs.mjs'
-import { formatDate, laboratoryDate } from '@/Utils/presentation.mjs'
+import { formatDate } from '@/Utils/presentation.mjs'
 import ErrorChart from '../partials/ErrorChart.vue'
 import ExtraChecks from '../partials/ExtraChecks.vue'
 import JobFacts from '../partials/JobFacts.vue'
@@ -26,10 +29,12 @@ import UncertaintyBudget from '../partials/UncertaintyBudget.vue'
 defineOptions({ layout: Layout })
 
 const props = defineProps({
+  today: { type: String, required: true },
   job: { type: Object, required: true },
   instrument: { type: Object, required: true },
   procedure: { type: Object, required: true },
   newerProcedure: { type: Number, default: null },
+  savedReferences: { type: Array, default: () => [] },
   standards: { type: Array, default: () => [] },
   missing: { type: Array, default: () => [] },
   certificates: { type: Array, default: () => [] },
@@ -40,7 +45,6 @@ const props = defineProps({
   permissions: { type: Object, default: () => ({}) },
 })
 
-const today = laboratoryDate(new Date())
 const canMeasure = computed(() => props.permissions.edit && ['received', 'measuring'].includes(props.job.status))
 const certificate = computed(() => props.certificates.find(item => item.status === 'issued') ?? null)
 const isOpen = computed(() => ['received', 'measuring', 'review'].includes(props.job.status))
@@ -51,7 +55,7 @@ const rule = computed(() => (props.job.conformity_requested ? props.procedure.co
 // --- The bench sheet -----------------------------------------------------------
 const text = value => (value === null || value === undefined ? '' : String(value).replace('.', ','))
 const fresh = () => ({
-  calibrated_at: props.job.calibrated_at ?? (canMeasure.value ? today : null),
+  calibrated_at: props.job.calibrated_at ?? (canMeasure.value ? props.today : null),
   adjusted: props.job.adjusted, adjustment_notes: props.job.adjustment_notes ?? '', remarks: props.job.remarks ?? '', deviation_notes: props.job.deviation_notes ?? '',
   environment: Object.fromEntries(['temperature_start', 'temperature_end', 'humidity_start', 'humidity_end', 'pressure'].map(key => [key, text(props.job.environment?.[key])])),
   measurements: {
@@ -82,9 +86,32 @@ watch(() => sheet.adjusted, adjusted => {
 // --- Standards -------------------------------------------------------------------
 const usedStandards = () => [...new Set(Object.values(sheet.measurements).flatMap(item => item?.points ?? []).flatMap(point => point.references.map(reference => reference.standard_id)))]
 const chosen = ref(usedStandards())
-const byId = computed(() => Object.fromEntries(props.standards.map(standard => [standard.id, standard])))
+const dated = ref(null)
+const fetching = ref(false)
+const failed = ref(false)
+const refresh = ref(0)
+const standards = computed(() => dated.value ?? props.standards)
+watch([() => sheet.calibrated_at, refresh, () => props.standards], async ([day, retry], old, onCleanup) => {
+  dated.value = null
+  failed.value = false
+  fetching.value = false
+  if (!canMeasure.value || !day || (day === (props.job.calibrated_at ?? props.today) && retry === old[1])) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  fetching.value = true
+  try {
+    const rows = await fetchReferences(route('calibration.standards.references'), day, request.signal)
+    if (!request.signal.aborted) dated.value = rows
+  } catch {
+    if (!request.signal.aborted) failed.value = true
+  } finally {
+    if (!request.signal.aborted) fetching.value = false
+  }
+})
+const byId = computed(() => Object.fromEntries(standards.value.map(standard => [standard.id, standard])))
 const inUse = computed(() => chosen.value.map(id => byId.value[id]).filter(Boolean))
-const available = computed(() => props.standards.filter(standard => !chosen.value.includes(standard.id))
+const changedRefs = computed(() => canMeasure.value ? props.savedReferences.filter(ref => chosen.value.includes(ref.id) && ref.version !== byId.value[ref.id]?.version) : [])
+const available = computed(() => standards.value.filter(standard => !standard.problem && !chosen.value.includes(standard.id))
   .sort((a, b) => Number(Boolean(a.problem)) - Number(Boolean(b.problem)) || Number(b.discipline === props.procedure.discipline) - Number(a.discipline === props.procedure.discipline))
   .map(standard => ({ value: standard.id, label: `${standard.code} · ${standard.name}${standard.problem ? ` (${standard.problem.toLowerCase()})` : ''}` })))
 
@@ -140,9 +167,10 @@ const needsReason = computed(() => outside.value || fewReadings.value || Boolean
 
 // --- Saving and moving on ------------------------------------------------------------
 function save(then) {
-  if (form.processing) return
+  if (form.processing || fetching.value || failed.value) return
   const payload = JSON.parse(JSON.stringify(sheet))
-  form.transform(() => ({ ...payload, revision: props.job.revision })).put(route('calibration.jobs.measurements', props.job.id), {
+  const reference_versions = Object.fromEntries(inUse.value.map(item => [item.id, item.version]))
+  form.transform(() => ({ ...payload, reference_versions, revision: props.job.revision })).put(route('calibration.jobs.measurements', props.job.id), {
     preserveScroll: true,
     onSuccess: () => { saved.value = JSON.stringify(sheet); then?.() },
   })
@@ -150,17 +178,27 @@ function save(then) {
 
 const stepForm = useForm({ revision: 0 })
 const step = name => stepForm.transform(() => ({ revision: props.job.revision })).post(route('calibration.jobs.step', [props.job.id, name]), { preserveScroll: true, onSuccess: () => reload() })
-const submit = () => (dirty.value ? save(() => step('submit')) : step('submit'))
+const submit = () => (dirty.value || changedRefs.value.length ? save(() => step('submit')) : step('submit'))
 const problems = computed(() => [...new Set(Object.values({ ...form.errors, ...stepForm.errors }).flat())])
 
 const dialog = ref(null)
-const dialogs = {
+const dialogs = computed(() => ({
   return: { title: 'Devolver à bancada', label: 'O que falta corrigir', action: 'Devolver' },
-  amend: { title: 'Corrigir o certificado', description: 'O certificado actual continua válido até emitir o corrigido, que fica com a referência -R seguinte e o motivo.', label: 'Motivo da correcção', action: 'Reabrir a ordem' },
-  void: { title: 'Anular o certificado', description: 'Quem verificar o código passa a ver que foi anulado. Não pode ser desfeito.', label: 'Motivo', action: 'Anular o certificado', danger: true },
+  amend: {
+    title: 'Corrigir o certificado', label: 'Motivo da correcção', action: 'Reabrir a ordem',
+    description: certificate.value?.held
+      ? 'Reabrir a ordem mantém a suspensão do certificado. Confirme os padrões e as medições antes de emitir a versão corrigida.'
+      : 'O certificado actual continua válido até emitir o corrigido, que fica com a referência -R seguinte e o motivo.',
+  },
+  void: {
+    title: 'Anular o certificado', label: 'Motivo', action: 'Anular o certificado', danger: true,
+    description: isOpen.value
+      ? 'A correcção em curso será encerrada sem emitir outra versão. Quem verificar o código verá o certificado anulado. Esta acção é irreversível.'
+      : 'Quem verificar o código passa a ver que foi anulado. Esta acção é irreversível.',
+  },
   deliver: { title: 'Entregar o instrumento', field: 'receiver', label: 'Quem recebeu', action: 'Registar a entrega' },
   cancel: { title: 'Cancelar a ordem', label: 'Motivo', action: 'Cancelar a ordem', danger: true },
-}
+}))
 const labels = ref(false)
 const editing = ref(false)
 const orderForm = useForm(orderValues())
@@ -204,7 +242,7 @@ const eventTone = { issued: 'ok', returned: 'wait', amending: 'wait', cancelled:
         <StatusChip v-if="job.is_overdue" tone="bad">Fora do prazo</StatusChip>
       </template>
       <template #actions>
-        <template v-if="certificate">
+        <template v-if="certificate && !certificate.held">
           <button type="button" class="ds-button ds-button-secondary" @click="labels = true"><Tag aria-hidden="true" /> Etiqueta</button>
           <a :href="route('calibration.certificates.pdf', certificate.id)" class="ds-button ds-button-secondary"><Download aria-hidden="true" /> Certificado</a>
         </template>
@@ -213,7 +251,12 @@ const eventTone = { issued: 'ok', returned: 'wait', amending: 'wait', cancelled:
       </template>
     </PageHeader>
 
+    <EquipmentStatusNotice v-if="instrument.own_equipment" :equipment="instrument.own_equipment" />
     <Journey v-if="job.status !== 'cancelled'" :steps="steps" label="Percurso da calibração" />
+    <div v-if="certificate?.held" role="status" class="pl-banner pl-banner-bad flex-wrap text-sm">
+      <span><strong>Rastreabilidade em avaliação.</strong> A entrega e a impressão estão suspensas.</span>
+      <Link v-for="hold in certificate.holds" :key="hold.url" :href="hold.url" class="ds-link">Ver {{ hold.code }} · {{ hold.number }}</Link>
+    </div>
     <p v-if="job.cancel_reason" role="status" class="pl-banner pl-banner-bad text-sm"><span><strong>{{ certificates.length ? 'Certificado anulado' : 'Ordem cancelada' }}.</strong> {{ job.cancel_reason }}</span></p>
     <p v-if="job.amendment_reason" role="status" class="pl-banner pl-banner-warn text-sm"><span><strong>A corrigir o certificado.</strong> {{ job.amendment_reason }}</span></p>
     <p v-if="job.review_notes && isOpen" role="status" class="pl-banner pl-banner-warn text-sm"><span><strong>Devolvida pela revisão.</strong> {{ job.review_notes }}</span></p>
@@ -249,18 +292,36 @@ const eventTone = { issued: 'ok', returned: 'wait', amending: 'wait', cancelled:
 
         <section class="pl-panel" aria-labelledby="job-standards">
           <div class="pl-panel-head"><h2 id="job-standards" class="font-semibold">Padrões</h2></div>
+          <p v-if="fetching" role="status" class="p-4 text-sm pl-muted">A confirmar certificados para a data indicada…</p>
+          <div v-else-if="failed || form.errors.reference_versions" role="alert" class="pl-banner pl-banner-warn m-4 text-sm">
+            <span>Confirme a validade dos padrões para esta data.</span>
+            <button type="button" class="ds-link" @click="form.clearErrors('reference_versions'); refresh++">Actualizar padrões</button>
+          </div>
+          <div v-else-if="changedRefs.length" class="pl-banner pl-banner-warn m-4 text-sm" role="status">
+            <div class="grid gap-1"><strong>Referências alteradas desde a medição</strong>
+              <p v-for="prior in changedRefs" :key="prior.id">{{ prior.code }} · {{ prior.certificate?.number ?? 'Sem certificado' }} → {{ byId[prior.id]?.certificate?.number ?? 'Indisponível' }}</p>
+              <p>Confirme os valores recalculados e guarde a folha para adoptar as referências actuais.</p>
+            </div>
+          </div>
           <ul class="divide-y divide-[var(--pl-line)]">
             <li v-for="standard in inUse" :key="standard.id" class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
-              <span class="min-w-0"><Link :href="route('calibration.standards.show', standard.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ standard.code }}</Link> · {{ standard.name }}<span class="block text-xs text-[var(--pl-muted)]">{{ standard.certificate ? `Certificado ${standard.certificate.number}, válido até ${formatDate(standard.certificate.due_at)}` : 'Sem certificado' }}</span></span>
+              <span class="min-w-0"><Link :href="route('calibration.standards.show', { standard: standard.id, certificate: standard.certificate?.id })" class="font-medium hover:text-[var(--pl-accent-text)]">{{ standard.code }}</Link> · {{ standard.name }}<span class="block text-xs text-[var(--pl-muted)]">{{ standard.certificate ? `Certificado ${standard.certificate.number}, válido até ${formatDate(standard.certificate.due_at)}` : 'Sem certificado' }}</span></span>
               <span class="flex items-center gap-3">
                 <StatusChip v-if="standard.problem" tone="bad">{{ standard.problem }}</StatusChip>
                 <button v-if="canMeasure" type="button" class="ds-button ds-button-ghost" @click="removeStandard(standard.id)">Retirar</button>
               </span>
+              <details v-if="standard.chain?.length" class="w-full min-w-0">
+                <summary class="cursor-pointer text-[var(--pl-accent-text)]">Cadeia de rastreabilidade</summary>
+                <ReferenceChain :nodes="standard.chain" compact class="mt-4" />
+                <p v-if="standard.drift_source" class="mt-3 text-xs pl-muted">Deriva estimada com
+                  <Link class="ds-link" :href="route('calibration.standards.show', { standard: standard.id, certificate: standard.drift_source.id })">{{ standard.drift_source.number }}</Link>
+                </p>
+              </details>
             </li>
             <li v-if="!inUse.length" class="px-4 py-3 text-sm text-[var(--pl-muted)]">{{ standards.length ? 'Escolha o padrão. Os pontos que faltam ficam logo com ele.' : 'Ainda não há padrões registados neste laboratório.' }}</li>
           </ul>
           <div v-if="canMeasure" class="border-t border-[var(--pl-line)] p-4">
-            <Combobox v-if="standards.length" :model-value="null" title-label="Juntar um padrão" :options="available" placeholder="Código ou nome" @update:model-value="addStandard" />
+            <Combobox v-if="standards.length" :model-value="null" title-label="Juntar um padrão" :disable-input="fetching || failed" no-results-label="Sem padrões disponíveis nesta data." :options="available" placeholder="Código ou nome" @update:model-value="addStandard" />
             <Link v-else :href="route('calibration.standards.index')" class="ds-button ds-button-secondary">Registar um padrão</Link>
           </div>
         </section>
@@ -272,14 +333,14 @@ const eventTone = { issued: 'ok', returned: 'wait', amending: 'wait', cancelled:
           <div class="pl-panel-head"><h2 id="job-certificates" class="font-semibold">Certificados</h2></div>
           <ul class="divide-y divide-[var(--pl-line)]">
             <li v-for="item in certificates" :key="item.id" class="grid gap-2 px-4 py-3 text-sm">
-              <div class="flex items-center justify-between gap-3"><a :href="route('calibration.certificates.pdf', item.id)" class="pl-num font-medium hover:text-[var(--pl-accent-text)]">{{ item.number }}</a><StatusChip :tone="certificateTone[item.status]">{{ certificateName[item.status] }}</StatusChip></div>
+              <div class="flex items-center justify-between gap-3"><span v-if="item.held && item.status === 'issued'">{{ item.number }}</span><a v-else :href="route('calibration.certificates.pdf', item.id)" class="pl-num font-medium hover:text-[var(--pl-accent-text)]">{{ item.number }}</a><StatusChip v-if="item.held && item.status === 'issued'" tone="bad">Em análise</StatusChip><StatusChip v-else :tone="certificateTone[item.status]">{{ certificateName[item.status] }}</StatusChip></div>
               <p class="text-xs text-[var(--pl-muted)]">{{ formatDate(item.issued_at) }} · {{ item.issued_by || 'Sistema' }}<span v-if="item.amendment_reason"> · {{ item.amendment_reason }}</span></p>
               <p v-if="!item.intact" class="text-xs font-medium text-[var(--pl-bad)]">O conteúdo guardado não corresponde ao que foi emitido.</p>
               <a :href="item.verify_url" target="_blank" rel="noopener" class="inline-flex items-center gap-2 text-xs text-[var(--pl-accent-text)]"><ShieldCheck class="h-4 w-4" aria-hidden="true" /> Página de verificação</a>
             </li>
           </ul>
           <div v-if="certificate && permissions.approve" class="flex flex-wrap gap-2 border-t border-[var(--pl-line)] p-3">
-            <button type="button" class="ds-button ds-button-ghost" @click="dialog = 'amend'">Corrigir</button>
+            <button v-if="!isOpen" type="button" class="ds-button ds-button-ghost" @click="dialog = 'amend'">Corrigir</button>
             <button type="button" class="ds-button ds-button-ghost" @click="dialog = 'void'">Anular</button>
           </div>
         </section>
@@ -368,8 +429,8 @@ const eventTone = { issued: 'ok', returned: 'wait', amending: 'wait', cancelled:
       <template v-else-if="job.status === 'measuring'">Está tudo. Entregue para outra pessoa rever.</template>
       <template v-else>Escolha o padrão e escreva as leituras.</template>
       <template #actions>
-        <button type="button" class="ds-button ds-button-secondary" :disabled="!dirty || form.processing" @click="save()">{{ form.processing ? 'A guardar…' : 'Guardar' }}</button>
-        <button type="button" class="ds-button ds-button-primary" :disabled="form.processing || stepForm.processing || (!dirty && (job.status !== 'measuring' || missing.length > 0))" @click="submit">Entregar para revisão</button>
+        <button type="button" class="ds-button ds-button-secondary" :disabled="(!dirty && !changedRefs.length) || form.processing || fetching || failed" @click="save()">{{ form.processing ? 'A guardar…' : 'Guardar' }}</button>
+        <button type="button" class="ds-button ds-button-primary" :disabled="fetching || failed || changedRefs.length > 0 || form.processing || stepForm.processing || (!dirty && (job.status !== 'measuring' || missing.length > 0))" @click="submit">Entregar para revisão</button>
       </template>
     </NextStepBar>
     <NextStepBar v-else-if="job.status === 'review' && permissions.approve" label="Revisão">
@@ -379,7 +440,7 @@ const eventTone = { issued: 'ok', returned: 'wait', amending: 'wait', cancelled:
         <button type="button" class="ds-button ds-button-primary" :disabled="stepForm.processing || permissions.ownWork || missing.length > 0" @click="step('issue')">Emitir certificado</button>
       </template>
     </NextStepBar>
-    <NextStepBar v-else-if="job.status === 'issued' && permissions.edit" label="Entrega">
+    <NextStepBar v-else-if="job.status === 'issued' && permissions.edit && !certificate?.held" label="Entrega">
       O certificado está emitido. Registe quem levanta o instrumento.
       <template #actions><button type="button" class="ds-button ds-button-primary" @click="dialog = 'deliver'">Registar entrega</button></template>
     </NextStepBar>
@@ -393,7 +454,7 @@ const eventTone = { issued: 'ok', returned: 'wait', amending: 'wait', cancelled:
           <BaseSelect v-if="!job.started" v-model="orderForm.calibration_procedure_id" label="Procedimento" :error="orderForm.errors.calibration_procedure_id" required>
             <option v-for="item in suitable" :key="item.id" :value="item.id">{{ item.code }} · {{ item.title }}</option>
           </BaseSelect>
-          <OrderFields :form="orderForm" :technicians="technicians" condition />
+          <OrderFields :form="orderForm" :today="today" :internal="!job.customer" :technicians="technicians" condition />
         </form>
       </template>
       <template #action_buttons>

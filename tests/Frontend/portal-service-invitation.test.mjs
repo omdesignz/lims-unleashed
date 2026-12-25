@@ -60,6 +60,7 @@ test('portal requires an established or invited destination and mutations use no
   actionForm.processing = false
   confirm()
   assert.deepEqual(calls[0].slice(0, 2), ['post', ['portal.request.markAsDone', 10]])
+  assert.equal(actionForm.end_delivery_after, null)
   calls[0][2].onSuccess()
   assert.equal(confirmation.value, null)
   confirmation.value = { id: 11, complete: false }
@@ -67,6 +68,10 @@ test('portal requires an established or invited destination and mutations use no
   assert.deepEqual(calls[1].slice(0, 2), ['delete', ['portal.request.destroy', 11]])
   calls[1][2].onSuccess()
   assert.equal(confirmation.value, null)
+  confirmation.value = { id: 12, complete: true, completion: { count: 2 } }
+  confirm()
+  assert.equal(actionForm.end_delivery_after, 2)
+  assert.match(portal, /request\.intake\?\.can_cancel !== false/)
   assert.match(portal, /props.status_counts.pending/)
   assert.ok(portal.indexOf('Histórico de pedidos') < portal.indexOf('Serviços disponíveis'))
   assert.match(staff, /:action-methods="\{ delete: 'delete', restore: 'post' \}"/)
@@ -93,4 +98,21 @@ test('portal service details keep labels connected after service and batch chang
     assert.match(tag, /(?:\bid="portal-request-|aria-label=)/)
   }
   assert.match(fields, /:aria-label="`Nome da amostra · amostra \$\{index \+ 1\}`"/)
+})
+
+test('a prepared invitation overrides automatic laboratory selection and keeps the original preset unchanged', () => {
+  const body = portal.match(/function initialFormData\([^\n]+\) \{([\s\S]*?)\n\}/)[1]
+  const props = {
+    established_laboratories: [{ id: 8 }], invitations: [{ token: 'prepared' }],
+    prefill: { invitation: 'prepared', details: { product_id: 19, requested_profiles: [3, 5], collection_required: true } },
+    warehouse: { email: 'site@example.test' },
+  }
+  const draft = new Function('props', 'type', 'buildDefaultDetails', body)(props, 'analysis_request', () => ({ samples: [] }))
+  assert.equal(draft.invitation, 'prepared')
+  assert.equal(draft.destination_lab_id, null)
+  assert.equal(draft.details.product_id, 19)
+  assert.equal(draft.details.collection_required, true)
+  draft.details.requested_profiles.pop()
+  assert.deepEqual(props.prefill.details.requested_profiles, [3, 5])
+  assert.deepEqual(draft.details.samples, [])
 })

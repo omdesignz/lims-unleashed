@@ -2,18 +2,23 @@
   <div class="pl-page" data-template="page">
     <PageHeader
       :crumbs="[{ title: 'Inventário', url: route('vap-inventory.items.index') }, { title: 'Relatórios' }, { title: 'Consumo' }]"
-      title="Consumo de reagentes"
+      title="Análise de consumos"
       :lede="lede"
     >
       <template #actions>
         <InventoryReportExportButton report-type="consumption" :filters="filters" />
-        <Link :href="route('vap-inventory.reagents.consumption.index')" class="ds-button ds-button-quiet">Registo operacional</Link>
+        <Link :href="route('vap-inventory.reagents.consumption.index', filters)" class="ds-button ds-button-quiet">Registo operacional</Link>
       </template>
     </PageHeader>
 
+    <div v-if="filters.batch_id || filters.origin_id || filters.equipment_id" class="pl-panel flex flex-wrap items-center gap-4 p-4 text-sm">
+      <Link v-if="filters.origin_id" class="ds-link" :href="route('vap-inventory.lots.show', filters.origin_id)">Todas as parcelas da recepção #{{ filters.origin_id }}</Link>
+      <Link v-if="filters.batch_id" class="ds-link" :href="route('vap-inventory.lots.show', filters.batch_id)">Lote #{{ filters.batch_id }}</Link>
+      <Link v-if="filters.equipment_id" class="ds-link" :href="route('vap-inventory.items.show', filters.equipment_id)">Equipamento · {{ consumptionRows[0]?.equipment?.name || '#' + filters.equipment_id }}</Link>
+    </div>
     <form class="pl-filter" role="search" aria-label="Filtrar consumo" @submit.prevent>
       <label for="consumption-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
-      <BaseInput id="consumption-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="reagente, utilizador ou observação" />
+      <BaseInput id="consumption-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="item, lote, utilizador ou observação" />
       <span v-if="loading" class="pl-k pl-faint" role="status">A actualizar…</span>
       <button v-if="hasActiveFilters" type="button" class="ds-chip" @click="clearFilters">
         Limpar filtros
@@ -24,11 +29,12 @@
       <BaseInput v-model="filters.date_from" type="date" label="Data inicial" />
       <BaseInput v-model="filters.date_to" type="date" label="Data final" />
       <div class="ds-field-group xl:col-span-2">
-        <span class="ds-field-label">Reagente</span>
+        <span class="ds-field-label">Reagente ou consumível</span>
         <Combobox
           :model-value="selectedItem"
           :options="itemOptions"
-          placeholder="Pesquisar reagente por nome ou código"
+          input-label="Reagente ou consumível"
+          placeholder="Pesquisar por nome ou código"
           @update:model-value="selectItem"
         />
       </div>
@@ -63,17 +69,17 @@
     <div class="mb-8 grid gap-6 xl:grid-cols-2">
       <section class="pl-panel min-w-0" aria-labelledby="consumption-items-chart">
         <div class="pl-panel-head">
-          <h2 id="consumption-items-chart" class="pl-k">Reagentes mais consumidos</h2>
-          <span class="pl-k pl-faint">{{ itemConsumptionTotal }} reagentes</span>
+          <h2 id="consumption-items-chart" class="pl-k">{{ singleItem ? 'Consumo do item' : 'Itens com mais registos' }}</h2>
+          <span class="pl-k pl-faint">{{ counted(itemConsumptionTotal, 'item', 'itens') }}</span>
         </div>
         <div class="min-h-72 p-4">
-          <PlanoChart kind="bar" :label="singleItem ? 'Quantidade consumida' : 'Registos de consumo por reagente'" :categories="(singleItem ? charts?.item_consumption?.labels : charts?.item_records?.labels) || []" :series="(singleItem ? charts?.item_consumption?.series : charts?.item_records?.series) || []" :format="singleItem ? 'decimal' : 'count'" />
+          <PlanoChart kind="bar" :label="singleItem ? 'Quantidade consumida' : 'Registos de consumo por item'" :categories="(singleItem ? charts?.item_consumption?.labels : charts?.item_records?.labels) || []" :series="(singleItem ? charts?.item_consumption?.series : charts?.item_records?.series) || []" :format="singleItem ? 'decimal' : 'count'" />
         </div>
       </section>
       <section class="pl-panel min-w-0" aria-labelledby="consumption-users-chart">
         <div class="pl-panel-head">
           <h2 id="consumption-users-chart" class="pl-k">Distribuição dos registos por utilizador</h2>
-          <span class="pl-k pl-faint">{{ userConsumptionTotal }} utilizadores</span>
+          <span class="pl-k pl-faint">{{ counted(userConsumptionTotal, 'utilizador', 'utilizadores') }}</span>
         </div>
         <div class="min-h-64 p-4">
           <PlanoChart kind="donut" label="Registos de consumo por utilizador" :categories="charts?.user_records?.labels || []" :series="[{ name: 'Registos', data: charts?.user_records?.series || [] }]" />
@@ -103,7 +109,7 @@
           <thead>
             <tr>
               <th scope="col">Data</th>
-              <th scope="col">Reagente</th>
+              <th scope="col">Item</th>
               <th scope="col">Armazém</th>
               <th scope="col" class="text-right">Quantidade</th>
               <th scope="col">Utilizador</th>
@@ -114,12 +120,13 @@
             <tr v-for="event in consumptionRows" :key="event.id">
               <td class="pl-num">{{ formatDate(event.date) }}</td>
               <td>
-                <span class="font-medium">{{ event.reagent_name || event.item?.name || 'Reagente não identificado' }}</span>
+                <Link :href="route('vap-inventory.reagents.consumption.show', event.id)" class="ds-link font-medium">{{ event.reagent_name || event.item?.name || 'Item não identificado' }}</Link>
                 <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ event.item?.code || 'Sem código' }}</span>
-                <span class="block text-xs text-[var(--pl-muted)]">{{ event.item?.category?.name || 'Sem categoria' }}</span>
+                <Link v-if="event.batch" :href="route('vap-inventory.lots.show', event.batch.id)" class="ds-link block text-xs">Lote {{ event.batch.batch_number }} · #{{ event.batch.id }}</Link>
+                <Link v-if="event.equipment" :href="route('vap-inventory.items.show', event.equipment.id)" class="ds-link block text-xs">{{ event.equipment.name }}</Link>
               </td>
               <td>{{ event.warehouse?.name || 'N/D' }}</td>
-              <td class="pl-num text-right">{{ formatQuantity(event.quantity_used) }}</td>
+              <td class="pl-num text-right">{{ withUnit(event.quantity_used, event.unit) }}</td>
               <td>{{ event.used_by || event.user?.name || 'N/D' }}</td>
               <td class="max-w-xs text-xs text-[var(--pl-muted)]">{{ event.remarks || '—' }}</td>
             </tr>
@@ -143,22 +150,21 @@
       <aside class="grid content-start gap-6">
         <section class="pl-panel" aria-labelledby="consumption-top-items">
           <div class="pl-panel-head">
-            <h2 id="consumption-top-items" class="pl-k">Maior consumo</h2>
-            <span class="pl-k pl-faint">Reagentes</span>
+            <h2 id="consumption-top-items" class="pl-k">Itens mais usados</h2>
           </div>
           <ol v-if="summaryByItem.length">
             <li v-for="(item, index) in summaryByItem.slice(0, 7)" :key="item.reagent_id || index" class="pl-row">
               <span class="flex min-w-0 items-center gap-3">
                 <span class="pl-num pl-faint w-5 shrink-0 text-xs">{{ String(index + 1).padStart(2, '0') }}</span>
                 <span class="min-w-0">
-                  <span class="block truncate font-medium">{{ item.reagent_name || 'Sem reagente' }}</span>
-                  <span class="block text-xs text-[var(--pl-muted)]">{{ item.usage_count }} eventos · média {{ formatQuantity(item.avg_per_use) }}</span>
+                  <span class="block truncate font-medium">{{ item.reagent_name || 'Sem item' }}</span>
+                  <span class="block text-xs text-[var(--pl-muted)]">{{ counted(item.usage_count, 'evento') }} · média {{ withUnit(item.avg_per_use, item.unit) }}</span>
                 </span>
               </span>
-              <span class="pl-num text-xs">{{ formatQuantity(item.total_consumption) }}</span>
+              <span class="pl-num text-xs">{{ withUnit(item.total_consumption, item.unit) }}</span>
             </li>
           </ol>
-          <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem dados por reagente.</p>
+          <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem dados por item.</p>
         </section>
 
         <section class="pl-panel" aria-labelledby="consumption-top-users">
@@ -169,9 +175,9 @@
             <li v-for="user in summaryByUser.slice(0, 7)" :key="user.used_by" class="pl-row">
               <span class="min-w-0">
                 <span class="block truncate font-medium">{{ user.used_by || 'Sem utilizador' }}</span>
-                <span class="block text-xs text-[var(--pl-muted)]">{{ user.usage_count }} eventos</span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ counted(user.usage_count, 'evento') }}</span>
               </span>
-              <span class="pl-num text-xs">{{ formatQuantity(user.total_consumption) }}</span>
+              <span v-if="stats.single_unit" class="pl-num text-xs">{{ withUnit(user.total_consumption, stats.single_unit) }}</span>
             </li>
           </ol>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem dados por utilizador.</p>
@@ -182,46 +188,46 @@
     <div class="grid gap-6 xl:grid-cols-2">
       <section class="pl-panel min-w-0" aria-labelledby="consumption-by-item">
         <div class="pl-panel-head">
-          <h2 id="consumption-by-item" class="pl-k">Consumo por reagente</h2>
-          <span class="pl-k pl-faint">{{ summaryByItem.length }} reagentes</span>
+          <h2 id="consumption-by-item" class="pl-k">Consumo por item</h2>
+          <span class="pl-k pl-faint">{{ counted(summaryByItem.length, 'item', 'itens') }}</span>
         </div>
         <DataTable v-if="summaryByItem.length">
           <thead>
             <tr>
-              <th scope="col">Reagente</th>
+              <th scope="col">Item</th>
               <th scope="col" class="text-right">Eventos</th>
               <th scope="col" class="text-right">Total</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="item in summaryByItem" :key="item.reagent_id">
-              <td class="font-medium">{{ item.reagent_name || 'Sem reagente' }}</td>
+              <td class="font-medium">{{ item.reagent_name || 'Sem item' }}</td>
               <td class="pl-num text-right">{{ item.usage_count }}</td>
-              <td class="pl-num text-right">{{ formatQuantity(item.total_consumption) }}</td>
+              <td class="pl-num text-right">{{ withUnit(item.total_consumption, item.unit) }}</td>
             </tr>
           </tbody>
         </DataTable>
-        <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem dados por reagente.</p>
+        <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem dados por item.</p>
       </section>
 
       <section class="pl-panel min-w-0" aria-labelledby="consumption-by-user">
         <div class="pl-panel-head">
           <h2 id="consumption-by-user" class="pl-k">Consumo por utilizador</h2>
-          <span class="pl-k pl-faint">{{ summaryByUser.length }} utilizadores</span>
+          <span class="pl-k pl-faint">{{ counted(summaryByUser.length, 'utilizador', 'utilizadores') }}</span>
         </div>
         <DataTable v-if="summaryByUser.length">
           <thead>
             <tr>
               <th scope="col">Utilizador</th>
               <th scope="col" class="text-right">Eventos</th>
-              <th scope="col" class="text-right">Total</th>
+              <th v-if="stats.single_unit" scope="col" class="text-right">Total</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="user in summaryByUser" :key="user.used_by">
               <td class="font-medium">{{ user.used_by || 'Sem utilizador' }}</td>
               <td class="pl-num text-right">{{ user.usage_count }}</td>
-              <td class="pl-num text-right">{{ formatQuantity(user.total_consumption) }}</td>
+              <td v-if="stats.single_unit" class="pl-num text-right">{{ withUnit(user.total_consumption, stats.single_unit) }}</td>
             </tr>
           </tbody>
         </DataTable>
@@ -233,7 +239,9 @@
 
 <script setup>
 import { Search } from '@lucide/vue'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { consumptionCards, withUnit } from '@/Support/inventory.mjs'
+import { counted, formatDate, formatQuantity } from '@/Utils/presentation.mjs'
 import { Link, router } from '@inertiajs/vue3'
 import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
@@ -264,6 +272,9 @@ const filters = reactive({
   date_from: props.filters?.date_from ?? '',
   date_to: props.filters?.date_to ?? '',
   item_id: props.filters?.item_id ?? '',
+  origin_id: props.filters?.origin_id ?? '',
+  batch_id: props.filters?.batch_id ?? '',
+  equipment_id: props.filters?.equipment_id ?? '',
   warehouse_id: props.filters?.warehouse_id ?? '',
   user_id: props.filters?.user_id ?? '',
   search: props.filters?.search ?? '',
@@ -278,40 +289,14 @@ const itemOptions = computed(() => props.items.map((item) => ({
 const selectedItem = ref(itemOptions.value.find((option) => String(option.value) === String(filters.item_id)) || null)
 const consumptionRows = computed(() => props.consumptions?.data || [])
 
-const summaryCards = computed(() => [
-  {
-    label: 'Consumo total',
-    value: formatQuantity(props.stats?.total_consumption),
-    detail: 'Volume acumulado',
-  },
-  {
-    label: 'Eventos',
-    value: formatQuantity(props.stats?.total_uses),
-    detail: 'Registos de utilização',
-  },
-  {
-    label: 'Média diária',
-    value: formatQuantity(props.stats?.avg_daily_consumption),
-    detail: 'Ritmo médio do período',
-  },
-  {
-    label: 'Reagente principal',
-    value: props.stats?.most_consumed_item?.reagent_name || 'Sem dados',
-    detail: formatQuantity(props.stats?.most_consumed_item?.total_consumption),
-  },
-  {
-    label: 'Pico de utilização',
-    value: peakDayLabel.value,
-    detail: `${formatQuantity(props.stats?.peak_consumption_day?.total_consumption)} em ${props.stats?.peak_consumption_day?.usage_count || 0} eventos`,
-  },
-])
+const summaryCards = computed(() => consumptionCards(props.stats, props.summaryByItem.length, props.summaryByDate.length))
 
 const lede = computed(() => {
   const events = Number(props.consumptions?.total ?? consumptionRows.value.length)
 
   return events
-    ? `${formatQuantity(events)} ${events === 1 ? 'evento' : 'eventos'} de consumo neste âmbito. Volume, responsáveis e ritmo diário por reagente e armazém.`
-    : 'Nenhum evento de consumo neste âmbito. Ajuste o período, o reagente ou o armazém.'
+    ? `${formatQuantity(events)} ${events === 1 ? 'evento' : 'eventos'} de consumo neste âmbito. As reversões estão excluídas. As quantidades são apresentadas na unidade de cada item.`
+    : 'Nenhum evento de consumo neste âmbito. Ajuste o período, o item ou o armazém.'
 })
 
 const filterPeriod = computed(() => {
@@ -324,7 +309,10 @@ const filterPeriod = computed(() => {
 const activeFilterPills = computed(() => {
   const pills = []
   if (filterPeriod.value) pills.push(filterPeriod.value)
-  if (filters.item_id) pills.push(`Reagente: ${selectedItem.value?.label || 'Seleccionado'}`)
+  if (filters.origin_id) pills.push('Recepção #' + filters.origin_id)
+  if (filters.batch_id) pills.push('Lote #' + filters.batch_id)
+  if (filters.equipment_id) pills.push('Equipamento #' + filters.equipment_id)
+  if (filters.item_id) pills.push(`Item: ${selectedItem.value?.label || 'Seleccionado'}`)
   if (filters.warehouse_id) pills.push(`Armazém: ${warehouseName(filters.warehouse_id)}`)
   if (filters.user_id) pills.push(`Utilizador: ${userName(filters.user_id)}`)
   if (filters.search) pills.push(`Pesquisa: ${filters.search}`)
@@ -332,21 +320,10 @@ const activeFilterPills = computed(() => {
 })
 
 const hasActiveFilters = computed(() => activeFilterPills.value.length > 0)
-// Quantities only add up within one reagent; across reagents the charts count records.
 const singleItem = computed(() => Boolean(props.filters?.item_id))
 const dayLabel = (date) => (/^\d{4}-\d{2}-\d{2}/.test(String(date)) ? `${String(date).slice(8, 10)}/${String(date).slice(5, 7)}` : date)
-const itemConsumptionTotal = computed(() => props.charts?.item_consumption?.labels?.length || 0)
-const userConsumptionTotal = computed(() => props.charts?.user_consumption?.labels?.length || 0)
-const peakDayLabel = computed(() => props.stats?.peak_consumption_day?.date ? formatDate(props.stats.peak_consumption_day.date) : 'Sem dados')
-
-function formatDate(value) {
-  if (!value) return 'N/D'
-  return new Intl.DateTimeFormat('pt-AO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value))
-}
-
-function formatQuantity(value) {
-  return new Intl.NumberFormat('pt-AO', { maximumFractionDigits: 2 }).format(Number(value || 0))
-}
+const itemConsumptionTotal = computed(() => props.charts?.item_records?.labels?.length || 0)
+const userConsumptionTotal = computed(() => props.charts?.user_records?.labels?.length || 0)
 
 function warehouseName(id) {
   return props.warehouses.find((warehouse) => String(warehouse.id) === String(id))?.name || 'N/D'
@@ -367,6 +344,9 @@ function clearFilters() {
     date_from: '',
     date_to: '',
     item_id: '',
+    origin_id: '',
+    batch_id: '',
+    equipment_id: '',
     warehouse_id: '',
     user_id: '',
     search: '',
@@ -375,18 +355,17 @@ function clearFilters() {
   })
 }
 
-watch(
-  filters,
-  debounce((value) => {
-    router.get(route('vap-inventory.reports.consumption'), value, {
-      preserveState: true,
-      preserveScroll: true,
-      replace: true,
-      onStart: () => { loading.value = true },
-      onFinish: () => { loading.value = false },
-    })
-  }, 350),
-  { deep: true },
-)
+const refreshReport = debounce(() => {
+  router.get(route('vap-inventory.reports.consumption'), { ...filters }, {
+    preserveState: true,
+    preserveScroll: true,
+    replace: true,
+    onStart: () => { loading.value = true },
+    onFinish: () => { loading.value = false },
+  })
+}, 350)
+
+watch(filters, refreshReport, { deep: true })
+onBeforeUnmount(() => refreshReport.cancel())
 
 </script>

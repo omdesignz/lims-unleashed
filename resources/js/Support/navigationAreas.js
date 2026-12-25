@@ -97,7 +97,7 @@ const areaDefinitions = [
     {
         key: 'samples', label: 'Amostras',
         groups: [
-            { label: 'Fluxo', paths: ['/vap-samples/queue', '/vap-samples', '/directcollections', '/programmedcollections'] },
+            { label: 'Fluxo', paths: ['/vap-samples/queue', '/vap-samples', '/vap-samples/internal-quality-control', '/directcollections', '/programmedcollections'] },
             { label: 'Indicadores', paths: ['/vap-samples/reports'] },
         ],
         otherPaths: [
@@ -140,13 +140,13 @@ const areaDefinitions = [
             '/invoicecategories', '/currencies', '/paymentcategories', '/discountcategories', '/taxtypes',
             '/taxexemptions', '/customers/tax-identification', '/products', '/phytosanitary-products', '/paid-services',
             '/customercategories', '/contactcategories', '/customerrequestcategories', '/faqs', '/faqcategories',
-            '/faqanswers', '/countries', '/transportcategories', '/vehicles', '/ratings',
+            '/faqanswers', '/countries', '/transportcategories', '/vehicles',
         ],
     },
     {
         key: 'inventory', label: 'Inventário',
         groups: [
-            { label: 'Existências', paths: ['/vap-inventory/items', '/vap-inventory/reagents/consumption', '/vap-inventory/transfers', '/vap-inventory/analytics'] },
+            { label: 'Existências', paths: ['/vap-inventory/items', '/vap-inventory/lots', '/vap-inventory/reference-materials', '/vap-inventory/reagents', '/vap-inventory/reagents/consumption', '/vap-inventory/transfers', '/vap-inventory/analytics'] },
             { label: 'Equipamento', paths: ['/integration-hub', '/maintenance/tasks', '/vap-labels/labels'] },
             { label: 'Compras', paths: ['/vap-inventory/needs', '/vap-inventory/orders'] },
         ],
@@ -160,8 +160,8 @@ const areaDefinitions = [
         key: 'quality', label: 'Qualidade',
         groups: [
             { label: 'Sistema', paths: ['/qms', '/file-manager', '/internal-audits', '/risks', '/quality-objectives', '/management-reviews'] },
-            { label: 'Melhoria', paths: ['/occurrences', '/vap-non-conformities', '/complaints', '/supplier-assessments'] },
-            { label: 'Competência técnica', paths: ['/competence-matrix', '/responsibility-matrix', '/method-validations', '/uncertainty-sources', '/control-charts', '/proficiency-tests'] },
+            { label: 'Melhoria', paths: ['/occurrences', '/vap-non-conformities', '/complaints', '/ratings', '/improvements', '/supplier-assessments'] },
+            { label: 'Competência técnica', paths: ['/competence-matrix', '/competence-plans', '/responsibility-matrix', '/method-validations', '/uncertainty-sources', '/control-charts', '/proficiency-tests'] },
         ],
         otherPaths: [
             '/occurrencecategories', '/occurrenceorigins', '/occurrencestatuses', '/uncertainty-budgets',
@@ -185,6 +185,7 @@ export function canonicalNavigationPath(url) {
     if (path === '/users/security' || path === '/users/profile') return '/security'
     if (path === '/vap-samples/dashboard') return '/vap-samples'
     if (/^\/vap-samples\/\d+\/?$/.test(path)) return '/vap-samples/queue'
+    if (path.startsWith('/competence-plans/')) return '/competence-plans'
     if (path.startsWith('/lab-networks/')) return '/lab-networks'
     return path
         .replace(/^\/maintenance-tasks(?=\/|$)/, '/maintenance/tasks')
@@ -225,11 +226,18 @@ export function navigationAreas(links) {
     })
 }
 
-export function activeNavigationHref(area, url) {
+export function activeNavigationHref(area, url, inventoryType = null) {
     if (!area) return null
-    const path = canonicalNavigationPath(url)
+    const items = area.sections.flatMap(section => section.items)
+    const planInMatrix = /^\/competence-plans\/\d+(?:[/?#]|$)/.test(url) && items.some(item => item.path === '/competence-matrix')
+    const path = planInMatrix ? '/competence-matrix' : canonicalNavigationPath(url)
     const query = new URLSearchParams(url.split('#')[0].split('?')[1])
-    return area.sections.flatMap(section => section.items)
+    if (path === '/vap-inventory/items/calibration/schedule') {
+        query.set('inventory_type', 'equipment')
+    } else if (inventoryType === 'equipment' && /^\/vap-inventory\/items\/(?:\d+|create)(?:\/edit)?\/?$/.test(path)) {
+        query.set('inventory_type', inventoryType)
+    }
+    return items
         .filter(item => (path === item.path || path.startsWith(item.path + '/'))
             && item.filters.every(([name, value]) => query.get(name) === value))
         .sort((a, b) => b.path.length - a.path.length || b.filters.length - a.filters.length)[0]?.href ?? null

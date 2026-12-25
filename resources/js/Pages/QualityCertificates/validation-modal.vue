@@ -2,6 +2,7 @@
 import Modal from "@/Components/modal.vue";
 import Combobox from "@/Components/combobox.vue";
 import DocumentValidationSignature from "@/Components/document-validation-signature.vue";
+import CertificateResultValue from "@/Components/certificates/CertificateResultValue.vue";
 import StatusChip from "@/Components/plano/StatusChip.vue";
 import { computed } from "vue";
 import { Link, useForm } from "@inertiajs/vue3";
@@ -122,10 +123,7 @@ function submit() {
           <tbody>
             <tr v-for="result in results" :key="result.id">
               <td>{{ result.parameter || `Resultado #${result.id}` }}</td>
-              <td class="pl-num">
-                {{ result.value ?? "—" }}<template v-if="result.uncertainty"> ± {{ result.uncertainty }}</template>
-                <span v-if="result.unit" class="ml-1 text-[var(--pl-muted)]">{{ result.unit }}</span>
-              </td>
+              <td><CertificateResultValue :result="result" /></td>
               <td><span v-if="limitsText(result)" class="pl-num">{{ limitsText(result) }}</span><span v-else class="text-[var(--pl-muted)]">Sem limite</span><span v-if="result.conforms === false" class="block text-xs font-semibold text-[var(--pl-bad)]">Não conforme</span></td>
               <td v-for="stage in ['inserted', 'verified', 'approved']" :key="stage">
                 <template v-if="result[stage]?.at">

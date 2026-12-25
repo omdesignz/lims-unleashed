@@ -3,7 +3,7 @@
 namespace App\Events;
 
 use App\Models\InventoryOrder;
-use Illuminate\Broadcasting\Channel;
+use App\Support\InventoryBroadcast;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -20,14 +20,11 @@ class InventoryOrderUpdatedEvent implements ShouldBroadcast, ShouldDispatchAfter
     /**
      * Get the channels the event should broadcast on.
      *
-     * @return array<int, Channel>
+     * @return list<PrivateChannel>
      */
     public function broadcastOn(): array
     {
-        return [
-            new PrivateChannel('users.'.$this->order->user_id),
-            new PrivateChannel('orders.'.$this->order->id),
-        ];
+        return InventoryBroadcast::orderChannels($this->order, $this->order->user_id);
     }
 
     public function broadcastAs(): string

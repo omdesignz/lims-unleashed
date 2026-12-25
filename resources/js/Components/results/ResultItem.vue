@@ -3,6 +3,8 @@ import Combobox from "@/Components/combobox.vue";
 import { ResultsDataService } from "@/Services/ResultsDataService.js";
 import { loadSelectOptions, optionMappers } from "@/Utils/selectOptions";
 import ResultEquipmentField from "@/Components/results/ResultEquipmentField.vue";
+import { isOutsideReference } from "@/Support/resultLimits";
+import { manualUncertainty } from "@/Support/uncertainty.mjs";
 import ResultUncertaintyOffer from "@/Components/results/ResultUncertaintyOffer.vue";
 import { equipmentOfResult } from "@/Support/resultEquipment";
 import { computed } from "vue";
@@ -39,21 +41,9 @@ const props = defineProps({
 
 const emit = defineEmits(["remove", "update"]);
 
-const isOutOfRange = computed(() => {
-  const value = Number.parseFloat(props.result.inserted_value);
-  if (Number.isNaN(value)) {
-    return false;
-  }
-
-  if (props.result.min_ref_value !== null && value < props.result.min_ref_value) {
-    return true;
-  }
-
-  return (
-    props.result.max_ref_value !== null &&
-    value > props.result.max_ref_value
-  );
-});
+const isOutOfRange = computed(() => isOutsideReference(
+  props.result.inserted_value, props.result.min_ref_value, props.result.max_ref_value,
+));
 
 const isQualitative = computed(() => {
   return ResultsDataService.isQualitativeResult(props.result);
@@ -144,6 +134,9 @@ function toggleDisplayFormat() {
 }
 
 function handleParameterSelect(selected) {
+  if (selected?.value !== props.result.parameter_id?.value && props.result.uncertainty_budget_id) {
+    Object.assign(props.result, manualUncertainty(props.result));
+  }
   props.result.parameter_id = selected;
   props.result.result_is_qualitative = Boolean(selected?.result_is_qualitative);
   props.result.result_options =
@@ -319,19 +312,16 @@ function handleParameterSelect(selected) {
         </p>
       </div>
 
-      <div class="ds-field-group lg:col-span-2">
-        <label class="ds-field-label" :for="'item-' + index + '-uncertainty'">
-          Incerteza<template v-if="result.uncertainty_coverage_factor"> expandida (k = {{ result.uncertainty_coverage_factor }})</template>
-        </label>
-        <BaseInput
-          :id="'item-' + index + '-uncertainty'"
-          v-model="result.uncertainty_value"
-          class="ds-field mt-2"
-          :disabled="isReadOnly"
-          inputmode="decimal"
-        />
-        <ResultUncertaintyOffer v-if="!isReadOnly && !isInputVariable" v-model="result.uncertainty_value" :parameter-id="result.parameter_id?.value" :value="result.inserted_value" :unit="result.unit_id?.code" :coverage-factor="result.uncertainty_coverage_factor" />
-      </div>
+      <ResultUncertaintyOffer
+        v-if="!isQualitative"
+        :id="'item-' + index + '-uncertainty'"
+        :result="result"
+        :value="result.inserted_value"
+        :read-only="isReadOnly"
+        :error="form.errors['results.' + index + '.uncertainty_value']"
+        class="lg:col-span-2"
+        @change="Object.assign(result, $event)"
+      />
 
       <div class="ds-field-group lg:col-span-2">
         <label class="ds-field-label" :for="'item-' + index + '-deviation'">

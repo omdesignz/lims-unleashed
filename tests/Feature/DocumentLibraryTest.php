@@ -211,8 +211,11 @@ class DocumentLibraryTest extends TestCase
         $file = $this->document('PT-09.txt', 'Texto', ['retention_period_days' => 30]);
         $this->post(route('files.archive', $file))->assertOk();
 
+        $show = route('file-manager.show', $file);
+        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('document.deletion_hold', 'Conservar até '.today()->addDays(30)->format('d/m/Y').'.'));
         $this->delete(route('files.destroy', $file))->assertSessionHasErrors('file');
         $this->travel(31)->days();
+        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('document.deletion_hold', null));
         $this->delete(route('files.destroy', $file))->assertOk();
         $this->assertModelMissing($file);
     }

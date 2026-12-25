@@ -185,9 +185,13 @@ class AnalysisCategoryController extends Controller
                     'analysis_categories.*',
                     'departments.name as department_name'
                 )
+                ->whereNull('analysis_categories.deleted_at')
+                ->whereNull('departments.deleted_at')
+                ->when(request()->boolean('for_profile'), fn ($query) => $query->whereNotNull('departments.id'))
                 ->where(function ($query) use ($search) {
-                    $query->where('analysis_categories.name', 'LIKE', "%$search%")
-                        ->orWhere('analysis_categories.code', 'LIKE', "%$search%");
+                    $query->whereLike('analysis_categories.name', "%$search%")
+                        ->orWhereLike('analysis_categories.code', "%$search%")
+                        ->orWhereLike('departments.name', "%$search%");
                 })
                 ->get();
         }

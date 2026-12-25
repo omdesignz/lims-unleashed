@@ -18,8 +18,10 @@ const rangeAction = 3.267
 export const ruleSpans = { action: 1, two_of_three: 3, trend: 7, shift: 11 }
 
 export function parseFigure(text) {
-  const value = String(text ?? '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')
-  return value !== '' && Number.isFinite(Number(value)) ? Number(value) : null
+  const source = String(text ?? '').trim()
+  const grouped = /^[+-]?\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[,.]\d+)?$/.test(source)
+  const value = (grouped ? source.replace(/[ \u00a0\u202f]/g, '') : source).replace(',', '.')
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value) && Number.isFinite(Number(value)) ? Number(value) : null
 }
 
 /** Decimals the recorded values were written with, so a column of them lines up. */
@@ -100,8 +102,42 @@ export function judge(points, limits) {
 }
 
 /** What a value being typed would be, after the points already on the chart. */
+export function limitWindow(points, since = '', lastPoints = null) {
+  const included = points.filter(point => !point.excluded)
+  if (lastPoints) return included.slice(-lastPoints)
+  return since ? included.filter(point => point.measured_at_iso >= since) : included
+}
+
+export function limitImpact(points, proposed) {
+  const evaluated = judge(points, proposed)
+  const open = points.filter(point => point.needs_action).length
+  const newSignals = []
+  let out = 0
+  evaluated.forEach(({ state }, index) => {
+    if (state !== 'out_of_control') return
+    out++
+    const point = points[index]
+    if (!point.needs_action && !point.corrective_action) newSignals.push(point.sequence)
+  })
+  return { out, open, newSignals, pending: open + newSignals.length }
+}
+
 export function judgeNext(points, limits, value) {
   return value === null ? null : judge([...points, { value, excluded: false }], limits).at(-1)
+}
+
+/** A date-only entry sorts after earlier readings at midnight and before readings later that day. */
+export function judgeReading(points, limits, value, date, total = points.length) {
+  if (value === null || !date) return null
+  const at = date + ' 00:00:00'
+  const included = points.filter(point => !point.excluded)
+  const earlier = included.filter(point => (point.measured_at_time ?? point.measured_at_iso ?? '') <= at)
+  const backdated = earlier.length < included.length
+  const needed = Math.max(...Object.values(ruleSpans)) - 1
+  if (limits && backdated && total > points.length && earlier.length < needed) {
+    return { backdated, state: null, rules: [], incomplete: true }
+  }
+  return { ...judgeNext(earlier.slice(-needed), limits, value), backdated, incomplete: false }
 }
 
 /** The value of one entry: what was read, or the difference between duplicates. */
@@ -133,14 +169,81 @@ export function pointsBehind(points, index, rules) {
   return end < 0 ? [] : included.slice(Math.max(0, end - span + 1), end + 1).map(({ position }) => position)
 }
 
+/** The editable review, separate from the recorded measurement and signal. */
+export function pointReviewFields(point) {
+  return {
+    revision: point.revision,
+    excluded: point.excluded,
+    exclusion_reason: point.exclusion_reason ?? '',
+    corrective_action: point.corrective_action ?? '',
+    reason: '',
+  }
+}
+
+/** Reuse the draft where its starting fields still match. Never undo somebody else's review. */
+export function refreshPointReview(initial, draft, current) {
+  const values = pointReviewFields(current)
+  const conflicts = []
+  if (initial.corrective_action === values.corrective_action) {
+    values.corrective_action = draft.corrective_action
+  } else if (draft.corrective_action !== initial.corrective_action && draft.corrective_action !== values.corrective_action) {
+    conflicts.push(draft.corrective_action || 'Retirar a acção')
+  }
+
+  if (initial.excluded === values.excluded && initial.exclusion_reason === values.exclusion_reason) {
+    values.excluded = draft.excluded
+    values.exclusion_reason = draft.exclusion_reason
+  } else if ((draft.excluded !== initial.excluded || draft.exclusion_reason !== initial.exclusion_reason)
+    && (draft.excluded !== values.excluded || (draft.excluded && draft.exclusion_reason !== values.exclusion_reason))) {
+    conflicts.push(draft.excluded ? draft.exclusion_reason || 'Excluir o ponto' : 'Repor o ponto')
+  }
+
+  if (conflicts.length && draft.reason) conflicts.push(draft.reason)
+  if (!conflicts.length) values.reason = draft.reason
+  return { values, conflicts }
+}
+
+/** Preserve the original order of a signal, even if later readings were entered with earlier dates. */
+export function signalReadings(points, point) {
+  const snapshot = point.first_signal
+  const rules = snapshot?.rules || point.rules
+  if (!rules?.length) return []
+  const span = Math.max(...rules.map(rule => ruleSpans[rule] || 1))
+  if (span < 2) return []
+  if (snapshot?.window?.length) {
+    const byId = new Map(points.map(item => [item.id, item]))
+    const sequences = snapshot.window_sequences?.slice(-span)
+    return snapshot.window.slice(-span).map((id, index) => ({
+      id, sequence: sequences?.[index] ?? null, reading: byId.get(id),
+    }))
+  }
+  return pointsBehind(points, points.findIndex(item => item.id === point.id), rules)
+    .map(index => ({ id: points[index].id, sequence: points[index].sequence, reading: points[index] }))
+}
+
 /** What a chart on the wall needs from somebody, the most pressing first. */
 export function attention(chart, today) {
   if (chart.open_actions > 0) return 'action'
+  if (chart.source_issues > 0) return 'source'
   if (chart.control_due_at && chart.control_due_at < today) return 'late'
   if (!chart.has_limits) return 'unset'
   if (chart.state === 'warning') return 'warning'
   return 'steady'
 }
 
-const urgency = ['action', 'late', 'warning', 'unset', 'steady']
+export function matchesNeed(chart, need, today) {
+  if (!need) return true
+  if (need === 'source') return chart.source_issues > 0
+  if (need === 'late') return Boolean(chart.control_due_at && chart.control_due_at < today)
+  if (need === 'unset') return !chart.has_limits
+  if (need === 'warning') return chart.state === 'warning'
+  return attention(chart, today) === need
+}
+
+export function awaitingActions(charts) {
+  return charts.flatMap(chart => (chart.awaiting_action ?? []).map(point => ({ chart, point })))
+    .sort((a, b) => a.point.measured_at_time.localeCompare(b.point.measured_at_time) || a.point.id - b.point.id)
+}
+
+const urgency = ['action', 'source', 'late', 'warning', 'unset', 'steady']
 export const byUrgency = today => (a, b) => urgency.indexOf(attention(a, today)) - urgency.indexOf(attention(b, today)) || a.name.localeCompare(b.name, 'pt')

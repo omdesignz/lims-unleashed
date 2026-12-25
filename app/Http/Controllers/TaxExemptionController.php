@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Http\Requests\TaxExemptionRequest;
 use App\Http\Resources\TaxExemptionResource;
 use App\Models\TaxExemption;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class TaxExemptionController extends Controller
@@ -173,20 +175,16 @@ class TaxExemptionController extends Controller
         ]);
     }
 
-    public function getExemption()
+    public function getExemption(Request $request): JsonResponse
     {
-        $data = [];
-
-        if (request()->has('q')) {
-            $search = request()->q;
-
-            $data = DB::table('tax_exemptions')
-                ->select('tax_exemptions.*')
-                ->where('law', 'LIKE', "%$search%")
-                ->orWhere('code', 'LIKE', "%$search%")
-                ->get();
+        $request->validate(['q' => ['nullable', 'string']]);
+        if (! $request->has('q')) {
+            return response()->json([]);
         }
+        $search = '%'.addcslashes($request->string('q')->trim()->value(), '%_\\').'%';
 
-        return response()->json($data);
+        return response()->json(TaxExemption::query()
+            ->where(fn (Builder $query): Builder => $query->whereLike('code', $search)->orWhereLike('law', $search))
+            ->orderBy('code')->orderBy('id')->get());
     }
 }

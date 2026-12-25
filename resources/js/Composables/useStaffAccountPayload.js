@@ -10,7 +10,7 @@ export function staffAccountPayload(data, capabilities, original = null) {
         if (capabilities[field]) payload[field] = data[field];
     }
     if (capabilities.qualifications) {
-        payload.personnel_qualifications = data.personnel_qualifications.map((qualification) =>
+        payload.personnel_qualifications = data.personnel_qualifications.filter(qualification => !qualification.plan_id).map((qualification) =>
             Object.fromEntries(qualificationFields.map((field) => [field, qualification[field] ?? null])));
     }
     if (original) {

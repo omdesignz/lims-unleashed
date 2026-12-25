@@ -5,30 +5,40 @@ namespace App\Http\Controllers;
 use App\Actions\CreateRestockOrders;
 use App\Exports\InventoryReportExport;
 use App\Models\Inventory;
-use App\Models\InventoryItem;
 use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryOrderDetail;
 use App\Models\ItemCategory;
 use App\Models\ReagentConsumption;
+use App\Models\VAPLab;
+use App\Services\InventoryAnalyticsReport;
+use App\Services\InventoryAvailability;
+use App\Services\InventoryCatalogueRead;
+use App\Services\InventoryLotRegister;
 use App\Services\SampleLaboratoryAccess;
 use App\Settings\GeneralSettings;
+use App\Support\PdfResponse;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\View;
 use Maatwebsite\Excel\Facades\Excel;
-use Mpdf\Mpdf;
-use PDF;
+use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as PDF;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class VAPInventoryAnalyticsController extends Controller
 {
-    public function __construct(private readonly SampleLaboratoryAccess $laboratoryAccess) {}
+    public function __construct(
+        private readonly SampleLaboratoryAccess $laboratoryAccess,
+        private readonly InventoryCatalogueRead $catalogue,
+        private readonly InventoryLotRegister $lots,
+    ) {}
 
     public function index(Request $request)
     {
-        $categories = ItemCategory::active()->get();
+        $categories = ItemCategory::active()->whereIn('inventory_type', $this->catalogue->allowedTypes($request->user()))->get();
         $warehouses = InventoryItemWarehouse::with('location')
             ->where('lab_id', $this->laboratoryAccess->activeLabId())->active()->get();
 
@@ -86,14 +96,15 @@ class VAPInventoryAnalyticsController extends Controller
             $filters['endDate'] ?? null
         );
 
-        $catId = $filters['categoryId'] ?? null;
-        $whId = $filters['warehouseId'] ?? null;
+        $catId = (int) ($filters['categoryId'] ?? 0) ?: null;
+        $whId = (int) ($filters['warehouseId'] ?? 0) ?: null;
 
         return [
+            'scope' => ['categoryId' => $catId, 'warehouseId' => $whId],
             'consumptionTrend' => $this->getConsumptionTrendData($dateRange, $catId, $whId),
             'stockDistribution' => $this->getStockDistributionData($catId, $whId),
-            'monthlyComparison' => $this->getMonthlyComparisonData($dateRange, $catId),
-            'topReagents' => $this->getTopReagentsData($dateRange, $whId),
+            'monthlyComparison' => $this->getMonthlyComparisonData($dateRange, $catId, $whId),
+            'topReagents' => $this->getTopReagentsData($dateRange, $whId, $catId),
             'consumptionHistory' => $this->getConsumptionHistory($dateRange, $catId, $whId),
             'metrics' => $this->getMetrics($dateRange, $catId, $whId),
         ];
@@ -101,13 +112,13 @@ class VAPInventoryAnalyticsController extends Controller
 
     private function getDateRange($range, $startDate = null, $endDate = null)
     {
-        $end = $endDate ? Carbon::parse($endDate) : Carbon::now();
-        $start = $startDate ? Carbon::parse($startDate) : match ($range) {
-            '7d' => $end->copy()->subDays(7),
-            '30d' => $end->copy()->subDays(30),
-            '90d' => $end->copy()->subDays(90),
-            '1y' => $end->copy()->subYear(),
-            default => $end->copy()->subDays(30),
+        $end = $endDate ? Carbon::parse($endDate)->startOfDay() : Carbon::today();
+        $start = $startDate ? Carbon::parse($startDate)->startOfDay() : match ($range) {
+            '7d' => $end->copy()->subDays(6),
+            '30d' => $end->copy()->subDays(29),
+            '90d' => $end->copy()->subDays(89),
+            '1y' => $end->copy()->subYear()->addDay(),
+            default => $end->copy()->subDays(29),
         };
 
         return [
@@ -118,16 +129,7 @@ class VAPInventoryAnalyticsController extends Controller
 
     private function getConsumptionTrendData($dateRange, $categoryId = null, $warehouseId = null)
     {
-        $query = ReagentConsumption::forLaboratory($this->laboratoryAccess->activeLabId())->unreversed()->with(['item', 'warehouse'])
-            ->whereBetween('date', [$dateRange['start'], $dateRange['end']])
-            ->when($categoryId, function ($query) use ($categoryId) {
-                $query->whereHas('item', function ($q) use ($categoryId) {
-                    $q->where('category_id', $categoryId);
-                });
-            })
-            ->when($warehouseId, function ($query) use ($warehouseId) {
-                $query->where('warehouse_id', $warehouseId);
-            });
+        $query = $this->consumption($categoryId, $warehouseId)->whereBetween('date', [$dateRange['start'], $dateRange['end']]);
 
         // Group by day
         // Reagents have their own units: `records` compares days across reagents.
@@ -150,25 +152,14 @@ class VAPInventoryAnalyticsController extends Controller
 
     private function getStockDistributionData($categoryId = null, $warehouseId = null)
     {
-        return Inventory::query()
-            ->where('inventory.lab_id', $this->laboratoryAccess->activeLabId())
-            // Join with categories to get the names for the chart labels
+        return $this->positions($categoryId, $warehouseId)
             ->leftJoin('i_items', 'inventory.item_id', '=', 'i_items.id')
             ->leftJoin('item_categories', 'i_items.category_id', '=', 'item_categories.id')
-
-            // Filter by parameters
-            ->when($categoryId, function ($query) use ($categoryId) {
-                $query->where('i_items.category_id', $categoryId);
-            })
-            ->when($warehouseId, function ($query) use ($warehouseId) {
-                $query->where('inventory.warehouse_id', $warehouseId);
-            })
-
             // Select only what the chart needs
             ->select(
                 'item_categories.name as category_name',
                 DB::raw('SUM(inventory.qty_available) as total_quantity'),
-                DB::raw('COUNT(CASE WHEN inventory.qty_available > 0 THEN 1 END) as stocked_positions')
+                DB::raw('COUNT(CASE WHEN '.InventoryAvailability::usableSql().' > 0 THEN 1 END) as stocked_positions')
             )
 
             // Group by name and ID (ID ensures uniqueness, name is for the label)
@@ -178,23 +169,18 @@ class VAPInventoryAnalyticsController extends Controller
             ->map(function ($row) {
                 return [
                     'category' => $row->category_name ?? 'Sem categoria',
-                    'quantity' => (int) $row->total_quantity,
+                    'quantity' => (float) $row->total_quantity,
                     'positions' => (int) $row->stocked_positions,
                 ];
             });
     }
 
-    private function getMonthlyComparisonData($dateRange, $categoryId = null)
+    private function getMonthlyComparisonData($dateRange, $categoryId = null, $warehouseId = null)
     {
         $currentYear = $dateRange['end']->year;
         $previousYear = $currentYear - 1;
 
-        $query = ReagentConsumption::forLaboratory($this->laboratoryAccess->activeLabId())->unreversed()
-            ->when($categoryId, function ($query) use ($categoryId) {
-                $query->whereHas('item', function ($q) use ($categoryId) {
-                    $q->where('category_id', $categoryId);
-                });
-            });
+        $query = $this->consumption($categoryId, $warehouseId);
 
         // Current year data
         $currentYearData = $query->clone()
@@ -240,13 +226,9 @@ class VAPInventoryAnalyticsController extends Controller
         return $months;
     }
 
-    private function getTopReagentsData($dateRange, $warehouseId = null)
+    private function getTopReagentsData($dateRange, $warehouseId = null, $categoryId = null)
     {
-        $query = ReagentConsumption::forLaboratory($this->laboratoryAccess->activeLabId())->unreversed()->with(['item'])
-            ->whereBetween('date', [$dateRange['start'], $dateRange['end']])
-            ->when($warehouseId, function ($query) use ($warehouseId) {
-                $query->where('warehouse_id', $warehouseId);
-            });
+        $query = $this->consumption($categoryId, $warehouseId)->whereBetween('date', [$dateRange['start'], $dateRange['end']]);
 
         return $query->select(
             'reagent_id',
@@ -254,6 +236,7 @@ class VAPInventoryAnalyticsController extends Controller
             DB::raw('SUM(quantity_used) as consumption'),
             DB::raw('COUNT(*) as records')
         )
+            ->with(['item' => fn ($q) => $q->withTrashed()->select('id', 'unit_id')->with('unit:id,code')])
             ->groupBy('reagent_id', 'reagent_name')
             ->orderByDesc('records')
             ->orderByDesc('consumption')
@@ -263,169 +246,136 @@ class VAPInventoryAnalyticsController extends Controller
                 return [
                     'id' => $item->reagent_id,
                     'name' => $item->reagent_name,
+                    'unit' => $item->item?->unit?->code,
                     'consumption' => (float) $item->consumption,
                     'records' => (int) $item->records,
                 ];
             });
     }
 
-    private function getConsumptionHistory($dateRange, $categoryId = null, $warehouseId = null)
+    /** @param array{start:Carbon,end:Carbon} $dateRange */
+    private function getConsumptionHistory(array $dateRange, ?int $categoryId = null, ?int $warehouseId = null): Collection
     {
-        return ReagentConsumption::forLaboratory($this->laboratoryAccess->activeLabId())->unreversed()->with(['item.inventory', 'warehouse'])
+        $base = $this->consumption($categoryId, $warehouseId);
+        $history = (clone $base)->with(['item:id,code,unit_id', 'item.unit:id,code', 'warehouse:id,name', 'batch:id,batch_number'])
             ->whereBetween('date', [$dateRange['start'], $dateRange['end']])
-            ->when($categoryId, function ($query) use ($categoryId) {
-                $query->whereHas('item', function ($q) use ($categoryId) {
-                    $q->where('category_id', $categoryId);
-                });
-            })
-            ->when($warehouseId, function ($query) use ($warehouseId) {
-                $query->where('warehouse_id', $warehouseId);
-            })
-            ->orderByDesc('date')
-            ->limit(50)
-            ->get()
-            ->map(function ($item) {
-                $stockRecord = $item->item?->inventory()
-                    ->where('warehouse_id', $item->warehouse_id)
-                    ->first();
+            ->orderByDesc('date')->orderByDesc('id')->limit(50)->get();
+        if ($history->isEmpty()) {
+            return collect();
+        }
 
-                $sparklineData = ReagentConsumption::forLaboratory($this->laboratoryAccess->activeLabId())->unreversed()
-                    ->where('reagent_id', $item->reagent_id)
-                    ->whereBetween('date', [now()->subDays(7), now()])
-                    ->orderBy('date')
-                    ->get()
-                    ->groupBy(fn ($c) => $c->date->format('Y-m-d'))
-                    ->map(fn ($group) => $group->sum('quantity_used'))
-                    ->values()
-                    ->toArray();
+        $ids = $history->pluck('reagent_id')->unique();
+        $positions = $this->positions($categoryId, $warehouseId)->whereIn('inventory.item_id', $ids)
+            ->select('inventory.item_id', 'inventory.warehouse_id', 'inventory.min_stock_level', 'inventory.qty_available')
+            ->selectRaw(InventoryAvailability::usableSql().' AS usable_quantity')
+            ->get()->keyBy(fn (Inventory $stock): string => $stock->item_id.'_'.$stock->warehouse_id);
+        $days = collect(range(6, 0))->map(fn (int $offset): string => today()->subDays($offset)->toDateString());
+        $recent = $base->whereIn('reagent_id', $ids)->whereBetween('date', [$days->first(), $days->last()])
+            ->select('reagent_id', 'warehouse_id', 'date')->selectRaw('SUM(quantity_used) AS total')
+            ->groupBy('reagent_id', 'warehouse_id', 'date')->get()
+            ->groupBy(fn (ReagentConsumption $usage): string => $usage->reagent_id.'_'.$usage->warehouse_id);
 
-                $sevenDayTotal = ReagentConsumption::forLaboratory($this->laboratoryAccess->activeLabId())->unreversed()
-                    ->where('reagent_id', $item->reagent_id)
-                    ->whereBetween('date', [now()->subDays(7), now()])
-                    ->sum('quantity_used');
+        return $history->map(function (ReagentConsumption $usage) use ($positions, $days, $recent): array {
+            $key = $usage->reagent_id.'_'.$usage->warehouse_id;
+            $position = $positions->get($key);
+            $byDay = $recent->get($key, collect())->keyBy(fn (ReagentConsumption $event): string => $event->date->toDateString());
+            $sparkline = $days->map(fn (string $date): float => (float) ($byDay->get($date)?->total ?? 0));
+            $daily = $sparkline->sum() / 7;
+            $remaining = $daily > 0 && $position ? (int) floor($position->usable_quantity / $daily) : null;
 
-                $dailyAvg = $sevenDayTotal / 7;
-
-                // Avoid division by zero
-                $daysRemaining = $dailyAvg > 0 && $stockRecord
-                    ? floor($stockRecord->qty_available / $dailyAvg)
-                    : null;
-
-                return [
-                    'id' => $item->id,
-                    'date' => $item->date,
-                    'reagent_name' => $item->reagent_name,
-                    'quantity_used' => (float) $item->quantity_used,
-                    'used_by' => $item->used_by,
-                    'remarks' => $item->remarks,
-                    'item' => $item->item,
-                    'warehouse' => $item->warehouse,
-                    'current_stock' => $stockRecord?->qty_available ?? 0,
-                    'min_level' => $stockRecord?->min_stock_level ?? 1,
-                    'sparkline' => $sparklineData ?: [0, 0, 0, 0, 0, 0, 0],
-                    'daily_avg' => $dailyAvg,
-                    'days_remaining' => $daysRemaining,
-                    'predicted_out_date' => $daysRemaining !== null ? now()->addDays($daysRemaining)->format('Y-m-d') : null,
-                ];
-            });
+            return [
+                ...$usage->only('id', 'date', 'reagent_name', 'used_by', 'remarks', 'item', 'warehouse', 'batch'),
+                'quantity_used' => (float) $usage->quantity_used, 'current_stock' => $position?->usable_quantity ?? 0,
+                'physical_stock' => $position?->qty_available ?? 0, 'min_level' => $position?->min_stock_level ?? 0,
+                'sparkline' => $sparkline->all(), 'daily_avg' => $daily, 'days_remaining' => $remaining,
+                'predicted_out_date' => $remaining !== null && $remaining <= 36500 ? today()->addDays($remaining)->toDateString() : null,
+            ];
+        });
     }
 
-    private function getMetrics($dateRange, $categoryId = null, $warehouseId = null)
+    /** @return Builder<Inventory> */
+    private function positions(?int $categoryId, ?int $warehouseId): Builder
     {
-        // 1. BASE QUERY
-        $inventoryBase = Inventory::query()
-            ->where('inventory.lab_id', $this->laboratoryAccess->activeLabId())
-            ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
-            ->when($categoryId, fn ($q) => $q->whereHas('item', fn ($item) => $item->where('category_id', $categoryId)));
+        return $this->catalogue->stock($this->laboratoryAccess->activeLabId(), request()->user())
+            ->whereHas('item')->whereHas('warehouse')
+            ->when($warehouseId, fn (Builder $q) => $q->where('inventory.warehouse_id', $warehouseId))
+            ->when($categoryId, fn (Builder $q) => $q->whereHas('item', fn (Builder $item) => $item->where('category_id', $categoryId)));
+    }
 
-        // 2. REORDER ALERTS (Low Stock)
-        $reorderItems = (clone $inventoryBase)
-            ->whereRaw('qty_available <= reorder_point')
-            ->where('qty_available', '>', 0)
-            ->with('item')
-            ->get();
+    /** @return Builder<ReagentConsumption> */
+    private function consumption(?int $categoryId, ?int $warehouseId): Builder
+    {
+        return $this->catalogue->consumptions($this->laboratoryAccess->activeLabId(), request()->user())->unreversed()
+            ->when($warehouseId, fn (Builder $q) => $q->where('warehouse_id', $warehouseId))
+            ->when($categoryId, fn (Builder $q) => $q->whereHas('item', fn (Builder $item) => $item->withTrashed()->where('category_id', $categoryId)));
+    }
 
-        // 3. EXPIRING ALERTS (Items where reagent_expiry_date is within 30 days)
-        $expiringItems = (clone $inventoryBase)
-            ->whereHas('item', function ($query) {
-                $query->whereNotNull('reagent_expiry_date')
-                    ->where('reagent_expiry_date', '>', now())
-                    ->where('reagent_expiry_date', '<=', now()->addDays(30));
-            })
-            ->with('item')
-            ->get();
-
-        // 4. CRITICAL ALERTS (Empty stock OR already expired)
-        $criticalItems = (clone $inventoryBase)
-            ->where(function ($q) {
-                $q->where('qty_available', 0)
-                    ->orWhereHas('item', function ($query) {
-                        $query->whereNotNull('reagent_expiry_date')
-                            ->where('reagent_expiry_date', '<=', now());
-                    });
-            })
-            ->with('item')
-            ->get();
-
-        // 5. CONSUMPTION TRENDS
-        $currentConsumption = ReagentConsumption::forLaboratory($this->laboratoryAccess->activeLabId())->unreversed()
-            ->whereBetween('date', [$dateRange['start'], $dateRange['end']])
-            ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
-            ->sum('quantity_used');
-
-        $daysDiff = $dateRange['start']->diffInDays($dateRange['end']);
-        $prevStart = (clone $dateRange['start'])->subDays($daysDiff);
-        $prevEnd = (clone $dateRange['start'])->subDay();
-
-        $previousConsumption = ReagentConsumption::forLaboratory($this->laboratoryAccess->activeLabId())->unreversed()
-            ->whereBetween('date', [$prevStart, $prevEnd])
-            ->sum('quantity_used');
-
-        $usageChange = $previousConsumption > 0
-            ? (($currentConsumption - $previousConsumption) / $previousConsumption) * 100
-            : 0;
-
-        // 6. FINANCIAL VALUE
-        $totalValue = (clone $inventoryBase)
+    /** @param array{start:Carbon,end:Carbon} $dateRange
+     * @return array<string,mixed> */
+    private function getMetrics(array $dateRange, ?int $categoryId = null, ?int $warehouseId = null): array
+    {
+        $lab = $this->laboratoryAccess->activeLabId();
+        $reader = request()->user();
+        $today = today()->toDateString();
+        $soon = today()->addDays(30)->toDateString();
+        $positions = $this->positions($categoryId, $warehouseId)
             ->join('i_items', 'inventory.item_id', '=', 'i_items.id')
-            ->sum(DB::raw('inventory.qty_available * COALESCE(i_items.standard_cost, i_items.last_purchase_price, 0)'));
+            ->join('i_warehouses', 'inventory.warehouse_id', '=', 'i_warehouses.id')
+            ->join('item_categories', 'i_items.category_id', '=', 'item_categories.id')
+            ->select('inventory.id', 'inventory.qty_available', 'inventory.reorder_point', 'inventory.min_stock_level',
+                'i_items.name', 'i_warehouses.name as warehouse_name', 'item_categories.inventory_type')
+            ->selectRaw('inventory.qty_available * COALESCE(i_items.standard_cost, i_items.last_purchase_price, 0) as value')
+            ->selectRaw(InventoryAvailability::usableSql().' AS usable_quantity')
+            ->selectRaw('LEAST(i_items.reagent_expiry_date, (SELECT MIN(lot.expiry_date) FROM i_inventory_batches lot
+                WHERE lot.inventory_id = inventory.id AND lot.qty_remaining > 0 AND lot.expiry_date >= ?)) AS next_expiry', [$today])
+            ->orderBy('i_items.name')->orderBy('inventory.id')->get();
+        $reorder = $positions->filter(fn (Inventory $stock): bool => $stock->usable_quantity > 0 && $stock->usable_quantity <= $stock->reorder_point);
+        $critical = $positions->filter(fn (Inventory $stock): bool => $stock->usable_quantity <= 0);
+        $expiring = $positions->filter(fn (Inventory $stock): bool => $stock->qty_available > 0 && $stock->next_expiry >= $today
+            && $stock->next_expiry <= $soon)->sortBy('next_expiry');
+        $usage = $this->consumption($categoryId, $warehouseId);
+        $days = (int) $dateRange['start']->diffInDays($dateRange['end']) + 1;
+        $totals = fn (Carbon $start, Carbon $end): ReagentConsumption => (clone $usage)
+            ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
+            ->selectRaw('COUNT(*) AS records, COALESCE(SUM(quantity_used), 0) AS quantity')->first();
+        $selected = $totals($dateRange['start'], $dateRange['end']);
+        $prior = $totals($dateRange['start']->copy()->subDays($days), $dateRange['start']->copy()->subDay());
+        $monthly = $totals(today()->startOfMonth(), today());
+        $current = (float) $selected->quantity;
+        $previous = (float) $prior->quantity;
+        $name = fn (Inventory $stock): string => $stock->name.' · '.$stock->warehouse_name;
+        $supplierPerformance = $reader->can('view_isuppliers') ? $this->getSupplierPerformanceData($categoryId, $warehouseId) : collect();
 
         return [
-            'totalConsumption' => (float) $currentConsumption,
-            'monthlyConsumption' => (float) ReagentConsumption::forLaboratory($this->laboratoryAccess->activeLabId())->unreversed()
-                ->whereMonth('date', now()->month)->sum('quantity_used'),
-            'dailyAverage' => $daysDiff > 0 ? round($currentConsumption / $daysDiff, 2) : $currentConsumption,
-            'usageChange' => round($usageChange, 1),
-
-            'reorderAlerts' => $reorderItems->count(),
-            'criticalAlerts' => $criticalItems->count(),
-            'expiringAlerts' => $expiringItems->count(),
-
-            'inventoryValue' => (float) $totalValue,
-
-            'reagentsValue' => (float) $totalValue,
-
-            'equipmentValue' => (float) $totalValue,
-            'itemsNeedingCalibration' => InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())
-                ->whereNotNull('next_calibration_date')
-                ->where('next_calibration_date', '<=', now())
-                ->count(),
-
+            'totalConsumption' => (float) $current,
+            'monthlyConsumption' => (float) $monthly->quantity,
+            'usageRecords' => (int) $selected->records, 'monthlyRecords' => (int) $monthly->records,
+            'recordsPerDay' => round($selected->records / max(1, $days), 2),
+            'recordsChange' => $prior->records > 0 ? round(($selected->records - $prior->records) / $prior->records * 100, 1) : null,
+            'reviewPositions' => $positions->filter(fn (Inventory $stock): bool => $stock->usable_quantity <= $stock->reorder_point
+                || $stock->usable_quantity <= $stock->min_stock_level || $stock->usable_quantity < $stock->qty_available
+                || ($stock->next_expiry && $stock->next_expiry <= $soon))->count(),
+            'dailyAverage' => round($current / max(1, $days), 4),
+            'usageChange' => $previous > 0 ? round(($current - $previous) / $previous * 100, 1) : 0,
+            'reorderAlerts' => $reorder->count(), 'criticalAlerts' => $critical->count(), 'expiringAlerts' => $expiring->count(),
+            'minimumAlerts' => $positions->filter(fn (Inventory $stock): bool => $stock->usable_quantity <= $stock->min_stock_level)->count(),
+            'lotSummary' => $this->lots->monitor($lab, $reader, ['category' => $categoryId, 'warehouse' => $warehouseId]),
+            'inventoryValue' => (float) $positions->sum('value'),
+            'reagentsValue' => (float) $positions->where('inventory_type', 'material')->sum('value'),
+            'equipmentValue' => (float) $positions->where('inventory_type', 'equipment')->sum('value'),
+            'itemsNeedingCalibration' => $this->catalogue->items($lab, $reader)->equipment()
+                ->when($categoryId, fn (Builder $q) => $q->where('category_id', $categoryId))
+                ->when($warehouseId, fn (Builder $q) => $q->whereHas('inventory', fn (Builder $p) => $p->where('warehouse_id', $warehouseId)))
+                ->whereDate('next_calibration_date', '<=', $today)->count(),
             'alertDetails' => [
-                'reorder' => $reorderItems->map(fn ($i) => $i->item->name)->take(5),
-                'expiring' => $expiringItems->map(fn ($i) => $i->item->name.' ('.$i->item->reagent_expiry_date->format('d M').')')->take(5),
-                'critical' => $criticalItems->map(fn ($i) => $i->item->name)->take(5),
+                'reorder' => $reorder->take(5)->map($name)->values(),
+                'expiring' => $expiring->take(5)->map(fn (Inventory $stock): string => $name($stock).' · '.Carbon::parse($stock->next_expiry)->format('d/m/Y'))->values(),
+                'critical' => $critical->take(5)->map($name)->values(),
             ],
-
-            'total_items' => Inventory::where('lab_id', $this->laboratoryAccess->activeLabId())->count(),
-
-            'supplierPerformance' => collect($this->getSupplierPerformanceData())->map(function ($item) {
-                return [
-                    'supplier' => $item->supplier,
-                    'on_time_rate' => (float) $item->on_time_rate,
-                    'avg_delay' => (float) $item->avg_delay,
-                ];
-            })->toArray(),
+            'total_items' => $positions->count(),
+            'supplierPerformance' => $supplierPerformance->map(fn ($item): array => [
+                'supplier' => $item->supplier, 'on_time_rate' => (float) $item->on_time_rate, 'avg_delay' => (float) $item->avg_delay,
+            ])->all(),
         ];
     }
 
@@ -510,281 +460,44 @@ class VAPInventoryAnalyticsController extends Controller
         return $csv;
     }
 
-    // public function generateReport(Request $request)
-    // {
-    //     $request->validate([
-    //         'reportType' => 'required|in:consumption,stock,expiry',
-    //         'format' => 'required|in:pdf,excel',
-    //     ]);
-
-    //     $dateRange = $this->getDateRange(
-    //         $request->dateRange,
-    //         $request->startDate,
-    //         $request->endDate
-    //     );
-
-    //     switch ($request->reportType) {
-    //         case 'consumption':
-    //             $data = $this->getConsumptionReportData($dateRange, $request->categoryId, $request->warehouseId);
-    //             $view = 'reports.consumption';
-    //             break;
-
-    //         case 'stock':
-    //             $data = $this->getStockReportData($request->categoryId, $request->warehouseId);
-    //             $view = 'reports.stock';
-    //             break;
-
-    //         case 'expiry':
-    //             $data = $this->getExpiryReportData();
-    //             $view = 'reports.expiry';
-    //             break;
-    //     }
-
-    //     if ($request->format === 'pdf') {
-    //         $pdf = PDF::loadView($view, [
-    //             'data' => $data,
-    //             'filters' => $request->all(),
-    //             'dateRange' => $dateRange,
-    //         ])->setPaper('a4', 'landscape');
-
-    //         return $pdf->download($request->reportType . '_report_' . date('Y-m-d') . '.pdf');
-    //     }
-
-    //     // For Excel, you would use Laravel Excel package
-    //     return response()->json(['message' => 'Excel export not implemented'], 501);
-    // }
-
-    public function generateReport(Request $request)
+    public function generateReport(Request $request, InventoryAnalyticsReport $report): SymfonyResponse
     {
-        $request->validate([
+        $input = $request->validate([
             'reportType' => 'required|in:consumption,stock,expiry,calibration,comprehensive',
+            'search' => ['nullable', 'string', 'max:100'],
             'format' => 'required|in:pdf,excel,csv',
+            'dateRange' => ['nullable', 'in:7d,30d,90d,1y,custom'],
+            'startDate' => ['nullable', 'date_format:Y-m-d'],
+            'endDate' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:startDate'],
+            'categoryId' => ['nullable', 'integer', 'min:1'],
+            'warehouseId' => ['nullable', 'integer', 'min:1'],
         ]);
+        $lab = $this->laboratoryAccess->activeLabId();
+        $period = $this->getDateRange($input['dateRange'] ?? '30d', $input['startDate'] ?? null, $input['endDate'] ?? null);
+        $table = $report->table($lab, $request->user(), $input, $period);
+        $filename = $input['reportType'].'_report_'.now()->format('Y-m-d');
+        $export = new InventoryReportExport($table['columns'], $table['rows']);
 
-        $dateRange = $this->getDateRange($request->dateRange, $request->startDate, $request->endDate);
-
-        // Get data based on type (using your existing methods)
-        $data = match ($request->reportType) {
-            'consumption' => $this->getConsumptionReportData($dateRange, $request->categoryId, $request->warehouseId),
-            'stock' => $this->getStockReportData($request->categoryId, $request->warehouseId),
-            'expiry' => $this->getExpiryReportData(),
-            'calibration' => $this->getCalibrationReportData(),
-            'comprehensive' => $this->getComprehensiveReportData($dateRange, $request->categoryId, $request->warehouseId),
+        return match ($input['format']) {
+            'excel' => Excel::download($export, $filename.'.xlsx'),
+            'csv' => response($export->csv())
+                ->header('Content-Type', 'text/csv')
+                ->header('Content-Disposition', 'attachment; filename="'.$filename.'.csv"'),
+            'pdf' => PdfResponse::download(PDF::loadView('reports.inventory-export', [
+                ...$table, 'search' => $input['search'] ?? null, 'generated_at' => now()->format('d/m/Y H:i'), 'generated_by' => $request->user()->name,
+                'lab_name' => VAPLab::whereKey($lab)->value('name'),
+            ], [], ['format' => 'A4', 'orientation' => 'L', 'setAutoTopMargin' => 'stretch', 'autoMarginPadding' => 4]), $filename.'.pdf'),
         };
-
-        $filename = $request->reportType.'_report_'.now()->format('Y-m-d');
-
-        if ($request->format === 'excel') {
-            return Excel::download(
-                new InventoryReportExport($data, $request->reportType),
-                $filename.'.xlsx'
-            );
-        }
-
-        if ($request->format === 'csv') {
-            return response(
-                $this->convertReportDataToCsv($data, $request->reportType)
-            )->header('Content-Type', 'text/csv')
-                ->header('Content-Disposition', 'attachment; filename="'.$filename.'.csv"');
-        }
-
-        if ($request->format === 'pdf') {
-            $view = View::exists('reports.'.$request->reportType)
-                ? 'reports.'.$request->reportType
-                : 'reports.inventory-generic';
-
-            $html = View::make($view, [
-                'data' => $data,
-                'filters' => $request->all(),
-                'dateRange' => $dateRange,
-                'reportType' => $request->reportType,
-            ])->render();
-
-            $pdf = new Mpdf([
-                'margin_left' => 15,
-                'margin_right' => 15,
-                'margin_top' => 45, // Enough room for the fixed header
-                'margin_bottom' => 20,
-                'format' => 'A4',
-            ]);
-
-            $pdf->SetTitle('VAP Inventory Report');
-            $pdf->WriteHTML($html);
-
-            return response()->streamDownload(function () use ($pdf) {
-                echo $pdf->Output('', 'S');
-            }, $request->reportType.'_report.pdf');
-        }
-    }
-
-    private function getCalibrationReportData(): array
-    {
-        return [
-            'due' => InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())->whereNotNull('next_calibration_date')
-                ->where('next_calibration_date', '<', now())
-                ->get(),
-            'dueSoon' => InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())->whereNotNull('next_calibration_date')
-                ->whereBetween('next_calibration_date', [now(), now()->addDays(30)])
-                ->get(),
-            'scheduled' => InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())->whereNotNull('next_calibration_date')
-                ->orderBy('next_calibration_date')
-                ->limit(100)
-                ->get(),
-        ];
-    }
-
-    private function getComprehensiveReportData(array $dateRange, $categoryId = null, $warehouseId = null): array
-    {
-        return [
-            'metrics' => $this->getMetrics($dateRange, $categoryId, $warehouseId),
-            'consumption' => $this->getConsumptionReportData($dateRange, $categoryId, $warehouseId),
-            'stock' => $this->getStockReportData($categoryId, $warehouseId),
-            'expiry' => $this->getExpiryReportData(),
-            'calibration' => $this->getCalibrationReportData(),
-        ];
-    }
-
-    private function convertReportDataToCsv(array $data, string $reportType): string
-    {
-        $output = fopen('php://temp', 'w+');
-
-        match ($reportType) {
-            'consumption' => $this->writeConsumptionCsv($output, $data),
-            'stock' => $this->writeStockCsv($output, $data),
-            'expiry' => $this->writeExpiryCsv($output, $data),
-            'calibration' => $this->writeCalibrationCsv($output, $data),
-            'comprehensive' => $this->writeComprehensiveCsv($output, $data),
-        };
-
-        rewind($output);
-        $csv = stream_get_contents($output);
-        fclose($output);
-
-        return $csv ?: '';
-    }
-
-    private function writeConsumptionCsv($output, array $data): void
-    {
-        fputcsv($output, ['Date', 'Quantity']);
-
-        foreach ($data['trend'] ?? [] as $item) {
-            fputcsv($output, [$item['date'] ?? '', $item['quantity'] ?? 0]);
-        }
-    }
-
-    private function writeStockCsv($output, array $data): void
-    {
-        fputcsv($output, ['Category', 'Quantity']);
-
-        foreach ($data['distribution'] ?? [] as $item) {
-            fputcsv($output, [$item['category'] ?? '', $item['quantity'] ?? 0]);
-        }
-    }
-
-    private function writeExpiryCsv($output, array $data): void
-    {
-        fputcsv($output, ['Section', 'Item', 'Expiry Date']);
-
-        foreach (['expired', 'expiringSoon', 'expiringNextMonth'] as $section) {
-            foreach ($data[$section] ?? [] as $item) {
-                fputcsv($output, [
-                    $section,
-                    $item->name ?? '',
-                    optional($item->reagent_expiry_date)->format('Y-m-d'),
-                ]);
-            }
-        }
-    }
-
-    private function writeCalibrationCsv($output, array $data): void
-    {
-        fputcsv($output, ['Section', 'Equipment', 'Next Calibration Date']);
-
-        foreach (['due', 'dueSoon', 'scheduled'] as $section) {
-            foreach ($data[$section] ?? [] as $item) {
-                fputcsv($output, [
-                    $section,
-                    $item->name ?? '',
-                    optional($item->next_calibration_date)->format('Y-m-d'),
-                ]);
-            }
-        }
-    }
-
-    private function writeComprehensiveCsv($output, array $data): void
-    {
-        fputcsv($output, ['Metric', 'Value']);
-
-        foreach ($data['metrics'] ?? [] as $key => $value) {
-            if (is_array($value)) {
-                continue;
-            }
-
-            fputcsv($output, [$key, $value]);
-        }
-    }
-
-    private function getConsumptionReportData($dateRange, $categoryId = null, $warehouseId = null)
-    {
-        return [
-            'trend' => $this->getConsumptionTrendData($dateRange, $categoryId, $warehouseId),
-            'topItems' => $this->getTopReagentsData($dateRange, $warehouseId),
-            'monthlyComparison' => $this->getMonthlyComparisonData($dateRange, $categoryId),
-            'metrics' => $this->getMetrics($dateRange, $categoryId, $warehouseId),
-        ];
-    }
-
-    private function getStockReportData($categoryId = null, $warehouseId = null)
-    {
-        return [
-            'distribution' => $this->getStockDistributionData($categoryId, $warehouseId),
-            'lowStock' => Inventory::with(['item', 'warehouse'])
-                ->where('lab_id', $this->laboratoryAccess->activeLabId())
-                ->lowStock()
-                ->when($categoryId, function ($query) use ($categoryId) {
-                    $query->whereHas('item', fn ($item) => $item->where('category_id', $categoryId));
-                })
-                ->when($warehouseId, function ($query) use ($warehouseId) {
-                    $query->where('warehouse_id', $warehouseId);
-                })
-                ->get(),
-            'outOfStock' => Inventory::with(['item', 'warehouse'])
-                ->where('lab_id', $this->laboratoryAccess->activeLabId())
-                ->outOfStock()
-                ->when($categoryId, function ($query) use ($categoryId) {
-                    $query->whereHas('item', fn ($item) => $item->where('category_id', $categoryId));
-                })
-                ->when($warehouseId, function ($query) use ($warehouseId) {
-                    $query->where('warehouse_id', $warehouseId);
-                })
-                ->get(),
-        ];
-    }
-
-    private function getExpiryReportData()
-    {
-        return [
-            'expired' => InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())->reagents()
-                ->whereNotNull('reagent_expiry_date')
-                ->where('reagent_expiry_date', '<', Carbon::now())
-                ->with(['category', 'inventory.warehouse'])
-                ->get(),
-            'expiringSoon' => InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())->reagents()
-                ->whereNotNull('reagent_expiry_date')
-                ->whereBetween('reagent_expiry_date', [Carbon::now(), Carbon::now()->addDays(60)])
-                ->with(['category', 'inventory.warehouse'])
-                ->get(),
-            'expiringNextMonth' => InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())->reagents()
-                ->whereNotNull('reagent_expiry_date')
-                ->whereBetween('reagent_expiry_date', [Carbon::now()->addDays(61), Carbon::now()->addDays(90)])
-                ->with(['category', 'inventory.warehouse'])
-                ->get(),
-        ];
     }
 
     public function createProcurementDraft(Request $request, CreateRestockOrders $restock): RedirectResponse
     {
-        ['orders' => $orders, 'incomplete' => $incomplete, 'blocked' => $blocked] = $restock->execute($request->user()->id, $this->laboratoryAccess->activeLabId());
+        $scope = $request->validate([
+            'categoryId' => ['nullable', 'integer', 'min:1'], 'warehouseId' => ['nullable', 'integer', 'min:1'],
+        ]);
+        ['orders' => $orders, 'incomplete' => $incomplete, 'blocked' => $blocked] = $restock->execute(
+            $request->user()->id, $this->laboratoryAccess->activeLabId(), $scope['categoryId'] ?? null, $scope['warehouseId'] ?? null
+        );
 
         $message = match (true) {
             $orders === 1 => 'Foi criado 1 pedido pendente. Reveja-o nos pedidos de compra.',
@@ -818,12 +531,15 @@ class VAPInventoryAnalyticsController extends Controller
         return implode(', ', array_slice($names, 0, 5)).($more > 0 ? " e mais {$more}" : '');
     }
 
-    private function getSupplierPerformanceData()
+    private function getSupplierPerformanceData(?int $categoryId, ?int $warehouseId): Collection
     {
         return DB::table('i_order_details as od')
             ->join('i_orders as o', 'od.order_id', '=', 'o.id')
             ->join('i_suppliers as s', 'o.supplier_id', '=', 's.id')
             ->where('o.lab_id', $this->laboratoryAccess->activeLabId())
+            ->whereIn('od.item_id', $this->catalogue->items($this->laboratoryAccess->activeLabId(), request()->user())
+                ->when($categoryId, fn (Builder $q) => $q->where('category_id', $categoryId))->select('id'))
+            ->when($warehouseId, fn ($q) => $q->where('od.warehouse_id', $warehouseId))
             ->whereNull('o.deleted_at')->whereNull('od.deleted_at')
             ->whereNotNull('od.actual_date')
             ->whereNotNull('od.expected_date')
@@ -842,17 +558,10 @@ class VAPInventoryAnalyticsController extends Controller
 
     public function getDashboardSummary()
     {
-        // Items physically out of stock or expired
-        $critical = Inventory::where('lab_id', $this->laboratoryAccess->activeLabId())
-            ->where(fn ($query) => $query->where('qty_available', 0)
-                ->orWhereHas('item', fn ($item) => $item->where('reagent_expiry_date', '<=', now())))
-            ->count();
-
-        // Items below reorder point
-        $toOrder = Inventory::where('lab_id', $this->laboratoryAccess->activeLabId())
-            ->whereRaw('qty_available <= reorder_point')
-            ->where('qty_available', '>', 0)
-            ->count();
+        $stock = Inventory::query()->fromSub($this->positions(null, null)
+            ->select('inventory.*')->selectRaw(InventoryAvailability::usableSql().' as usable_quantity'), 'inventory');
+        $critical = (clone $stock)->where('usable_quantity', '<=', 0)->count();
+        $toOrder = $stock->where('usable_quantity', '>', 0)->whereColumn('usable_quantity', '<=', 'reorder_point')->count();
 
         // Active orders that are past their expected_date
         $delayedOrders = InventoryOrderDetail::where('lab_id', $this->laboratoryAccess->activeLabId())

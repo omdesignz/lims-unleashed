@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Inventory;
+use App\Models\InventoryBatch;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemSupplier;
 use App\Models\InventoryItemWarehouse;
@@ -38,6 +39,9 @@ class InventoryReceivingConcurrencyTest extends IsolatedPostgresTestCase
         $this->assertSame($quantity, $fixture['line']->fresh()->received_qty);
         $this->assertSame($quantity, Inventory::query()->sole()->qty_available);
         $this->assertSame(1, InventoryTransaction::query()->count());
+        $lot = InventoryBatch::query()->sole();
+        $this->assertSame(Inventory::query()->sole()->qty_available, $lot->qty_remaining);
+        $this->assertSame($lot->id, InventoryTransaction::query()->sole()->batch_id);
         $this->assertCount(1, $fixture['order']->fresh()->receipt_history);
         $this->assertSame($payload['request_id'], $fixture['order']->fresh()->receipt_history[0]['request_id']);
     }
@@ -55,6 +59,9 @@ class InventoryReceivingConcurrencyTest extends IsolatedPostgresTestCase
         $this->assertSame('0.7500', $fixture['line']->fresh()->received_qty);
         $this->assertSame('0.7500', Inventory::query()->sole()->qty_available);
         $this->assertSame(1, InventoryTransaction::query()->count());
+        $lot = InventoryBatch::query()->sole();
+        $this->assertSame(Inventory::query()->sole()->qty_available, $lot->qty_remaining);
+        $this->assertSame($lot->id, InventoryTransaction::query()->sole()->batch_id);
         $this->assertCount(1, $fixture['order']->fresh()->receipt_history);
     }
 

@@ -100,7 +100,7 @@ class LaboratoryQualityGuardsTest extends TestCase
 
         $gate = app(EquipmentMetrologyGate::class);
         $evidence = $gate->evidence($ready->id, $lab->id);
-        $this->assertSame(['equipment_id', 'name', 'code', 'metrology_status', 'next_calibration_date', 'recorded_at'], array_keys($evidence));
+        $this->assertSame(['equipment_id', 'name', 'code', 'metrology_status', 'calibrated_on', 'next_calibration_date', 'recorded_at'], array_keys($evidence));
         $this->assertSame('not_required', $evidence['metrology_status']);
         $this->assertSame($evidence, $gate->evidence($ready->id, $lab->id, $evidence), 'Later stages keep the first record.');
         $this->assertSame(['equipment_id' => null], $gate->evidence(null, $lab->id));

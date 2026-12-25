@@ -18,16 +18,17 @@ class InventoryItemSupplierResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'address' => $this->address,
+            'qualification' => $this->qualification,
             'deleted' => $this->deleted_at ? true : false,
             'links' => [
                 'edit_path' => route('isuppliers.edit', $this->id),
                 'delete_path' => route('isuppliers.destroy', [
-                    'recordIds' => [$this->id]
+                    'recordIds' => [$this->id],
                 ]),
                 'restore_path' => route('isuppliers.restore', [
-                    'recordIds' => [$this->id]
+                    'recordIds' => [$this->id],
                 ]),
-            ]
+            ],
         ];
     }
 }

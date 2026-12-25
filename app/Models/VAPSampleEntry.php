@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use LogicException;
 
@@ -20,6 +21,8 @@ class VAPSampleEntry extends Model
     use SoftDeletes;
 
     protected $table = 'sample_entries';
+
+    protected $hidden = ['qc_recheck_required_at'];
 
     protected $fillable = [
         'name',
@@ -53,6 +56,7 @@ class VAPSampleEntry extends Model
     ];
 
     protected $casts = [
+        'qc_recheck_required_at' => 'datetime',
         'seq' => 'integer',
         'collected_by_lab' => 'boolean',
         'received_at' => 'datetime',
@@ -91,7 +95,35 @@ class VAPSampleEntry extends Model
             if ($sample->getOriginal('collection_product_id') !== null) {
                 $sample->ensureIssuedIdentityIsUnchanged();
             }
+
+            if ($sample->isDirty(['name', 'received_at', 'status', 'retention_status', 'client_submitted_info'])) {
+                $sample->flagChangedQualityControlEvidence();
+            }
         });
+    }
+
+    public function qualityControlDecision(bool $evidenceChanged = false): ?string
+    {
+        $decision = data_get($this->client_submitted_info, 'qc_release.decision');
+
+        return ($decision === 'released' && ($this->qc_recheck_required_at || $evidenceChanged))
+            || ($decision === 'trend_recorded' && $this->qc_recheck_required_at) ? 'review_due' : $decision;
+    }
+
+    private function flagChangedQualityControlEvidence(): void
+    {
+        $original = $this->getOriginal('client_submitted_info') ?? [];
+        $current = $this->client_submitted_info ?? [];
+        if (data_get($original, 'qc_release.decision') !== 'released' || data_get($current, 'qc_release.decision') !== 'released'
+            || $this->qc_recheck_required_at || data_get($current, 'request_origin') !== 'internal') {
+            return;
+        }
+
+        $actions = ['qc_release', 'qc_release_history'];
+        if ($this->isDirty(['name', 'received_at', 'status', 'retention_status'])
+            || Arr::except($original, $actions) !== Arr::except($current, $actions)) {
+            $this->qc_recheck_required_at = now();
+        }
     }
 
     private function ensureIssuedIdentityIsUnchanged(): void
@@ -251,6 +283,30 @@ class VAPSampleEntry extends Model
     }
 
     // Scopes
+    /**
+     * @param  Builder<VAPSampleEntry>  $query
+     * @return Builder<VAPSampleEntry>
+     */
+    public function scopeForCustomerRequest(Builder $query, CustomerRequest $ticket): Builder
+    {
+        return $query->customerOrigin()->where('customer_request_id', $ticket->id)->where('lab_id', $ticket->lab_id)
+            ->where('customer_id', $ticket->customer_id)->where('warehouse_id', $ticket->warehouse_id);
+    }
+
+    /**
+     * A site can be the source of an internal lot without commissioning the work.
+     * Older customer entries predate the request origin field.
+     *
+     * @param  Builder<VAPSampleEntry>  $query
+     * @return Builder<VAPSampleEntry>
+     */
+    public function scopeCustomerOrigin(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $origin) => $origin
+            ->whereNull('client_submitted_info->request_origin')
+            ->orWhere('client_submitted_info->request_origin', 'client'));
+    }
+
     public function scopePending($query)
     {
         return $query->where('status', 'POR_INICIAR');

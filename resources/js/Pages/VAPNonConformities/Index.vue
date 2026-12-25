@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
-import { Archive, Columns3, Download, FileSpreadsheet, Plus, Rows3, Search, SquarePen, Trash2, TrendingUp, UserPlus, X } from '@lucide/vue'
+import { Archive, SlidersHorizontal, ChevronDown, ListChecks, ArrowUpRight, Columns3, Download, FileSpreadsheet, Plus, Rows3, Search, SquarePen, Trash2, TrendingUp, UserPlus, X } from '@lucide/vue'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
@@ -21,6 +21,7 @@ import { counted, formatDate, formatQuantity, timeFromNow } from '@/Utils/presen
 const props = defineProps({
   can: { type: Object, default: () => ({}) },
   nonConformities: { type: Object, required: true },
+  actionQueue: { type: Object, required: true },
   board: { type: Object, default: () => ({}) },
   closureSteps: { type: Number, default: 3 },
   filters: { type: Object, default: () => ({}) },
@@ -37,11 +38,31 @@ const filterError = ref('')
 // --- Views -------------------------------------------------------------------
 const workspaceViews = [
   { value: 'board', label: 'Quadro', icon: Columns3 },
+  { value: 'tasks', label: 'Acções correctivas', icon: ListChecks },
   { value: 'register', label: 'Registo', icon: Rows3 },
   { value: 'analytics', label: 'Tendências', icon: TrendingUp },
 ]
 // The archive has no stages left to move through: it opens as a register.
 const workspaceView = ref(props.filters.archived ? 'register' : 'board')
+if (!props.filters.archived && props.filters.tasks) workspaceView.value = 'tasks'
+const taskFilter = ref(props.filters.tasks || 'all')
+const taskOptions = { all: 'Pendentes', mine: 'A meu cargo', overdue: 'Em atraso', review: 'A verificar', rework: 'Ineficazes' }
+const taskStages = {
+  draft: { label: 'Completar plano', tone: 'wait' },
+  implement: { label: 'Executar', tone: 'run' },
+  resolve: { label: 'Aguarda resolução', tone: 'neutral' },
+  review: { label: 'Verificar eficácia', tone: 'run' },
+  rework: { label: 'Rever acção', tone: 'bad' },
+}
+function selectView(value) {
+  const update = value === 'tasks' || workspaceView.value === 'tasks'
+  workspaceView.value = value
+  if (update) applyFilters()
+}
+function selectTasks(value) {
+  taskFilter.value = value
+  applyFilters()
+}
 
 const rows = computed(() => props.nonConformities.data ?? [])
 const lanes = computed(() => Object.entries(stages)
@@ -63,20 +84,28 @@ const severityFilter = ref(props.filters.severity || '')
 const categoryFilter = ref(props.filters.category || '')
 const startDate = ref(props.filters.start_date || '')
 const endDate = ref(props.filters.end_date || '')
-const hasFilters = computed(() => Boolean(search.value || scope.value || statusFilter.value || severityFilter.value || categoryFilter.value || startDate.value || endDate.value))
+const filtersExpanded = ref(false)
+const dossierFilters = [search, scope, statusFilter, severityFilter, categoryFilter, startDate, endDate]
+const filterCount = computed(() => dossierFilters.filter(filter => filter.value).length)
+const hasFilters = computed(() => filterCount.value > 0)
 
 const scopeCells = computed(() => [
   { key: '', label: 'Todas', value: props.stats.total },
   { key: 'mine', label: 'Minhas', value: props.stats.mine },
   { key: 'unassigned', label: 'Sem responsável', value: props.stats.unassigned },
   { key: 'overdue', label: 'Vencidas', value: props.stats.overdue, tone: props.stats.overdue ? 'bad' : undefined },
+  { key: 'qc', label: 'CQ interno', value: props.stats.qc },
+  { key: 'audit', label: 'Auditorias', value: props.stats.audit },
   { key: 'awaiting', label: 'A verificar ou encerrar', value: props.stats.awaiting },
 ])
 
 const lede = computed(() => {
   if (props.filters.archived) return 'Registos arquivados, com histórico e anexos preservados.'
-  if (!props.stats?.attention) return props.stats.total ? 'Nenhuma não conformidade exige atenção.' : 'Registe aqui os desvios e acompanhe-os até à verificação da eficácia.'
-  const parts = [`${counted(props.stats.attention, 'registo exige', 'registos exigem')} atenção`]
+  const open = props.stats.open ?? props.stats?.attention
+  if (!open && !props.stats.awaiting) return props.stats.total ? 'Todos os dossiers desta selecção estão encerrados.' : 'Registe aqui os desvios e acompanhe-os até à verificação da eficácia.'
+  const parts = []
+  if (open) parts.push(counted(open, 'dossier em aberto', 'dossiers em aberto'))
+  if (props.stats.awaiting) parts.push(counted(props.stats.awaiting, 'a verificar ou encerrar', 'a verificar ou encerrar'))
   if (props.stats.overdue) parts.push(`${counted(props.stats.overdue, 'passou', 'passaram')} do prazo`)
   if (props.stats.mean_days != null) parts.push(`o encerramento demora em média ${counted(props.stats.mean_days, 'dia')}`)
   return `${parts.join(', ')}.`
@@ -85,6 +114,7 @@ const lede = computed(() => {
 function currentFilters() {
   return {
     archived: props.filters.archived || undefined,
+    tasks: workspaceView.value === 'tasks' ? taskFilter.value : undefined,
     search: search.value || undefined,
     scope: scope.value || undefined,
     status: statusFilter.value || undefined,
@@ -111,11 +141,17 @@ function applyFilters() {
 }
 
 function clearFilters() {
-  for (const filter of [search, scope, statusFilter, severityFilter, categoryFilter, startDate, endDate]) filter.value = ''
+  for (const filter of dossierFilters) filter.value = ''
+}
+
+function showAllTasks() {
+  taskFilter.value = 'all'
+  if (hasFilters.value) clearFilters()
+  else applyFilters()
 }
 
 let filterTimeout
-watch([search, scope, statusFilter, severityFilter, categoryFilter, startDate, endDate], () => {
+watch(dossierFilters, () => {
   window.clearTimeout(filterTimeout)
   filterTimeout = window.setTimeout(applyFilters, 300)
 })
@@ -165,8 +201,8 @@ function exportReport(type) {
       <template #badges><StatusChip v-if="filters.archived">Arquivo</StatusChip></template>
       <template #actions>
         <Link :href="route('vap_non_conformities.index', { archived: filters.archived ? undefined : 1 })" class="ds-button ds-button-ghost"><Archive aria-hidden="true" /> {{ filters.archived ? 'Voltar aos activos' : 'Arquivo' }}</Link>
-        <button type="button" class="ds-button ds-button-secondary" :disabled="downloads.processing.value || filtering" @click="exportReport('pdf')"><Download aria-hidden="true" /> PDF</button>
-        <button type="button" class="ds-button ds-button-secondary" :disabled="downloads.processing.value || filtering" @click="exportReport('excel')"><FileSpreadsheet aria-hidden="true" /> Excel</button>
+        <button v-if="workspaceView !== 'tasks'" type="button" class="ds-button ds-button-secondary" :disabled="downloads.processing.value || filtering" @click="exportReport('pdf')"><Download aria-hidden="true" /> PDF</button>
+        <button v-if="workspaceView !== 'tasks'" type="button" class="ds-button ds-button-secondary" :disabled="downloads.processing.value || filtering" @click="exportReport('excel')"><FileSpreadsheet aria-hidden="true" /> Excel</button>
         <Link v-if="can.create && !filters.archived" :href="route('vap_non_conformities.create')" class="ds-button ds-button-primary"><Plus aria-hidden="true" /> Registar não conformidade</Link>
       </template>
     </PageHeader>
@@ -175,11 +211,16 @@ function exportReport(type) {
     <p v-if="downloads.processing.value" role="status">A preparar exportação…</p>
     <p v-if="archive.failed.value && !ncToDelete" role="alert" class="ds-alert ds-alert-danger">{{ archive.message.value }}</p>
 
-    <div>
+    <button type="button" class="ds-button ds-button-secondary w-full md:hidden!" aria-controls="nc-filters" :aria-expanded="filtersExpanded" @click="filtersExpanded = !filtersExpanded">
+      <SlidersHorizontal aria-hidden="true" /> Filtrar dossiers<span v-if="filterCount">({{ filterCount }})</span>
+      <span v-if="scope" class="min-w-0 truncate">{{ scopeCells.find(item => item.key === scope)?.label }}</span>
+      <ChevronDown class="ml-auto" :class="{ 'rotate-180': filtersExpanded }" aria-hidden="true" />
+    </button>
+    <div id="nc-filters" :class="{ 'max-md:hidden': !filtersExpanded }">
       <StateCells v-if="!filters.archived" v-model="scope" :items="scopeCells" label="Filtrar por atenção" class="border-b-0" />
       <form class="pl-filter" role="search" @submit.prevent="applyFilters">
         <label for="nc-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar não conformidades</span></label>
-        <BaseInput id="nc-search" v-model="search" type="search" data-bare class="pl-filter-input" maxlength="200" placeholder="número, título, equipamento, lote, área ou responsável" />
+        <BaseInput id="nc-search" v-model="search" type="search" data-bare class="pl-filter-input" maxlength="200" placeholder="número, auditoria, título, equipamento, lote, área ou responsável" />
         <BaseSelect v-model="severityFilter" class="w-40" aria-label="Severidade">
           <option value="">Severidade</option>
           <option v-for="(item, key) in severities" :key="key" :value="key">{{ item.label }}</option>
@@ -188,7 +229,7 @@ function exportReport(type) {
           <option value="">Categoria</option>
           <option v-for="(label, key) in categories" :key="key" :value="key">{{ label }}</option>
         </BaseSelect>
-        <fieldset class="pl-filter-dates">
+        <fieldset class="pl-filter-dates max-sm:grid! max-sm:grid-cols-[auto_minmax(0,1fr)] max-sm:[&>*:not(label,legend)]:w-full!">
           <legend class="sr-only">Data do relato</legend>
           <label for="nc-from">De</label><BaseInput id="nc-from" v-model="startDate" type="date" class="ds-field" aria-label="Desde" :max="endDate || undefined" />
           <label for="nc-to">a</label><BaseInput id="nc-to" v-model="endDate" type="date" class="ds-field" aria-label="Até" :min="startDate || undefined" />
@@ -198,12 +239,12 @@ function exportReport(type) {
     </div>
 
     <div v-if="!filters.archived" class="flex flex-wrap items-center justify-between gap-3">
-      <div class="pl-tabs" role="group" aria-label="Vista">
-        <button v-for="view in workspaceViews" :key="view.value" type="button" class="pl-tab" :aria-pressed="workspaceView === view.value" @click="workspaceView = view.value">
-          <component :is="view.icon" class="h-4 w-4" aria-hidden="true" /> {{ view.label }}
+      <div class="pl-tabs flex-wrap" role="group" aria-label="Vista">
+        <button v-for="view in workspaceViews" :key="view.value" type="button" class="pl-tab" :aria-pressed="workspaceView === view.value" @click="selectView(view.value)">
+          <component :is="view.icon" class="h-4 w-4" aria-hidden="true" /> {{ view.label }}<span v-if="view.value === 'tasks' && actionQueue.counts.total" class="pl-num" :class="{ 'text-[var(--pl-bad)]': actionQueue.counts.overdue }">{{ actionQueue.counts.total }}</span>
         </button>
       </div>
-      <label v-if="workspaceView === 'register'" class="flex items-center gap-2 text-sm text-[var(--pl-muted)]">
+      <label v-if="workspaceView === 'register' || statusFilter" class="flex items-center gap-2 text-sm text-[var(--pl-muted)]">
         Estado
         <BaseSelect v-model="statusFilter" class="w-40" aria-label="Estado">
           <option value="">Todos</option>
@@ -217,6 +258,8 @@ function exportReport(type) {
         <RecordTicket :href="route('vap_non_conformities.show', record.id)" :reference="record.nc_number" :title="record.title" :tone="record.is_overdue ? 'bad' : undefined">
           <template #badge><StatusChip :tone="severities[record.severity]?.tone">{{ severities[record.severity]?.label }}</StatusChip></template>
           <template #meta>
+            <StatusChip v-if="record.linked_to_qc" tone="run">CQ</StatusChip>
+            <StatusChip v-if="record.linked_to_audit" tone="run">Auditoria</StatusChip>
             <button v-if="can.edit && isOpen(record)" type="button" class="ds-link inline-flex min-h-8 items-center gap-1.5 text-left" :aria-label="`Atribuir ${record.nc_number}`" @click="triaging = record">
               <UserPlus v-if="!record.owner" class="h-3.5 w-3.5" aria-hidden="true" />{{ record.owner || 'Atribuir' }}
             </button>
@@ -226,6 +269,43 @@ function exportReport(type) {
         </RecordTicket>
       </template>
     </LaneBoard>
+
+    <section v-else-if="workspaceView === 'tasks'" class="pl-panel" aria-label="Acções correctivas pendentes" :aria-busy="filtering">
+      <div class="space-y-3 border-b border-[var(--pl-line)] p-4">
+        <p class="text-sm text-[var(--pl-muted)]">Após a execução, o prazo apresentado é o da verificação de eficácia.</p>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Filtrar acções">
+          <button v-for="(label, key) in taskOptions" :key="key" type="button" class="ds-button" :class="taskFilter === key ? 'ds-button-primary' : 'ds-button-secondary'" :aria-pressed="taskFilter === key" @click="selectTasks(key)">
+            {{ label }} <span class="pl-num">{{ actionQueue.counts[key === 'all' ? 'total' : key] }}</span>
+          </button>
+        </div>
+      </div>
+      <p v-if="filtering || !actionQueue.items" class="p-5 text-sm" role="status">{{ filterError || 'A carregar acções…' }}</p>
+      <template v-else-if="actionQueue.items.data.length">
+        <ul class="divide-y divide-[var(--pl-line)]">
+          <li v-for="task in actionQueue.items.data" :key="task.id">
+            <Link :href="route('vap_non_conformities.show', { nonConformity: task.nc_id, action: task.id })" class="grid min-w-0 items-center gap-3 p-4 text-sm hover:bg-[var(--pl-layer)] md:grid-cols-[minmax(0,1fr)_12rem_11rem_auto]">
+              <div class="min-w-0 space-y-1">
+                <p class="text-xs text-[var(--pl-muted)]"><span class="pl-num">{{ task.nc_number }}</span>{{ task.linked_to_qc ? ' · CQ interno' : '' }}{{ task.linked_to_audit ? ' · Auditoria' : '' }} · {{ task.title }}</p>
+                <p class="font-semibold wrap-anywhere">{{ task.action || 'Definir acção correctiva' }}</p>
+              </div>
+              <div class="space-y-1">
+                <StatusChip :tone="taskStages[task.task]?.tone">{{ taskStages[task.task]?.label }}</StatusChip>
+                <p class="wrap-anywhere">{{ task.owner || 'Por atribuir' }}</p>
+              </div>
+              <span :class="task.overdue ? 'font-medium text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">
+                {{ task.overdue ? 'Em atraso · ' : '' }}{{ task.deadline ? formatDate(task.deadline, ['implement','draft'].includes(task.task)) : 'Sem prazo' }}
+              </span>
+              <ArrowUpRight class="hidden size-4 md:block" aria-hidden="true" />
+            </Link>
+          </li>
+        </ul>
+        <Pagination :current_page="actionQueue.items.current_page" :last_page="actionQueue.items.last_page" :from="actionQueue.items.from" :to="actionQueue.items.to" :total="actionQueue.items.total" preserve-state />
+      </template>
+      <div v-else class="space-y-3 p-5 text-sm">
+        <p>Nenhuma acção pendente nesta selecção.</p>
+        <button v-if="hasFilters || taskFilter !== 'all'" type="button" class="ds-link" @click="showAllTasks">Ver todas as acções</button>
+      </div>
+    </section>
 
     <section v-else-if="workspaceView === 'register'" class="pl-panel" aria-label="Registo de não conformidades">
       <DataTable v-if="rows.length">
@@ -244,7 +324,7 @@ function exportReport(type) {
           <tr v-for="record in rows" :key="record.id" :data-archived="record.is_archived ? '' : undefined">
             <td class="max-w-md !whitespace-normal">
               <Link :href="route('vap_non_conformities.show', record.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ record.title }}</Link>
-              <span class="block text-xs text-[var(--pl-muted)]"><span class="pl-num">{{ record.nc_number }}</span> · {{ categories[record.category] }}{{ record.actions_count ? ` · ${counted(record.actions_count, 'acção', 'acções')}` : '' }}</span>
+              <span class="block text-xs text-[var(--pl-muted)]"><span class="pl-num">{{ record.nc_number }}</span>{{ record.linked_to_qc ? ' · CQ interno' : '' }}{{ record.linked_to_audit ? ' · Auditoria' : '' }} · {{ categories[record.category] }}{{ record.actions_count ? ` · ${counted(record.actions_count, 'acção', 'acções')}` : '' }}</span>
             </td>
             <td><StatusChip :tone="severities[record.severity]?.tone">{{ severities[record.severity]?.label }}</StatusChip></td>
             <td><StatusChip :tone="stages[stageOf(record)]?.tone">{{ stages[stageOf(record)]?.label }}</StatusChip></td>
@@ -254,8 +334,8 @@ function exportReport(type) {
             <td class="text-right">
               <div class="flex justify-end gap-1">
                 <button v-if="can.edit && isOpen(record) && !record.is_archived" type="button" class="ds-table-action" :aria-label="`Atribuir ${record.nc_number}`" title="Atribuir" @click="triaging = record"><UserPlus class="h-4 w-4" aria-hidden="true" /></button>
-                <Link v-if="can.edit && !record.is_archived" :href="route('vap_non_conformities.edit', record.id)" class="ds-table-action" :aria-label="`Editar ${record.nc_number}`" title="Editar"><SquarePen class="h-4 w-4" aria-hidden="true" /></Link>
-                <button v-if="can.archive && !record.is_archived" type="button" class="ds-table-action ds-table-action-danger" :aria-label="`Arquivar ${record.nc_number}`" title="Arquivar" @click="ncToDelete = record"><Trash2 class="h-4 w-4" aria-hidden="true" /></button>
+                <Link v-if="can.edit && !record.is_archived && !(record.tracks_actions && record.status === 'resolved')" :href="route('vap_non_conformities.edit', record.id)" class="ds-table-action" :aria-label="`Editar ${record.nc_number}`" title="Editar"><SquarePen class="h-4 w-4" aria-hidden="true" /></Link>
+                <button v-if="can.archive && !record.is_archived && ((!record.linked_to_qc && !record.linked_to_audit) || record.status === 'closed')" type="button" class="ds-table-action ds-table-action-danger" :aria-label="`Arquivar ${record.nc_number}`" title="Arquivar" @click="ncToDelete = record"><Trash2 class="h-4 w-4" aria-hidden="true" /></button>
               </div>
             </td>
           </tr>

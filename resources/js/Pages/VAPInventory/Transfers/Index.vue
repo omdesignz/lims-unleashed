@@ -1,4 +1,5 @@
 <script setup>
+import { usePermission } from '@/Composables/usePermissions'
 import { formatQuantity, laboratoryDate } from '@/Utils/presentation.mjs'
 import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
@@ -40,6 +41,7 @@ const props = defineProps({
   },
 })
 
+const { hasPermission } = usePermission()
 const localFilters = reactive({
   search: props.filters?.search || '',
   status: props.filters?.status || '',
@@ -120,11 +122,11 @@ function isOverdue(transfer) {
 }
 
 function canReceiveTransfer(transfer) {
-  return !transfer.deleted_at && !transfer.received_date && Boolean(transfer.sent_date)
+  return hasPermission('edit_itransfers') && !transfer.deleted_at && !transfer.received_date && Boolean(transfer.sent_date)
 }
 
 function canCancelTransfer(transfer) {
-  return !transfer.deleted_at && !transfer.received_date
+  return hasPermission('delete_itransfers') && !transfer.deleted_at && !transfer.received_date
 }
 
 function clearFilters() {
@@ -146,7 +148,6 @@ function openReceiveModal(transfer) {
 }
 
 function closeReceiveModal() {
-  if (receiveForm.processing) return
   isReceiveModalOpen.value = false
   selectedTransfer.value = null
   receiveForm.reset()
@@ -154,7 +155,7 @@ function closeReceiveModal() {
 }
 
 function submitReceive() {
-  if (!selectedTransfer.value || !canSubmitReceive.value) return
+  if (receiveForm.processing || !selectedTransfer.value || !canSubmitReceive.value) return
 
   receiveForm.post(route('vap-inventory.transfers.receive', selectedTransfer.value.id), {
     preserveScroll: true,
@@ -170,7 +171,6 @@ function openCancelModal(transfer) {
 }
 
 function closeCancelModal() {
-  if (cancelForm.processing) return
   isCancelModalOpen.value = false
   selectedTransfer.value = null
   cancelForm.reset()
@@ -178,7 +178,7 @@ function closeCancelModal() {
 }
 
 function submitCancel() {
-  if (!selectedTransfer.value || !cancelForm.notes.trim()) return
+  if (cancelForm.processing || !selectedTransfer.value || !cancelForm.notes.trim()) return
 
   cancelForm.post(route('vap-inventory.transfers.cancel', selectedTransfer.value.id), {
     preserveScroll: true,
@@ -212,7 +212,7 @@ watch(
       :lede="lede"
     >
       <template #actions>
-        <Link :href="route('vap-inventory.transfers.create')" class="ds-button ds-button-primary">Nova transferência</Link>
+        <Link v-if="hasPermission('add_itransfers')" :href="route('vap-inventory.transfers.create')" class="ds-button ds-button-primary">Nova transferência</Link>
       </template>
     </PageHeader>
 
@@ -220,7 +220,7 @@ watch(
 
     <form class="pl-filter" role="search" @submit.prevent>
       <label for="transfer-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
-      <BaseInput id="transfer-search" v-model="localFilters.search" type="search" data-bare class="pl-filter-input" maxlength="255" placeholder="item ou código interno" />
+      <BaseInput id="transfer-search" v-model="localFilters.search" type="search" data-bare class="pl-filter-input" maxlength="255" placeholder="item, código ou lote" />
       <div class="w-48">
         <BaseSelect v-model="localFilters.source_id" aria-label="Armazém de origem">
           <option value="">Todas as origens</option>
@@ -254,10 +254,13 @@ watch(
             <td><Link :href="route('vap-inventory.transfers.show', transfer.id)" class="pl-num font-medium hover:text-[var(--pl-accent-text)]">TRF-{{ transfer.id }}</Link></td>
             <td>
               {{ transfer.item?.name || 'Item sem identificação' }}
-              <span class="block pl-num text-xs text-[var(--pl-muted)]">{{ transfer.item?.internal_code || transfer.item?.code || 'Sem código' }}</span>
+              <span class="block pl-num text-xs text-[var(--pl-muted)]">{{ transfer.item?.internal_code || transfer.item?.code || 'Sem código' }}<template v-if="transfer.batch"> · Lote {{ transfer.batch.batch_number }}</template></span>
             </td>
             <td>{{ transfer.source?.name || 'N/D' }} → {{ transfer.destination?.name || 'N/D' }}</td>
-            <td class="pl-num text-right">{{ formatQuantity(transfer.qty) }} {{ transfer.item?.unit?.code || 'UN' }}</td>
+            <td class="pl-num text-right">
+              {{ formatQuantity(transfer.qty) }} {{ transfer.item?.unit?.code || 'UN' }}
+              <span v-if="transfer.received_qty && Number(transfer.received_qty) < Number(transfer.qty)" class="block text-xs text-[var(--pl-muted)]">Recebido {{ formatQuantity(transfer.received_qty) }}</span>
+            </td>
             <td>
               <span class="pl-num">{{ formatDate(transfer.sent_date) || 'Por expedir' }}</span>
               <span class="block text-xs text-[var(--pl-muted)]">Prevista: {{ formatDate(transfer.expected_date) || 'sem prazo' }}</span>
@@ -285,7 +288,7 @@ watch(
       <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
         <span class="pl-k">{{ hasActiveFilters ? 'Nenhuma transferência neste filtro' : 'Ainda não há transferências' }}</span>
         <p class="text-sm text-[var(--pl-muted)]">{{ hasActiveFilters ? 'Experimente outro termo, estado ou armazém.' : 'Registe um movimento entre armazéns para reservar existências na origem.' }}</p>
-        <Link v-if="!hasActiveFilters" :href="route('vap-inventory.transfers.create')" class="ds-button ds-button-secondary mt-2">Registar transferência</Link>
+        <Link v-if="!hasActiveFilters && hasPermission('add_itransfers')" :href="route('vap-inventory.transfers.create')" class="ds-button ds-button-secondary mt-2">Registar transferência</Link>
       </div>
       <Pagination
         v-if="transferRows.length"
@@ -299,7 +302,7 @@ watch(
     </section>
 
     <TransitionRoot as="template" :show="isReceiveModalOpen">
-      <Dialog class="relative z-50" @close="closeReceiveModal">
+      <Dialog class="relative z-50" @close="!receiveForm.processing && closeReceiveModal()">
         <TransitionChild as="template" enter="ease-out duration-200" enter-from="opacity-0" enter-to="opacity-100" leave="ease-out duration-150" leave-from="opacity-100" leave-to="opacity-0">
           <div class="ds-modal-backdrop fixed inset-0" />
         </TransitionChild>
@@ -313,7 +316,7 @@ watch(
                       <DialogTitle class="pl-d3">Confirmar recepção</DialogTitle>
                       <p class="mt-1 text-sm text-[var(--pl-muted)]">Registe a quantidade física verificada no destino.</p>
                     </div>
-                    <button type="button" class="ds-table-action" aria-label="Fechar" @click="closeReceiveModal">
+                    <button type="button" class="ds-table-action" aria-label="Fechar" :disabled="receiveForm.processing" @click="closeReceiveModal">
                       <XMarkIcon class="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
@@ -321,6 +324,7 @@ watch(
                   <div class="grid gap-5 p-5">
                     <dl class="pl-panel pl-facts">
                       <div class="pl-fact"><dt>Item</dt><dd>{{ selectedTransfer?.item?.name || 'N/D' }}</dd></div>
+                      <div v-if="selectedTransfer?.batch" class="pl-fact"><dt>Lote</dt><dd>{{ selectedTransfer.batch.batch_number }} · #{{ selectedTransfer.batch.id }}</dd></div>
                       <div class="pl-fact"><dt>Rota</dt><dd>{{ selectedTransfer?.source?.name }} → {{ selectedTransfer?.destination?.name }}</dd></div>
                     </dl>
 
@@ -334,6 +338,9 @@ watch(
                       <DateTimePicker v-model="receiveForm.received_date" type="date" label="Data de recepção" :error="receiveForm.errors.received_date" required />
                     </div>
 
+                    <p v-if="canSubmitReceive && Number(receiveForm.actual_qty) < Number(selectedTransfer.qty)" class="pl-banner pl-banner-warn text-sm" role="status">
+                      Ao confirmar, {{ formatQuantity(Number(selectedTransfer.qty) - Number(receiveForm.actual_qty)) }} {{ selectedTransfer.item?.unit?.code || 'UN' }} voltam ao saldo de {{ selectedTransfer.source?.name }}. Confirme a diferença e registe o motivo.
+                    </p>
                     <div class="ds-field-group">
                       <label for="index-receive-notes" class="ds-field-label">Observações</label>
                       <textarea id="index-receive-notes" v-model="receiveForm.notes" rows="3" class="ds-field" placeholder="Condição da carga, divergências ou evidências de recepção"></textarea>
@@ -342,7 +349,7 @@ watch(
                   </div>
 
                   <div class="flex flex-col-reverse gap-2 border-t border-[var(--pl-line)] p-5 sm:flex-row sm:justify-end">
-                    <button type="button" class="ds-button ds-button-quiet" @click="closeReceiveModal">Voltar</button>
+                    <button type="button" class="ds-button ds-button-quiet" :disabled="receiveForm.processing" @click="closeReceiveModal">Voltar</button>
                     <button type="submit" class="ds-button ds-button-primary" :disabled="receiveForm.processing || !canSubmitReceive">
                       {{ receiveForm.processing ? 'A registar…' : 'Confirmar recepção' }}
                     </button>
@@ -356,7 +363,7 @@ watch(
     </TransitionRoot>
 
     <TransitionRoot as="template" :show="isCancelModalOpen">
-      <Dialog class="relative z-50" @close="closeCancelModal">
+      <Dialog class="relative z-50" @close="!cancelForm.processing && closeCancelModal()">
         <TransitionChild as="template" enter="ease-out duration-200" enter-from="opacity-0" enter-to="opacity-100" leave="ease-out duration-150" leave-from="opacity-100" leave-to="opacity-0">
           <div class="ds-modal-backdrop fixed inset-0" />
         </TransitionChild>
@@ -379,7 +386,7 @@ watch(
                     </div>
                   </div>
                   <div class="flex flex-col-reverse gap-2 border-t border-[var(--pl-line)] p-5 sm:flex-row sm:justify-end">
-                    <button type="button" class="ds-button ds-button-quiet" @click="closeCancelModal">Manter transferência</button>
+                    <button type="button" class="ds-button ds-button-quiet" :disabled="cancelForm.processing" @click="closeCancelModal">Manter transferência</button>
                     <button type="submit" class="ds-button ds-button-danger" :disabled="cancelForm.processing || !cancelForm.notes.trim()">
                       {{ cancelForm.processing ? 'A cancelar…' : 'Cancelar transferência' }}
                     </button>

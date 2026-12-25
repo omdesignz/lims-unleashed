@@ -3,7 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Models\CalibrationProcedure;
+use App\Models\InventoryItem;
 use App\Services\SampleLaboratoryAccess;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -26,7 +28,9 @@ class CalibrationInstrumentRequest extends FormRequest
             'name' => ['required', 'string', 'max:200'],
             'discipline' => ['required', Rule::in(array_keys(CalibrationProcedure::DISCIPLINES))],
             'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
-            'inventory_item_id' => ['nullable', 'integer', 'prohibits:customer_id', Rule::exists('i_items', 'id')->where('lab_id', $labId)->whereNull('deleted_at')],
+            'inventory_item_id' => ['nullable', 'integer', 'prohibits:customer_id', Rule::exists('i_items', 'id')->where('lab_id', $labId)->whereNull('deleted_at')
+                ->where(fn (Builder $query): Builder => $query->whereIn('id', InventoryItem::equipment()
+                    ->whereDoesntHave('equipmentControl', fn ($control) => $control->where('state', 'retired'))->select('id')))],
             'calibration_procedure_id' => ['nullable', 'integer', Rule::exists('calibration_procedures', 'id')->where('lab_id', $labId)->whereNull('deleted_at')],
             'manufacturer' => ['nullable', 'string', 'max:120'],
             'model' => ['nullable', 'string', 'max:120'],

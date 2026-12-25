@@ -18,7 +18,11 @@ class EnvironmentalConditionFilterRequest extends FormRequest
     {
         return [
             'search' => ['nullable', 'string', 'max:255'],
-            'status' => ['nullable', 'in:critical,pending,within_limits,archived'],
+            'status' => ['nullable', 'in:critical,pending,within_limits,archived,unresolved,verified'],
+            'plan_id' => ['nullable', 'integer', 'min:1'],
+            'manual' => ['nullable', 'boolean'],
+            'reading' => ['nullable', 'integer', 'min:1'],
+            'equipment_id' => ['nullable', 'integer', 'min:1', Rule::prohibitedIf(! $this->user()->can('view_iequipments'))],
             'area' => ['nullable', 'string', 'max:255'],
             'period' => ['nullable', 'integer', 'in:7,30,90'],
             'from' => ['nullable', 'date_format:Y-m-d'],

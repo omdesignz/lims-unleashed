@@ -28,6 +28,9 @@ class VAPNonConformityAction extends Model
 
     protected $casts = [
         'due_at' => 'datetime',
+        'implemented_at' => 'datetime',
+        'checked_at' => 'datetime',
+        'verification_due_on' => 'date:Y-m-d',
         'approved_at' => 'datetime',
         'was_effective' => 'boolean',
     ];
@@ -41,6 +44,34 @@ class VAPNonConformityAction extends Model
     public function assignedTo(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to_id');
+    }
+
+    public function implementedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'implemented_by_id');
+    }
+
+    public function checkedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'checked_by_id');
+    }
+
+    public function planned(): bool
+    {
+        return $this->assigned_to_id && $this->due_at && filled($this->corrective_action)
+            && filled($this->effectiveness_criterion) && $this->verification_due_on;
+    }
+
+    public function workStage(): string
+    {
+        return match (true) {
+            $this->trashed() => 'withdrawn',
+            $this->was_effective === false => 'ineffective',
+            $this->was_effective === true => 'effective',
+            $this->implemented_at && filled($this->implementation_evidence) => 'implemented',
+            $this->planned() => 'planned',
+            default => 'draft',
+        };
     }
 
     public function lab(): BelongsTo

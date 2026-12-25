@@ -112,4 +112,23 @@ class InventoryCalibrationTest extends TestCase
         $this->post(route('vap-inventory.calibration.record', $this->equipment), $this->payload())->assertForbidden();
         $this->assertFalse(MaintenanceTask::query()->where('equipment_id', $this->equipment->id)->exists());
     }
+
+    public function test_a_pending_external_certificate_keeps_old_dates_and_an_adjustment_preserves_a_detected_failure(): void
+    {
+        $url = route('vap-inventory.calibration.record', $this->equipment);
+        $this->post($url, $this->payload(['outcome' => 'pending', 'next_calibration_date' => null]))->assertSessionHasNoErrors();
+        $this->assertSame('2025-11-20', $this->equipment->refresh()->last_calibration_date->toDateString());
+        $this->assertSame('2026-11-20', $this->equipment->next_calibration_date->toDateString());
+        $control = $this->equipment->equipmentControl;
+        $this->assertSame('pending', $control->calibration_disposition);
+        $this->assertSame($this->equipment->maintenance_tasks()->sole()->id, $control->pendingCalibrationTask());
+        $this->assertFalse($this->equipment->is_metrologically_ready);
+        $this->post($url, $this->payload(['as_found_failed' => true, 'affected_from' => '2026-12-10']))->assertSessionHasErrors('affected_from');
+        $this->post($url, $this->payload(['as_found_failed' => true, 'affected_from' => '2026-11-01']))->assertSessionHasNoErrors();
+        $this->assertSame('approved', $control->refresh()->calibration_disposition);
+        $this->assertSame('verification', $control->state);
+        $this->assertSame('2026-11-01', $control->latestCalibration()['impact']['from']);
+        $this->assertTrue($control->impact_required);
+        $this->assertFalse($this->equipment->fresh()->is_metrologically_ready);
+    }
 }

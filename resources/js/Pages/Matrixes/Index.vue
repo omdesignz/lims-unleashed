@@ -1,5 +1,7 @@
 <script setup>
 import ConfirmDialog from "@/Components/confirm-dialog.vue";
+import CatalogueNav from "@/Components/plano/CatalogueNav.vue";
+import { catalogueFilters } from "@/Support/catalogue.mjs";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import RecordsTable from "@/Components/records-table.vue";
 import { usePermission } from "@/Composables/usePermissions";
@@ -15,6 +17,7 @@ import { trans } from "laravel-vue-i18n";
 defineOptions({ layout: Layout });
 
 const props = defineProps({
+  context: String,
   record: { type: Object, default: () => ({ data: [], meta: {} }) },
   fields: { type: Array, default: () => [] },
   model: String,
@@ -66,7 +69,7 @@ function formatCurrency(value) {
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader title="Matrizes" lede="Âmbitos comerciais que combinam perfis analíticos compativeis por departamento, preço e regra fiscal.">
+    <PageHeader title="Matrizes" lede="Seleccione perfis do mesmo departamento e confira os parâmetros incluídos em cada matriz.">
       <template #actions>
         <Link v-if="hasPermission('add_matrixes')" :href="route('matrixes.create')" class="ds-button ds-button-primary">
           <PlusIcon class="h-4 w-4" />
@@ -75,6 +78,8 @@ function formatCurrency(value) {
       </template>
     </PageHeader>
 
+    <CatalogueNav current="matrixes" :context="context"></CatalogueNav>
+
     <RecordsTable
       :record="props.record"
       :model="props.model"
@@ -82,11 +87,23 @@ function formatCurrency(value) {
       :fields="props.fields"
       :slide-over-edit="props.slideOverEdit"
       :query="props.query"
+      :filter-options="catalogueFilters('matrixes')"
       :actions="actions"
       :create-action="false"
       @execute-action="requestBulkAction"
       @create-record="router.visit(route('matrixes.create'))"
     >
+      <template #cell-coverage="{ data }">
+        <div class="grid min-w-32 justify-items-start gap-1">
+          <Link v-if="hasPermission('view_profiles') && !data.deleted" class="ds-link min-h-8 content-center" @click.stop :href="route('profiles.index', { matrix: data.id })">
+            {{ data.profiles.length }} {{ data.profiles.length === 1 ? 'perfil' : 'perfis' }}
+          </Link>
+          <span v-else>{{ data.profiles.length }} perfis</span>
+          <span class="pl-muted text-xs">{{ data.products_count }} {{ data.products_count === 1 ? 'produto' : 'produtos' }}</span>
+          <span v-if="!data.profiles.length || data.profiles.some(item => !item.category_id?.department || !item.active_parameters_count)"
+            class="pl-chip pl-chip-wait">Rever perfis</span>
+        </div>
+      </template>
       <template #actions="{ data }">
         <Link :href="route('matrixes.show', { matrix: data.id })" class="ds-table-action" title="Ver matriz">
           <EyeIcon class="h-4 w-4" />

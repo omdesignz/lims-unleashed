@@ -17,18 +17,26 @@ class RecordEquipmentCalibrationRequest extends FormRequest
         abort_unless($item instanceof InventoryItem && (int) $item->lab_id === $access->activeLabId()
             && InventoryItem::query()->equipment()->whereKey($item->id)->exists(), 404);
 
-        return RecordEquipmentCalibration::allowed($this);
+        return RecordEquipmentCalibration::allowed($this) && (! $this->input('reference_ids')
+            || ($this->user()->can('view_calibrations') && $this->user()->can('view_iequipments')));
     }
 
     /** @return array<string, ValidationRule|array<mixed>|string> */
-    public function rules(): array
+    public function rules(SampleLaboratoryAccess $access): array
     {
         return [
+            'reference_ids' => ['nullable', 'list', 'array', 'max:20'],
+            'reference_ids.*' => ['integer', 'distinct', 'min:1'],
+            'revision' => ['required_with:reference_ids', 'string', 'size:64'],
+            'context_lab_id' => ['required_with:revision', 'integer', Rule::in([$access->activeLabId()])],
+            'affected_from' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:calibration_date'],
+            'attachment_files' => ['nullable', 'array', 'max:10'],
+            'attachment_files.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx,csv,txt', 'max:10240'],
             'kind' => ['required', Rule::in(array_keys(RecordEquipmentCalibration::CATEGORIES))],
             'outcome' => ['required', Rule::in(array_keys(RecordEquipmentCalibration::OUTCOMES))],
             'calibration_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
-            // Equipment that failed stays out of use, so it has no next date.
-            'next_calibration_date' => ['exclude_if:outcome,failed', 'required', 'date_format:Y-m-d', 'after:calibration_date'],
+            'as_found_failed' => ['exclude_unless:outcome,adjusted', 'sometimes', 'boolean'],
+            'next_calibration_date' => ['exclude_if:outcome,failed,pending', 'required', 'date_format:Y-m-d', 'after:calibration_date'],
             'performed_by' => ['required', 'string', 'max:255'],
             'supplier_id' => ['exclude_unless:kind,external', 'nullable', 'integer', Rule::exists('i_suppliers', 'id')->whereNull('deleted_at')],
             'certificate_number' => ['nullable', 'string', 'max:255'],

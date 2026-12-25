@@ -2,24 +2,29 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ReceiveInventoryLot;
 use App\Enums\Orders\InventoryOrderItemStatus;
 use App\Enums\Orders\InventoryOrderTrackingStatus;
 use App\Events\InventoryOrderUpdatedEvent;
 use App\Http\Requests\InventoryOrderRequest;
-use App\Models\Inventory;
+use App\Models\InventoryBatch;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemSupplier;
 use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryOrder;
 use App\Models\InventoryOrderDetail;
-use App\Models\InventoryTransaction;
-use App\Models\InventoryTransactionType;
 use App\Models\VAPNonConformity;
+use App\Services\InventoryAvailability;
+use App\Services\InventoryLotRegister;
 use App\Services\LaboratoryWorkflowMutationAccess;
+use App\Services\ReagentRegister;
 use App\Services\SampleLaboratoryAccess;
+use App\Services\SupplierConnections;
+use App\Services\SupplierQualification;
 use App\Support\InventoryQuantity;
 use App\Support\PdfResponse;
 use App\Support\ReplenishmentPrefill;
+use App\Support\SupplierAssessmentNotifier;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
@@ -62,7 +67,7 @@ class VAPInventoryOrderController extends Controller
         $register = InventoryOrder::forLaboratory($labId)->when($archived, fn ($query) => $query->onlyTrashed());
 
         $query = (clone $register)->select('i_orders.*')
-            ->with(['supplier.assessments' => fn ($query) => $query->where('lab_id', $labId)->latest('assessment_date')->latest('id')->limit(1)])
+            ->with('supplier')
             ->withCount('items')
             ->withMin('items as earliest_expected_date', 'expected_date');
         if ($request->filled('search')) {
@@ -107,10 +112,9 @@ class VAPInventoryOrderController extends Controller
         $nonConformitiesAvailable = $this->nonConformitiesAvailable();
         $receptionNonConformityLookup = $this->receptionNonConformityLookup($orders->getCollection()->pluck('id'), $nonConformitiesAvailable);
 
+        app(SupplierQualification::class)->decorate($orders->getCollection()->pluck('supplier')->filter(), $labId, $request->user());
         $orders->setCollection(
             $orders->getCollection()->map(function (InventoryOrder $order) use ($receptionNonConformityLookup) {
-                $order->setRelation('supplier', $this->decorateSupplierWithAssessment($order->supplier));
-                $order->supplier?->unsetRelation('assessments');
                 $order->setAttribute(
                     'reception_non_conformity_summary',
                     $receptionNonConformityLookup[$order->id] ?? [
@@ -164,7 +168,7 @@ class VAPInventoryOrderController extends Controller
             'supplier',
             'user',
             'items' => function ($query) {
-                $query->with(['item.unit', 'warehouse']);
+                $query->with(['item.unit', 'item.category', 'warehouse']);
             },
         ]);
 
@@ -199,7 +203,7 @@ class VAPInventoryOrderController extends Controller
             'latest_status' => null,
         ];
 
-        $order->setRelation('supplier', $this->decorateSupplierWithAssessment($order->supplier));
+        app(SupplierQualification::class)->decorate(collect([$order->supplier])->filter(), $order->lab_id, auth()->user());
         $order->setAttribute('reception_non_conformity_summary', $receptionNonConformitySummary);
 
         $supplierScore = (int) data_get($order->supplier, 'latest_assessment.total_score', 0);
@@ -210,7 +214,9 @@ class VAPInventoryOrderController extends Controller
 
         return Inertia::render('VAPInventory/Orders/Show', [
             'order' => $order,
+            'materialLine' => request()->integer('material_line') ?: null,
             'nonConformitiesAvailable' => $nonConformitiesAvailable,
+            'receivedLots' => app(InventoryLotRegister::class)->forOrder($order, auth()->user()),
             'receivingAbilities' => $this->receivingAbilities(),
             'charts' => [
                 'reception_progress' => [
@@ -271,7 +277,7 @@ class VAPInventoryOrderController extends Controller
                 ->whereNotNull('unit_id')->with([
                     'category', 'unit',
                     'inventory' => fn ($query) => $query->where('lab_id', $labId)
-                        ->select('item_id', 'warehouse_id', 'qty_available'),
+                        ->select('item_id', 'warehouse_id', 'qty_available')->selectRaw(InventoryAvailability::usableSql().' as usable_quantity'),
                 ])
                 ->orderBy('name')->get(['id', 'name', 'code', 'category_id', 'unit_id', 'last_purchase_price', 'standard_cost']),
             'suppliers' => $this->supplierOptions(),
@@ -305,15 +311,12 @@ class VAPInventoryOrderController extends Controller
             }
 
             $supplier = InventoryItemSupplier::query()->lockForUpdate()->findOrFail($data['supplier_id']);
-            $assessment = $supplier->assessments()->where('lab_id', $labId)
-                ->latest('assessment_date')->latest('id')->lockForUpdate()->first();
-            if ($assessment && (in_array($assessment->status, ['rejected', 'suspended'], true)
-                || ($assessment->risk_level === 'critical' && ! $assessment->approved_supplier))) {
-                $message = 'O fornecedor está bloqueado ou tem risco crítico sem aprovação. Reveja a avaliação antes de emitir o pedido.';
-
+            $gate = app(SupplierQualification::class);
+            $card = $gate->cards($labId, [$supplier->id])[$supplier->id];
+            if ($message = $card['blocked']['supply']) {
                 return back()->withInput()->withErrors(['supplier_id' => $message])->with('error', $message);
             }
-
+            $order->supplier_decision = $gate->commitment($labId, $supplier, 'supply', $card);
             $lines = $editing ? $order->items()->lockForUpdate()->get()->keyBy('id') : collect();
             if ($lines->contains(fn (InventoryOrderDetail $line): bool => InventoryQuantity::compare($line->received_qty, 0) > 0)) {
                 throw ValidationException::withMessages(['order_items' => 'O pedido tem recepções registadas. Não é possível alterar as linhas.']);
@@ -380,12 +383,7 @@ class VAPInventoryOrderController extends Controller
             }
             $response = to_route('vap-inventory.orders.show', $order)
                 ->with('success', $editing ? 'Pedido de compra actualizado.' : 'Pedido de compra criado.');
-            $warning = match (true) {
-                ! $assessment => 'O fornecedor não tem avaliação formal. Registe uma avaliação.',
-                $assessment->next_review_at?->isBefore(today()) => 'A avaliação do fornecedor está vencida e deve ser revista.',
-                $assessment->status === 'conditional', $assessment->risk_level === 'high' => 'O fornecedor requer acompanhamento reforçado.',
-                default => null,
-            };
+            $warning = $card['warning'];
 
             return $warning ? $response->with('warning', $warning) : $response;
         });
@@ -396,55 +394,9 @@ class VAPInventoryOrderController extends Controller
         abort_unless($order->lab_id === $this->laboratoryAccess->activeLabId(), 404);
     }
 
-    private function supplierOptions()
+    private function supplierOptions(): Collection
     {
-        return InventoryItemSupplier::query()
-            ->active()
-            ->with(['assessments' => function ($query) {
-                $query->where('lab_id', $this->laboratoryAccess->activeLabId())->latest('assessment_date')->latest('id');
-            }])
-            ->get(['id', 'name', 'address', 'currency'])
-            ->map(function (InventoryItemSupplier $supplier) {
-                $latestAssessment = $supplier->assessments->first();
-
-                return [
-                    'id' => $supplier->id,
-                    'name' => $supplier->name,
-                    'address' => $supplier->address,
-                    'currency' => $supplier->currency,
-                    'latest_assessment' => $latestAssessment ? [
-                        'id' => $latestAssessment->id,
-                        'status' => $latestAssessment->status,
-                        'risk_level' => $latestAssessment->risk_level,
-                        'total_score' => $latestAssessment->total_score,
-                        'approved_supplier' => $latestAssessment->approved_supplier,
-                        'next_review_at' => $latestAssessment->next_review_at?->toDateString(),
-                    ] : null,
-                ];
-            })
-            ->values();
-    }
-
-    private function decorateSupplierWithAssessment(?InventoryItemSupplier $supplier): ?InventoryItemSupplier
-    {
-        if ($supplier === null) {
-            return null;
-        }
-
-        $latestAssessment = $supplier->relationLoaded('assessments')
-            ? $supplier->assessments->where('lab_id', $this->laboratoryAccess->activeLabId())->sortByDesc('assessment_date')->first()
-            : $supplier->assessments()->where('lab_id', $this->laboratoryAccess->activeLabId())->latest('assessment_date')->latest('id')->first();
-
-        $supplier->setAttribute('latest_assessment', $latestAssessment ? [
-            'id' => $latestAssessment->id,
-            'status' => $latestAssessment->status,
-            'risk_level' => $latestAssessment->risk_level,
-            'total_score' => $latestAssessment->total_score,
-            'approved_supplier' => (bool) $latestAssessment->approved_supplier,
-            'next_review_at' => $latestAssessment->next_review_at?->toDateString(),
-        ] : null);
-
-        return $supplier;
+        return app(SupplierQualification::class)->options($this->laboratoryAccess->activeLabId(), auth()->user());
     }
 
     public function lookup(Request $request): JsonResponse
@@ -506,7 +458,12 @@ class VAPInventoryOrderController extends Controller
             'items.*.id' => ['required', 'integer', 'distinct', Rule::exists('i_order_details', 'id')->where('order_id', $order->id)->whereNull('deleted_at')],
             'items.*.received_qty' => 'required|numeric|decimal:0,4|min:0.0001',
             'items.*.unit_price' => 'nullable|numeric|min:0|decimal:0,4',
-            'receive_date' => 'required|date',
+            'items.*.batch_number' => ['nullable', 'string', 'max:120'],
+            'items.*.expiry_date' => ['nullable', 'date_format:Y-m-d'],
+            'items.*.is_reference_material' => ['nullable', 'boolean'],
+            'items.*.quarantine' => ['nullable', 'boolean'],
+            'items.*.inspection' => ['nullable', 'string', 'max:500', 'required_if:items.*.quarantine,true'],
+            'receive_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'reason' => 'nullable|string|max:255',
             'notes' => 'nullable|string|max:500',
             'register_non_conformity' => 'nullable|boolean',
@@ -548,7 +505,7 @@ class VAPInventoryOrderController extends Controller
                 throw ValidationException::withMessages(['items' => 'Um item do pedido já não está disponível. Actualize a página.']);
             }
             $materials = InventoryItem::forLaboratory($order->lab_id)
-                ->whereKey($orderItems->pluck('item_id'))->whereNotNull('unit_id')
+                ->whereKey($orderItems->pluck('item_id'))->whereNotNull('unit_id')->with('category')
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $warehouses = InventoryItemWarehouse::query()->where('lab_id', $order->lab_id)
                 ->whereKey($orderItems->pluck('warehouse_id'))
@@ -561,8 +518,11 @@ class VAPInventoryOrderController extends Controller
                 $orderItem->setRelation('warehouse', $warehouses->get($orderItem->warehouse_id));
             }
             $receivedItems = [];
+            $receiver = app(ReceiveInventoryLot::class);
+            InventoryItemSupplier::withTrashed()->whereKey($order->supplier_id)->lockForUpdate()->firstOrFail();
+            $supplierBlock = app(SupplierQualification::class)->cards($order->lab_id, [$order->supplier_id])[$order->supplier_id]['blocked']['supply'];
 
-            foreach ($request->items as $itemData) {
+            foreach ($receipt['items'] as $itemData) {
                 $orderItem = $orderItems->get($itemData['id']);
 
                 // Use provided unit price or fallback to order price
@@ -577,8 +537,7 @@ class VAPInventoryOrderController extends Controller
                     throw ValidationException::withMessages(['items' => "A quantidade excede a encomendada para {$orderItem->item->name}."]);
                 }
 
-                // Update inventory stock with cost
-                $this->updateInventoryStock($orderItem, $newReceivedQty, $unitPrice, $request->receive_date, $request->reason, $request->notes);
+                $batch = $receiver->execute($order, $orderItem, $request->user(), $newReceivedQty, $itemData, $receipt, $supplierBlock);
 
                 // Calculate new total received quantity
                 $newTotalReceived = $totalReceived;
@@ -605,6 +564,7 @@ class VAPInventoryOrderController extends Controller
                 }
 
                 $receivedItems[] = [
+                    'batch' => $batch,
                     'order_item' => $orderItem->fresh(['item', 'warehouse']),
                     'received_qty' => $newReceivedQty,
                     'unit_price' => $unitPrice,
@@ -612,7 +572,7 @@ class VAPInventoryOrderController extends Controller
                 ];
             }
 
-            // Update overall order status
+            $previousStatus = $order->status;
             $this->updateOrderStatus($order);
 
             $createdNonConformity = null;
@@ -623,6 +583,9 @@ class VAPInventoryOrderController extends Controller
                     $receivedItems,
                     $request
                 );
+                foreach ($receivedItems as $entry) {
+                    $entry['batch']->cases()->attach($createdNonConformity, ['lab_id' => $order->lab_id]);
+                }
             }
 
             $history[] = [
@@ -631,6 +594,7 @@ class VAPInventoryOrderController extends Controller
                 'actor_id' => $request->user()->id,
                 'recorded_at' => now()->toIso8601String(),
                 'non_conformity_id' => $createdNonConformity?->id,
+                'batch_ids' => collect($receivedItems)->pluck('batch.id')->all(),
             ];
             $order->receipt_history = $history;
             if (! $order->save()) {
@@ -638,13 +602,23 @@ class VAPInventoryOrderController extends Controller
             }
 
             $this->authorizeReceiving($request, (int) $order->lab_id);
+            if ($previousStatus !== $order->status) {
+                DB::afterCommit(function () use ($order): void {
+                    rescue(fn () => InventoryOrderUpdatedEvent::dispatch($order));
+                });
+            }
             DB::commit();
 
-            $response = redirect()->route('vap-inventory.orders.show', $order->id)
-                ->with('success', 'Artigos do pedido recepcionados com sucesso.');
+            $material = count($receivedItems) === 1 && $receivedItems[0]['batch']->is_reference_material
+                && ReagentRegister::readable($request->user());
+            $response = $material
+                ? to_route('vap-inventory.lots.show', $receivedItems[0]['batch']->id)->with('success', 'Material recebido. Registe o certificado para verificação.')
+                : redirect()->route('vap-inventory.orders.show', $order->id)->with('success', 'Artigos do pedido recepcionados com sucesso.');
 
             if ($createdNonConformity !== null) {
                 $response->with('warning', 'Foi registada uma não conformidade de recepção: '.$createdNonConformity->nc_number.'.');
+            } elseif (! $material && collect($receivedItems)->contains('batch.release_state', 'held')) {
+                $response->with('warning', 'Há lotes em quarentena. Verifique a inspecção e a validade antes de libertar o saldo.');
             }
 
             return $response;
@@ -728,71 +702,7 @@ class VAPInventoryOrderController extends Controller
     }
 
     /**
-     * Update inventory stock for received items.
-     */
-    private function updateInventoryStock(InventoryOrderDetail $orderItem, $receivedQty, $unitPrice, $receiveDate, $reason = null, $notes = null)
-    {
-        // Get or create inventory record
-        $inventory = Inventory::where('item_id', $orderItem->item_id)
-            ->where('warehouse_id', $orderItem->warehouse_id)
-            ->first();
-
-        if (! $inventory) {
-            $inventory = Inventory::create([
-                'item_id' => $orderItem->item_id,
-                'warehouse_id' => $orderItem->warehouse_id,
-                'qty_available' => 0,
-                'min_stock_level' => 0,
-                'reorder_point' => 0,
-                'status' => 'AVAILABLE',
-            ]);
-            if (! $inventory->exists) {
-                throw new \RuntimeException('Receipt stock creation was rejected.');
-            }
-        }
-
-        // Get receipt transaction type
-        $receiptType = InventoryTransactionType::where('code', 'RECEIPT')->first();
-
-        if (! $receiptType) {
-            $receiptType = InventoryTransactionType::create([
-                'name' => 'Recepção',
-                'code' => 'RECEIPT',
-                'description' => 'Recepção de existências provenientes de pedidos de compra',
-            ]);
-            if (! $receiptType->exists) {
-                throw new \RuntimeException('Receipt transaction type creation was rejected.');
-            }
-        }
-
-        // Calculate total cost
-        $totalCost = $unitPrice * $receivedQty;
-
-        // Create transaction record with cost
-        $movement = InventoryTransaction::create([
-            'inventory_id' => $inventory->id,
-            'user_id' => auth()->id(),
-            'warehouse_id' => $orderItem->warehouse_id,
-            'item_id' => $orderItem->item_id,
-            'type_id' => $receiptType->id,
-            'qty' => $receivedQty,
-            'reason' => $reason ?: 'Recepção do pedido',
-            'notes' => $notes ?: "Recebidas {$receivedQty} unidades do pedido #{$orderItem->order->reference}, ao preço unitário de {$unitPrice} {$orderItem->currency} (total: {$totalCost})",
-            'created_at' => $receiveDate,
-            'updated_at' => $receiveDate,
-        ]);
-        if (! $movement->exists) {
-            throw new \RuntimeException('Receipt ledger persistence was rejected.');
-        }
-
-        // Update inventory quantity
-        if ($inventory->increment('qty_available', $receivedQty) !== 1) {
-            throw new \RuntimeException('Receipt stock increment was rejected.');
-        }
-    }
-
-    /**
-     * @param  array<int, array{order_item: InventoryOrderDetail, received_qty: int|float|string, unit_price: int|float|string|null, already_received: string}>  $receivedItems
+     * @param  array<int, array{batch: InventoryBatch, order_item: InventoryOrderDetail, received_qty: int|float|string, unit_price: int|float|string|null, already_received: string}>  $receivedItems
      */
     private function createReceivingNonConformity(InventoryOrder $order, array $receivedItems, Request $request): VAPNonConformity
     {
@@ -811,12 +721,13 @@ class VAPInventoryOrderController extends Controller
             $warehouse = $entry['order_item']->warehouse;
 
             return sprintf(
-                '- %s | recepcionado: %s | total pedido: %s | já recebido antes: %s | armazém: %s',
+                '- %s | recepcionado: %s | total pedido: %s | já recebido antes: %s | armazém: %s | lote: %s',
                 $item?->name ?? 'Item desconhecido',
                 $entry['received_qty'],
                 $entry['order_item']->qty,
                 $entry['already_received'],
-                $warehouse?->name ?? 'N/D'
+                $warehouse?->name ?? 'N/D',
+                $entry['batch']->batch_number
             );
         })->implode("\n");
 
@@ -825,7 +736,7 @@ class VAPInventoryOrderController extends Controller
         $reason = trim((string) $request->string('reason'));
         $severity = $request->input('non_conformity_severity', 'medium');
 
-        $nonConformity = VAPNonConformity::query()->create([
+        $nonConformity = new VAPNonConformity([
             'lab_id' => $order->lab_id,
             'department_id' => $departmentId,
             'nc_number' => (new VAPNonConformity)->generateNcNumber((int) $order->lab_id),
@@ -834,7 +745,7 @@ class VAPInventoryOrderController extends Controller
             'status' => 'opened',
             'severity' => $severity,
             'category' => 'quality',
-            'batch_number' => $order->reference ?: (string) $order->seq,
+            'batch_number' => count($receivedItems) === 1 ? $receivedItems[0]['batch']->batch_number : ($order->reference ?: (string) $order->seq),
             'reported_by' => $user?->name ?? 'Sistema',
             'reported_by_id' => $user?->id,
             'reported_at' => $request->input('receive_date', now()->toDateString()),
@@ -851,15 +762,22 @@ class VAPInventoryOrderController extends Controller
                     'order_item_id' => $entry['order_item']->id,
                     'inventory_item_id' => $entry['order_item']->item_id,
                     'warehouse_id' => $entry['order_item']->warehouse_id,
-                    'received_qty' => (float) $entry['received_qty'],
+                    'batch_id' => $entry['batch']->id,
+                    'batch_number' => $entry['batch']->batch_number,
+                    'expiry_date' => $entry['batch']->expiry_date?->toDateString(),
+                    'received_qty' => $entry['received_qty'],
                     'ordered_qty' => (float) $entry['order_item']->qty,
                     'unit_price' => $entry['unit_price'] !== null ? (float) $entry['unit_price'] : null,
                 ])->values()->all(),
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         ]);
-        if (! $nonConformity->exists) {
+        $nonConformity->plan_started_at = now();
+        SupplierConnections::receipt($order, $user, $nonConformity);
+        if (! $nonConformity->save()) {
             throw new \RuntimeException('Receipt nonconformity persistence was rejected.');
         }
+
+        app(SupplierAssessmentNotifier::class)->notifyDeviation($nonConformity, $user);
 
         return $nonConformity;
     }
@@ -877,25 +795,15 @@ class VAPInventoryOrderController extends Controller
 
         $records = VAPNonConformity::query()
             ->where('lab_id', $this->laboratoryAccess->activeLabId())
-            ->where('occurrence_area', 'procurement_receipt')
-            ->where(function ($query) use ($orderIds) {
-                foreach ($orderIds as $orderId) {
-                    $query->orWhere('evidence', 'like', '%"order_id":'.$orderId.'%');
-                }
-            })
-            ->orderByDesc('reported_at')
-            ->get(['id', 'status', 'severity', 'evidence', 'reported_at']);
+            ->whereIn('supplier_order_id', $orderIds)
+            ->whereIn('supplier_link->kind', ['receipt', 'historical_receipt', 'inventory_lot'])
+            ->latest('reported_at')->latest('id')
+            ->get(['supplier_order_id', 'status', 'severity']);
 
         $grouped = [];
 
         foreach ($records as $record) {
-            $evidence = json_decode((string) $record->evidence, true);
-            $orderId = (int) data_get($evidence, 'order_id');
-
-            if ($orderId === 0) {
-                continue;
-            }
-
+            $orderId = $record->supplier_order_id;
             if (! isset($grouped[$orderId])) {
                 $grouped[$orderId] = [
                     'count' => 0,

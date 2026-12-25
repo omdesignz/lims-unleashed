@@ -1,4 +1,5 @@
-// resources/js/Services/ResultsDataService.js
+import { readingNumber } from '../Support/resultLimits.js';
+
 export class ResultsDataService {
     static getActionValueField(action) {
         switch (action) {
@@ -71,17 +72,7 @@ export class ResultsDataService {
     }
 
     static normalizeNumericValue(value) {
-        if (!this.hasResultValue(value)) {
-            return null;
-        }
-
-        const normalized = String(value).trim().replace(',', '.');
-
-        if (normalized === '' || Number.isNaN(Number(normalized))) {
-            return null;
-        }
-
-        return Number(normalized);
+        return readingNumber(value);
     }
 
     static formatResultValue(value, result = null) {
@@ -303,6 +294,21 @@ export class ResultsDataService {
         };
     }
 
+    /** Unpersisted rows share a null result id, so use the issued parameter for those rows. */
+    static mergeIndividualResult(results, saved) {
+        const id = item => item.parameter_id?.value ?? item.parameter_id;
+        const index = results.findIndex(item => saved.result_id
+            ? item.result_id === saved.result_id
+            : !item.result_id && id(saved) != null && id(item) === id(saved));
+        const prior = results[index];
+        const merged = { ...prior, ...saved, insertion_method: 'individual' };
+        for (const key of ['parameter_id', 'unit_id', 'code_id', 'product_id', 'type_id']) {
+            if (prior?.[key]?.value != null && prior[key].value === saved[key]) merged[key] = prior[key];
+        }
+
+        return index === -1 ? [...results, merged] : results.map((item, position) => position === index ? merged : item);
+    }
+
     /**
      * Merge calculation results back into main results array
      */
@@ -316,31 +322,33 @@ export class ResultsDataService {
             const updatedResult = { ...result };
             
             // Update calculated parameters
-            if (result.requires_calculation && calculatedData[code]) {
+            if (result.requires_calculation && this.hasResultValue(calculatedData[code])) {
+                const uncertainty = calculatedData[code + '_uncertainty_fields'];
+                if (uncertainty) Object.assign(updatedResult, uncertainty);
                 switch (action) {
                     case 'analyze':
                         updatedResult.inserted_value = calculatedData[code];
-                        updatedResult.uncertainty_value = calculatedData[`${code}_uncertainty_value`] || null;
-                        updatedResult.min_ref_value = calculatedData[`${code}_min_ref_value`] || null;
-                        updatedResult.max_ref_value = calculatedData[`${code}_max_ref_value`] || null;
+                        updatedResult.uncertainty_value = calculatedData[`${code}_uncertainty_value`] ?? null;
+                        updatedResult.min_ref_value = calculatedData[`${code}_min_ref_value`] ?? null;
+                        updatedResult.max_ref_value = calculatedData[`${code}_max_ref_value`] ?? null;
                         updatedResult.insertion_notes = calculatedData[`${code}_insertion_notes`] || null;
                         updatedResult.calculation_metadata = metadata[code] || [];
                         updatedResult.is_calculated = true;
                         break;
                     case 'verify':
                         updatedResult.verified_value = calculatedData[code];
-                        updatedResult.uncertainty_value = calculatedData[`${code}_uncertainty_value`] || null;
-                        updatedResult.min_ref_value = calculatedData[`${code}_min_ref_value`] || null;
-                        updatedResult.max_ref_value = calculatedData[`${code}_max_ref_value`] || null;
+                        updatedResult.uncertainty_value = calculatedData[`${code}_uncertainty_value`] ?? null;
+                        updatedResult.min_ref_value = calculatedData[`${code}_min_ref_value`] ?? null;
+                        updatedResult.max_ref_value = calculatedData[`${code}_max_ref_value`] ?? null;
                         updatedResult.verification_notes = calculatedData[`${code}_verification_notes`] || null;
                         updatedResult.calculation_metadata = metadata[code] || [];
                         updatedResult.is_calculated = true;
                         break;
                     case 'approve':
                         updatedResult.approved_value = calculatedData[code];
-                        updatedResult.uncertainty_value = calculatedData[`${code}_uncertainty_value`] || null;
-                        updatedResult.min_ref_value = calculatedData[`${code}_min_ref_value`] || null;
-                        updatedResult.max_ref_value = calculatedData[`${code}_max_ref_value`] || null;
+                        updatedResult.uncertainty_value = calculatedData[`${code}_uncertainty_value`] ?? null;
+                        updatedResult.min_ref_value = calculatedData[`${code}_min_ref_value`] ?? null;
+                        updatedResult.max_ref_value = calculatedData[`${code}_max_ref_value`] ?? null;
                         updatedResult.approval_notes = calculatedData[`${code}_approval_notes`] || null;
                         updatedResult.calculation_metadata = metadata[code] || [];
                         updatedResult.is_calculated = true;
@@ -351,7 +359,7 @@ export class ResultsDataService {
             }
             
             // Update input variables
-            if (calculatedData[code] && !result.requires_calculation) {
+            if (this.hasResultValue(calculatedData[code]) && !result.requires_calculation) {
                 switch (action) {
                     case 'analyze':
                         updatedResult.inserted_value = calculatedData[code];

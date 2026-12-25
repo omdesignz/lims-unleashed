@@ -133,6 +133,8 @@ class NonConformityReportingTest extends TestCase
             $this->assertSame('Second action', $actions->getCell('B3')->getValue());
             $this->assertSame('Não', $actions->getCell('F3')->getValue());
             $this->assertSame('Activa', $actions->getCell('J3')->getValue());
+            $this->assertSame('Retirada', $actions->getCell('T2')->getValue());
+            $this->assertSame('Ineficaz', $actions->getCell('T3')->getValue());
         } finally {
             $sheet->disconnectWorksheets();
         }
@@ -154,7 +156,7 @@ class NonConformityReportingTest extends TestCase
             $this->assertSame([$action->id], $data['nonConformity']->actions->modelKeys());
             $html = view($view, $data)->render();
             $this->assertStringContainsString('>0</td>', $html);
-            foreach (['Global corrective evidence', 'Histórico preservado', 'Não avaliada', '&lt;script&gt;Evidence text&lt;/script&gt;'] as $text) {
+            foreach (['Global corrective evidence', 'Retirada', 'Histórico preservado', 'Não avaliada', '&lt;script&gt;Evidence text&lt;/script&gt;'] as $text) {
                 $this->assertStringContainsString($text, $html);
             }
 
@@ -229,6 +231,7 @@ class NonConformityReportingTest extends TestCase
             // Every page carries the document number and the page of the total.
             $this->assertStringContainsString('footer: doc-footer;', $html);
             $this->assertStringContainsString('Página {PAGENO} de {nbpg}', $html);
+            $this->assertStringContainsString('Rev. 3', $html);
             $this->assertStringContainsString('<tr class="lifecycle-entry">', $html);
             $this->assertLessThan(strpos($html, 'Revisão 3 - Reabertura'), strpos($html, 'Revisão 1 - Resolução'));
 

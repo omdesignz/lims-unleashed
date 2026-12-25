@@ -102,7 +102,7 @@ final class ProficiencyTestResultsImport extends StringValueBinder implements Im
                 'unit' => $parameters[$key]['unit'] ?? $row['unit'] ?? '',
                 'assigned_value' => $parameters[$key]['assigned_value'] ?? $row['assigned_value'] ?? null,
                 'standard_deviation' => $row['standard_deviation'] ?? $parameters[$key]['standard_deviation'] ?? null,
-                ...array_filter(['assigned_uncertainty' => $row['assigned_uncertainty'] ?? $parameters[$key]['assigned_uncertainty'] ?? null], filled(...)),
+                ...array_filter(['assigned_uncertainty' => $row['assigned_uncertainty'] ?? $parameters[$key]['assigned_uncertainty'] ?? null, 'plan_id' => $parameters[$key]['plan_id'] ?? null], filled(...)),
             ];
             $previous = $cells[$person][$key] ?? [];
             $defaults = $previous + $parameter;

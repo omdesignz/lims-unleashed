@@ -4,10 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileRequest;
 use App\Http\Resources\ProfileResource;
+use App\Models\Matrix;
+use App\Models\Parameter;
 use App\Models\Profile;
+use App\Models\ResultCategory;
+use App\Models\Unit;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class ProfileController extends Controller
 {
@@ -21,16 +28,25 @@ class ProfileController extends Controller
         return Inertia::render('Profiles/Index', [
             'record' => ProfileResource::collection(
                 Profile::query()
-                    ->with('parameters')
-                    ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                    ->with(['parameters:id,active,price', 'type.department'])
+                    ->withCount(['matrixes', 'activeParameters'])
+                    ->when(request()->integer('matrix'), fn (Builder $query, int $id): Builder => $query
+                        ->whereHas('matrixes', fn (Builder $matrixes): Builder => $matrixes->whereKey($id)))
+                    ->when(request()->integer('parameter'), fn (Builder $query, int $id): Builder => $query
+                        ->whereHas('parameters', fn (Builder $parameters): Builder => $parameters->whereKey($id)))
+                    ->when(request('filter') === 'unlinked', fn (Builder $query): Builder => $query->doesntHave('matrixes'))
+                    ->when(request('filter') === 'incomplete', fn (Builder $query): Builder => $query
+                        ->where(fn (Builder $profile): Builder => $profile->doesntHave('activeParameters')->orDoesntHave('type.department')))
+                    ->when(request()->filled('search'), function (Builder $query): void {
+                        $term = '%'.request()->string('search')->trim().'%';
+                        $query->where(fn (Builder $search): Builder => $search->whereLike('name', $term)->orWhereLike('code', $term)
+                            ->orWhereLike('description', $term)
+                            ->orWhereHas('type.department', fn (Builder $department): Builder => $department->whereLike('name', $term))
+                            ->orWhereHas('parameters', fn (Builder $parameters): Builder => $parameters->whereLike('parameters.name', $term)->orWhereLike('parameters.code', $term))
+                            ->orWhereHas('matrixes', fn (Builder $matrixes): Builder => $matrixes->whereLike('matrixes.description', $term)->orWhereLike('matrixes.code', $term)));
                     })
-                    ->when(request()->input('filter'), function ($query, $filter) {
-                        if ($filter === 'trashed') {
-                            $query->withTrashed();
-                        }
-                    })
-                    ->latest()
+                    ->when(request('filter') === 'trashed', fn (Builder $query): Builder => $query->withTrashed())
+                    ->latest()->latest('id')
                     ->paginate(10)
                     ->withQueryString()
             ),
@@ -44,10 +60,7 @@ class ProfileController extends Controller
                     'name' => trans('gestlab.general.labels.profiles.code'),
                     'value' => 'code',
                 ],
-                [
-                    'name' => trans('gestlab.general.labels.profiles.description'),
-                    'value' => 'description',
-                ],
+                ['name' => 'Utilização', 'value' => 'coverage'],
                 [
                     'name' => trans('gestlab.general.labels.profiles.category_id_1'),
                     'value' => 'category',
@@ -59,18 +72,72 @@ class ProfileController extends Controller
             }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
                 return $item.'_'.Profile::MENU_NAME;
             }),
-            'query' => request()->only(['search', 'trashed']),
+            'query' => request()->only(['search', 'filter', 'matrix', 'parameter']),
+            'context' => request()->integer('matrix') ? Matrix::query()->whereKey(request()->integer('matrix'))->value('description')
+                : (request()->integer('parameter') ? Parameter::query()->whereKey(request()->integer('parameter'))->value('name') : null),
         ]);
     }
 
     /**
      * Show the form for creating a new resource.
      */
-    public function create()
+    public function create(Request $request): Response
     {
         abort_if(! auth()->user()->can('add_profiles'), 403, '');
 
-        return Inertia::render('Profiles/Create', []);
+        $input = $request->validate([
+            'from_profile' => ['sometimes', 'integer', 'min:1', 'prohibits:parameters'],
+            'parameters' => ['sometimes', 'array', 'list'],
+            'parameters.*' => ['integer', 'distinct', 'min:1'],
+        ]);
+        if (isset($input['from_profile'])) {
+            abort_unless($request->user()->can('view_profiles'), 403);
+            $base = Profile::query()->with(['type.department', 'parameters'])->findOrFail($input['from_profile']);
+            $parameters = $base->parameters->where('active', true)->unique('id')->values();
+            $units = Unit::query()->whereKey($parameters->pluck('pivot.unit_id')->filter()->unique())->pluck('code', 'id');
+            $categories = ResultCategory::query()->whereKey($parameters->pluck('pivot.category_id')->filter()->unique())->pluck('name', 'id');
+
+            return Inertia::render('Profiles/Create', [
+                'baseProfile' => [
+                    'name' => $base->name,
+                    'category_id' => $base->type?->department ? $this->categoryOption($base) : null,
+                ],
+                'selection' => $parameters->map(function (Parameter $parameter) use ($units, $categories): array {
+                    $unit = $parameter->pivot->unit_id;
+                    $category = $parameter->pivot->category_id;
+
+                    return [
+                        ...$parameter->only(['id', 'name', 'code', 'price', 'optimal_analysis_time', 'active']),
+                        'unit_id' => $units->has($unit) ? ['value' => $unit, 'label' => $units->get($unit)] : null,
+                        'category_id' => $categories->has($category) ? ['value' => $category, 'label' => $categories->get($category)] : null,
+                    ];
+                }),
+                'unavailable' => $base->parameters->count() - $parameters->count(),
+            ]);
+        }
+
+        $ids = $input['parameters'] ?? [];
+        $parameters = $ids ? Parameter::query()->whereKey($ids)->where('active', true)
+            ->orderBy('name')->get(['id', 'name', 'code', 'price', 'optimal_analysis_time', 'active']) : collect();
+
+        return Inertia::render('Profiles/Create', [
+            'selection' => $parameters,
+            'unavailable' => count($ids) - $parameters->count(),
+        ]);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function categoryOption(Profile $profile): ?array
+    {
+        $category = $profile->type;
+
+        return $category ? [
+            'value' => $category->id,
+            'label' => collect([$category->code, $category->name])->filter()->join(' · '),
+            'name' => $category->name,
+            'department_id' => $category->department_id,
+            'department_name' => $category->department?->name,
+        ] : null;
     }
 
     /**
@@ -80,17 +147,10 @@ class ProfileController extends Controller
     {
         abort_if(! auth()->user()->can('add_profiles'), 403, '');
 
-        // dd($request->all());
-
         DB::transaction(function () use ($request): void {
-            $profile = Profile::create($request->safe()->except(['parameters']));
-
-            // Structure parameters
-            $keyed = collect($request->validated('parameters'))->mapWithKeys(function (array $item, int $key) {
-                return [$item['parameter_id'] => $item];
-            });
-
-            $profile->parameters()->attach($keyed);
+            $configuration = $request->configuration();
+            $profile = Profile::create($configuration['attributes']);
+            $profile->parameters()->attach($configuration['parameters']);
         });
 
         return redirect()->back()->with([
@@ -107,7 +167,9 @@ class ProfileController extends Controller
      */
     public function show($id)
     {
-        $record = Profile::with('parameters.pivot', 'type')->findOrFail($id);
+        abort_unless(auth()->user()->can('view_profiles'), 403);
+        $record = Profile::with(['parameters.exemption', 'parameters.tax_category', 'parameters.formula', 'type.department'])
+            ->withCount('matrixes')->findOrFail($id);
 
         return Inertia::render('Profiles/Show', [
             'record' => ProfileResource::make($record),
@@ -121,27 +183,17 @@ class ProfileController extends Controller
     {
         abort_if(! auth()->user()->can('edit_profiles'), 403, '');
 
-        // Find the record
-        $record = Profile::with(['parameters', 'type.department'])->findOrFail($id);
+        $record = Profile::with(['parameters', 'type.department'])->withCount('matrixes')->findOrFail($id);
 
-        // dd($record->price_based_on_parameters);
-
-        // Return Inertia View with record data
         return Inertia::render('Profiles/Edit', [
-            // 'record' => ProfileResource::make($record)
             'record' => [
                 'id' => $record->id,
                 'name' => $record->name,
                 'code' => $record->code,
                 'description' => $record->description,
                 'price' => $record->price_based_on_parameters ?? 0,
-                'category_id' => [
-                    'value' => $record->type->id,
-                    'label' => $record->type->code,
-                    'name' => $record->type->name,
-                    'department_id' => $record->type->department_id,
-                    'department_name' => $record->type?->department?->name,
-                ],
+                'category_id' => $this->categoryOption($record),
+                'matrixes_count' => $record->matrixes_count,
                 'parameters' => collect($record->parameters)->map(function ($item) {
                     return [
                         'parameter' => $item->name,
@@ -207,14 +259,10 @@ class ProfileController extends Controller
 
         DB::transaction(function () use ($request, $id): void {
 
-            $record = Profile::findOrFail($id);
-            $record->update($request->safe()->except(['parameters']));
-
-            $keyed = collect($request->validated('parameters'))->mapWithKeys(function (array $item) {
-                return [$item['parameter_id'] => $item];
-            });
-
-            $record->parameters()->sync($keyed);
+            $record = Profile::query()->lockForUpdate()->findOrFail($id);
+            $configuration = $request->configuration();
+            abort_unless($record->update($configuration['attributes']), 409);
+            $record->parameters()->sync($configuration['parameters']);
 
         });
 
@@ -272,79 +320,35 @@ class ProfileController extends Controller
         ]);
     }
 
-    // public function getProfile() {
-    //     $data = [];
-
-    //     if(request()->has('q')){
-    //         $search = request()->q;
-
-    //         $data = DB::table("profiles")
-    //             ->select('profiles.*')
-    //             ->where('name','LIKE',"%$search%")
-    //             ->orWhere('code','LIKE',"%$search%")
-    //             ->get();
-    //     }
-
-    //     return response()->json($data);
-    // }
-
-    public function getProfile()
+    public function getProfile(Request $request): JsonResponse
     {
-        // Subquery to calculate total price per profile
-        $parameterPrices = DB::table('parameter_profile')
-            ->select('parameter_profile.profile_id')
-            ->selectRaw('SUM(CASE WHEN parameter_profile.count = true OR parameter_profile.count IS NULL THEN parameters.price ELSE 0 END) as total_price')
-            ->join('parameters', function ($join) {
-                $join->on('parameter_profile.parameter_id', '=', 'parameters.id')
-                    ->whereNull('parameters.deleted_at')
-                    ->where('parameters.active', true);
-            })
-            ->whereNull('parameter_profile.deleted_at')
-            ->groupBy('parameter_profile.profile_id');
+        $term = '%'.$request->string('q')->trim().'%';
+        $profiles = Profile::query()->with(['type.department', 'parameters:id,name,price,active'])
+            ->withCount(['parameter_profiles as total_parameter_count' => fn (Builder $query): Builder => $query->whereNull('deleted_at')])
+            ->when($request->boolean('for_matrix'), fn (Builder $query): Builder => $query->has('type.department')->has('activeParameters'))
+            ->when($request->integer('department_id'), fn (Builder $query, int $id): Builder => $query
+                ->whereHas('type', fn (Builder $category): Builder => $category->where('department_id', $id)))
+            ->when($request->filled('q'), fn (Builder $query): Builder => $query
+                ->where(fn (Builder $search): Builder => $search->whereLike('profiles.name', $term)->orWhereLike('profiles.code', $term)
+                    ->orWhereHas('activeParameters', fn (Builder $parameters): Builder => $parameters
+                        ->whereLike('parameters.name', $term)->orWhereLike('parameters.code', $term))))
+            ->orderBy('name')->orderBy('id')->get();
 
-        $parameterCounts = DB::table('parameter_profile')
-            ->select('parameter_profile.profile_id')
-            ->selectRaw('COUNT(DISTINCT parameter_profile.parameter_id) as total_parameter_count')
-            ->selectRaw('COUNT(DISTINCT CASE WHEN parameters.active = true AND parameters.deleted_at IS NULL THEN parameter_profile.parameter_id END) as active_parameter_count')
-            ->leftJoin('parameters', 'parameters.id', '=', 'parameter_profile.parameter_id')
-            ->whereNull('parameter_profile.deleted_at')
-            ->groupBy('parameter_profile.profile_id');
+        return response()->json($profiles->map(function (Profile $profile) use ($request): array {
+            $active = $profile->parameters->where('active', true)->unique('id')->values();
 
-        // Main query
-        $query = DB::table('profiles')
-            ->select('profiles.*')
-            ->selectRaw('COALESCE(param_prices.total_price, 0.00) as parameters_price')
-            ->selectRaw('COALESCE(param_counts.total_parameter_count, 0) as total_parameter_count')
-            ->selectRaw('COALESCE(param_counts.active_parameter_count, 0) as active_parameter_count')
-            ->addSelect([
-                'analysis_categories.department_id',
-                'analysis_categories.name as category_name',
-                'analysis_categories.code as category_code',
-                'departments.name as department_name',
-            ])
-            ->leftJoinSub($parameterPrices, 'param_prices', function ($join) {
-                $join->on('profiles.id', '=', 'param_prices.profile_id');
-            })
-            ->leftJoinSub($parameterCounts, 'param_counts', function ($join) {
-                $join->on('profiles.id', '=', 'param_counts.profile_id');
-            });
-
-        $query
-            ->leftJoin('analysis_categories', 'analysis_categories.id', '=', 'profiles.category_id')
-            ->leftJoin('departments', 'departments.id', '=', 'analysis_categories.department_id');
-
-        // Search functionality
-        if (request()->has('q')) {
-            $search = request()->q;
-            $query->where(function ($q) use ($search) {
-                $q->where('profiles.name', 'LIKE', "%{$search}%")
-                    ->orWhere('profiles.code', 'LIKE', "%{$search}%");
-            });
-        }
-
-        // Optional: exclude soft deleted profiles
-        $query->whereNull('profiles.deleted_at');
-
-        return response()->json($query->get());
+            return [
+                ...$profile->attributesToArray(),
+                'parameters_price' => $profile->price_based_on_parameters,
+                'active_parameter_count' => $active->count(),
+                'department_id' => $profile->type?->department?->id,
+                'department_name' => $profile->type?->department?->name,
+                'category_name' => $profile->type?->name,
+                'category_code' => $profile->type?->code,
+                ...($request->boolean('for_matrix') ? [
+                    'parameters' => $active->map(fn (Parameter $parameter): array => $parameter->only(['id', 'name'])),
+                ] : []),
+            ];
+        }));
     }
 }

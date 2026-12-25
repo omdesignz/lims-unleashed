@@ -65,7 +65,7 @@
         ['label' => 'Máximo', 'value' => $statistics['maximum'] === null ? null : $number($statistics['maximum'])],
         ['label' => 'Dentro dos limites de aviso', 'value' => $statistics['within_warning'] === null ? null : str_replace('.', ',', (string) $statistics['within_warning']).' %'],
         ['label' => 'Pontos fora de controlo', 'value' => $limits === null ? null : (string) $statistics['out_of_control']],
-        ['label' => 'Fora de controlo sem acção registada', 'value' => $limits === null ? null : (string) $statistics['open_actions']],
+        ['label' => 'Sinais sem acção registada', 'value' => (string) $statistics['open_actions']],
     ]);
 
     $percent = fn (?float $value): string => $value === null ? ControlledDocument::NOT_RECORDED : str_replace('.', ',', (string) round($value, 1)).' %';
@@ -92,6 +92,8 @@
         .'<td class="doc-num doc-result-value">'.e($point['value_label']).'</td>'
         .'<td'.($point['state'] === ControlChartEvaluation::OUT_OF_CONTROL ? ' class="doc-nonconforming"' : '').'>'.e($point['state_label'])
             .($point['rule_labels'] !== [] ? '<br><span class="doc-flag">'.e(implode(' ', $point['rule_labels'])).'</span>' : '')
+            .($point['source_issue'] ? '<br><span class="doc-flag">'.e($point['source_issue']).'</span>' : '')
+            .($point['historical_signal'] ? '<br><span class="doc-flag">Sinal anterior · '.e(implode(' ', $point['action_rule_labels'])).'</span>' : '')
             .($point['excluded'] && filled($point['exclusion_reason']) ? '<br><span class="doc-flag">'.e($point['exclusion_reason']).'</span>' : '').'</td>'
         .'<td>'.e((string) ($point['recorded_by'] ?: ControlledDocument::NOT_RECORDED)).'</td>'
         .'</tr>')->implode('');
@@ -101,12 +103,13 @@
             .($chart->isRange() ? '<th class="doc-num">Réplicas</th>' : '')
             .'<th class="doc-num">'.($chart->isRange() ? 'Amplitude' : 'Valor').($chart->unit ? ' ('.e($chart->unit).')' : '').'</th><th style="width:30%;">Avaliação</th><th>Registado por</th></tr></thead><tbody>'.$rows.'</tbody></table>';
 
-    $actionRows = collect($points)->filter(fn (array $point): bool => $point['state'] === ControlChartEvaluation::OUT_OF_CONTROL)
+    $actionRows = collect($points)->filter(fn (array $point): bool => $point['state'] === ControlChartEvaluation::OUT_OF_CONTROL || $point['historical_signal'] || filled($point['corrective_action']) || ! empty($point['deviations']))
         ->map(fn (array $point): array => [
             'label' => 'Ponto '.$point['sequence'].' · '.$point['measured_at'],
-            'value' => filled($point['corrective_action'])
+            'value' => (filled($point['corrective_action'])
                 ? $point['corrective_action'].' ('.trim($point['corrective_action_by'].' · '.$point['corrective_action_at'], ' ·').')'
-                : 'Sem acção registada.',
+                : ($point['excluded'] ? 'Ponto excluído · '.$point['exclusion_reason'] : (empty($point['deviations']) ? 'Sem acção registada.' : '')))
+                .collect($point['deviations'] ?? [])->map(fn (array $case): string => "\n".$case['number'].' · '.($case['verified'] ? 'Eficácia confirmada' : 'Por verificar'))->join(''),
             'wide' => true,
         ])->values()->all();
 

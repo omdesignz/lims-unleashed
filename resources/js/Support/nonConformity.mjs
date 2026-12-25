@@ -1,3 +1,6 @@
+import toast from '../Stores/toast.js'
+import { laboratoryDate, shiftCalendarDay } from '../Utils/presentation.mjs'
+
 /**
  * The words, tones and order of a non-conformity, shared by its register, board,
  * dossier and form.
@@ -87,4 +90,53 @@ export function textToWhys(text) {
   const lines = String(text ?? '').split('\n').filter(line => line.trim())
   const answers = lines.map(line => WHY.exec(line.trim())?.[2])
   return lines.length && lines.length <= 5 && answers.every(Boolean) ? answers : null
+}
+
+export const actionStages = {
+  draft: { label: 'Plano incompleto', tone: 'wait' },
+  planned: { label: 'Por executar', tone: 'run' },
+  implemented: { label: 'Executada', tone: 'run' },
+  effective: { label: 'Eficaz', tone: 'ok' },
+  ineffective: { label: 'Ineficaz', tone: 'bad' },
+  withdrawn: { label: 'Retirada', tone: 'neutral' },
+}
+
+export function nextIntervention(record, plan, canEdit) {
+  if (record.deleted_at || !isOpen(record) || !plan.tracked || plan.ready) return null
+  const actions = (record.actions ?? []).filter(action => !action.deleted_at)
+  const pending = key => plan.checks.some(check => check.key === key && !check.done)
+  const failed = actions.find(action => action.stage === 'ineffective')
+  const draft = actions.find(action => action.stage === 'draft')
+  const assigned = actions.find(action => action.stage === 'planned' && action.can_implement)
+  if (canEdit) {
+    if (pending('owner')) return { triage: true, text: 'Indique o responsável e o prazo de resolução deste desvio.' }
+    if (failed) return { work: 'plan', item: failed, label: 'Rever intervenção', text: 'A avaliação registou uma falha. Reveja a causa e o plano da acção #' + failed.id + '.' }
+    if (pending('containment')) return { work: 'investigate', label: 'Registar contenção', text: 'Documente a resposta imediata e o que ficou protegido.' }
+    if (pending('impact') || pending('cause')) return { work: 'investigate', label: 'Completar investigação', text: 'Avalie o impacto do desvio e documente a causa raiz.' }
+    if (draft) return { work: 'plan', item: draft, label: 'Completar plano', text: 'Defina como será verificada a eficácia da acção #' + draft.id + '.' }
+    if (!actions.length) return { work: 'plan', label: 'Planear acção', text: 'Defina a intervenção, o responsável e o critério de eficácia.' }
+  }
+  if (assigned) return { work: 'implement', item: assigned, label: 'Registar execução', text: 'Registe a evidência da acção #' + assigned.id + ' quando estiver concluída.' }
+  if (canEdit) return { work: 'plan', label: 'Planear intervenção', text: 'O novo ciclo exige outra intervenção. Pode também rever uma acção anterior.' }
+  return null
+}
+
+export function dismissStepMessage(recordId) {
+  const prior = toast.items.find(item => !item.notificationSession && item.dedupeKey === 'nc-step-' + recordId)
+  if (prior) toast.remove(prior.id)
+}
+
+export function triageDeadline(record, today) {
+  const suggested = { critical: 2, high: 7, medium: 15, low: 30 }
+  return laboratoryDate(record.due_date, true) || shiftCalendarDay(today, suggested[record.severity] ?? 15) + 'T18:00'
+}
+
+export function remainingAssessments(checks) {
+  return checks.filter(check => !['effective', 'ineffective'].includes(check.outcome) || !check.evidence.trim())
+}
+
+export function assessmentSummary(checks) {
+  const failed = checks.filter(check => check.outcome === 'ineffective').length
+  const complete = checks.length - remainingAssessments(checks).length
+  return { failed, complete, ready: checks.length > 0 && complete === checks.length }
 }

@@ -9,6 +9,7 @@ use App\Enums\InventoryCategoryType;
 use App\Jobs;
 use App\Models;
 use App\Services\LaboratoryResultSignatures;
+use App\Services\UncertaintyBudgetWorkflow;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -136,6 +137,133 @@ class LaboratoryResultMutationTest extends TestCase
         $this->assertSame('2.00', $result->uncertainty_coverage_factor);
         $this->assertSame('Toma analítica de 5 g em vez de 10 g.', $result->method_deviation);
         $this->assertNull(Models\Result::query()->where('sample_id', $root->sample_id)->where('parameter_id', '!=', $first->id)->value('method_deviation'));
+    }
+
+    private function issuedBudget(Models\Analysis $root, Models\CollectionProduct $product): Models\UncertaintyBudget
+    {
+        $first = $root->profile->parameters->first();
+
+        return Models\UncertaintyBudget::factory()->create([
+            'lab_id' => $this->lab->id, 'parameter_id' => $first->id,
+            'method' => $first->pivot->protocol_label, 'matrix' => $product->product->matrix->code,
+            'unit' => $first->pivot->unit_label, 'expression' => 'relative', 'range_min' => -10, 'range_max' => 10,
+            'status' => 'approved', 'approved_at' => now(), 'approved_by_id' => $this->colleague->id,
+            'review_due_at' => today()->addMonth(),
+            'approved_result' => ['expression' => 'relative', 'relative' => 5, 'absolute' => 0.5,
+                'coverage_factor' => 2.025, 'unit' => $first->pivot->unit_label, 'range_min' => -10, 'range_max' => 10],
+        ])->fresh();
+    }
+
+    /** @return array<string,mixed> */
+    private function choice(Models\UncertaintyBudget $budget): array
+    {
+        return ['uncertainty_budget_id' => $budget->id, 'uncertainty_revision' => UncertaintyBudgetWorkflow::stamp($budget),
+            'uncertainty_value' => null, 'uncertainty_coverage_factor' => 99, 'uncertainty_snapshot' => ['reference' => 'forged']];
+    }
+
+    public function test_budget_scope_can_be_prepared_from_the_catalogue_only_by_an_authorised_manager(): void
+    {
+        [$root, $product] = $this->fixture($this->lab, definition: ['uncertainty_coverage_factor' => 2]);
+        $first = $root->profile->parameters->first();
+        $url = fn (int $lab): string => route('uncertainty-budgets.profiles', ['parameter' => $first->id, 'context_lab_id' => $lab]);
+        $this->actingAs($this->operator)->withSession(['active_lab_id' => $this->lab->id])->getJson($url($this->lab->id))->assertForbidden();
+        $this->operator->givePermissionTo(Models\Permission::findOrCreate('manage_uncertainty_sources', 'web'));
+        $this->getJson($url($this->peerLab->id))->assertStatus(409);
+        $this->getJson($url($this->lab->id))->assertOk()->assertJsonCount(1)
+            ->assertJsonPath('0.unit', $first->pivot->unit_label)->assertJsonPath('0.methods.0', $first->pivot->standard_label)
+            ->assertJsonPath('0.matrices.0.code', $product->product->matrix->code)->assertJsonPath('0.factor', '2.00');
+    }
+
+    public function test_budget_is_resolved_on_the_server_using_the_issued_scope_and_checked_again_in_the_queue(): void
+    {
+        [$root, $product] = $this->fixture($this->lab, definition: ['uncertainty_coverage_factor' => 2, 'min_ref_value' => 0, 'max_ref_value' => 9.5]);
+        $budget = $this->issuedBudget($root, $product);
+        $choice = $this->choice($budget);
+        $payload = $this->actingAs($this->operator)->withSession(['active_lab_id' => $this->lab->id])
+            ->getJson(route('results.getDefaultResultsData', ['sample_id' => $root->sample_id, 'action' => 'analyze']))->assertOk()->json();
+        $payload = collect($payload)->sortByDesc(fn (array $row): bool => $row['parameter_id']['value'] === $budget->parameter_id)->values()->all();
+        $this->assertSame($budget->parameter_id, $payload[0]['parameter_id']['value']);
+        $this->assertSame($budget->matrix, $payload[0]['uncertainty_matrix']['code']);
+        $this->getJson(route('results.uncertainty-options', ['context_lab_id' => $this->peerLab->id]))->assertStatus(409);
+        $this->getJson(route('results.uncertainty-options', ['context_lab_id' => $this->lab->id]))
+            ->assertOk()->assertJsonPath('0.revision', $choice['uncertainty_revision']);
+        $payload[0] = [...$payload[0], ...$choice, 'inserted_value' => '9,9', 'uncertainty_value' => '8'];
+        $payload[1]['inserted_value'] = '8';
+        Bus::fake([Jobs\InsertAnalysisResults::class]);
+        $submit = fn (array $rows) => $this->post(route('results.store'), ['action' => 'analyze', 'sample_id' => $root->sample_id, 'results' => $rows]);
+        $submit($payload)->assertSessionHasErrors('results.0.uncertainty_value');
+        Bus::assertNotDispatched(Jobs\InsertAnalysisResults::class);
+        $payload[0]['uncertainty_value'] = '0.49';
+        $submit($payload)->assertSessionHasNoErrors();
+        $job = Bus::dispatched(Jobs\InsertAnalysisResults::class)->first();
+        $this->assertSame($choice['uncertainty_revision'], $job->results[0]['uncertainty_revision']);
+        $this->assertFalse(data_get($job->results[0], 'extra_data.specification_check.within_limits'));
+        $budget->update(['review_due_at' => today()->subDay()]);
+        $this->reject(fn () => $job->handle(app(ProcessLaboratoryResults::class)));
+        $this->assertDatabaseMissing('results', ['sample_id' => $root->sample_id]);
+        $budget->update(['review_due_at' => today()->addMonth()]);
+        $root->profile->parameters()->updateExistingPivot($budget->parameter_id, ['uncertainty_coverage_factor' => 3]);
+        $job->handle(app(ProcessLaboratoryResults::class));
+        $result = Models\Result::where('sample_id', $root->sample_id)->where('parameter_id', $budget->parameter_id)->sole();
+        $this->assertSame('9,9', $result->inserted_value);
+        $this->assertFalse(data_get($result->extra_data, 'specification_check.within_limits'));
+        $this->assertSame(9.9, $result->uncertainty_snapshot['value']);
+        $this->assertSame('0.49', $result->uncertainty_value);
+        $this->assertSame('2.00', $result->uncertainty_coverage_factor);
+        $this->assertSame($budget->reference(), $result->uncertainty_snapshot['reference']);
+        $this->assertTrue($result->uncertainty_snapshot['from_profile']);
+        $this->assertSame(2.025, $result->uncertainty_snapshot['budget_factor']);
+        $this->assertSame($budget->id, $result->uncertainty_budget_id);
+        $this->getJson(route('results.getDefaultResultsData', ['sample_id' => $root->sample_id, 'action' => 'verify']))
+            ->assertOk()->assertJsonFragment(['uncertainty_revision' => $choice['uncertainty_revision'],
+                'uncertainty_snapshot' => $result->uncertainty_snapshot, 'profile_factor' => '2.00']);
+        $budget->delete();
+        $job->handle(app(ProcessLaboratoryResults::class));
+        $this->assertSame($result->uncertainty_snapshot, $result->fresh()->uncertainty_snapshot);
+        $job->results[0]['insertion_notes'] = 'Alteração após a suspensão.';
+        $this->reject(fn () => $job->handle(app(ProcessLaboratoryResults::class)));
+        $this->assertNotSame('Alteração após a suspensão.', $result->fresh()->insertion_notes);
+    }
+
+    public function test_budget_rejects_mismatched_selection_and_records_a_justified_manual_replacement(): void
+    {
+        [$root, $product] = $this->fixture($this->lab);
+        $budget = $this->issuedBudget($root, $product);
+        $rows = $this->rows($root, 'analyze');
+        $apply = fn (array $choice) => $this->job(Jobs\InsertIndividualResult::class, $root, [[...$rows[0], ...$choice]], true)
+            ->handle(app(ProcessLaboratoryResults::class));
+        $choice = $this->choice($budget);
+        foreach ([
+            ['uncertainty_value' => '0.48'], ['uncertainty_revision' => str_repeat('f', 64)],
+            ['inserted_value' => '0'], ['inserted_value' => '10.05'], ['inserted_value' => '< 3'],
+        ] as $invalid) {
+            $this->reject(fn () => $apply([...$choice, ...$invalid]));
+        }
+        foreach (['method' => 'Wrong method', 'matrix' => 'Wrong matrix', 'parameter_id' => $rows[1]['parameter_id'], 'lab_id' => $this->peerLab->id,
+            'unit' => strtolower($budget->unit)] as $field => $other) {
+            $sibling = $budget->replicate();
+            $sibling->{$field} = $other;
+            if ($field === 'unit') {
+                $sibling->approved_result = [...$budget->approved_result, 'unit' => $other];
+            }
+            $sibling->save();
+            $this->reject(fn () => $apply($this->choice($sibling->fresh())));
+        }
+        $this->assertDatabaseMissing('results', ['sample_id' => $root->sample_id]);
+        $apply($choice);
+        $result = Models\Result::where('sample_id', $root->sample_id)->sole();
+        $this->assertSame('0.50', $result->uncertainty_value);
+        $this->assertSame('2.025', $result->uncertainty_coverage_factor);
+        $this->assertFalse($result->uncertainty_snapshot['from_profile']);
+        $this->reject(fn () => $apply(['uncertainty_value' => '0.8']));
+        $this->reject(fn () => $apply(['uncertainty_value' => '−0,1', 'uncertainty_manual_reason' => 'Valor manual.']));
+        $apply(['uncertainty_value' => '0.8', 'uncertainty_manual_reason' => 'Estimativa individual documentada.']);
+        $this->assertNull($result->refresh()->uncertainty_snapshot);
+        $this->assertNull($result->uncertainty_budget_id);
+        $this->assertNull($result->uncertainty_coverage_factor);
+        $this->assertSame('0.8', $result->uncertainty_value);
+        $this->assertSame('Estimativa individual documentada.', data_get($result->extra_data, 'uncertainty_changes.0.reason'));
+        $this->assertSame($budget->reference(), data_get($result->extra_data, 'uncertainty_changes.0.previous.reference'));
     }
 
     public function test_missing_issued_scope_fails_before_writing_result_evidence(): void
@@ -449,8 +577,34 @@ class LaboratoryResultMutationTest extends TestCase
             'metrological_traceability_reference' => 'TRACE', 'next_calibration_date' => now()->subDay()]);
         Models\Result::query()->findOrFail($rows[0]['result_id'])->update(['extra_data' => ['equipment' => ['equipment_id' => $equipment->id]]]);
         $this->reject(fn () => $job->handle(app(ProcessLaboratoryResults::class)));
+        $equipment->update(['next_calibration_date' => today()->addYear()]);
+        $this->assertTrue($equipment->fresh()->is_metrologically_ready);
+        Models\EquipmentControl::factory()->create(['lab_id' => $this->lab->id, 'inventory_item_id' => $equipment->id, 'state' => 'held']);
+        $this->reject(fn () => $job->handle(app(ProcessLaboratoryResults::class)));
         $this->assertFalse(Models\Result::query()->where('sample_id', $root->sample_id)->whereNotNull('verified_date')->exists());
         $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    public function test_worker_snapshots_the_released_instrument_and_rechecks_it_when_work_waits_in_the_queue(): void
+    {
+        [$root] = $this->fixture($this->lab);
+        $control = Models\EquipmentControl::factory()->inService()->create(['lab_id' => $this->lab->id]);
+        $rows = $this->rows($root, 'analyze');
+        $rows[0]['equipment_id'] = $control->inventory_item_id;
+        $job = $this->job(Jobs\InsertAnalysisResults::class, $root, $rows);
+        $control->update(['state' => 'held']);
+        $this->reject(fn () => $job->handle(app(ProcessLaboratoryResults::class)));
+        $this->assertFalse(Models\Result::query()->where('sample_id', $root->sample_id)->exists());
+
+        $control->update(['state' => 'available']);
+        $job->handle(app(ProcessLaboratoryResults::class));
+        $result = Models\Result::query()->where('sample_id', $root->sample_id)->where('parameter_id', $rows[0]['parameter_id'])->sole();
+        $control->update(['state' => 'held', 'verification_due_on' => null]);
+        $snapshot = $result->fresh()->extra_data['equipment'];
+        $this->assertSame($control->inventory_item_id, $snapshot['equipment_id']);
+        $this->assertSame($control->reference(), $snapshot['control']['reference']);
+        $this->assertSame('available', $snapshot['control']['state']);
+        $this->assertSame(today()->addDays(80)->toDateString(), $snapshot['control']['verification_due_on']);
     }
 
     public function test_counter_completion_clears_only_requested_result_flag(): void

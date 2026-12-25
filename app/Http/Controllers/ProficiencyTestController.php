@@ -6,8 +6,19 @@ use App\Exports\ProficiencyTestResultsTemplateExport;
 use App\Http\Requests\ProficiencyTestRequest;
 use App\Http\Resources\ProficiencyTestResource;
 use App\Models\ISOActivityLog;
+use App\Models\ProficiencyFinding;
 use App\Models\ProficiencyTest;
+use App\Models\User;
+use App\Models\VAPLab;
+use App\Services\EnvironmentalControl;
 use App\Services\LaboratoryWorkflowMutationAccess;
+use App\Services\LaboratoryWorkflowOwnership;
+use App\Services\ProficiencyControl;
+use App\Services\ProficiencyCoverage;
+use App\Services\ProficiencyFollowUp;
+use App\Services\ProficiencySamples;
+use App\Services\ProficiencyStages;
+use App\Services\ProficiencyWorkspace;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\ProficiencyPerformance;
 use App\Support\ProficiencyTestNotifier;
@@ -30,6 +41,8 @@ class ProficiencyTestController extends Controller
         private readonly LaboratoryWorkflowMutationAccess $access,
         private readonly SampleLaboratoryAccess $laboratoryAccess,
         private readonly ProficiencyPerformance $performance,
+        private readonly ProficiencyCoverage $coverage,
+        private readonly ProficiencyStages $stages,
     ) {}
 
     private function can(string $permission): bool
@@ -46,7 +59,9 @@ class ProficiencyTestController extends Controller
             'status' => ['nullable', 'string'],
             'scheme_type' => ['nullable', 'string'],
             'filter' => ['nullable', 'in:trashed'],
+            'view' => ['nullable', 'in:plan'],
         ]);
+        $lab = $this->laboratoryAccess->activeLabId();
 
         $rounds = $this->labTests();
         if (($filters['filter'] ?? null) === 'trashed') {
@@ -66,9 +81,6 @@ class ProficiencyTestController extends Controller
         $totals = (clone $rounds)->toBase()
             ->select('status', 'outcome', 'role', 'scheme_type')
             ->selectRaw('count(*) as aggregate')
-            ->selectRaw("sum(case when outcome in ('questionable', 'unsatisfactory')
-                and status <> 'closed' or status in ('planned', 'in_progress') and ".ProficiencyTest::DEADLINE_SQL.' < ? then 1 else 0 end) as attention',
-                [today()->addDays(ProficiencyTest::REMINDER_DAYS + 1)])
             ->groupBy('status', 'outcome', 'role', 'scheme_type')->get();
 
         $labels = [
@@ -89,7 +101,12 @@ class ProficiencyTestController extends Controller
                 (clone $rounds)->latest()->orderByDesc('id')->paginate(10, total: $totals->sum('aggregate'))->withQueryString()
             ),
             'board' => $this->performance->board($rounds),
-            'performance' => $this->performance->byParameter($this->laboratoryAccess->activeLabId()),
+            'performance' => $this->performance->byParameter($lab),
+            'plan' => ($board = $this->coverage->board($lab))['entries'],
+            'planSuggestions' => $this->planSuggestions($board),
+            'team' => $this->can('edit_proficiency_tests') || $this->can('add_proficiency_tests') ? $this->team($lab) : [],
+            'contextLabId' => $lab,
+            'laboratory' => VAPLab::whereKey($lab)->value('name'),
             'editor' => $editor,
             'query' => $filters + ['filter' => null],
             'statusOptions' => array_keys($labels['status']),
@@ -98,16 +115,45 @@ class ProficiencyTestController extends Controller
             'charts' => $charts,
             'summary' => [
                 'closed' => $totals->where('status', 'closed')->sum('aggregate'),
-                'attention' => $totals->sum('attention'),
+                'attention' => (clone $rounds)->with('findings.nonConformity')->get()->filter($this->needsAttention(...))->count(),
                 'interlaboratory' => $totals->where('scheme_type', 'interlaboratory')->sum('aggregate'),
             ],
             'permissions' => [
                 'add' => $this->can('add_proficiency_tests'),
                 'edit' => $this->can('edit_proficiency_tests'),
+                'plan' => auth()->user()->can('edit_proficiency_tests') && ! request()->session()->has('impersonate'),
                 'delete' => $this->can('delete_proficiency_tests'),
                 'restore' => $this->can('restore_proficiency_tests'),
             ],
         ]);
+    }
+
+    /** A round asks for attention over its deadline or over a result still being followed up. */
+    private function needsAttention(ProficiencyTest $round): bool
+    {
+        return in_array($round->deadlineState(), ['overdue', 'due_soon'], true) || ProficiencyFollowUp::isPending($round);
+    }
+
+    /** @return list<array{id: int, name: string}> */
+    private function team(int $lab): array
+    {
+        return app(LaboratoryWorkflowOwnership::class)->eligibleUsers($lab)->orderBy('name')->get(['users.id', 'users.name'])
+            ->map(fn (User $member): array => $member->only(['id', 'name']))->all();
+    }
+
+    /**
+     * Parameters the laboratory already takes to rounds or keeps under control, and that the plan does not mention.
+     *
+     * @param  array{entries: list<array<string, mixed>>, suggestions: list<array{name: string, unit: ?string, rounds: int}>}  $board
+     * @return list<array{name: string, unit: ?string, rounds: int}>
+     */
+    private function planSuggestions(array $board): array
+    {
+        $known = collect([...array_column($board['entries'], 'parameter'), ...array_column($board['suggestions'], 'name')])->map(ProficiencyPerformance::nameKey(...));
+        $controlled = $this->can('view_control_charts') ? app(ProficiencyControl::class)->parameters($this->laboratoryAccess->activeLabId()) : [];
+
+        return [...$board['suggestions'], ...collect($controlled)->reject(fn (array $row): bool => $known->contains(ProficiencyPerformance::nameKey($row['name'])))
+            ->map(fn (array $row): array => [...$row, 'rounds' => 0])->values()->all()];
     }
 
     /**
@@ -139,10 +185,13 @@ class ProficiencyTestController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(ProficiencyTest $test, RelatedNonConformities $related): Response
+    public function show(ProficiencyTest $test, RelatedNonConformities $related, ProficiencyWorkspace $workspace, ProficiencySamples $samples): Response
     {
         abort_if(! $this->can('view_proficiency_tests'), 403, '');
         $this->assertOwnsTest($test);
+        $viewer = request()->user();
+        $followUp = $workspace->detail($viewer, $test);
+        $linked = array_filter(array_column(array_column($followUp['rows'], 'case'), 'number'));
 
         return Inertia::render('ProficiencyTest/Show', [
             'test' => ProficiencyTestResource::make($test)->resolve(),
@@ -150,7 +199,11 @@ class ProficiencyTestController extends Controller
             'trend' => $this->performance->byParameter($test->lab_id, array_column($test->ownResults(), 'name')),
             'laboratory' => $test->lab?->name,
             'history' => $test->recentHistory(),
-            'nonConformities' => $related->mentioning($test->lab_id, $test->round_reference),
+            'nonConformities' => collect($this->can('view_occurrences') ? $related->mentioning($test->lab_id, $test->round_reference) : [])->reject(fn (array $record): bool => in_array($record['nc_number'], $linked, true))->values(),
+            'followUp' => $followUp,
+            'sample' => $samples->card($viewer, $test),
+            'milestones' => ProficiencyWorkspace::milestones($test),
+            'conditions' => ProficiencyStages::CONDITIONS,
             'canEdit' => $this->can('edit_proficiency_tests'),
         ]);
     }
@@ -200,21 +253,22 @@ class ProficiencyTestController extends Controller
         $validated = $request->validate([
             'status' => ['required', Rule::in(array_keys(ProficiencyTest::STAGES))],
             'revision' => ['required', 'string', 'size:64'],
-        ], [], ['status' => 'etapa', 'revision' => 'versão da ronda']);
+            'on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'note' => ['nullable', 'string', 'max:2000'],
+            'condition' => ['nullable', Rule::in(array_keys(ProficiencyStages::CONDITIONS))],
+            'reason' => ['nullable', 'string', 'min:3', 'max:2000'],
+            'attachment_files' => ['nullable', 'array', 'max:10'],
+            'attachment_files.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx,csv,txt', 'max:10240'],
+        ], ['on.before_or_equal' => 'A data não pode estar no futuro.', 'attachment_files.*.max' => 'Cada ficheiro pode ter até 10 MB.'],
+            ['status' => 'etapa', 'revision' => 'versão da ronda', 'on' => 'data', 'note' => 'nota', 'condition' => 'estado da amostra', 'reason' => 'motivo']);
         $before = $test->only(['status', 'outcome']);
 
         $test = $this->change($request->user()->id, $test, $validated['revision'], 'edit_proficiency_tests', 'advanced', function (ProficiencyTest $round) use ($validated): void {
-            $missing = match (true) {
-                ! in_array($validated['status'], ['reviewed', 'closed'], true) => null,
-                in_array($round->outcome, [null, 'pending'], true) => ['outcome' => 'Indique o resultado global antes de dar a ronda como avaliada.'],
-                $round->closesWithoutAction($validated['status']) => ['corrective_actions' => ProficiencyTest::ACTION_NEEDED],
-                default => null,
-            };
-            if ($missing !== null) {
-                throw ValidationException::withMessages($missing);
+            if ($round->status === $validated['status']) {
+                throw ValidationException::withMessages(['status' => 'A ronda já está nesta etapa.']);
             }
-            $round->fill(['status' => $validated['status'], 'closed_at' => $validated['status'] === 'closed' ? ($round->closed_at ?? now()) : null]);
-        });
+            $round->status = $validated['status'];
+        }, $validated);
         $this->notifier->notifyUpdated($test, $before);
 
         return back()->with('toast', ['title' => ProficiencyTest::STAGES[$test->status], 'message' => "A ronda {$test->round_reference} mudou de etapa."]);
@@ -252,12 +306,42 @@ class ProficiencyTestController extends Controller
             fn (ProficiencyTest $record) => $record->fill($request->safe()->except(['lab_id', 'revision'])));
     }
 
-    /** @param callable(ProficiencyTest): mixed $apply */
-    private function change(int $userId, ?ProficiencyTest $test, ?string $revision, string $permission, string $event, callable $apply): ProficiencyTest
+    /** Ties the round to the sample the laboratory received, or lets it go. */
+    public function sample(Request $request, ProficiencyTest $test, ProficiencySamples $samples): RedirectResponse
+    {
+        abort_unless($this->can('edit_proficiency_tests') && $this->can('view_samples') && ! $request->session()->has('impersonate'), 403);
+        $this->assertOwnsTest($test);
+        $validated = $request->validate(['revision' => ['required', 'string', 'size:64'], 'sample_entry_id' => ['present', 'nullable', 'integer', 'min:1']],
+            [], ['revision' => 'versão da ronda', 'sample_entry_id' => 'amostra']);
+        $this->change($request->user()->id, $test, $validated['revision'], 'edit_proficiency_tests', 'sample',
+            fn (ProficiencyTest $round) => $samples->attach($round, $validated['sample_entry_id']));
+
+        return back()->with('success', $validated['sample_entry_id'] ? 'Amostra associada à ronda.' : 'A ronda deixou de ter amostra associada.');
+    }
+
+    /** Takes the approved results of the sample as the ones to hand in. */
+    public function sampleResults(Request $request, ProficiencyTest $test, ProficiencySamples $samples): RedirectResponse
+    {
+        abort_unless($this->can('edit_proficiency_tests') && $this->can('view_samples') && $this->can('view_results') && ! $request->session()->has('impersonate'), 403);
+        $this->assertOwnsTest($test);
+        $validated = $request->validate(['revision' => ['required', 'string', 'size:64']], [], ['revision' => 'versão da ronda']);
+        $count = 0;
+        $this->change($request->user()->id, $test, $validated['revision'], 'edit_proficiency_tests', 'sample_results', function (ProficiencyTest $round) use ($samples, &$count): void {
+            $count = $samples->fill($round);
+        });
+
+        return back()->with('success', $count === 1 ? '1 resultado aprovado passou para a ronda.' : "{$count} resultados aprovados passaram para a ronda.");
+    }
+
+    /**
+     * @param  callable(ProficiencyTest): mixed  $apply
+     * @param  array<string, mixed>  $context  what goes with a change of stage
+     */
+    private function change(int $userId, ?ProficiencyTest $test, ?string $revision, string $permission, string $event, callable $apply, array $context = []): ProficiencyTest
     {
         $labId = $this->laboratoryAccess->activeLabId();
 
-        return DB::transaction(function () use ($userId, $test, $revision, $labId, $permission, $event, $apply): ProficiencyTest {
+        return DB::transaction(function () use ($userId, $test, $revision, $labId, $permission, $event, $apply, $context): ProficiencyTest {
             $actor = $this->access->operator($userId, $labId, $permission);
             $record = $test ? $this->labTests()->lockForUpdate()->findOrFail($test->id) : new ProficiencyTest(['lab_id' => $labId]);
             if ($test && ($revision ?? $test->revision()) !== $record->revision()) {
@@ -265,9 +349,24 @@ class ProficiencyTestController extends Controller
             }
 
             $before = $record->getRawOriginal();
+            $from = $test ? $record->status : null;
+            $reported = ProficiencyStages::reported($record);
             $apply($record);
+            if ($event !== 'advanced' && $from !== null) {
+                ProficiencyStages::protect($record, $from, $reported);
+            }
+            if ($record->owner_id && $record->isDirty('owner_id')) {
+                app(EnvironmentalControl::class)->owner($labId, $record->owner_id);
+            }
             $record->fillScores();
             $record->performance_summary = $record->calculatePerformanceSummary();
+            if ($from !== null && ($issue = ProficiencyStages::issue($record, $from, $context['reason'] ?? null)) !== null) {
+                throw ValidationException::withMessages($event === 'advanced' || ! isset($issue['reason']) ? $issue
+                    : ['status' => 'Para voltar atrás, mude a etapa na página da ronda e diga o motivo.']);
+            }
+            if ($record->status !== $from) {
+                $this->stages->record($record, $actor, $from, $context);
+            }
             abort_unless($record->save(), 409);
             $record->refresh();
             $description = match ($event) {
@@ -275,9 +374,11 @@ class ProficiencyTestController extends Controller
                 'updated' => 'Actualizou a ronda de proficiência.',
                 'results' => 'Actualizou os resultados da ronda de proficiência.',
                 'imported' => 'Importou os resultados da ronda de proficiência.',
+                'sample' => $record->sample_entry_id ? 'Associou a amostra à ronda de proficiência.' : 'Retirou a amostra da ronda de proficiência.',
+                'sample_results' => 'Passou os resultados aprovados da amostra para a ronda de proficiência.',
                 'advanced' => 'Passou a ronda de proficiência a «'.ProficiencyTest::STAGES[$record->status].'».',
             };
-            ISOActivityLog::recordQualityChange($record, $actor, $event, $description, $before);
+            ISOActivityLog::recordQualityChange($record, $actor, $event, $description, $before, $context['reason'] ?? null);
             $this->access->operator($userId, $labId, $permission);
             if ((int) $record->lab_id !== $labId || $this->labTests()->find($record->id)?->revision() !== $record->revision()) {
                 throw ValidationException::withMessages(['history' => 'Não foi possível confirmar a versão guardada da ronda.']);
@@ -351,6 +452,9 @@ class ProficiencyTestController extends Controller
             foreach ($records as $record) {
                 if ($restore !== $record->trashed()) {
                     continue;
+                }
+                if (! $restore && $record->findings()->with('nonConformity')->get()->contains(fn (ProficiencyFinding $finding): bool => ! $finding->isSettled())) {
+                    throw ValidationException::withMessages(['recordIds' => "A ronda {$record->round_reference} tem seguimento por concluir."]);
                 }
                 $before = $record->getRawOriginal();
                 abort_unless($restore ? $record->restore() : $record->delete(), 409);

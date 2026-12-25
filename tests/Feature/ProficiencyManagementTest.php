@@ -525,7 +525,8 @@ class ProficiencyManagementTest extends TestCase
         Notification::fake();
         $admin = $this->verifiedAdmin();
         $round = $this->programme($this->labIdFor($admin), 'WT-700', 'completed');
-        $advance = fn (string $status) => $this->actingAs($admin)->post(route('proficiency_tests.advance', $round), ['status' => $status, 'revision' => $round->refresh()->revision()]);
+        $round->update(['role' => 'organizer']);
+        $advance = fn (string $status, array $context = []) => $this->actingAs($admin)->post(route('proficiency_tests.advance', $round), ['status' => $status, 'revision' => $round->refresh()->revision(), ...$context]);
 
         $advance('reviewed')->assertSessionHasErrors('outcome');
         $round->update(['outcome' => 'unsatisfactory']);
@@ -537,7 +538,8 @@ class ProficiencyManagementTest extends TestCase
         $advance('closed')->assertSessionHasNoErrors();
         $this->assertSame('closed', $round->refresh()->status);
         $this->assertNotNull($round->closed_at);
-        $advance('reviewed')->assertSessionHasNoErrors();
+        $advance('reviewed')->assertSessionHasErrors('reason');
+        $advance('reviewed', ['reason' => 'Novo relatório do provedor.'])->assertSessionHasNoErrors();
         $this->assertNull($round->refresh()->closed_at);
 
         $this->actingAs($admin)->post(route('proficiency_tests.advance', $round), ['status' => 'closed', 'revision' => str_repeat('0', 64)])->assertSessionHasErrors('revision');

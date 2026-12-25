@@ -2,21 +2,25 @@
 import { computed, ref, watch } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
+import ComplaintFiles from '@/Components/customer-requests/ComplaintFiles.vue'
 import Combobox from '@/Components/combobox.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
-import { complaintSeverities, confidentiality } from '@/Support/complaints.mjs'
+import { useComplaintFiles } from '@/Composables/useComplaintFiles'
+import { complaintCategories, complaintSeverities, confidentiality } from '@/Support/complaints.mjs'
 import { sampleTimestampInput } from '@/Utils/sampleEntryForm'
 
 defineOptions({ layout: Layout })
 
 const props = defineProps({
+  labId: { type: Number, required: true },
   team: { type: Array, default: () => [] },
 })
 
 const now = sampleTimestampInput(new Date())
 const form = useForm({
+  context_lab_id: props.labId, category: 'other', subject_reference: '', expected_outcome: '', attachment_files: [],
   title: '',
   description: '',
   severity: 'medium',
@@ -28,6 +32,7 @@ const form = useForm({
   assigned_to_id: null,
 })
 
+const { fileError } = useComplaintFiles(form)
 const customer = ref(null)
 const owner = ref(null)
 const people = computed(() => props.team.map(({ id, name }) => ({ value: id, label: name })))
@@ -41,7 +46,7 @@ async function loadCustomers(query) {
 }
 
 function submit() {
-  if (form.processing) return
+  if (form.processing || fileError.value) return
   form.clearErrors('request')
   form.post(route('complaints.store'), {
     preserveScroll: true,
@@ -67,7 +72,7 @@ function submit() {
       <section class="pl-form-section">
         <header>
           <h2 class="pl-d3">Quem reclama</h2>
-          <p>Com o cliente ligado, o laboratório vê quem reclama mais do que uma vez.</p>
+          <p>Associe o cliente para consultar o histórico. Este registo fica no laboratório.</p>
         </header>
         <div class="pl-form-grid">
           <div class="ds-field-group">
@@ -88,6 +93,12 @@ function submit() {
         <div class="pl-form-grid">
           <div class="pl-span-2"><BaseInput v-model="form.title" label="Assunto" placeholder="Certificado entregue depois do prazo" :error="form.errors.title" maxlength="255" required /></div>
           <div class="pl-span-2"><BaseTextarea v-model="form.description" label="Descrição" :error="form.errors.description" :rows="6" maxlength="5000" required /></div>
+          <BaseSelect v-model="form.category" label="Tipo de reclamação" required :error="form.errors.category">
+            <option v-for="(label, key) in complaintCategories" :key="key" :value="key">{{ label }}</option>
+          </BaseSelect>
+          <BaseInput v-model="form.subject_reference" label="Lote, amostra ou documento" :error="form.errors.subject_reference" maxlength="255" />
+          <BaseTextarea v-model="form.expected_outcome" class="pl-span-2" label="Solução pretendida pelo cliente" :error="form.errors.expected_outcome" :rows="2" maxlength="2000" />
+          <ComplaintFiles :form="form" class="pl-span-2" label="Documentos recebidos" />
           <fieldset class="pl-span-2 min-w-0">
             <legend class="ds-field-label">Severidade <span class="ds-field-required" aria-hidden="true">*</span></legend>
             <div class="pl-choices mt-2">

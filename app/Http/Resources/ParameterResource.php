@@ -38,6 +38,7 @@ class ParameterResource extends JsonResource
             'requires_calculation' => $this->requires_calculation,
             'calculation_parameters' => $this->calculation_parameters,
             'formula_expression' => $this->formula_expression,
+            'profiles_count' => $this->whenHas('profiles_count'),
             'deleted' => $this->deleted_at ? true : false,
             'links' => [
                 'edit_path' => route('parameters.edit', $this->id),

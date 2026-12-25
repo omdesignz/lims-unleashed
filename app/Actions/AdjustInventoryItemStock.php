@@ -89,6 +89,9 @@ class AdjustInventoryItemStock
                 if ($batch === null || (int) $batch->lab_id !== $labId || $batch->inventory_id !== $inventory->id) {
                     throw ValidationException::withMessages(['batch_id' => 'O lote não pertence às existências seleccionadas.']);
                 }
+                if ($batch->release_state === 'withdrawn') {
+                    throw ValidationException::withMessages(['batch_id' => 'Um lote retirado não admite novos ajustes.']);
+                }
                 $batch = clone $batch;
             }
 

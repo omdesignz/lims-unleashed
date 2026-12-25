@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\InventoryReportExport;
 use App\Http\Requests\InventoryOperationalReportRequest;
 use App\Http\Resources\InventoryOperationalReportResource;
 use App\Models\Inventory;
@@ -13,6 +14,7 @@ use App\Models\InventoryTransactionType;
 use App\Models\ReagentConsumption;
 use App\Models\User;
 use App\Models\VAPLab;
+use App\Services\InventoryAvailability;
 use App\Services\InventoryCatalogueAccess;
 use App\Services\InventoryCatalogueRead;
 use App\Services\SampleLaboratoryAccess;
@@ -22,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Maatwebsite\Excel\Facades\Excel;
 use PDF;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
@@ -82,6 +85,7 @@ class VAPInventoryReportController extends Controller
         $this->useFilters($request);
         $labId = $this->laboratoryAccess->activeLabId();
         $query = $this->transactions($labId)->with([
+            'batch:id,batch_number', 'item.unit:id,code',
             'item' => fn ($items) => $items->withTrashed(),
             'item.category' => fn ($categories) => $categories->withTrashed()->select('id', 'name'),
             'warehouse' => fn ($warehouses) => $warehouses->withTrashed(),
@@ -169,7 +173,7 @@ class VAPInventoryReportController extends Controller
                     ],
                 ],
             ],
-            'filters' => $request->only(['date_from', 'date_to', 'item_id', 'warehouse_id', 'type_id', 'search', 'view', 'sort_by', 'sort_direction']),
+            'filters' => $request->only(['date_from', 'date_to', 'item_id', 'warehouse_id', 'batch_id', 'origin_id', 'type_id', 'search', 'view', 'sort_by', 'sort_direction']),
             'items' => $this->items($labId)->active()->get(['id', 'name', 'code']),
             'warehouses' => InventoryItemWarehouse::where('lab_id', $labId)->active()->get(['id', 'name']),
             'categories' => $this->catalogueAccess->categories($request->user(), 'view')->get(['id', 'name']),
@@ -245,141 +249,56 @@ class VAPInventoryReportController extends Controller
     {
         $this->useFilters($request);
         $labId = $this->laboratoryAccess->activeLabId();
-        $query = $this->consumptions($labId)->unreversed()->with([
+        $base = $this->consumptions($labId);
+        $summary = $this->catalogueRead->consumptionSummary($base, $this->filters());
+        $byItem = $summary['summaryByItem']->take(8);
+        $byDate = $summary['summaryByDate']->sortBy('date')->values();
+        $byUser = $summary['summaryByUser'];
+        $query = $base->unreversed()->with([
+            'batch:id,batch_number', 'equipment:id,name',
             'item' => fn ($items) => $items->withTrashed(),
+            'item.unit' => fn ($units) => $units->withTrashed()->select('id', 'code'),
             'item.category' => fn ($categories) => $categories->withTrashed()->select('id', 'name'),
             'warehouse' => fn ($warehouses) => $warehouses->withTrashed()->select('id', 'name'),
             'user' => fn ($users) => $users->withTrashed()->select('id', 'name'),
-        ])
-            ->orderBy($request->sort_by ?? 'date', $request->sort_direction ?? 'desc');
+        ])->orderBy($request->validated('sort_by') ?? 'date', $request->validated('sort_direction') ?? 'desc')->orderByDesc('id');
 
-        // Summary by item
-        $summaryByItem = $this->consumptions($labId)->unreversed()->select(
-            'reagent_id',
-            'reagent_name',
-            DB::raw('SUM(quantity_used) as total_consumption'),
-            DB::raw('COUNT(*) as usage_count'),
-            DB::raw('AVG(quantity_used) as avg_per_use')
-        )
-            ->groupBy('reagent_id', 'reagent_name')
-            ->orderByDesc('total_consumption')
-            ->get();
-
-        // Summary by date
-        $summaryByDate = $this->consumptions($labId)->unreversed()->select(
-            DB::raw('DATE(date) as date'),
-            DB::raw('SUM(quantity_used) as total_consumption'),
-            DB::raw('COUNT(*) as usage_count')
-        )
-            ->groupBy(DB::raw('DATE(date)'))
-            ->orderByDesc('date')
-            ->get();
-
-        // Summary by user
-        $summaryByUser = $this->consumptions($labId)->unreversed()->select(
-            'used_by',
-            DB::raw('SUM(quantity_used) as total_consumption'),
-            DB::raw('COUNT(*) as usage_count')
-        )
-            ->whereNotNull('used_by')
-            ->groupBy('used_by')
-            ->orderByDesc('total_consumption')
-            ->get();
+        $names = $byItem->pluck('reagent_name')->map(fn (?string $name): string => $name ?: 'Sem item')->values();
+        $days = $byDate->pluck('date')->map(fn ($date): string => (string) $date);
+        $single = $request->filled('item_id');
 
         return Inertia::render('VAPInventory/Reports/Consumption', [
+            ...$summary,
             'consumptions' => $query->paginate($request->validated('per_page') ?? 50)->withQueryString()
-                ->through(fn ($row): array => (new InventoryOperationalReportResource($row))->resolve($request)),
-            'summaryByItem' => $summaryByItem,
-            'summaryByDate' => $summaryByDate,
-            'summaryByUser' => $summaryByUser,
+                ->through(fn (ReagentConsumption $row): array => (new InventoryOperationalReportResource($row))->resolve($request)),
             'charts' => [
-                'item_consumption' => [
-                    'labels' => $summaryByItem
-                        ->take(8)
-                        ->pluck('reagent_name')
-                        ->map(fn ($name) => $name ?: 'Sem reagente')
-                        ->values()
-                        ->all(),
-                    'series' => [
-                        [
-                            'name' => 'Consumo total',
-                            'data' => $summaryByItem
-                                ->take(8)
-                                ->pluck('total_consumption')
-                                ->map(fn ($value) => (float) $value)
-                                ->values()
-                                ->all(),
-                        ],
-                    ],
-                ],
-                'user_consumption' => [
-                    'labels' => $summaryByUser
-                        ->take(6)
-                        ->pluck('used_by')
-                        ->map(fn ($user) => $user ?: 'Sem utilizador')
-                        ->values()
-                        ->all(),
-                    'series' => $summaryByUser
-                        ->take(6)
-                        ->pluck('total_consumption')
-                        ->map(fn ($value) => (float) $value)
-                        ->values()
-                        ->all(),
-                ],
-                // Reagents have their own units: across reagents, use is compared by record count.
                 'item_records' => [
-                    'labels' => $summaryByItem->sortByDesc('usage_count')->take(8)->pluck('reagent_name')->map(fn ($name) => $name ?: 'Sem reagente')->values()->all(),
-                    'series' => [['name' => 'Registos de consumo', 'data' => $summaryByItem->sortByDesc('usage_count')->take(8)->pluck('usage_count')->map(fn ($value) => (int) $value)->values()->all()]],
+                    'labels' => $names,
+                    'series' => [['name' => 'Registos de consumo', 'data' => $byItem->pluck('usage_count')->values()]],
                 ],
                 'user_records' => [
-                    'labels' => $summaryByUser->sortByDesc('usage_count')->pluck('used_by')->map(fn ($user) => $user ?: 'Sem utilizador')->values()->all(),
-                    'series' => $summaryByUser->sortByDesc('usage_count')->pluck('usage_count')->map(fn ($value) => (int) $value)->values()->all(),
+                    'labels' => $byUser->pluck('used_by')->map(fn (?string $user): string => $user ?: 'Sem utilizador'),
+                    'series' => $byUser->pluck('usage_count'),
                 ],
                 'daily_records' => [
-                    'labels' => $summaryByDate->sortBy('date')->pluck('date')->map(fn ($date) => (string) $date)->values()->all(),
-                    'series' => [['name' => 'Registos de consumo', 'data' => $summaryByDate->sortBy('date')->pluck('usage_count')->map(fn ($value) => (int) $value)->values()->all()]],
+                    'labels' => $days,
+                    'series' => [['name' => 'Registos de consumo', 'data' => $byDate->pluck('usage_count')]],
                 ],
-                'daily_consumption' => [
-                    'labels' => $summaryByDate
-                        ->sortBy('date')
-                        ->pluck('date')
-                        ->map(fn ($date) => (string) $date)
-                        ->values()
-                        ->all(),
-                    'series' => [
-                        [
-                            'name' => 'Consumo diário',
-                            'data' => $summaryByDate
-                                ->sortBy('date')
-                                ->pluck('total_consumption')
-                                ->map(fn ($value) => (float) $value)
-                                ->values()
-                                ->all(),
-                        ],
-                    ],
-                ],
+                'item_consumption' => $single ? [
+                    'labels' => $names,
+                    'series' => [['name' => 'Consumo total', 'data' => $byItem->pluck('total_consumption')->map(fn ($value): float => (float) $value)->values()]],
+                ] : null,
+                'daily_consumption' => $single ? [
+                    'labels' => $days,
+                    'series' => [['name' => 'Consumo diário', 'data' => $byDate->pluck('total_consumption')->map(fn ($value): float => (float) $value)]],
+                ] : null,
             ],
-            'filters' => $request->only(['date_from', 'date_to', 'item_id', 'warehouse_id', 'user_id', 'search', 'sort_by', 'sort_direction']),
-            'items' => $this->items($labId)->reagents()->active()->get(['id', 'name', 'code']),
+            'filters' => $request->only(['date_from', 'date_to', 'item_id', 'warehouse_id', 'batch_id', 'origin_id', 'equipment_id', 'user_id', 'search', 'sort_by', 'sort_direction']),
+            'items' => $this->items($labId)->forConsumption($request->user())->active()->orderBy('name')->get(['id', 'name', 'code']),
             'warehouses' => InventoryItemWarehouse::where('lab_id', $labId)->active()->get(['id', 'name']),
-            'users' => User::withTrashed()->whereIn('id', $this->consumptions($labId)->select('user_id'))->get(['id', 'name'])
+            'users' => User::withTrashed()->whereIn('id', $this->consumptions($labId)->unreversed()->select('user_id'))->get(['id', 'name'])
                 ->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name]),
-            'stats' => [
-                'total_consumption' => $summaryByItem->sum('total_consumption'),
-                'total_uses' => $summaryByItem->sum('usage_count'),
-                'avg_daily_consumption' => $this->getAvgDailyConsumption(),
-                'most_consumed_item' => $summaryByItem->first(),
-                'most_active_user' => $summaryByUser->first(),
-                'peak_consumption_day' => $summaryByDate->sortByDesc('total_consumption')->first(),
-            ],
         ]);
-    }
-
-    private function getAvgDailyConsumption(): float
-    {
-        $query = $this->consumptions($this->laboratoryAccess->activeLabId())->unreversed();
-
-        return $this->catalogueRead->dailyAverage($query, $this->filters(), 'date', 'quantity_used');
     }
 
     public function inventoryValue(InventoryOperationalReportRequest $request): InertiaResponse
@@ -543,10 +462,10 @@ class VAPInventoryReportController extends Controller
                     'inventory_value' => 'Relatório do valor do inventário',
                     'low_stock' => 'Relatório de existências baixas',
                 },
-                'generated_at' => now()->format('Y-m-d H:i:s'),
+                'generated_at' => now()->format('d/m/Y H:i'),
                 'generated_by' => auth()->user()->name,
                 'lab_name' => VAPLab::query()->whereKey($this->laboratoryAccess->activeLabId())->value('name'),
-            ], [], ['format' => 'A4', 'orientation' => 'L']);
+            ], [], ['format' => 'A4', 'orientation' => 'L', 'setAutoTopMargin' => 'stretch', 'autoMarginPadding' => 4]);
 
             return Response::make($pdf->output())
                 ->header('Content-Type', 'application/pdf')
@@ -561,14 +480,14 @@ class VAPInventoryReportController extends Controller
                 ->header('Content-Disposition', 'attachment; filename="'.$fileName.'.csv"');
         }
 
-        // For Excel format, you would need to install maatwebsite/excel package
-        return response()->json(['message' => 'A exportação para Excel requer configuração adicional.'], 501);
+        return Excel::download(new InventoryReportExport($rows[0], array_slice($rows, 1)), $fileName.'.xlsx');
     }
 
     /** @return array<string,mixed> */
     private function getStockMovementData(): array
     {
         $query = $this->transactions($this->laboratoryAccess->activeLabId())->with([
+            'batch:id,batch_number',
             'item' => fn ($items) => $items->withTrashed(),
             'item.category' => fn ($categories) => $categories->withTrashed()->select('id', 'name'),
             'item.unit',
@@ -587,29 +506,17 @@ class VAPInventoryReportController extends Controller
     private function getConsumptionReportData(): array
     {
         $query = $this->consumptions($this->laboratoryAccess->activeLabId())->unreversed()->with([
+            'batch:id,batch_number', 'equipment:id,name',
             'item' => fn ($items) => $items->withTrashed(),
             'item.category' => fn ($categories) => $categories->withTrashed()->select('id', 'name'),
-            'item.unit',
+            'item.unit' => fn ($units) => $units->withTrashed()->select('id', 'code'),
             'warehouse' => fn ($warehouses) => $warehouses->withTrashed()->select('id', 'name'),
             'user' => fn ($users) => $users->withTrashed()->select('id', 'name'),
         ]);
 
         $consumptions = $query->orderBy('date', 'desc')->get();
 
-        $summaryByItem = $consumptions->groupBy('reagent_name')->map(function ($group) {
-            return [
-                'total_consumption' => $group->sum('quantity_used'),
-                'usage_count' => $group->count(),
-                'avg_per_use' => $group->avg('quantity_used'),
-            ];
-        })->sortByDesc('total_consumption');
-
-        return [
-            'consumptions' => $consumptions,
-            'summaryByItem' => $summaryByItem,
-            'total_consumption' => $consumptions->sum('quantity_used'),
-            'total_uses' => $consumptions->count(),
-        ];
+        return ['consumptions' => $consumptions];
     }
 
     /** @param array<string,mixed> $filters @return array<string,mixed> */
@@ -645,21 +552,15 @@ class VAPInventoryReportController extends Controller
     /** @param array<string,mixed> $filters @return array<string,mixed> */
     private function getLowStockData(array $filters): array
     {
-        $query = $this->stock($this->laboratoryAccess->activeLabId())->with([
+        $positions = $this->stock($this->laboratoryAccess->activeLabId());
+        $lowStock = InventoryAvailability::shortages($positions, $filters)->with([
             'item' => fn ($items) => $items->withTrashed(),
             'item.category' => fn ($categories) => $categories->withTrashed()->select('id', 'name'),
             'item.unit',
             'warehouse' => fn ($warehouses) => $warehouses->withTrashed(),
             'warehouse.location:id,name',
-        ])
-            ->whereColumn('qty_available', '<=', 'reorder_point')
-            ->when(($filters['severity'] ?? null) === 'critical', fn (Builder $query): Builder => $query->whereColumn('qty_available', '<=', 'min_stock_level'))
-            ->when(($filters['severity'] ?? null) === 'low', fn (Builder $query): Builder => $query->whereColumn('qty_available', '>', 'min_stock_level'));
-
-        $lowStock = $query->orderByRaw('CASE WHEN qty_available <= 0 THEN 0 ELSE 1 END')
-            ->orderByRaw('qty_available / NULLIF(reorder_point, 0)')->get();
-
-        $criticalStock = $lowStock->filter(fn (Inventory $item): bool => (float) $item->qty_available > 0 && $item->qty_available <= $item->min_stock_level)->count();
+        ])->get();
+        $criticalStock = $lowStock->filter(fn (Inventory $item): bool => (float) $item->usable_quantity > 0 && $item->usable_quantity <= $item->min_stock_level)->count();
 
         return [
             'lowStock' => $lowStock,
@@ -675,7 +576,7 @@ class VAPInventoryReportController extends Controller
 
         switch ($reportType) {
             case 'stock_movement':
-                $rows[] = ['Data', 'Artigo', 'Categoria', 'Armazém', 'Tipo', 'Quantidade', 'Unidade', 'Utilizador', 'Motivo', 'Notas'];
+                $rows[] = ['Data', 'Artigo', 'Categoria', 'Armazém', 'Tipo', 'Quantidade', 'Unidade', 'Utilizador', 'Motivo', 'Notas', ...(request()->user()->can('view_inventory') ? ['Lote'] : [])];
                 foreach ($data['transactions'] as $transaction) {
                     $rows[] = [
                         $transaction->created_at->format('Y-m-d H:i'),
@@ -688,21 +589,24 @@ class VAPInventoryReportController extends Controller
                         $transaction->user?->name,
                         $transaction->reason,
                         $transaction->notes,
+                        ...(request()->user()->can('view_inventory') ? [$transaction->batch ? $transaction->batch->batch_number.' #'.$transaction->batch_id : null] : []),
                     ];
                 }
                 break;
 
             case 'consumption':
-                $rows[] = ['Data', 'Reagente', 'Quantidade utilizada', 'Unidade', 'Utilizado por', 'Armazém', 'Observações'];
+                $rows[] = ['Data', 'Item', 'Quantidade utilizada', 'Unidade', 'Utilizado por', 'Armazém', 'Observações', 'Lote', ...(request()->user()->can('view_iequipments') ? ['Equipamento'] : [])];
                 foreach ($data['consumptions'] as $consumption) {
                     $rows[] = [
-                        $consumption->date,
+                        $consumption->date->toDateString(),
                         $consumption->reagent_name,
                         $consumption->quantity_used,
                         $consumption->item?->unit?->code ?? 'N/D',
                         $consumption->used_by,
                         $consumption->warehouse->name ?? 'N/D',
                         $consumption->remarks,
+                        $consumption->batch ? $consumption->batch->batch_number.' #'.$consumption->batch_id : null,
+                        ...(request()->user()->can('view_iequipments') ? [$consumption->equipment?->name] : []),
                     ];
                 }
                 break;
@@ -724,11 +628,12 @@ class VAPInventoryReportController extends Controller
                 break;
 
             case 'low_stock':
-                $rows[] = ['Artigo', 'Categoria', 'Armazém', 'Existências actuais', 'Unidade', 'Ponto de reposição', 'Existências mínimas', 'Estado'];
+                $rows[] = ['Artigo', 'Categoria', 'Armazém', 'Saldo físico', 'Unidade', 'Ponto de reposição', 'Existências mínimas', 'Estado', 'Disponível'];
                 foreach ($data['lowStock'] as $item) {
                     $status = match (true) {
                         (float) $item->qty_available <= 0 => 'SEM EXISTÊNCIAS',
-                        $item->qty_available <= $item->min_stock_level => 'CRÍTICO',
+                        (float) $item->usable_quantity <= 0 => 'INDISPONÍVEL',
+                        $item->usable_quantity <= $item->min_stock_level => 'CRÍTICO',
                         default => 'BAIXO',
                     };
                     $rows[] = [
@@ -739,7 +644,7 @@ class VAPInventoryReportController extends Controller
                         $item->item?->unit?->code ?? 'N/D',
                         $item->reorder_point,
                         $item->min_stock_level,
-                        $status,
+                        $status, $item->usable_quantity,
                     ];
                 }
                 break;
@@ -754,7 +659,7 @@ class VAPInventoryReportController extends Controller
             'stock_movement' => [5],
             'consumption' => [2],
             'inventory_value' => [3, 5, 6],
-            'low_stock' => [3, 5, 6],
+            'low_stock' => [3, 5, 6, 8],
         };
         $output = fopen('php://temp', 'w');
         foreach ($rows as $index => $row) {

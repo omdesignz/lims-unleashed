@@ -3,9 +3,12 @@
 namespace App\Actions;
 
 use App\Enums\InventoryCategoryType;
+use App\Models\EnvironmentalPlan;
+use App\Models\EquipmentControl;
 use App\Models\InventoryItem;
 use App\Models\ISOActivityLog;
 use App\Models\ItemCategory;
+use App\Models\MaintenanceTask;
 use App\Models\User;
 use App\Models\VAPLab;
 use App\Services\InventoryCatalogueAccess;
@@ -14,6 +17,7 @@ use App\Services\InventoryItemEvidence;
 use App\Services\LaboratoryWorkflowMutationAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class SetInventoryItemsArchived
 {
@@ -53,9 +57,24 @@ class SetInventoryItemsArchived
                 $operators[$permission] = $this->access->operator($userId, $labId, $permission);
             }
             $this->assertAuthority($labId, $userId, $lab, $actor, $membership);
+            if ($archived && EnvironmentalPlan::where('lab_id', $labId)->where('active', true)->whereIn('equipment_id', $recordIds)->exists()) {
+                throw ValidationException::withMessages(['id' => 'Substitua o equipamento no plano ambiental ou suspenda o ponto antes de arquivar.']);
+            }
             $graphs = [];
             foreach ($recordIds as $id) {
                 $graphs[$id] = $this->evidence->graph($id);
+                foreach ($graphs[$id][EquipmentControl::class] as $control) {
+                    if ($archived && $control['calibration_disposition'] === 'pending') {
+                        throw ValidationException::withMessages(['id' => 'Decida a calibração pendente antes de arquivar o equipamento.']);
+                    }
+                    if ($archived && collect($graphs[$id][MaintenanceTask::class])->contains(fn (array $task): bool => ! $task['deleted_at'] && ! $task['is_executed'])) {
+                        throw ValidationException::withMessages(['id' => 'Conclua ou arquive as intervenções planeadas antes de arquivar o equipamento.']);
+                    }
+                    if ($archived && ($control['active_task_id'] || $control['active_calibration_job_id'] || $control['impact_required']
+                        || DB::table('equipment_links')->where('control_id', $control['id'])->whereNull('resolved_at')->exists())) {
+                        throw ValidationException::withMessages(['id' => 'Conclua a intervenção e avalie o impacto antes de arquivar o equipamento.']);
+                    }
+                }
             }
             $history = $this->evidence->history($recordIds);
             $audits = [];

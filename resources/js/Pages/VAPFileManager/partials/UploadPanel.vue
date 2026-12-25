@@ -13,6 +13,7 @@ import { counted } from '@/Utils/presentation.mjs'
  * is already in the library is offered as the next revision of its document.
  */
 const props = defineProps({
+  labId: { type: Number, required: true },
   folder: { type: String, default: null },
   folders: { type: Array, required: true },
   files: { type: Array, default: () => [] },
@@ -21,7 +22,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['closed', 'changed'])
 
-const shared = reactive({ parent_id: props.folder, category: '', confidentiality_level: 'internal', lab_access: false, change_reason: '' })
+const shared = reactive({ parent_id: props.folder, category: '', confidentiality_level: 'internal', lab_access: false, requires_review: true, change_reason: '' })
 const places = computed(() => destinations(props.folders))
 let next = 0
 const items = ref([])
@@ -75,7 +76,8 @@ async function send(item, override = false) {
   item.message = ''
   const body = new FormData()
   body.append('file', item.file)
-  const values = override ? { override: 1, change_reason: item.reason } : { document_number: item.document_number, document_type: item.document_type, category: shared.category, confidentiality_level: shared.confidentiality_level, lab_access: shared.lab_access ? 1 : 0, change_reason: shared.change_reason }
+  body.append('context_lab_id', props.labId)
+  const values = override ? { override: 1, version_id: item.version, control_revision: item.control, change_reason: item.reason } : { document_number: item.document_number, document_type: item.document_type, requires_review: shared.requires_review ? 1 : 0, category: shared.category, confidentiality_level: shared.confidentiality_level, lab_access: shared.lab_access ? 1 : 0, change_reason: shared.change_reason }
   try {
     const parent_id = await folderFor(item.path)
     for (const [key, value] of Object.entries({ parent_id, ...values })) if (value !== null && value !== undefined && value !== '') body.append(key, value)
@@ -85,6 +87,8 @@ async function send(item, override = false) {
   } catch (error) {
     item.state = error.response?.status === 409 ? 'exists' : 'failed'
     item.message = item.state === 'exists' ? '' : reason(error)
+    item.version = error.response?.data?.existing_file?.current_version_id
+    item.control = error.response?.data?.existing_file?.control_revision
     item.current = error.response?.data?.existing_file?.revision_code
   }
 }
@@ -149,6 +153,7 @@ async function replace(item) {
             <BaseInput v-model="shared.category" label="Categoria" list="document-categories" maxlength="255" :disabled="busy" />
             <BaseSelect v-model="shared.confidentiality_level" label="Classificação" :disabled="busy"><option v-for="(label, key) in confidentiality" :key="key" :value="key">{{ label }}</option></BaseSelect>
             <BaseInput v-model="shared.change_reason" label="Motivo da emissão" placeholder="Primeira emissão" maxlength="1000" :disabled="busy" />
+            <label class="pl-choice pl-span-2"><CheckboxInput v-model="shared.requires_review" class="ds-checkbox" :disabled="busy" /><span><strong>Parecer independente</strong><small>Para novos documentos, peça um parecer antes de aprovar. As novas revisões conservam as regras do documento.</small></span></label>
             <label class="pl-choice pl-span-2"><CheckboxInput v-model="shared.lab_access" class="ds-checkbox" :disabled="busy" /><span><strong>Aberto a todo o laboratório</strong><small>Depois de aprovado, qualquer pessoa do laboratório consulta a revisão em vigor.</small></span></label>
           </div>
         </section>

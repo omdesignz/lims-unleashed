@@ -1,5 +1,7 @@
 <script setup>
 import ConfirmDialog from "@/Components/confirm-dialog.vue";
+import CatalogueNav from "@/Components/plano/CatalogueNav.vue";
+import { catalogueFilters } from "@/Support/catalogue.mjs";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import ParameterForm from "@/Components/parameters/ParameterForm.vue";
 import { createEmptyParameterData, createParameterDataFromRecord } from "@/Components/parameters/parameterFormData";
@@ -7,7 +9,7 @@ import RecordsTable from "@/Components/records-table.vue";
 import SlideOver from "@/Components/slide-over.vue";
 import { usePermission } from "@/Composables/usePermissions";
 import Layout from "@/Shared/Layouts/Layout.vue";
-import { router, useForm } from "@inertiajs/vue3";
+import { Link, router, useForm } from "@inertiajs/vue3";
 import {
   Plus as PlusIcon,
 } from "@lucide/vue";
@@ -19,6 +21,7 @@ defineOptions({
 });
 
 const props = defineProps({
+  context: String,
   record: {
     type: Object,
     default: () => ({ data: [], meta: {} }),
@@ -61,6 +64,7 @@ const confirmationDialogTitle = computed(() => trans(`gestlab.actions.confirmati
 const confirmationDialogDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`));
 
 const pageRecords = computed(() => props.record?.data || []);
+const selectedRows = computed(() => pageRecords.value.filter(item => item.selected));
 
 const actions = [
   { id: null, label: "gestlab.actions.bulk_actions_text" },
@@ -134,12 +138,23 @@ function executeBulkAction() {
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.parameters.page_title')" lede="Catálogo controlado de mensurandos, prazos, fiscalidade e regras de apresentacao dos resultados.">
+    <PageHeader :title="$t('gestlab.general.labels.parameters.page_title')" lede="Consulte onde cada parâmetro é usado ou seleccione vários para criar um perfil.">
       <template #actions>
         <button v-if="hasPermission('add_parameters')" type="button" class="ds-button ds-button-primary" @click="openCreatePanel">
           <PlusIcon class="h-4 w-4" /> Novo parâmetro </button>
       </template>
     </PageHeader>
+
+    <CatalogueNav current="parameters" :context="context">
+      <template v-if="selectedRows.length">
+      <div v-if="hasPermission('add_profiles')" class="flex flex-wrap items-center gap-3">
+        <p v-if="selectedRows.some(row => row.deleted || !row.active)" class="ds-field-error" role="status">Seleccione apenas parâmetros activos.</p>
+        <Link v-else :href="route('profiles.create', { parameters: selectedRows.map(row => row.id) })" class="ds-button ds-button-secondary">
+          Criar perfil com a selecção ({{ selectedRows.length }})
+        </Link>
+      </div>
+      </template>
+    </CatalogueNav>
 
     <RecordsTable
       :record="props.record"
@@ -148,14 +163,26 @@ function executeBulkAction() {
       :fields="props.fields"
       :slide-over-edit="props.slideOverEdit"
       :query="props.query"
+      :filter-options="catalogueFilters('parameters')"
       :actions="actions"
       :create-action="false"
       @execute-action="requestBulkAction"
       @create-record="openCreatePanel"
       @slideover-on="openEditPanel"
-    />
+    >
+      <template #cell-coverage="{ data }">
+        <div class="grid min-w-32 justify-items-start gap-1">
+          <span class="pl-muted text-xs">{{ data.result_is_qualitative ? 'Qualitativo' : data.requires_calculation ? 'Calculado' : 'Quantitativo' }}</span>
+          <Link v-if="data.profiles_count && !data.deleted && hasPermission('view_profiles')" :href="route('profiles.index', { parameter: data.id })" class="ds-link min-h-8 content-center" @click.stop>
+            {{ data.profiles_count }} {{ data.profiles_count === 1 ? 'perfil' : 'perfis' }}
+          </Link>
+          <span v-else-if="!data.profiles_count" class="pl-muted text-xs">Sem perfis</span>
+          <span v-if="!data.active" class="pl-chip pl-chip-wait">Inactivo</span>
+        </div>
+      </template>
+    </RecordsTable>
 
-    <SlideOver v-if="isPanelOpen" :title="panelTitle" :description="panelDescription" @close="closePanel">
+    <SlideOver v-if="isPanelOpen" size="wide" :title="panelTitle" :description="panelDescription" @close="closePanel">
       <template #content>
         <form id="parameter-form" @submit.prevent="submit">
           <ParameterForm :form="form" :formulas="props.formulas" />

@@ -1,88 +1,79 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
-import { ChevronDown, ClipboardCheck, Search, SquarePen, Trash2, X } from '@lucide/vue'
+import { ChevronDown, Plus, Search, X } from '@lucide/vue'
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import Sparkline from '@/Components/plano/Sparkline.vue'
 import StateCells from '@/Components/plano/StateCells.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import { usePermission } from '@/Composables/usePermissions'
-import SupplierAssessmentForm from '@/Pages/SupplierAssessments/SupplierAssessmentForm.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
-import { bySupplier, decisions, performanceNote, risks, scoreFields, supplierScopes } from '@/Support/supplierAssessments.mjs'
-import { counted, formatDate } from '@/Utils/presentation.mjs'
+import { bySupplier, isEditable, measures, operationalLabel, performanceSummary, phases, risks, scopeNames, scopes, scoreFields, supplierScopes } from '@/Support/supplierAssessments.mjs'
+import { formatDate } from '@/Utils/presentation.mjs'
+import SupplierAssessmentForm from './SupplierAssessmentForm.vue'
 
 defineOptions({ layout: Layout })
 
 const props = defineProps({
-  assessments: { type: Array, default: () => [] },
-  suppliers: { type: Array, default: () => [] },
-  departments: { type: Array, default: () => [] },
-  performance: { type: Object, default: () => ({}) },
+  assessments: Array, suppliers: Array, departments: Array, performance: Object, people: Array,
+  today: String, contextLabId: Number, can: Object,
 })
 
 const { hasPermission } = usePermission()
 const normalize = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-
-const suppliersInView = computed(() => bySupplier(props.assessments, props.suppliers))
-const scope = ref('all')
+const directory = computed(() => bySupplier(props.assessments, props.suppliers, props.today, props.performance))
 const search = ref('')
+const scope = ref('all')
+const supply = ref('all')
 const expanded = ref(null)
-const rows = computed(() => suppliersInView.value.filter(supplier => supplierScopes[scope.value](supplier) && normalize(supplier.name).includes(normalize(search.value.trim()))))
-const count = key => suppliersInView.value.filter(supplierScopes[key]).length
-const cells = computed(() => [
-  { key: 'all', label: 'Todos', value: count('all') },
-  { key: 'due', label: 'A rever', value: count('due'), tone: suppliersInView.value.some(({ isLate }) => isLate) ? 'bad' : undefined },
-  { key: 'risk', label: 'Risco elevado', value: count('risk') },
-  { key: 'blocked', label: 'Suspensos ou rejeitados', value: count('blocked') },
-  { key: 'unassessed', label: 'Por avaliar', value: count('unassessed') },
-])
-const lede = computed(() => {
-  const late = suppliersInView.value.filter(({ isLate }) => isLate).length
-  if (late) return `${counted(late, 'fornecedor tem', 'fornecedores têm')} a revisão fora do prazo.`
-  if (count('unassessed')) return `${counted(count('unassessed'), 'fornecedor', 'fornecedores')} ainda sem avaliação.`
-  return 'Quem pode fornecer o laboratório, com que risco e quando volta a ser avaliado.'
+const preparing = ref(null)
+const filters = { all: 'Todos', pending: 'Em avaliação', actions: 'Medidas', due: 'A rever', blocked: 'Bloqueados', unassessed: 'Por avaliar' }
+const count = key => directory.value.filter(supplierScopes[key]).length
+const cells = computed(() => Object.entries(filters).map(([key, label]) => ({
+  key, label, value: count(key),
+  tone: (key === 'due' && directory.value.some(row => row.isLate)) || (key === 'actions' && directory.value.some(row => row.actionLate)) ? 'bad' : undefined,
+})))
+const hasFilters = computed(() => Boolean(search.value || scope.value !== 'all' || supply.value !== 'all'))
+const rows = computed(() => {
+  const term = normalize(search.value.trim())
+  return directory.value.filter(row => supplierScopes[scope.value](row)
+    && (supply.value === 'all' || (row.current && !row.qualification?.blocked?.[supply.value]))
+    && (!term || normalize([row.name, row.current?.scope_notes, row.work?.owner?.name, row.current?.owner?.name, ...row.history.map(record => record.reference)].join(' ')).includes(term)))
 })
-
-// --- Assessment panel ---------------------------------------------------------
-const assessing = ref(null)
-const assess = supplier => { assessing.value = { supplier, assessment: null } }
-const edit = (supplier, assessment) => { assessing.value = { supplier, assessment } }
-
-// --- Archive ------------------------------------------------------------------
-const pendingArchive = ref(null)
-const archiving = ref(false)
-const archiveError = ref('')
-
-function confirmArchive() {
-  if (archiving.value || !pendingArchive.value) return
-  archiveError.value = ''
-  const failed = () => { archiveError.value = 'Não foi possível arquivar. A avaliação mantém-se; tente novamente.'; return false }
-  router.delete(route('supplier-assessments.destroy', pendingArchive.value.id), {
-    preserveScroll: true,
-    onStart: () => { archiving.value = true },
-    onSuccess: () => { pendingArchive.value = null },
-    onHttpException: failed,
-    onNetworkError: failed,
-    onFinish: () => { archiving.value = false },
-  })
+function clear() {
+  search.value = ''
+  scope.value = 'all'
+  supply.value = 'all'
 }
-
-const reviewNote = supplier => {
-  if (!supplier.current?.next_review_at) return 'Sem data'
-  if (supplier.isLate) return `Há ${counted(Math.abs(supplier.reviewDays), 'dia')}`
-  return supplier.isDue ? (supplier.reviewDays === 0 ? 'Hoje' : `Daqui a ${counted(supplier.reviewDays, 'dia')}`) : ''
+const url = (row, assessment) => route('supplier-assessments.show', { supplier: row.id, assessment: assessment?.id })
+const cancelling = ref(null)
+const busy = ref(false)
+const failure = ref('')
+function cancelPreparation() {
+  const record = cancelling.value
+  if (busy.value || !record) return
+  failure.value = ''
+  const failed = () => { failure.value = 'Não foi possível cancelar. Reabra a avaliação e confirme o estado.'; return false }
+  router.delete(route('supplier-assessments.destroy', record.id), {
+    data: { revision: record.revision, context_lab_id: props.contextLabId },
+    preserveScroll: true,
+    onStart: () => { busy.value = true },
+    onSuccess: () => { cancelling.value = null },
+    onError: errors => { failure.value = Object.values(errors)[0] },
+    onHttpException: failed, onNetworkError: failed,
+    onFinish: () => { busy.value = false },
+  })
 }
 </script>
 
 <template>
   <div class="pl-page space-y-6" data-template="queue">
-    <Head title="Avaliação de fornecedores" />
-    <PageHeader :crumbs="[{ title: 'Qualidade' }, { title: 'Avaliação de fornecedores' }]" title="Avaliação de fornecedores" :lede="lede">
+    <Head title="Qualificação de fornecedores" />
+    <PageHeader :crumbs="[{ title: 'Qualidade' }, { title: 'Fornecedores' }]" title="Qualificação de fornecedores" lede="Consulte quem pode fornecer ao laboratório, em que condições e o que falta rever.">
       <template #actions>
-        <Link v-if="hasPermission('view_isuppliers')" :href="route('isuppliers.index')" class="ds-button ds-button-secondary">Lista de fornecedores</Link>
-        <button v-if="hasPermission('add_isuppliers')" type="button" class="ds-button ds-button-primary" @click="assess(null)"><ClipboardCheck aria-hidden="true" /> Avaliar fornecedor</button>
+        <Link :href="route('isuppliers.index')" class="ds-button ds-button-secondary">Directório</Link>
+        <Link v-if="can.add" :href="route('isuppliers.create')" class="ds-button ds-button-primary"><Plus aria-hidden="true" /> Registar fornecedor</Link>
       </template>
     </PageHeader>
 
@@ -90,111 +81,105 @@ const reviewNote = supplier => {
       <StateCells v-model="scope" :items="cells" label="Filtrar fornecedores" class="border-b-0" />
       <form class="pl-filter" role="search" @submit.prevent>
         <label for="supplier-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar fornecedores</span></label>
-        <BaseInput id="supplier-search" v-model="search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="nome do fornecedor" />
-        <button v-if="search || scope !== 'all'" type="button" class="ds-chip" @click="search = ''; scope = 'all'">Limpar filtros <X class="h-3.5 w-3.5" aria-hidden="true" /></button>
+        <BaseInput id="supplier-search" v-model="search" type="search" data-bare class="pl-filter-input" maxlength="160" placeholder="Fornecedor, avaliação ou responsável" />
+        <BaseSelect v-model="supply" aria-label="Âmbito autorizado">
+          <option value="all">Todos os âmbitos</option>
+          <option v-for="(label, key) in scopes" :key="key" :value="key">{{ label }}</option>
+        </BaseSelect>
+        <button v-if="hasFilters" type="button" class="ds-chip" @click="clear">Limpar <X class="size-3.5" aria-hidden="true" /></button>
       </form>
+      <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <button v-for="(label, key) in { alert: 'Desempenho a rever', risk: 'Risco elevado', archived: 'Arquivados' }" :key="key"
+          type="button" class="ds-chip" :aria-pressed="scope === key" @click="scope = scope === key ? 'all' : key">{{ label }} · {{ count(key) }}</button>
+        <span class="pl-muted ml-auto text-xs" role="status">{{ rows.length }} {{ rows.length === 1 ? 'fornecedor' : 'fornecedores' }}</span>
+      </div>
     </div>
 
     <section class="pl-panel" aria-label="Fornecedores">
       <DataTable v-if="rows.length">
         <thead>
           <tr>
-            <th scope="col">Fornecedor</th>
-            <th scope="col">Decisão</th>
-            <th scope="col">Risco</th>
-            <th scope="col" class="text-right">Pontuação</th>
-            <th scope="col">Evolução</th>
-            <th scope="col">Próxima revisão</th>
+            <th scope="col">Fornecedor e âmbito</th>
+            <th scope="col">Utilização</th>
+            <th scope="col">Desempenho · 12 meses</th>
+            <th scope="col">Seguimento</th>
             <th scope="col"><span class="sr-only">Acções</span></th>
           </tr>
         </thead>
-        <tbody v-for="supplier in rows" :key="supplier.id">
+        <tbody v-for="row in rows" :key="row.id">
           <tr>
-            <td class="max-w-sm !whitespace-normal">
-              <span class="font-medium">{{ supplier.name }}</span>
-              <span class="block text-xs text-[var(--pl-muted)]">{{ performanceNote(performance[supplier.id]) || (supplier.current ? `Avaliado a ${formatDate(supplier.current.assessment_date)}` : 'Sem entregas nem avaliações') }}</span>
+            <td class="max-w-64 !whitespace-normal">
+              <Link class="ds-link font-semibold" :href="url(row)">{{ row.name }}</Link>
+              <p v-if="row.current" class="pl-muted mt-1 text-xs">{{ row.current.reference }} · {{ scopeNames(row.current.supply_scopes) || 'Âmbito anterior não discriminado' }}</p>
+              <p v-else-if="row.work" class="pl-muted mt-1 text-xs">{{ row.work.reference }} · {{ row.work.assessed_by?.name }}</p>
             </td>
-            <template v-if="supplier.current">
-              <td><StatusChip :tone="decisions[supplier.current.status]?.tone">{{ decisions[supplier.current.status]?.label }}</StatusChip></td>
-              <td><StatusChip :tone="risks[supplier.current.risk_level]?.tone">{{ risks[supplier.current.risk_level]?.label }}</StatusChip></td>
-              <td class="pl-num text-right text-base font-semibold">{{ supplier.current.total_score }}</td>
-              <td>
-                <Sparkline v-if="supplier.scores.length > 1" class="ml-auto w-28 sm:ml-0" :values="supplier.scores" :label="`Pontuações de ${supplier.name}: ${supplier.scores.join(', ')}`" />
-                <span v-else class="text-xs text-[var(--pl-muted)]">Primeira avaliação</span>
-              </td>
-              <td :class="{ 'font-medium text-[var(--pl-bad)]': supplier.isLate }">
-                <span class="pl-num">{{ supplier.current.next_review_at ? formatDate(supplier.current.next_review_at) : 'Por marcar' }}</span>
-                <span v-if="supplier.current.next_review_at && reviewNote(supplier)" class="block text-xs">{{ reviewNote(supplier) }}</span>
-              </td>
-            </template>
-            <template v-else>
-              <td><StatusChip>Por avaliar</StatusChip></td>
-              <td>—</td><td class="text-right">—</td><td>—</td><td>—</td>
-            </template>
-            <td class="text-right">
-              <div class="flex justify-end gap-1">
-                <button v-if="hasPermission('add_isuppliers')" type="button" class="ds-button ds-button-secondary" @click="assess(supplier)">{{ supplier.current ? 'Reavaliar' : 'Avaliar' }}</button>
-                <button v-if="supplier.current" type="button" class="ds-table-action" :aria-expanded="expanded === supplier.id" :aria-label="`${expanded === supplier.id ? 'Fechar' : 'Ver'} avaliações de ${supplier.name}`" @click="expanded = expanded === supplier.id ? null : supplier.id">
-                  <ChevronDown class="h-4 w-4 transition-transform" :class="{ 'rotate-180': expanded === supplier.id }" aria-hidden="true" />
+            <td class="max-w-52 !whitespace-normal">
+              <StatusChip :tone="operationalLabel(row).tone">{{ operationalLabel(row).label }}</StatusChip>
+              <p v-if="row.current" class="mt-1 text-xs" :class="row.isRisky ? 'text-[var(--pl-bad)]' : 'pl-muted'">Risco {{ risks[row.current.risk_level]?.label.toLowerCase() }}</p>
+              <p v-if="row.qualification?.reason && !row.archived" class="pl-muted mt-1 text-xs">{{ row.qualification.reason }}</p>
+            </td>
+            <td class="max-w-56 !whitespace-normal">
+              <div v-if="row.current" class="flex items-center gap-2">
+                <strong class="pl-num">{{ row.current.total_score }}<span class="pl-muted font-normal">/100</span></strong>
+                <Sparkline v-if="row.scores.length > 1" class="w-24" :values="row.scores" :label="'Pontuações de ' + row.name + ' · ' + row.scores.join(', ')" />
+              </div>
+              <p class="pl-muted mt-1 text-xs">{{ performanceSummary(row.metrics) }}</p>
+              <p v-if="row.metrics.unresolved || row.metrics.overdue_lines" class="mt-1 text-xs text-[var(--pl-bad)]">
+                {{ [row.metrics.unresolved && row.metrics.unresolved + ' NC por verificar', row.metrics.overdue_lines && row.metrics.overdue_lines + (row.metrics.overdue_lines === 1 ? ' linha em atraso' : ' linhas em atraso')].filter(Boolean).join(' · ') }}
+              </p>
+            </td>
+            <td class="max-w-56 !whitespace-normal">
+              <Link v-if="row.work" :href="url(row, row.work)" class="ds-link block">{{ row.work.reference }} · {{ phases[row.work.phase] }}</Link>
+              <Link v-if="row.action" :href="url(row, row.action)" class="ds-link block text-xs" :class="{ '!text-[var(--pl-bad)]': row.actionLate }">
+                {{ measures[row.action.action_state] }} · {{ formatDate(row.action.follow_up_due_at) }}
+              </Link>
+              <p v-if="row.current?.next_review_at" class="mt-1 text-xs" :class="row.isLate ? 'font-medium text-[var(--pl-bad)]' : 'pl-muted'">
+                {{ row.isLate ? 'Revisão vencida' : 'Rever' }} · {{ formatDate(row.current.next_review_at) }}
+              </p>
+              <span v-else-if="!row.work && !row.action" class="pl-muted text-xs">{{ row.current ? 'Sem data de revisão' : 'Sem decisão' }}</span>
+              <span v-if="row.action?.owner || row.work?.owner || row.current?.owner" class="pl-muted mt-1 block text-xs">{{ (row.action?.owner ?? row.work?.owner ?? row.current?.owner).name }}</span>
+            </td>
+            <td>
+              <div class="flex flex-wrap items-center justify-end gap-1">
+                <button v-if="can.add && !row.archived && !row.work && !row.action" type="button" class="ds-table-action" @click="preparing = row">{{ row.current ? 'Reavaliar' : 'Avaliar' }}</button>
+                <Link v-else :href="url(row, row.work || row.action)" class="ds-table-action">{{ isEditable(row.work, can) ? 'Continuar' : 'Abrir' }}</Link>
+                <button v-if="row.history.length" type="button" class="ds-table-action" :aria-expanded="expanded === row.id" :aria-label="'Detalhes de ' + row.name" @click="expanded = expanded === row.id ? null : row.id">
+                  <ChevronDown class="size-4" :class="{ 'rotate-180': expanded === row.id }" aria-hidden="true" />
                 </button>
               </div>
             </td>
           </tr>
-          <tr v-if="expanded === supplier.id">
-            <td colspan="7" class="!whitespace-normal">
-              <ol class="pl-history bg-[var(--pl-layer)]">
-                <li v-for="assessment in supplier.history" :key="assessment.id" :data-tone="decisions[assessment.status]?.tone">
-                  <div class="flex flex-wrap items-start justify-between gap-4">
-                    <div class="min-w-0 flex-1 space-y-2">
-                      <h3>{{ formatDate(assessment.assessment_date) }} · {{ decisions[assessment.status]?.label }}, {{ assessment.total_score }} em 100</h3>
-                      <p class="text-xs text-[var(--pl-muted)]">{{ assessment.assessed_by?.name || 'Sistema' }} · {{ assessment.department?.name || 'Todos os departamentos' }}{{ assessment.evidence_reference ? ` · ${assessment.evidence_reference}` : '' }}</p>
-                      <dl class="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-                        <div v-for="field in scoreFields" :key="field.key" class="flex gap-2"><dt class="text-[var(--pl-muted)]">{{ field.label }}</dt><dd class="pl-num font-medium">{{ assessment[field.key] ?? '—' }}</dd></div>
-                      </dl>
-                      <dl class="grid max-w-prose gap-1 text-sm leading-6">
-                        <div v-for="[label, text] in [['Pontos fortes', assessment.strengths], ['Lacunas', assessment.gaps], ['Acções correctivas', assessment.corrective_actions], ['Seguimento', assessment.follow_up_actions], ['Notas', assessment.notes]].filter(([, value]) => value)" :key="label"><dt class="inline font-medium">{{ label }}: </dt><dd class="inline whitespace-pre-wrap">{{ text }}</dd></div>
-                      </dl>
-                    </div>
-                    <div class="flex gap-1">
-                      <button v-if="hasPermission('edit_isuppliers')" type="button" class="ds-table-action" :aria-label="`Corrigir a avaliação de ${formatDate(assessment.assessment_date)}`" title="Corrigir" @click="edit(supplier, assessment)"><SquarePen class="h-4 w-4" aria-hidden="true" /></button>
-                      <button v-if="hasPermission('delete_isuppliers')" type="button" class="ds-table-action ds-table-action-danger" :aria-label="`Arquivar a avaliação de ${formatDate(assessment.assessment_date)}`" title="Arquivar" @click="pendingArchive = assessment"><Trash2 class="h-4 w-4" aria-hidden="true" /></button>
-                    </div>
+          <tr v-if="expanded === row.id">
+            <td colspan="5" class="!whitespace-normal">
+              <div class="flex flex-wrap items-center gap-5 py-2">
+                <dl v-if="row.current" class="flex flex-wrap gap-6">
+                  <div v-for="field in scoreFields" :key="field.key">
+                    <dt class="pl-muted text-xs">{{ field.label }}</dt>
+                    <dd class="pl-num mt-1 font-semibold">{{ row.current[field.key] || '—' }}/5</dd>
                   </div>
-                </li>
-              </ol>
+                </dl>
+                <div class="min-w-0 flex-1">
+                  <p v-if="row.qualification?.conditions" class="max-w-xl text-sm">{{ row.qualification.conditions }}</p>
+                  <Link :href="url(row)" class="ds-link">Ficha e histórico</Link>
+                </div>
+                <Link v-if="row.work?.phase === 'pending' && can.edit && hasPermission('edit_isuppliers')" :href="url(row, row.work)" class="ds-button ds-button-secondary">Rever proposta</Link>
+                <button v-if="can.cancel && ['draft', 'returned'].includes(row.work?.phase)" type="button" class="ds-button ds-button-ghost" @click="failure = ''; cancelling = row.work">Cancelar preparação</button>
+              </div>
             </td>
           </tr>
         </tbody>
       </DataTable>
       <div v-else class="grid justify-items-start gap-3 p-6">
-        <h2 class="font-semibold">{{ search || scope !== 'all' ? 'Nenhum fornecedor corresponde' : 'Ainda não há fornecedores' }}</h2>
-        <button v-if="search || scope !== 'all'" type="button" class="ds-button ds-button-secondary" @click="search = ''; scope = 'all'">Ver todos</button>
-        <Link v-else-if="hasPermission('add_isuppliers')" :href="route('isuppliers.create')" class="ds-button ds-button-primary">Criar fornecedor</Link>
+        <h2 class="font-semibold">{{ hasFilters ? 'Nenhum fornecedor corresponde aos filtros' : 'Ainda não há fornecedores' }}</h2>
+        <button v-if="hasFilters" type="button" class="ds-button ds-button-secondary" @click="clear">Ver todos</button>
+        <Link v-else-if="can.add" :href="route('isuppliers.create')" class="ds-button ds-button-primary">Registar fornecedor</Link>
       </div>
     </section>
 
-    <SupplierAssessmentForm
-      v-if="assessing"
-      :supplier="assessing.supplier"
-      :assessment="assessing.assessment"
-      :suppliers="suppliers"
-      :departments="departments"
-      :performance="performance"
-      @closed="assessing = null"
-    />
-    <ConfirmDialog
-      v-if="pendingArchive"
-      title="Arquivar avaliação?"
-      :description="`A avaliação de ${formatDate(pendingArchive.assessment_date)} deixa de contar para a qualificação. O registo fica guardado para auditoria.`"
-      confirm="Arquivar"
-      cancel="Cancelar"
-      variant="warning"
-      :keep-open-on-confirm="true"
-      :disabled="archiving"
-      @canceled="pendingArchive = null; archiveError = ''"
-      @confirmed="confirmArchive"
-    >
-      <p v-if="archiveError" role="alert" class="ds-field-error">{{ archiveError }}</p>
+    <SupplierAssessmentForm v-if="preparing" :entry="preparing" :people="people" :departments="departments" :context-lab-id="contextLabId" :actor="can.actor" :today="today" @closed="preparing = null" />
+    <ConfirmDialog v-if="cancelling" title="Cancelar preparação?" :description="cancelling.reference + ' ficará no histórico. A decisão anterior mantém-se.'"
+      confirm="Cancelar preparação" cancel="Voltar" variant="warning" :keep-open-on-confirm="true" :disabled="busy" @canceled="cancelling = null" @confirmed="cancelPreparation">
+      <p v-if="failure" role="alert" class="ds-field-error">{{ failure }}</p>
     </ConfirmDialog>
   </div>
 </template>

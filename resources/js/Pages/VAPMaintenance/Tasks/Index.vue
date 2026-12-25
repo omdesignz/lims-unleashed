@@ -650,7 +650,7 @@ const props = defineProps({
 // State
 const showAdvancedFilters = ref(false)
 const selectedTaskIds = ref([])
-const completionRequest = useHttp({ task_ids: [], action: 'mark_executed', new_date: null })
+const completionRequest = useHttp({ task_ids: [], action: 'mark_executed', new_date: null, performed_on: props.today })
 const completionError = ref('')
 const bulkAction = ref('')
 const showExportModal = ref(false)
@@ -766,7 +766,7 @@ const executeBulkAction = async () => {
     case 'mark_executed':
       if (await confirm({
         title: `Concluir ${selectedTaskIds.value.length} ${selectedTaskIds.value.length === 1 ? 'tarefa' : 'tarefas'}?`,
-        description: 'Todas devem ter um resultado registado. As já concluídas permanecem inalteradas.', confirm: 'Concluir',
+        description: 'As tarefas com resultado serão registadas com a data de hoje. O equipamento ficará indisponível até nova verificação e autorização. Para outra data, abra a tarefa.', confirm: 'Concluir',
       })) {
         await executeMarkAsExecuted()
       }
@@ -841,7 +841,7 @@ const executeLifecycle = async (action, newDate = null) => {
 const markAsExecuted = async (task) => {
   if (!props.can.edit || completionRequest.processing) return
   if (!(await confirm({
-    title: 'Concluir tarefa?', description: `${task.name || task.maintenance_task_no} será concluída com o resultado registado.`, confirm: 'Concluir tarefa',
+    title: 'Concluir tarefa?', description: `${task.name || task.maintenance_task_no} será concluída hoje com o resultado registado. Será necessário verificar o equipamento e autorizar o uso. Para outra data, abra a tarefa.`, confirm: 'Concluir tarefa',
   }))) return
   completionError.value = ''
   completionRequest.action = 'mark_executed'

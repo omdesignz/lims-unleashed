@@ -10,12 +10,31 @@
         ['Emitido por', (string) $generated_by],
         ['Emissão', $issueDate],
     ];
+    $displayValue = static function (mixed $value, string $column): string {
+        if ($value === null || $value === '') {
+            return ControlledDocument::NOT_RECORDED;
+        }
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('d/m/Y');
+        }
+        if (in_array($column, ['Data', 'Validade', '1.ª validade', 'Próxima calibração'], true) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $value)) {
+            return \Illuminate\Support\Carbon::parse($value)->format('d/m/Y');
+        }
+        if (is_float($value)) {
+            return rtrim(rtrim(number_format($value, 4, ',', ' '), '0'), ',');
+        }
+
+        return (string) $value;
+    };
     $footerNotice = 'Quantidades na unidade de medida de cada item.';
 @endphp
 
 @extends('PDFs.partials.controlled-layout')
 
 @section('content')
+    @if (filled($search ?? null))
+        <p>Pesquisa aplicada · {{ $search }}</p>
+    @endif
     <table class="doc-results doc-plain" style="margin-top:3mm;">
         <thead>
             <tr>
@@ -27,8 +46,8 @@
         <tbody>
             @forelse($rows as $row)
                 <tr>
-                    @foreach($row as $value)
-                        <td>{{ $value ?? ControlledDocument::NOT_RECORDED }}</td>
+                    @foreach($row as $index => $value)
+                        <td>{{ $displayValue($value, $columns[$index]) }}</td>
                     @endforeach
                 </tr>
             @empty

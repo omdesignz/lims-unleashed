@@ -18,18 +18,29 @@ class MethodValidationStudy extends Model implements QualityRecord
 
     public const LOG = 'method_validation_studies';
 
+    public const CRITERIA = ['characteristic', 'title', 'criterion', 'minimum_count', 'limit_min', 'limit_max'];
+
+    public const OBSERVATIONS = [
+        'readings', 'reference_value', 'reference_uncertainty', 'judged', 'notes', 'performed_at', 'performed_by_id',
+        'control_evidence', 'from_controls', 'material_use_id', 'material_evidence', 'confirmed_version',
+    ];
+
     /** Changing one of these changes what the study shows. */
-    public const FIGURES = ['characteristic', 'readings', 'reference_value', 'reference_uncertainty', 'limit_min', 'limit_max', 'judged'];
+    public const FIGURES = ['characteristic', 'readings', 'reference_value', 'reference_uncertainty', 'limit_min', 'limit_max', 'judged', 'minimum_count'];
 
     protected $fillable = [
-        'lab_id', 'validation_id', 'characteristic', 'title', 'readings', 'reference_value', 'reference_uncertainty', 'limit_min', 'limit_max',
+        'lab_id', 'validation_id', ...self::CRITERIA, 'readings', 'reference_value', 'reference_uncertainty',
         'judged', 'notes', 'performed_at', 'performed_by_id',
     ];
+
+    protected $attributes = ['from_controls' => false];
 
     protected function casts(): array
     {
         return [
-            'lab_id' => 'integer', 'validation_id' => 'integer', 'readings' => 'array', 'reference_value' => 'float', 'reference_uncertainty' => 'float',
+            'lab_id' => 'integer', 'validation_id' => 'integer', 'minimum_count' => 'integer', 'confirmed_version' => 'integer',
+            'material_use_id' => 'integer', 'material_evidence' => 'array', 'control_evidence' => 'array', 'from_controls' => 'boolean',
+            'readings' => 'array', 'reference_value' => 'float', 'reference_uncertainty' => 'float',
             'limit_min' => 'float', 'limit_max' => 'float', 'performed_at' => 'date:Y-m-d', 'performed_by_id' => 'integer',
         ];
     }
@@ -38,6 +49,26 @@ class MethodValidationStudy extends Model implements QualityRecord
     public function result(): array
     {
         return MethodValidationCalculation::evaluate($this->only(self::FIGURES));
+    }
+
+    public function label(): string
+    {
+        return $this->title ?: MethodValidationCalculation::CHARACTERISTICS[$this->characteristic];
+    }
+
+    public function qualitative(): bool
+    {
+        return in_array($this->characteristic, MethodValidationCalculation::JUDGED, true);
+    }
+
+    public function notesAreEvidence(): bool
+    {
+        return $this->qualitative() || ($this->characteristic === 'trueness' && ! $this->material_use_id);
+    }
+
+    public function materialUse(): BelongsTo
+    {
+        return $this->belongsTo(ReagentConsumption::class, 'material_use_id');
     }
 
     public function validation(): BelongsTo

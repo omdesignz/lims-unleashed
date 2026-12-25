@@ -38,7 +38,7 @@ function applyFilters() {
   <div class="space-y-6">
     <PageHeader title="Perguntas frequentes" lede="Respostas sobre colheitas, análises, certificados, documentos e facturação.">
       <template #actions>
-        <Link :href="route('portal.requests.index', { new: 1, request_type: 'general_support', title: 'Pedido de ajuda' })" class="ds-button ds-button-primary">
+        <Link :href="route('portal.requests.index', { new: 1, service: 'general_support', title: query.search || 'Pedido de ajuda' })" class="ds-button ds-button-primary">
           <MessageCircle aria-hidden="true" />Pedir ajuda
         </Link>
       </template>
@@ -47,7 +47,7 @@ function applyFilters() {
     <section class="ds-card" :aria-busy="searching" aria-labelledby="faq-list">
       <form class="flex flex-col gap-4 border-b border-[var(--pl-line)] p-4 sm:flex-row sm:items-end sm:p-6" role="search" @submit.prevent="applyFilters">
         <div class="min-w-0 flex-1">
-          <BaseInput v-model="search" type="search" label="Pesquisar" maxlength="255" placeholder="Pergunta ou tema">
+          <BaseInput v-model="search" type="search" label="Pesquisar" maxlength="255" placeholder="Perguntas e respostas">
             <template #leading><Search aria-hidden="true" /></template>
           </BaseInput>
         </div>
@@ -74,6 +74,9 @@ function applyFilters() {
           <DisclosurePanel class="space-y-4 bg-[var(--pl-layer)] p-4 text-sm leading-6 sm:px-6">
             <p v-for="answer in faq.answers" :key="answer.id" class="whitespace-pre-line wrap-anywhere">{{ answer.description }}</p>
             <p v-if="!faq.answers.length">Ainda não há uma resposta publicada. Seleccione «Pedir ajuda» para contactar a equipa.</p>
+            <Link :href="route('portal.requests.index', { new: 1, service: 'general_support', title: faq.description.slice(0, 255) })" class="ds-link inline-flex min-h-11 items-center gap-2">
+              <MessageCircle aria-hidden="true" class="size-4" />Perguntar à equipa sobre este tema
+            </Link>
           </DisclosurePanel>
         </Disclosure>
       </div>

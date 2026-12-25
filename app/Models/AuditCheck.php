@@ -8,12 +8,19 @@ use Database\Factories\AuditCheckFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
 
 /** One question of an audit and what the auditor found. */
-class AuditCheck extends Model implements QualityRecord
+class AuditCheck extends Model implements HasMedia, QualityRecord
 {
     /** @use HasFactory<AuditCheckFactory> */
-    use HasFactory, KeepsQualityHistory;
+    use HasFactory, InteractsWithMedia, KeepsQualityHistory;
+
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection('attachments')->useDisk('local');
+    }
 
     public const LOG = 'quality_audit_checks';
 
@@ -32,7 +39,9 @@ class AuditCheck extends Model implements QualityRecord
 
     protected function casts(): array
     {
-        return ['lab_id' => 'integer', 'audit_id' => 'integer', 'position' => 'integer', 'non_conformity_id' => 'integer', 'answered_at' => 'datetime'];
+        return ['lab_id' => 'integer', 'audit_id' => 'integer', 'position' => 'integer', 'non_conformity_id' => 'integer', 'answered_at' => 'datetime',
+            'follow_up_owner_id' => 'integer', 'follow_up_due_on' => 'date:Y-m-d',
+            'evidence_files' => 'array', 'follow_up_history' => 'array', 'followed_up_at' => 'datetime', 'reviewed_revision' => 'integer'];
     }
 
     /** What a non-conformity quotes to point back here: AI-0003.07. */
@@ -44,6 +53,49 @@ class AuditCheck extends Model implements QualityRecord
     public function audit(): BelongsTo
     {
         return $this->belongsTo(InternalAudit::class, 'audit_id');
+    }
+
+    public function answeredBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'answered_by_id');
+    }
+
+    public function followUpOwner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'follow_up_owner_id');
+    }
+
+    public function isFinding(): bool
+    {
+        return in_array($this->verdict, self::FINDINGS, true);
+    }
+
+    /** The new dossier also carries the audit title and department, which can change independently of the answer. */
+    public function sourceRevision(): string
+    {
+        return hash('sha256', $this->revision().json_encode($this->audit->getRawOriginal(), JSON_THROW_ON_ERROR));
+    }
+
+    public function hasFollowUp(): bool
+    {
+        return $this->non_conformity_id !== null || filled($this->follow_up_history);
+    }
+
+    /**
+     * @param  list<array{id:int,name:string,sha256:string,size:int}>  $files
+     * @return list<array{id:int,name:string,size:int,url:string}>
+     */
+    public function fileLinks(array $files): array
+    {
+        return array_map(fn (array $file): array => [
+            'id' => $file['id'], 'name' => $file['name'], 'size' => $file['size'],
+            'url' => route('internal-audits.checks.files', [$this->audit_id, $this->id, $file['id']]),
+        ], $files);
+    }
+
+    public function findingUrl(): string
+    {
+        return route('internal-audits.show', [$this->audit_id, 'finding' => $this->id]);
     }
 
     public function nonConformity(): BelongsTo

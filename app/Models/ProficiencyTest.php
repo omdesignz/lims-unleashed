@@ -6,13 +6,19 @@ use App\Models\Concerns\KeepsQualityHistory;
 use App\Models\Concerns\QualityRecord;
 use App\Support\ProficiencyPerformance;
 use App\Support\ProficiencyScore;
+use Database\Factories\ProficiencyTestFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
 
-class ProficiencyTest extends Model implements QualityRecord
+class ProficiencyTest extends Model implements HasMedia, QualityRecord
 {
-    use HasFactory, KeepsQualityHistory;
+    /** @use HasFactory<ProficiencyTestFactory> */
+    use HasFactory, InteractsWithMedia, KeepsQualityHistory;
 
     public const MENU_NAME = 'proficiency_tests';
 
@@ -45,6 +51,7 @@ class ProficiencyTest extends Model implements QualityRecord
      */
     protected $fillable = [
         'lab_id',
+        'owner_id',
         'name',
         'date',
         'scheme_type',
@@ -86,7 +93,42 @@ class ProficiencyTest extends Model implements QualityRecord
         'assigned_values' => 'array',
         'performance_summary' => 'array',
         'z_score' => 'decimal:2',
+        'owner_id' => 'integer',
+        'sample_entry_id' => 'integer',
+        'milestones' => 'array',
     ];
+
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection('attachments')->useDisk('local');
+    }
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /** The sample of the round, as the laboratory received it. */
+    public function sampleEntry(): BelongsTo
+    {
+        return $this->belongsTo(VAPSampleEntry::class, 'sample_entry_id')->withTrashed();
+    }
+
+    public function findings(): HasMany
+    {
+        return $this->hasMany(ProficiencyFinding::class)->orderBy('id');
+    }
+
+    /** The version of the round together with its follow-up. */
+    public function workRevision(): string
+    {
+        return hash('sha256', $this->revision().'|'.$this->findings->map(fn (ProficiencyFinding $finding): string => $finding->id.':'.$finding->revision())->implode('|'));
+    }
+
+    public function reference(): string
+    {
+        return 'EAP-'.$this->id;
+    }
 
     public function deadlineDate(): ?Carbon
     {
@@ -154,7 +196,7 @@ class ProficiencyTest extends Model implements QualityRecord
     /**
      * This laboratory's results in the round, with the parameter each belongs to.
      *
-     * @return list<array{name: string, name_key: string, unit: ?string, value: ?float, assigned_value: ?float, assigned_uncertainty: ?float, score: ?float, outcome: string}>
+     * @return list<array{name: string, name_key: string, unit: ?string, value: ?float, assigned_value: ?float, assigned_uncertainty: ?float, score: ?float, outcome: string, reported: ?string, uncertainty: ?float}>
      */
     public function ownResults(): array
     {
@@ -180,6 +222,8 @@ class ProficiencyTest extends Model implements QualityRecord
                 'assigned_uncertainty' => ProficiencyScore::number($parameter['assigned_uncertainty'] ?? null),
                 'score' => ProficiencyScore::number($cell['z_score'] ?? null),
                 'outcome' => $cell['outcome'] ?? 'pending',
+                'reported' => filled($cell['value'] ?? null) ? trim((string) $cell['value']) : null,
+                'uncertainty' => ProficiencyScore::number($cell['uncertainty'] ?? null),
             ];
         })->all();
     }
@@ -209,12 +253,6 @@ class ProficiencyTest extends Model implements QualityRecord
             'questionable' => $counts['questionable'] ?? 0,
             'unsatisfactory' => $counts['unsatisfactory'] ?? 0,
         ];
-    }
-
-    /** A round that did not go well is closed with what was done about it. */
-    public function closesWithoutAction(string $status): bool
-    {
-        return $status === 'closed' && in_array($this->outcome, ['questionable', 'unsatisfactory'], true) && blank($this->corrective_actions);
     }
 
     public function isClosed(): bool

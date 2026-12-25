@@ -70,6 +70,22 @@
             .'<td>'.e($standard['certificate']['issuer'].($standard['certificate']['accreditation'] ? ' ('.$standard['certificate']['accreditation'].')' : '')).'</td>'
             .'<td>'.e($date($standard['certificate']['due_at'])).'</td></tr>')->implode('').'</tbody></table>';
 
+    $nodes = collect($data['standards'])->flatMap(fn (array $ref): array => $ref['chain'] ?? [])->keyBy('id');
+    $chain = $nodes->isEmpty() ? '' : '<table class="doc-results doc-plain"><thead><tr><th>Padrão · Certificado</th><th>Método e emissor</th><th>Calibrado em</th><th>k</th><th style="width:29%;">Referência de origem</th></tr></thead><tbody>'
+        .$nodes->map(function (array $node) use ($nodes, $date, $number): string {
+            $references = collect($node['parent_ids'])->map(fn (int $id): string => $nodes[$id]['code'].' · '.$nodes[$id]['number'])->join(', ');
+            return '<tr><td>'.e($node['code'].' · '.$node['number']).'</td>'
+                .'<td>'.e(implode(' · ', array_filter([$node['method'], $node['issuer']]))).'</td>'
+                .'<td>'.e($date($node['calibrated_at'])).'</td><td>'.e($number($node['coverage_factor'], null)).'</td>'
+                .'<td>'.e($references ?: ($node['reference'] ?: 'Registo anterior sem origem documentada')).'</td></tr>';
+        })->implode('').'</tbody></table>';
+
+    foreach ($data['standards'] as $standard) {
+        if ($baseline = $standard['drift_source'] ?? null) {
+            $chain .= '<p class="doc-text">'.e($standard['code'].' · Deriva estimada por comparação com '.$baseline['number'].' ('.$date($baseline['calibrated_at']).', '.$baseline['issuer'].').').'</p>';
+        }
+    }
+
     [$first, $second, $errorName] = $document->columns();
     $judged = $data['conformity'] !== null;
     $upDown = ($procedure['directions'] ?? 'up') === 'up_down';
@@ -92,7 +108,7 @@
 
         return $html.'</tbody></table>'
             .(collect($rows)->contains('cmc', true) ? '<p class="doc-notes">* Incerteza igual à melhor capacidade de medição do laboratório, por ser superior à calculada.</p>' : '')
-            .($svg === '' ? '' : '<div style="text-align:center; margin-top:3mm;"><img src="data:image/svg+xml;base64,'.base64_encode($svg).'" alt="" style="width:170mm; height:56mm;"></div><p class="doc-notes">'.e($errorName).' em cada ponto com a sua incerteza expandida'.($withTolerance ? '; a tracejado, a tolerância' : '').'.</p>');
+            .($svg === '' ? '' : '<div class="doc-keep"><div style="text-align:center; margin-top:3mm;"><img src="data:image/svg+xml;base64,'.base64_encode($svg).'" alt="" style="width:170mm; height:56mm;"></div><p class="doc-notes">'.e($errorName).' em cada ponto com a sua incerteza expandida.'.($withTolerance ? ' As linhas tracejadas indicam a tolerância.' : '').'</p></div>');
     };
     $checks = function (string $run) use ($data, $number, $unit): array {
         $found = $data['results'][$run]['checks'] ?? [];
@@ -137,6 +153,7 @@
         ['Instrumento', $item],
         ['Calibração', $work],
         ['Padrões utilizados', $standards],
+        ['Cadeia de rastreabilidade', $chain],
         ...($job['adjusted'] ? [
             ['Resultados antes do ajuste', $results('as_found').ControlledDocument::keyValueGrid($checks('as_found'))],
             ['Ajuste', '<p class="doc-text">'.nl2br(e($job['adjustment_notes']), false).'</p>'],

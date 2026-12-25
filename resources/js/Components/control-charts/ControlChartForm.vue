@@ -11,6 +11,8 @@ import { computed } from 'vue'
 const props = defineProps({
   form: { type: Object, required: true },
   types: { type: Array, default: () => [] },
+  sourceLocked: Boolean,
+  unitLocked: Boolean,
   creating: { type: Boolean, default: false },
 })
 
@@ -61,13 +63,14 @@ function loadParameters(query, setOptions) {
       </div>
       <div class="ds-field-group">
         <label class="ds-field-label">Parâmetro</label>
-        <Combobox v-model="form.parameter_id" :load-options="loadParameters" placeholder="Opcional" />
+        <Combobox :disable-input="sourceLocked" v-model="form.parameter_id" :load-options="loadParameters" placeholder="Opcional" />
         <p v-if="form.errors.parameter_id" class="ds-field-error">{{ form.errors.parameter_id }}</p>
       </div>
       <div class="ds-field-group md:col-span-2">
         <label class="ds-field-label">Amostras de controlo (material do catálogo)</label>
-        <Combobox v-model="form.control_product_id" :load-options="loadMaterials" placeholder="Opcional" />
-        <p class="ds-field-hint">
+        <Combobox :disable-input="sourceLocked" v-model="form.control_product_id" :load-options="loadMaterials" placeholder="Opcional" />
+        <p v-if="sourceLocked" class="ds-field-hint">O material e o parâmetro estão ligados a resultados recebidos. Para mudar de origem, crie outra carta.</p>
+        <p v-else class="ds-field-hint">
           Com um parâmetro e um material marcado como «Material de controlo interno» no catálogo de produtos, os resultados aprovados
           {{ isRange ? 'em duplicado (análise e contra-análise)' : '' }} das amostras desse material entram na carta sozinhos.
         </p>
@@ -83,7 +86,9 @@ function loadParameters(query, setOptions) {
       </div>
       <div class="ds-field-group">
         <label class="ds-field-label" for="control-chart-unit">Unidade</label>
-        <BaseInput id="control-chart-unit" v-model="form.unit" class="ds-field" maxlength="40" placeholder="Ex.: µg/L" />
+        <BaseInput id="control-chart-unit" v-model="form.unit" class="ds-field" maxlength="40" placeholder="Ex.: µg/L" :disabled="unitLocked" :error="form.errors.unit" />
+        <p v-if="unitLocked" class="ds-field-hint">A unidade dos pontos registados mantém-se. Para outra unidade, crie uma nova carta.</p>
+        <p v-else-if="form.control_product_id" class="ds-field-hint">Use a unidade dos resultados. A carta não converte valores.</p>
       </div>
       <div class="ds-field-group">
         <label class="ds-field-label" for="control-chart-material">{{ isRange ? 'Amostra em duplicado' : 'Material de controlo' }}</label>
@@ -92,6 +97,7 @@ function loadParameters(query, setOptions) {
       <div class="ds-field-group">
         <label class="ds-field-label" for="control-chart-lot">Lote do material</label>
         <BaseInput id="control-chart-lot" v-model="form.material_lot" class="ds-field" maxlength="80" />
+        <p v-if="form.control_product_id" class="ds-field-hint">Se indicar um lote, os resultados identificados com outro lote ficam de fora.</p>
       </div>
     </div>
 

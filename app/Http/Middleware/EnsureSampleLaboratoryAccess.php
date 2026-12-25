@@ -23,6 +23,8 @@ class EnsureSampleLaboratoryAccess
         $this->access->activeLabId();
 
         $permission = match ($request->route()->getName()) {
+            'vap_samples.scan', 'vap_samples.labels.lookup',
+            'vap_samples.review', 'vap_samples.approve', 'vap_samples.receive',
             'vap_samples.samples.store', 'vap_samples.samples.bulk-store',
             'vap_samples.samples.import', 'vap_samples.samples.import-template' => 'add_samples',
             'vap_samples.samples.update', 'vap_samples.samples.internal-quality-control-decision' => 'edit_samples',

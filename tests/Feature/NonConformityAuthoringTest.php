@@ -70,8 +70,10 @@ class NonConformityAuthoringTest extends TestCase
         $assignee = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
         DB::table('lab_user')->insert(['lab_id' => $this->lab->id, 'user_id' => $assignee->id]);
         $this->postJson(route('vap_non_conformities.store'), [...$this->payload(),
-            'nc_number' => 'NC-ELIGIBLE', 'assigned_to_id' => $assignee->id])->assertRedirect();
-        $this->assertSame($assignee->id, VAPNonConformity::where('lab_id', $this->lab->id)->where('nc_number', 'NC-ELIGIBLE')->sole()->assigned_to_id);
+            'nc_number' => 'NC-ELIGIBLE', 'assigned_to_id' => $assignee->id, 'assigned_to' => 'Nome incorreto'])->assertRedirect();
+        $saved = VAPNonConformity::where('lab_id', $this->lab->id)->where('nc_number', 'NC-ELIGIBLE')->sole();
+        $this->assertSame($assignee->id, $saved->assigned_to_id);
+        $this->assertSame($assignee->name, $saved->assigned_to);
     }
 
     public function test_number_suggestions_skip_taken_numbers_including_archived_records_without_changing_format(): void
@@ -86,9 +88,10 @@ class NonConformityAuthoringTest extends TestCase
     public function test_metadata_correction_preserves_an_existing_assignee_after_membership_is_removed_without_allowing_new_assignment(): void
     {
         $assignee = User::factory()->create(['is_active' => false, 'email_verified_at' => null]);
-        $this->record->forceFill(['assigned_to_id' => $assignee->id])->saveQuietly();
+        $this->record->forceFill(['assigned_to_id' => $assignee->id, 'assigned_to' => 'Nome original'])->saveQuietly();
         $this->putJson(route('vap_non_conformities.update', $this->record), [...$this->payload(),
-            'assigned_to_id' => $assignee->id, 'comments' => 'Metadata correction'])->assertRedirect();
+            'assigned_to_id' => $assignee->id, 'assigned_to' => 'Nome alterado', 'comments' => 'Metadata correction'])->assertRedirect();
+        $this->assertSame('Nome original', $this->record->fresh()->assigned_to);
         $this->assertSame($assignee->id, $this->record->fresh()->assigned_to_id);
         $this->assertSame('Metadata correction', $this->record->fresh()->comments);
         $this->postJson(route('vap_non_conformities.store'), [...$this->payload(),

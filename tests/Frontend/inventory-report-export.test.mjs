@@ -30,7 +30,7 @@ test('inventory reports use a guarded CSRF-protected download instead of an Iner
     assert.doesNotMatch(source, /router\.post\(route\('vap-inventory\.reports\.export'/);
   }
   const consumption = readFileSync(new URL('../../resources/js/Pages/VAPInventory/Reagents/Consumption.vue', import.meta.url), 'utf8');
-  assert.match(consumption, /<Head title="Consumo de reagentes"/);
+  assert.match(consumption, /<Head title="Consumo de reagentes e consumíveis"/);
   assert.match(consumption, /<InventoryReportExportButton report-type="consumption" :filters="filters.data\(\)"/);
   assert.doesNotMatch(consumption, /router\.post\(route\('vap-inventory\.reports\.export'/);
 });

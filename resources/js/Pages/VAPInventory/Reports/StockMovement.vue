@@ -17,7 +17,7 @@
 
     <form class="pl-filter" role="search" aria-label="Filtrar movimentos" @submit.prevent>
       <label for="stock-movement-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
-      <BaseInput id="stock-movement-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="item, código ou utilizador" />
+      <BaseInput id="stock-movement-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="item, código, lote ou utilizador" />
       <span v-if="loading" class="pl-k pl-faint" role="status">A actualizar…</span>
       <button v-if="hasActiveFilters" type="button" class="ds-chip" @click="clearFilters">
         Limpar filtros
@@ -118,12 +118,13 @@
               <Link v-if="transaction.item?.id" :href="route('vap-inventory.items.show', transaction.item.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ transaction.item.name }}</Link>
               <span v-else class="font-medium">Item não identificado</span>
               <span v-if="transaction.item?.code" class="pl-num block text-xs text-[var(--pl-muted)]">{{ transaction.item.code }}</span>
+              <Link v-if="transaction.batch" :href="route('vap-inventory.lots.show', transaction.batch.id)" class="ds-link block break-words text-xs">{{ transaction.batch.batch_number }} · #{{ transaction.batch.id }}</Link>
             </td>
             <td>{{ transaction.warehouse?.name || '—' }}</td>
             <td class="whitespace-nowrap"><StatusChip :tone="transactionTypeTone(transaction)">{{ transaction.type?.name || 'Movimento' }}</StatusChip></td>
-            <td :class="['pl-num whitespace-nowrap text-right', quantityTone(transaction)]">{{ quantityLabel(transaction) }}</td>
+            <td :class="['pl-num whitespace-nowrap text-right', quantityTone(transaction)]">{{ quantityLabel(transaction) }} {{ transaction.unit }}</td>
             <td>{{ transaction.user?.name || '—' }}</td>
-            <td class="max-w-xs text-xs text-[var(--pl-muted)]">{{ transaction.notes || '—' }}</td>
+            <td class="max-w-xs text-xs text-[var(--pl-muted)]"><span v-if="transaction.reason" class="block">{{ movementReason(transaction.reason) }}</span>{{ transaction.notes || (transaction.reason ? '' : '—') }}</td>
           </tr>
         </tbody>
       </DataTable>
@@ -180,6 +181,7 @@
 
 <script setup>
 import { counted } from '@/Utils/presentation.mjs'
+import { movementReason } from '@/Support/inventory.mjs'
 import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -210,6 +212,8 @@ const filters = reactive({
   date_from: props.filters?.date_from ?? '',
   date_to: props.filters?.date_to ?? '',
   item_id: props.filters?.item_id ?? '',
+  batch_id: props.filters?.batch_id ?? '',
+  origin_id: props.filters?.origin_id ?? '',
   warehouse_id: props.filters?.warehouse_id ?? '',
   search: props.filters?.search ?? '',
   view: props.filters?.view === 'summary' ? 'summary' : 'detailed',
@@ -275,6 +279,8 @@ const activeFilterPills = computed(() => {
   const pills = []
   if (filterPeriod.value) pills.push(filterPeriod.value)
   if (filters.item_id) pills.push(`Item: ${selectedItem.value?.label || 'Seleccionado'}`)
+  if (filters.batch_id) pills.push('Lote #' + filters.batch_id)
+  if (filters.origin_id) pills.push('Todas as parcelas da recepção #' + filters.origin_id)
   if (filters.warehouse_id) pills.push(`Armazém: ${warehouseName(filters.warehouse_id)}`)
   if (filters.search) pills.push(`Pesquisa: ${filters.search}`)
   return pills
@@ -320,6 +326,8 @@ function warehouseName(id) {
 function selectItem(option) {
   selectedItem.value = option
   filters.item_id = option?.value ?? ''
+  filters.batch_id = ''
+  filters.origin_id = ''
 }
 
 function setView(view) {
@@ -362,6 +370,8 @@ function clearFilters() {
     date_from: '',
     date_to: '',
     item_id: '',
+    batch_id: '',
+    origin_id: '',
     warehouse_id: '',
     search: '',
     sort_by: 'created_at',

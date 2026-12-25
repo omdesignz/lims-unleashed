@@ -78,7 +78,7 @@ class ControlChart extends Model
     {
         return LogOptions::defaults()
             ->logOnly(['name', 'chart_type', 'parameter_id', 'control_product_id', 'method', 'control_material', 'material_lot', 'unit',
-                'centre_line', 'standard_deviation', 'reference_value', 'reference_uncertainty', 'control_interval_days', 'limits_source', 'limits_basis', 'limits_point_count', 'status'])
+                'centre_line', 'standard_deviation', 'reference_value', 'reference_uncertainty', 'control_interval_days', 'limits_source', 'limits_basis', 'limits_point_count', 'limits_set_at', 'limits_set_by_id', 'status'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges()
             ->useLogName('control_charts');

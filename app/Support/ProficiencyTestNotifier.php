@@ -138,7 +138,7 @@ class ProficiencyTestNotifier
             'status' => $test->status,
             'outcome' => $test->outcome ?: 'pendente',
             'detail' => $detail,
-            'document_url' => route('proficiency_tests.index'),
+            'document_url' => route('proficiency_tests.show', $test),
         ]);
     }
 }

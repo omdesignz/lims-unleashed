@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Services\SampleLaboratoryAccess;
+use App\Support\EnvironmentalLimits;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -32,10 +33,7 @@ class SaveEnvironmentalCondition extends FormRequest
         }
         $record = $this->route('environmentalCondition');
         $values = [];
-        foreach ([
-            'temperature_c', 'humidity_percent', 'pressure_kpa', 'co2_ppm',
-            'temperature_min_c', 'temperature_max_c', 'humidity_min_percent', 'humidity_max_percent',
-        ] as $key) {
+        foreach ([...array_keys(EnvironmentalLimits::CHANNELS), ...EnvironmentalLimits::FIELDS] as $key) {
             $value = $this->input($key, $record?->{$key});
             $values[$key] = is_string($value) ? str_replace(',', '.', $value) : $value;
         }
@@ -56,22 +54,18 @@ class SaveEnvironmentalCondition extends FormRequest
             return $rules;
         }
 
-        $reading = ['nullable', 'numeric', 'decimal:0,2'];
-        $temperature = [...$reading, 'between:-9999.99,9999.99'];
-        $humidity = [...$reading, 'between:0,100'];
-
         return $rules + [
-            'area' => ['required', 'string', 'max:255'],
+            'round_due_at' => [Rule::prohibitedIf(! $this->isMethod('post') || ! $this->filled('plan_id') || $this->filled('follow_up_id')), 'nullable', 'date_format:Y-m-d\\TH:i:sP'],
+            'follow_up_id' => ['nullable', 'integer', 'min:1'],
+            'follow_up_revision' => ['required_with:follow_up_id', 'nullable', 'string', 'size:64'],
+            'plan_id' => ['nullable', 'integer', 'min:1'],
+            'plan_revision' => [Rule::requiredIf($this->isMethod('post') && $this->filled('plan_id')), 'nullable', 'string', 'size:64'],
+            'equipment_id' => ['nullable', 'integer', 'min:1'],
+            'equipment_revision' => [Rule::requiredIf($this->isMethod('post') && $this->filled('equipment_id')), 'nullable', 'string', 'size:64'],
+            'area' => [Rule::requiredIf(! $this->filled('plan_id')), 'nullable', 'string', 'max:255'],
             'location' => ['nullable', 'string', 'max:255'],
             'recorded_at' => ['required', 'date_format:Y-m-d\TH:i,Y-m-d\TH:i:s,Y-m-d H:i:s', 'before_or_equal:now'],
-            'temperature_c' => [...$temperature, 'required_with:temperature_min_c,temperature_max_c', 'required_without_all:humidity_percent,pressure_kpa,co2_ppm'],
-            'humidity_percent' => [...$humidity, 'required_with:humidity_min_percent,humidity_max_percent'],
-            'pressure_kpa' => [...$reading, 'between:0,999999.99'],
-            'co2_ppm' => [...$reading, 'between:0,999999.99'],
-            'temperature_min_c' => $temperature,
-            'temperature_max_c' => [...$temperature, Rule::when($this->filled('temperature_min_c'), 'gte:temperature_min_c')],
-            'humidity_min_percent' => $humidity,
-            'humidity_max_percent' => [...$humidity, Rule::when($this->filled('humidity_min_percent'), 'gte:humidity_min_percent')],
+            ...EnvironmentalLimits::rules($this->all(), true),
             'notes' => ['nullable', 'string', 'max:5000'],
         ];
     }
@@ -90,6 +84,9 @@ class SaveEnvironmentalCondition extends FormRequest
             'humidity*.between' => 'Indique uma percentagem entre 0 e 100.',
             '*.decimal' => 'Use no máximo duas casas decimais.',
             '*.gte' => 'O limite superior deve ser igual ou superior ao inferior.',
+            'round_due_at.*' => 'Reabra a ronda para confirmar a próxima medição deste ponto.',
+            'plan_revision.*' => 'Seleccione a versão actual do ponto de monitorização.',
+            'equipment_revision.*' => 'Volte a escolher o equipamento.',
             'revision.*' => 'Reabra a versão actual da leitura antes de continuar.',
             'reason.required' => 'Indique o motivo da alteração.',
             'reason.min' => 'Explique o motivo em pelo menos três caracteres.',

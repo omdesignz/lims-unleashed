@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Complaint;
+use App\Models\Customer;
 use App\Models\Occurrence;
 use App\Models\Permission;
 use App\Models\Role;
@@ -78,6 +79,49 @@ class ComplaintWorkflowTest extends TestCase
             ->has('complaints.data', 1)
             ->where('complaints.data.0.title', 'Antiga sem resposta'));
         $this->get(route('complaints.index', ['scope' => 'outro']))->assertSessionHasErrors('scope');
+    }
+
+    public function test_period_indicators_count_only_answers_with_a_deadline_and_link_to_the_underlying_cases(): void
+    {
+        $late = $this->complaint('Resposta atrasada', ['received_at' => today()->subDays(7), 'status' => 'closed', 'category' => 'delay', 'resolved_at' => now()->subDay()]);
+        $late->forceFill(['response_due_on' => today()->subDays(2), 'closure_basis' => 'no_reply', 'reopen_count' => 2])->save();
+        $this->complaint('No prazo', ['category' => 'report', 'status' => 'resolved', 'resolved_at' => now()])
+            ->forceFill(['response_due_on' => today(), 'feedback' => 'accepted'])->save();
+        $this->complaint('Sem prazo', ['category' => 'report', 'status' => 'resolved', 'resolved_at' => now()]);
+        $this->complaint('Aberta', ['category' => 'report']);
+        $this->complaint('Antiga', ['received_at' => today()->subYear()->endOfDay()]);
+        $this->complaint('Outro laboratório', ['lab_id' => VAPLab::factory()->create()->id]);
+
+        $this->get(route('complaints.index', ['scope' => 'missed']))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('performance.period.total', 4)->where('performance.period.measured', 2)
+            ->where('performance.period.missed', 1)->where('performance.period.silent', 1)->where('performance.period.reopened', 1)
+            ->where('performance.period.accepted', 1)->where('performance.period.categories.0', ['type' => 'report', 'total' => 3, 'open' => 1])
+            ->has('complaints.data', 1)->where('complaints.data.0.id', $late->id));
+        foreach (['silent', 'ever_reopened'] as $scope) {
+            $this->get(route('complaints.index', ['scope' => $scope]))->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->has('complaints.data', 1)->where('complaints.data.0.id', $late->id));
+        }
+        $this->get(route('complaints.index', ['scope' => 'accepted']))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('complaints.data', 1)->where('complaints.data.0.title', 'No prazo'));
+        $this->get(route('complaints.index', ['start_date' => '2026-12-19', 'end_date' => '2026-12-19', 'category' => 'report']))
+            ->assertInertia(fn (Assert $page) => $page->has('complaints.data', 3));
+        $this->get(route('complaints.index', ['start_date' => '2026-12-19', 'end_date' => '2026-12-18']))->assertSessionHasErrors('end_date');
+    }
+
+    public function test_indicators_drill_into_the_exact_customer_even_if_two_clients_share_a_name(): void
+    {
+        $first = Customer::create(['name' => 'Oficina Central', 'code' => 'CLI-'.fake()->unique()->numerify('######')]);
+        $second = Customer::create(['name' => 'Oficina Central', 'code' => 'CLI-'.fake()->unique()->numerify('######')]);
+        $target = $this->complaint('Primeira entrega', ['customer_id' => $first->id]);
+        $this->complaint('Outro pedido', ['customer_id' => $second->id]);
+        $this->complaint('Antiga', ['customer_id' => $first->id, 'received_at' => today()->subYears(2)]);
+        $this->complaint('Outro laboratório', ['customer_id' => $first->id, 'lab_id' => VAPLab::factory()->create()->id]);
+
+        $this->get(route('complaints.index', ['search' => 'Oficina Central']))->assertInertia(fn (Assert $p) => $p
+            ->where('stats.total', 3)->has('performance.customers', 2)->where('performance.customers.0.count', 1));
+        $this->get(route('complaints.index', ['customer_id' => $first->id, 'start_date' => today()->subYear()->toDateString()]))
+            ->assertInertia(fn (Assert $p) => $p->where('stats.total', 1)->where('complaints.data.0.id', $target->id));
+        $this->get(route('complaints.index', ['customer_id' => -5]))->assertSessionHasErrors('customer_id');
     }
 
     public function test_a_complaint_is_registered_and_opens_its_dossier(): void

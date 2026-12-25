@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\InventoryItem;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class EquipmentMetrologyGate
@@ -22,9 +24,10 @@ class EquipmentMetrologyGate
      * same equipment is kept, so later stages do not rewrite the evidence.
      *
      * @param  array<string, mixed>|null  $existing
+     * @param  Collection<int,InventoryItem>|null  $checked
      * @return array<string, mixed>
      */
-    public function evidence(?int $equipmentId, int $labId, ?array $existing = null): array
+    public function evidence(?int $equipmentId, int $labId, ?array $existing = null, ?Collection $checked = null): array
     {
         if (! $equipmentId) {
             return ['equipment_id' => null];
@@ -34,23 +37,34 @@ class EquipmentMetrologyGate
             return $existing;
         }
 
-        $item = InventoryItem::forLaboratory($labId)->equipment()->find($equipmentId);
+        $item = $checked !== null ? $checked->get($equipmentId) : InventoryItem::forLaboratory($labId)->equipment()->with(EquipmentStatus::SUMMARY)->find($equipmentId);
 
-        if (! $item) {
+        if (! $item || (int) $item->lab_id !== $labId) {
             return ['equipment_id' => $equipmentId];
         }
+
+        $control = $item->equipmentControl;
 
         return [
             'equipment_id' => $item->id,
             'name' => $item->name,
             'code' => $item->internal_code ?: $item->code,
             'metrology_status' => $item->metrology_status,
+            'calibrated_on' => $item->last_calibration_date?->toDateString(),
             'next_calibration_date' => $item->next_calibration_date?->toDateString(),
             'recorded_at' => now()->toIso8601String(),
+            ...($control && $control->lab_id === $labId ? ['control' => [
+                'reference' => $control->reference(), 'state' => $control->state,
+                'verified_on' => $control->verified_on?->toDateString(),
+                'verification_due_on' => $control->verification_due_on?->toDateString(),
+            ]] : []),
         ];
     }
 
-    public function ensureResultsReady(array $results, int $labId): void
+    /** @param list<array<string,mixed>> $results
+     * @return Collection<int,InventoryItem> Equipment checked in this transaction, indexed by id.
+     */
+    public function ensureResultsReady(array $results, int $labId): Collection
     {
         $equipmentIds = collect($results)
             ->pluck('equipment_id')
@@ -59,13 +73,14 @@ class EquipmentMetrologyGate
             ->values();
 
         if ($equipmentIds->isEmpty()) {
-            return;
+            return collect();
         }
 
         $equipment = InventoryItem::forLaboratory($labId)
             ->equipment()
-            ->whereIn('id', $equipmentIds)
-            ->get()
+            ->whereIn('id', $equipmentIds)->orderBy('id')
+            ->when(DB::transactionLevel() > 0, fn ($query) => $query->lockForUpdate())
+            ->with(EquipmentStatus::SUMMARY)->get()
             ->keyBy('id');
 
         foreach ($results as $index => $result) {
@@ -83,15 +98,18 @@ class EquipmentMetrologyGate
                 ]);
             }
 
-            if (! $item->is_metrologically_ready) {
+            $state = EquipmentStatus::summary($item);
+            if (! $state['ready']) {
                 throw ValidationException::withMessages([
                     "results.{$index}.equipment_id" => sprintf(
-                        'O equipamento %s não está liberado para ensaio. Estado metrológico actual: %s.',
+                        'O equipamento %s não está disponível. %s',
                         $item->name,
-                        $item->metrology_status
+                        $state['calibration_issue'] ?? $state['label'].'.'
                     ),
                 ]);
             }
         }
+
+        return $equipment;
     }
 }

@@ -21,7 +21,7 @@ class NonConformityDetailsExport implements Export, WithMultipleSheets
     public function __construct(private readonly VAPNonConformity $nonConformity)
     {
         $nonConformity->load(['lab:id,name', 'department:id,name',
-            'actions' => fn ($query) => $query->withTrashed()->where('lab_id', $nonConformity->lab_id)->orderBy('id')]);
+            'actions' => fn ($query) => $query->withTrashed()->where('lab_id', $nonConformity->lab_id)->with(['assignedTo:id,name', 'implementedBy:id,name', 'checkedBy:id,name'])->orderBy('id')]);
     }
 
     public function sheets(): array
@@ -75,6 +75,7 @@ class NonConformityDetailsSheet extends StringValueBinder implements FromCollect
             ['Arquivo', $record->trashed() ? 'Arquivada' : 'Activa'],
             ['Arquivada em', $record->deleted_at?->format('d/m/Y H:i')],
             ...NonConformityLifecycleReport::summary($record),
+            ...NonConformityLifecycleReport::investigation($record),
         ]);
     }
 
@@ -135,7 +136,8 @@ class NonConformityActionsSheet extends StringValueBinder implements FromCollect
 
     public function headings(): array
     {
-        return ['ID', 'Correcção', 'Acção Correctiva', 'Prazo', 'Aprovada em', 'Efectiva?', 'Evidências', 'Criada em', 'Actualizada em', 'Arquivo', 'Arquivada em'];
+        return ['ID', 'Correcção', 'Acção Correctiva', 'Prazo', 'Aprovada em', 'Efectiva?', 'Evidências', 'Criada em', 'Actualizada em', 'Arquivo', 'Arquivada em',
+            'Responsável', 'Critério de eficácia', 'Verificar até', 'Executada por', 'Executada em', 'Evidência de execução', 'Avaliada por', 'Avaliada em', 'Etapa da acção'];
     }
 
     public function map($action): array
@@ -144,15 +146,19 @@ class NonConformityActionsSheet extends StringValueBinder implements FromCollect
             $action->due_at?->format('d/m/Y H:i'), $action->approved_at?->format('d/m/Y H:i'),
             $action->was_effective === null ? 'Não avaliada' : ($action->was_effective ? 'Sim' : 'Não'),
             $action->evidence, $action->created_at?->format('d/m/Y H:i'), $action->updated_at?->format('d/m/Y H:i'),
-            $action->trashed() ? 'Arquivada' : 'Activa', $action->deleted_at?->format('d/m/Y H:i')];
+            $action->trashed() ? 'Arquivada' : 'Activa', $action->deleted_at?->format('d/m/Y H:i'),
+            $action->assignedTo?->name, $action->effectiveness_criterion, $action->verification_due_on?->format('d/m/Y'),
+            $action->implementedBy?->name, $action->implemented_at?->format('d/m/Y H:i'), $action->implementation_evidence,
+            $action->checkedBy?->name, $action->checked_at?->format('d/m/Y H:i'), NonConformityLifecycleReport::actionStage($action)];
     }
 
     public function styles(Worksheet $sheet): array
     {
-        foreach (range('A', 'K') as $column) {
-            $sheet->getColumnDimension($column)->setWidth(in_array($column, ['B', 'C', 'G']) ? 45 : 22);
+        foreach (range('A', 'T') as $column) {
+            $sheet->getColumnDimension($column)->setWidth(in_array($column, ['B', 'C', 'G', 'M', 'Q']) ? 45 : 22);
         }
-        $sheet->getStyle('A1:K'.$sheet->getHighestRow())->getAlignment()->setWrapText(true);
+        $sheet->freezePane('B2');
+        $sheet->getStyle('A1:T'.$sheet->getHighestRow())->getAlignment()->setWrapText(true);
 
         return [1 => ['font' => ['bold' => true]]];
     }

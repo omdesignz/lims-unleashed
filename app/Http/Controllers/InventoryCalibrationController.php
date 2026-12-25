@@ -16,8 +16,10 @@ class InventoryCalibrationController extends Controller
     {
         $task = $recordCalibration->execute($request->user()->id, $this->laboratoryAccess->activeLabId(), $item, $request->validated());
 
-        return back()->with('success', $task->calibration_status === 'rejected'
-            ? "Calibração reprovada registada ({$task->maintenance_task_no}). O equipamento fica fora de uso até nova calibração."
-            : "Calibração registada ({$task->maintenance_task_no}). A próxima é a {$task->due_date->format('d/m/Y')}.");
+        return back()->with('success', match ($task->calibration_status) {
+            'rejected' => "Calibração reprovada registada ({$task->maintenance_task_no}). O equipamento fica fora de uso até nova calibração.",
+            'pending' => "Calibração registada ({$task->maintenance_task_no}). Aguarda decisão antes da verificação.",
+            default => "Calibração registada ({$task->maintenance_task_no}). Verifique o equipamento antes de autorizar o uso.",
+        });
     }
 }

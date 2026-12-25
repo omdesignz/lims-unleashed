@@ -4,9 +4,14 @@ namespace App\Models;
 
 use App\Models\Concerns\KeepsQualityHistory;
 use App\Models\Concerns\QualityRecord;
+use App\Support\EnvironmentalLimits;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 class EnvironmentalCondition extends Model implements QualityRecord
 {
@@ -23,10 +28,7 @@ class EnvironmentalCondition extends Model implements QualityRecord
         'humidity_percent',
         'pressure_kpa',
         'co2_ppm',
-        'temperature_min_c',
-        'temperature_max_c',
-        'humidity_min_percent',
-        'humidity_max_percent',
+        ...EnvironmentalLimits::FIELDS,
         'status',
         'notes',
         'recorded_by_id',
@@ -41,10 +43,8 @@ class EnvironmentalCondition extends Model implements QualityRecord
             'humidity_percent' => 'decimal:2',
             'pressure_kpa' => 'decimal:2',
             'co2_ppm' => 'decimal:2',
-            'temperature_min_c' => 'decimal:2',
-            'temperature_max_c' => 'decimal:2',
-            'humidity_min_percent' => 'decimal:2',
-            'humidity_max_percent' => 'decimal:2',
+            ...array_fill_keys(EnvironmentalLimits::FIELDS, 'decimal:2'),
+            'follow_up_id' => 'integer', 'plan_id' => 'integer', 'plan_version' => 'integer', 'equipment_id' => 'integer', 'equipment_snapshot' => 'array',
         ];
     }
 
@@ -53,29 +53,42 @@ class EnvironmentalCondition extends Model implements QualityRecord
         return $this->belongsTo(User::class, 'recorded_by_id');
     }
 
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(EnvironmentalPlan::class, 'plan_id');
+    }
+
+    public function followUps(): HasMany
+    {
+        return $this->hasMany(self::class, 'follow_up_id');
+    }
+
+    public function deviation(): HasOne
+    {
+        return $this->hasOne(EnvironmentalDeviation::class, 'condition_id');
+    }
+
+    /** @param Builder<EnvironmentalCondition> $query */
+    public function scopeUnresolved(Builder $query): void
+    {
+        $query->where('status', 'critical')->whereDoesntHave('deviation', fn (Builder $q) => $q
+            ->whereColumn('environmental_deviations.lab_id', 'environmental_conditions.lab_id')->where('state', 'verified'));
+    }
+
+    public function correctionNotBefore(): Carbon
+    {
+        $restart = collect($this->deviation?->events)->last(fn (array $event): bool => in_array($event['operation'], ['return', 'reopen'], true));
+
+        return $restart ? $this->recorded_at->max(Carbon::parse($restart['at'])) : $this->recorded_at;
+    }
+
     public function evaluateStatus(): string
     {
-        $assessed = false;
-        $missing = false;
-        foreach ([
-            [$this->temperature_c, $this->temperature_min_c, $this->temperature_max_c],
-            [$this->humidity_percent, $this->humidity_min_percent, $this->humidity_max_percent],
-        ] as [$value, $minimum, $maximum]) {
-            if ($value === null && $minimum === null && $maximum === null) {
-                continue;
-            }
-            if ($value === null || ($minimum === null && $maximum === null)) {
-                $missing = true;
+        return EnvironmentalLimits::assess($this->only(array_keys(EnvironmentalLimits::CHANNELS)), $this->only(EnvironmentalLimits::FIELDS));
+    }
 
-                continue;
-            }
-            if (($minimum !== null && $value < $minimum) || ($maximum !== null && $value > $maximum)) {
-                return 'critical';
-            }
-
-            $assessed = true;
-        }
-
-        return $assessed && ! $missing ? 'within_limits' : 'pending';
+    public function workRevision(): string
+    {
+        return hash('sha256', $this->revision().'|'.$this->deviation?->revision());
     }
 }

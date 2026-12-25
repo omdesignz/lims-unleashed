@@ -10,8 +10,8 @@ test('navigation highlights the actual route, including personal aliases and cat
     '/dashboard', '/users', '/users/help', '/notification-preferences', '/security',
     '/vap-inventory/orders', '/vap-inventory/transfers', '/vap-proposals', '/vap-proposals/templates',
     '/vap-inventory/items', '/vap-inventory/items?inventory_type=equipment', '/vap-inventory/items?inventory_type=material',
-    '/counteranalysis', '/occurrenceorigins', '/occurrencecategories', '/vap-samples/queue', '/vap-samples',
-    '/vap-samples/reports', '/vap-samples/reports?sample_scope=internal_qc', '/maintenance/tasks',
+    '/counteranalysis', '/control-charts', '/occurrenceorigins', '/occurrencecategories', '/vap-samples/queue', '/vap-samples',
+    '/vap-samples/internal-quality-control', '/vap-samples/reports', '/vap-samples/reports?sample_scope=internal_qc', '/maintenance/tasks',
   ]
   const areas = navigationAreas(links.map(href => ({ href: 'https://lims.test' + href, label: href })))
   for (const [key, url, target] of [
@@ -22,10 +22,13 @@ test('navigation highlights the actual route, including personal aliases and cat
     ['admin', '/users/1/edit', '/users'],
     ['quality', '/occurrenceorigins/42/edit', '/occurrenceorigins'],
     ['quality', '/occurrencecategories', '/occurrencecategories'],
+    ['quality', '/control-charts/21?point=163', '/control-charts'],
+    ['quality', '/control-charts/21', '/control-charts'],
     ['analysis', '/counteranalysis', '/counteranalysis'],
     ['samples', '/vap-samples?edit=42', '/vap-samples'],
     ['samples', '/vap-samples/dashboard', '/vap-samples'],
     ['samples', '/vap-samples/queue?due=overdue', '/vap-samples/queue'],
+    ['samples', '/vap-samples/internal-quality-control?sample=12', '/vap-samples/internal-quality-control'],
     ['samples', '/vap-samples/42', '/vap-samples/queue'],
     ['samples', '/vap-samples/reports?sample_scope=internal_qc', '/vap-samples/reports?sample_scope=internal_qc'],
     ['inventory', '/vap-inventory/items?guia=1&inventory_type=equipment', '/vap-inventory/items?inventory_type=equipment'],
@@ -157,6 +160,9 @@ test('areas that do not fit move to a "more areas" list of links instead of a hi
 })
 
 test('on phones the next-step bar keeps one row for a single action and drops back-to-list links', () => {
+  assert.match(read('resources/js/Components/toast-list.vue'), /class="pl-toast-stack /)
+  assert.match(appCss, /html:has\(\.pl-nextbar\) \.pl-toast-stack \{ bottom: calc\(var\(--nextbar-height\)/)
+  assert.match(appCss, /html:has\(\.pl-nextbar\) \.pl-toast-stack \{ top: var\(--topbar-height\); bottom: auto;/)
   assert.match(appCss, /\.pl-nextbar \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto;/)
   assert.match(appCss, /\.pl-nextbar-text \{ display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3;/)
   assert.match(appCss, /\.pl-nextbar \.pl-nextbar-back \{ display: none; \}/)

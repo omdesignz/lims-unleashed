@@ -20,7 +20,7 @@ const icons = {
   '/qms': ShieldCheck, '/general-settings': Settings,
 }
 
-const activeHref = computed(() => activeNavigationHref(props.area, page.url))
+const activeHref = computed(() => activeNavigationHref(props.area, page.url, page.props.item?.category?.inventory_type))
 
 // Catalogues and configuration fold away; they open by themselves when you are inside them.
 const closed = ref(new Set())

@@ -49,6 +49,33 @@ class CollectionProductResource extends JsonResource
             $trackingLabel = 'Amostra registada';
         }
 
+        $tracking = [
+            'status' => $trackingStatus,
+            'label' => $trackingLabel,
+            'certificate_available' => $certificateAvailable,
+            'total_samples' => $totalSamples,
+            'completed_analysis' => $completedAnalysis,
+            'pending_analysis' => $pendingAnalysis,
+            'in_progress_analysis' => $inProgressAnalysis,
+        ];
+
+        if ($request->routeIs('portal.collections')) {
+            return [
+                ...$this->resource->only('id', 'comercial_brand', 'lot', 'qty'),
+                'cl' => $code?->code,
+                'type' => $collectionType,
+                'product' => $this->product?->name,
+                'collection_date' => $this->collection_date ?? $this->created_at,
+                'tracking' => $tracking,
+                'links' => [
+                    'pdf_quality_certificate' => $certificateAvailable
+                        ? route('portal.qualitycertificates.getQualityCertificatePDF', ['id' => $this->quality_certificate->id])
+                        : null,
+                    'xlsx_path' => route('portal.collections.export', ['recordIds' => [$this->id]]),
+                ],
+            ];
+        }
+
         return [
             'id' => $this->id,
             'cl' => LabCodeResource::make($code)?->code ?? null,
@@ -137,16 +164,7 @@ class CollectionProductResource extends JsonResource
                 'required_parameter_count' => data_get($submittedPayload, 'required_parameter_count', 0),
                 'required_parameters' => data_get($submittedPayload, 'required_parameters', []),
             ],
-            'tracking' => [
-                'status' => $trackingStatus,
-                'label' => $trackingLabel,
-                'certificate_available' => $certificateAvailable,
-                'report_available' => $completedAnalysis > 0,
-                'total_samples' => $totalSamples,
-                'completed_analysis' => $completedAnalysis,
-                'pending_analysis' => $pendingAnalysis,
-                'in_progress_analysis' => $inProgressAnalysis,
-            ],
+            'tracking' => $tracking + ['report_available' => $completedAnalysis > 0],
             'links' => [
                 'show_path' => route("{$collectionType}collections.show", $this->id),
                 'edit_path' => route("{$collectionType}collections.edit", $this->id),

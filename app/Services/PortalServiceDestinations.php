@@ -22,7 +22,7 @@ class PortalServiceDestinations
         $laboratoryIds = collect($this->relationships($warehouse))
             ->flatMap(fn (Builder $query) => $query->pluck('lab_id'))->unique();
 
-        return VAPLab::query()->whereIn('id', $laboratoryIds)->orderBy('name')->get(['id', 'name']);
+        return VAPLab::query()->whereIn('id', $laboratoryIds)->orderBy('name')->get(['id', 'name', 'email', 'contact', 'extension']);
     }
 
     /** Called inside the submission transaction after locking the current site/customer. */
@@ -46,7 +46,7 @@ class PortalServiceDestinations
     private function relationships(Warehouse $warehouse): array
     {
         return [
-            VAPSampleEntry::query()->where('warehouse_id', $warehouse->id)->where('customer_id', $warehouse->customer_id),
+            VAPSampleEntry::query()->customerOrigin()->where('warehouse_id', $warehouse->id)->where('customer_id', $warehouse->customer_id),
             $this->documents->query(Invoice::class, $warehouse),
             $this->documents->query(Quote::class, $warehouse),
             PortalServiceInvitation::query()->where('warehouse_id', $warehouse->id)->where('customer_id', $warehouse->customer_id)

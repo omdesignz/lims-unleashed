@@ -51,12 +51,18 @@ class MaintenanceTask extends Model
         'due_date' => 'date',
         'previous_date' => 'date',
         'next_date' => 'date',
+        'supplier_decision' => 'array',
         'executed_by_supplier' => 'boolean',
         'is_planned' => 'boolean',
         'is_executed' => 'boolean',
         'cost' => 'decimal:2',
         'deleted_at' => 'datetime',
     ];
+
+    public function revision(): string
+    {
+        return hash('sha256', json_encode($this->getRawOriginal(), JSON_THROW_ON_ERROR));
+    }
 
     public function sequence(): array
     {

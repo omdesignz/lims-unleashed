@@ -10,6 +10,7 @@ use App\Http\Requests\InventoryPositionLifecycleRequest;
 use App\Http\Requests\InventoryRequest;
 use App\Http\Resources\InventoryResource;
 use App\Models\Inventory;
+use App\Services\InventoryAvailability;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\NotificationTemplateService;
 use Illuminate\Database\Eloquent\Builder;
@@ -278,11 +279,12 @@ class InventoryController extends Controller
             'reason' => 'Ajuste rápido de entrada',
         ], expectedInventoryId: $data->id);
         $data->refresh();
+        InventoryAvailability::describe($data->load('batches'), $data->item);
 
         return redirect()->back()->with([
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated').'. Quantidade Disponível: '.$data->qty_available.'.',
+                'message' => trans('gestlab.toasts.record_successfully_updated').'. Quantidade disponível: '.$data->usable_quantity.'.',
             ],
         ]);
     }
@@ -311,12 +313,12 @@ class InventoryController extends Controller
         }
         $data->refresh();
 
-        // Notify when stock is low
-        if ($data->qty_available < $data->min_stock_level) {
+        InventoryAvailability::describe($data->load('batches'), $data->item);
+        if ($data->usable_quantity < $data->min_stock_level) {
             $templates->notifyPermission('inventory.low_stock', [
                 'lab_id' => $this->laboratoryAccess->activeLabId(),
                 'item_name' => $data->item?->name ?? 'Item',
-                'quantity' => $data->qty_available,
+                'quantity' => $data->usable_quantity,
                 'minimum' => $data->min_stock_level,
                 'document_url' => route('inventory.index'),
             ], auth()->id());
@@ -325,7 +327,7 @@ class InventoryController extends Controller
         return redirect()->back()->with([
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated').'. Quantidade Disponível: '.$data->qty_available.'.',
+                'message' => trans('gestlab.toasts.record_successfully_updated').'. Quantidade disponível: '.$data->usable_quantity.'.',
             ],
         ]);
 

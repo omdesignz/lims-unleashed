@@ -1,9 +1,9 @@
 <template>
   <InventoryItemFormSurface
     mode="edit"
-    :crumbs="[{ title: 'Inventário' }, { title: 'Itens', url: route('vap-inventory.items.index') }, { title: item.name, url: route('vap-inventory.items.show', item.id) }, { title: 'Modificar' }]"
+    :crumbs="[{ title: 'Inventário' }, { title: isEquipment ? 'Equipamentos' : 'Itens', url: route('vap-inventory.items.index', isEquipment ? { inventory_type: 'equipment' } : {}) }, { title: item.name, url: route('vap-inventory.items.show', item.id) }, { title: 'Modificar' }]"
     :title="'Modificar ' + item.name"
-    description="Actualize os dados técnicos, os documentos e os controlos metrológicos. As existências não se alteram aqui: ajustam-se no dossier do item, com registo de movimento."
+    :description="isEquipment ? 'Actualize a identificação, as especificações e os documentos. Alterações técnicas podem exigir nova verificação.' : 'Actualize os dados técnicos e os documentos. Ajuste as existências na ficha do item para manter o registo de movimentos.'"
     :back-href="route('vap-inventory.items.show', item.id)"
     back-label="Cancelar"
     submit-label="Guardar alterações"
@@ -45,6 +45,7 @@
 import { useRecordArchive } from '@/Composables/useRecordArchive'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useForm } from '@inertiajs/vue3'
+import { equipmentEditDates } from '@/Support/equipment.mjs'
 import InventoryItemFormSurface from '@/Components/vap-inventory/InventoryItemFormSurface.vue'
 
 const props = defineProps({
@@ -62,6 +63,7 @@ const props = defineProps({
   errors: Object,
   documents: Array,
   identityLocks: Object,
+  materialUse: String,
 })
 
 const warehouseInfo = ref({})
@@ -75,6 +77,7 @@ const form = useForm({
   packaging_type_id: props.item.packaging_type_id,
   code: props.item.code,
   category_id: props.item.category_id,
+  consumption_mode: props.materialUse,
   type_id: props.item.type_id,
   unit_id: props.item.unit_id,
   status_id: props.item.status_id,
@@ -111,9 +114,7 @@ const form = useForm({
   refrigerated: props.item.refrigerated,
   reagent_expiry_date: props.item.reagent_expiry_date,
   reagent_open_date: props.item.reagent_open_date,
-  next_calibration_date: props.item.next_calibration_date,
-  last_calibration_date: props.item.last_calibration_date,
-  metrology_review_due_at: props.item.metrology_review_due_at,
+  ...equipmentEditDates(props.item, props.identityLocks?.calibration),
   metrology_notes: props.item.metrology_notes,
   warehouses: [],
   documents: props.documents || [],
@@ -201,11 +202,7 @@ watch(selectedEquipmentCategory, (selection) => form.eq_cat_id = selection?.valu
 watch(selectedPackagingCategory, (selection) => form.packaging_type_id = selection?.value ?? null)
 
 
-const isReagent = computed(() => {
-  if (!selectedCategory.value) return false
-  const category = props.categories.find(c => c.id === selectedCategory.value.value)
-  return category?.is_reagent || category?.name?.toLowerCase().includes('reagente') || false
-})
+const isReagent = computed(() => form.consumption_mode === 'reagent')
 
 const isEquipment = computed(() => {
   if (!selectedCategory.value) return false
@@ -232,8 +229,9 @@ const submit = () => {
       return false
     },
   }
-  form.transform(({ warehouses, ...data }) => ({
+  form.transform(({ warehouses, consumption_mode, ...data }) => ({
     ...data,
+    ...(consumption_mode && consumption_mode !== props.materialUse && !props.identityLocks?.consumption_mode ? { consumption_mode } : {}),
     documents: data.documents.filter(document => document instanceof File),
     ...(hasNewDocuments ? { _method: 'put' } : {}),
   }))
@@ -256,6 +254,7 @@ onMounted(() => {
         },
         id: inv.warehouse_id,
         qty_available: inv.qty_available,
+        usable_quantity: inv.usable_quantity,
         min_stock_level: inv.min_stock_level,
         reorder_point: inv.reorder_point,
       })

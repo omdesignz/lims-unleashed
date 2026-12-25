@@ -29,4 +29,13 @@ class MethodValidationCalculationTest extends TestCase
             yield $case['name'] => [$case];
         }
     }
+
+    public function test_reported_values_preserve_which_side_of_a_limit_the_reading_falls_on(): void
+    {
+        $this->assertSame('0,9999994', MethodValidationCalculation::displayValue('linearity', 0.9999994, 1, null));
+        $this->assertSame('97,99999', MethodValidationCalculation::displayValue('trueness', 97.99999, 98, 102));
+        $this->assertSame('2,500001', MethodValidationCalculation::displayValue('repeatability', 2.500001, null, 2.5));
+        $this->assertSame('0,98765', MethodValidationCalculation::displayValue('linearity', 0.987654322, 0.9, null));
+        $this->assertSame('1,00000', MethodValidationCalculation::displayValue('linearity', 1, 1, null));
+    }
 }

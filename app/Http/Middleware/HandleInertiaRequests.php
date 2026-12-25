@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Http\Resources\LanguageResource;
 use App\Lang\Lang;
+use App\Models\CustomerRequest;
 use App\Services\LabNetworkAccess;
 use App\Settings\GeneralSettings;
 use App\Support\BrandTheme;
@@ -42,6 +43,15 @@ class HandleInertiaRequests extends Middleware
 
         return [
             ...parent::share($request),
+            ...($portal ? [
+                'unread_requests' => static function () use ($request): int {
+                    $site = $request->user('portal');
+
+                    return $site?->email_verified_at
+                        ? CustomerRequest::query()->forPortal($site)->withUnreadMessages(true)->count()
+                        : 0;
+                },
+            ] : []),
             'auth' => function () use ($request, $portal): array {
                 $user = $request->user($portal ? 'portal' : 'web');
 
@@ -268,6 +278,7 @@ class HandleInertiaRequests extends Middleware
             'internal-audits' => 'Auditorias internas',
             'risks' => 'Riscos e oportunidades',
             'quality-objectives' => 'Objectivos da qualidade',
+            'improvements' => 'Melhoria contínua',
             'method-validations' => 'Validação de métodos',
             'competence-matrix' => 'Matriz de competências',
             'vap_samples' => 'Amostras',
@@ -320,6 +331,7 @@ class HandleInertiaRequests extends Middleware
             'create' => 'Criar',
             'show' => 'Detalhes',
             'edit' => 'Editar',
+            'conversation' => 'Conversa',
             'analytics' => 'Análise de dados',
             'dashboard' => 'Painel',
             'reports' => 'Relatórios',

@@ -1,12 +1,12 @@
 <template>
   <InventoryItemFormSurface
     mode="create"
-    :crumbs="[{ title: 'Inventário' }, { title: 'Itens', url: route('vap-inventory.items.index') }, { title: 'Novo item' }]"
-    title="Novo item de inventário"
-    description="Registe o reagente, equipamento ou consumível com o saldo inicial por armazém, a rastreabilidade e os documentos técnicos. A categoria decide que controlos se aplicam: validade e lote para reagentes, calibração e metrologia para equipamentos."
-    :back-href="route('vap-inventory.items.index')"
+    :crumbs="[{ title: 'Inventário' }, { title: isEquipment ? 'Equipamentos' : 'Itens', url: catalogue }, { title: isEquipment ? 'Registar equipamento' : 'Novo item' }]"
+    :title="equipmentRegistration ? 'Registar equipamento' : referenceRegistration ? 'Novo material de referência' : 'Novo item de inventário'"
+    :description="referenceRegistration ? 'Escolha a categoria e a unidade do material. Se já existe saldo, poderá identificar cada lote e verificar o documento do produtor na ficha do item.' : equipmentRegistration ? 'Identifique o instrumento e registe os dados técnicos disponíveis. Defina o plano e verifique a aptidão na ficha do equipamento.' : 'Registe o reagente, equipamento ou consumível com o saldo inicial por armazém, a rastreabilidade e os documentos técnicos.'"
+    :back-href="referenceRegistration ? route('vap-inventory.reference-materials.index') : catalogue"
     back-label="Cancelar"
-    submit-label="Criar item"
+    :submit-label="isEquipment ? 'Registar equipamento' : 'Criar item'"
     :form="form"
     :errors="errors"
     :categories="categories"
@@ -40,10 +40,14 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useForm } from '@inertiajs/vue3'
+import { openingStock, warehouseFieldErrors } from '@/Support/inventory.mjs'
+import { suggestedMaterialUse } from '@/Support/inventoryLots.mjs'
 import InventoryItemFormSurface from '@/Components/vap-inventory/InventoryItemFormSurface.vue'
 
 const props = defineProps({
   categories: Array,
+  referenceRegistration: Boolean,
+  equipmentRegistration: Boolean,
   types: Array,
 //   statuses: Array,
   allStatuses: Array,
@@ -56,7 +60,7 @@ const props = defineProps({
   errors: Object,
 })
 
-const warehouseInfo = ref({})
+let nextWarehouseKey = 0
 const filteredStatuses = ref([])
 
 const form = useForm({
@@ -68,7 +72,7 @@ const form = useForm({
   code: '',
   category_id: '',
   type_id: '',
-  is_reagent: false,
+  consumption_mode: null,
   unit_id: '',
   status_id: '',
   supplier_id: '',
@@ -113,11 +117,14 @@ const form = useForm({
 })
 
 const warehouseErrors = ref({})
-const selectedCategory = ref(null)
+const warehouseInfo = computed(() => form.warehouses.map(row => props.warehouses.find(option => option.id === row.id)))
+const selectedCategory = ref((props.equipmentRegistration || props.referenceRegistration) && props.categories.length === 1
+  ? { value: props.categories[0].id, label: props.categories[0].name } : null)
 const selectedType = ref(null)
 const selectedStatus = ref(null)
 const selectedSupplier = ref(null)
-const selectedUnit = ref(null)
+const selectedUnit = ref((props.equipmentRegistration || props.referenceRegistration) && props.units.length === 1
+  ? { value: props.units[0].id, label: [props.units[0].code, props.units[0].description || props.units[0].name].filter(Boolean).join(' - ') } : null)
 const selectedDepartment = ref(null)
 const selectedEquipmentCategory = ref(null)
 const selectedPackagingCategory = ref(null)
@@ -164,6 +171,7 @@ const updateFilteredStatuses = (categoryId = null) => {
 watch(selectedCategory, (newVal) => {
   const categoryId = newVal?.value || null
   form.category_id = categoryId
+  form.consumption_mode = props.referenceRegistration && categoryId ? 'reference' : suggestedMaterialUse(props.categories.find(row => row.id === categoryId))
   
   // Update filtered statuses
   updateFilteredStatuses(categoryId)
@@ -187,18 +195,15 @@ const statusOptions = computed(() => {
 watch(selectedType, (newVal) => form.type_id = newVal?.value || '')
 watch(selectedStatus, (newVal) => form.status_id = newVal?.value || '')
 watch(selectedSupplier, (newVal) => form.supplier_id = newVal?.value || '')
-watch(selectedUnit, (newVal) => form.unit_id = newVal?.value || '')
+watch(selectedUnit, (newVal) => form.unit_id = newVal?.value || '', { immediate: true })
 watch(selectedDepartment, (selection) => form.department_id = selection?.value ?? null)
 watch(selectedEquipmentCategory, (selection) => form.eq_cat_id = selection?.value ?? null)
 watch(selectedPackagingCategory, (selection) => form.packaging_type_id = selection?.value ?? null)
 
-const isReagent = computed(() => {
-  if (!selectedCategory.value) return false
-  const category = props.categories.find(c => c.id === selectedCategory.value.value)
-  return category?.is_reagent || category?.name?.toLowerCase().includes('reagente') || false
-})
+const isReagent = computed(() => form.consumption_mode === 'reagent')
 
 const isEquipment = computed(() => {
+  if (props.equipmentRegistration) return true
   if (!selectedCategory.value) return false
   const category = props.categories.find(c => c.id === selectedCategory.value.value)
   return category?.inventory_type === 'equipment'
@@ -210,6 +215,7 @@ const totalInitialStock = computed(() => {
 
 const addWarehouse = () => {
   form.warehouses.push({
+    row_key: ++nextWarehouseKey,
     id_obj: null,
     id: '',
     qty_available: 0,
@@ -220,87 +226,46 @@ const addWarehouse = () => {
 
 const removeWarehouse = (index) => {
   form.warehouses.splice(index, 1)
-  delete warehouseErrors.value[index]
-  // Re-index errors
-  const newErrors = {}
-  Object.keys(warehouseErrors.value).forEach(key => {
-    if (key > index) {
-      newErrors[key - 1] = warehouseErrors.value[key]
-    } else if (key < index) {
-      newErrors[key] = warehouseErrors.value[key]
-    }
-  })
-  warehouseErrors.value = newErrors
+  warehouseErrors.value = {}
 }
 
 const updateWarehouseInfo = (index) => {
-  const selectedObj = form.warehouses[index].id_obj // Use a separate key for the UI object
-  
-  if (selectedObj) {
-    // Set the actual ID for the form submission
-    form.warehouses[index].id = selectedObj.value
-    
-    // Find metadata for the UI display
-    const info = props.warehouses.find(w => w.id === selectedObj.value)
-    warehouseInfo.value[index] = info
-  } else {
-    warehouseInfo.value[index] = null
-    form.warehouses[index].id = ''
-  }
-}
-
-const validateWarehouses = () => {
-  warehouseErrors.value = {}
-  let isValid = true
-
-  form.warehouses.forEach((warehouse, index) => {
-    const errors = {}
-    
-    if (!warehouse.id) {
-      errors.id = 'Armazém é obrigatório'
-      isValid = false
-    }
-    
-    if (warehouse.qty_available === '' || warehouse.qty_available < 0) {
-      errors.qty_available = 'Quantidade inicial válida é obrigatória'
-      isValid = false
-    }
-
-    if (Object.keys(errors).length > 0) {
-      warehouseErrors.value[index] = errors
-    }
-  })
-
-  return isValid
+  const row = form.warehouses[index]
+  row.id = row.id_obj?.value ?? ''
+  if (warehouseErrors.value[index]) delete warehouseErrors.value[index].id
 }
 
 const submit = () => {
-  if (!validateWarehouses()) {
-    return
-  }
+  if (form.processing) return
+  const initial = openingStock(form.warehouses)
+  warehouseErrors.value = initial.errors
+  if (Object.keys(initial.errors).length) return
 
+  form.transform(({ consumption_mode, ...data }) => ({
+    ...data, warehouses: initial.warehouses, open_equipment: isEquipment.value,
+    ...(!isEquipment.value && consumption_mode ? { consumption_mode } : {}),
+  }))
   form.post(route('vap-inventory.items.store'), {
-    preserveScroll: true,
-    onError: (errors) => {
-      // Handle warehouse errors separately
-      if (errors.warehouses) {
-        try {
-          const whErrors = JSON.parse(errors.warehouses)
-          warehouseErrors.value = whErrors
-        } catch {
-          warehouseErrors.value = {}
-        }
-      }
-    },
+    preserveScroll: form.consumption_mode === 'reference' ? 'errors' : true,
+    onError: (errors) => { warehouseErrors.value = warehouseFieldErrors(errors) },
   })
 }
 
+const catalogue = computed(() => route('vap-inventory.items.index', isEquipment.value ? { inventory_type: 'equipment' } : {}))
 
-// Initialize with one empty warehouse
-addWarehouse()
+if (!props.equipmentRegistration) addWarehouse()
+watch(isEquipment, equipment => {
+  const [row] = form.warehouses
+  if (equipment && form.warehouses.length === 1 && !row.id && !row.id_obj
+    && !Number(row.qty_available) && !Number(row.min_stock_level) && !Number(row.reorder_point)) {
+    removeWarehouse(0)
+  } else if (!equipment && !form.warehouses.length) {
+    addWarehouse()
+  }
+})
 
 onMounted(() => {
   // Initial filter for global statuses
-  updateFilteredStatuses(null)
+  updateFilteredStatuses(form.category_id)
 })
 </script>

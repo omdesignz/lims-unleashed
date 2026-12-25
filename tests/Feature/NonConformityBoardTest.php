@@ -142,6 +142,8 @@ class NonConformityBoardTest extends TestCase
         $this->assertSame(1, $record->actions()->count());
         $this->assertSame(1, $record->workflow_revision);
         $this->assertSame('Edson Quiala', $record->workflow_history[0]['actor_name']);
+        $this->assertSame('triage', $record->workflow_history[0]['action']);
+        $this->assertSame('Marta Cassoma · Prazo 24/12/2026 12:00 · Severidade alta', $record->workflow_history[0]['evidence']);
 
         // The same form sent again is stale: somebody else may have changed the dossier meanwhile.
         $this->put(route('vap_non_conformities.triage', $record), $triage)->assertStatus(409);

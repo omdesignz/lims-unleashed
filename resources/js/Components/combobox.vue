@@ -11,6 +11,7 @@ const emit = defineEmits(['update:modelValue'])
 const props = defineProps({
   modelValue: [Object, Array],
   multiple: Boolean,
+  previewCount: Number,
   titleLabel: String,
   inputLabel: String,
   placeholder: String,
@@ -32,6 +33,10 @@ const loadFailed = ref(false)
 const busy = computed(() => isLoading.value || props.loading)
 const fieldName = computed(() => props.titleLabel || props.inputLabel || props.placeholder || 'Selecção')
 const selections = computed(() => props.multiple && Array.isArray(props.modelValue) ? props.modelValue : [])
+const expanded = ref(false)
+const concealed = computed(() => Math.max(0, selections.value.length - (props.previewCount ?? selections.value.length)))
+const chips = computed(() => !expanded.value && concealed.value ? selections.value.slice(0, props.previewCount) : selections.value)
+watch(concealed, count => { if (!count) expanded.value = false })
 const query = ref('')
 const refresh = ref(0)
 
@@ -82,7 +87,9 @@ const filteredOptions = computed(() => {
   const selected = new Set(selections.value.map(option => String(option.value)))
   const normalize = text => String(text ?? '').normalize('NFD').replace(/[\p{M}\s]+/gu, '').toLowerCase()
   const search = normalize(query.value)
-  return rows.filter(row => !selected.has(String(row.value)) && (props.loadOptions || !search || normalize(row.label).includes(search)))
+  return rows.filter(row => !selected.has(String(row.value)) && (
+    props.loadOptions || !search || normalize(row.label).includes(search) || normalize(row.optionDetail).includes(search)
+  ))
 })
 
 function update(value) {
@@ -119,13 +126,17 @@ function remove(index) {
         <div class="ds-combobox-control flex flex-wrap items-center gap-x-2 pl-3 pr-10 text-left"
           ref="control"
           :data-invalid="Boolean(props.hasError)" :data-disabled="props.disableInput">
-          <span v-for="(option, index) in selections" :key="option.value" class="ds-chip">
+          <span v-for="(option, index) in chips" :key="option.value" class="ds-chip">
             <span class="min-w-0 wrap-anywhere">{{ option.label }}</span>
             <button type="button" class="grid size-8 shrink-0 place-items-center" :disabled="props.disableInput"
               :aria-label="'Remover ' + option.label" @mousedown.prevent @click="remove(index)">
               <X class="size-4" aria-hidden="true" />
             </button>
           </span>
+          <button v-if="concealed" type="button" class="ds-link min-h-9 text-sm" :disabled="props.disableInput"
+            :aria-expanded="expanded" @mousedown.prevent @click="expanded = !expanded">
+            {{ expanded ? 'Mostrar menos' : 'Ver mais ' + concealed }}
+          </button>
           <div class="grid min-w-0 flex-1 basis-24 grid-cols-[minmax(0,1fr)] items-center"
             :class="{ 'pr-10': busy || (!props.multiple && props.modelValue) }">
             <ComboboxInput
@@ -173,7 +184,10 @@ function remove(index) {
             <ComboboxOption v-for="option in filteredOptions" :key="option.value" v-slot="{ selected, active }"
               as="template" :value="option" :disabled="Boolean(option.disabled)">
               <li class="ds-option" :class="{ 'ds-option-active': active, 'font-medium': selected }">
-                <span class="min-w-0 flex-1 wrap-anywhere">{{ option.label }}</span>
+                <span class="min-w-0 flex-1 wrap-anywhere">
+                  {{ option.label }}
+                  <span v-if="option.optionDetail" class="mt-1 block text-xs leading-5">{{ option.optionDetail }}</span>
+                </span>
                 <Check v-if="selected" class="ds-option-check size-4" aria-hidden="true" />
               </li>
             </ComboboxOption>

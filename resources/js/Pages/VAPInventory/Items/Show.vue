@@ -1,38 +1,45 @@
 <template>
   <div class="pl-page" data-template="dossier">
     <PageHeader
-      :crumbs="[{ title: 'Inventário' }, { title: 'Itens', url: route('vap-inventory.items.index') }, { title: item.name }]"
+      :crumbs="[{ title: 'Inventário' }, { title: isEquipment ? 'Equipamentos' : 'Itens', url: route('vap-inventory.items.index', isEquipment ? { inventory_type: 'equipment' } : {}) }, { title: item.name }]"
       :title="item.name"
       :lede="lede"
     >
       <template #badges>
-        <StatusChip :tone="itemStatus(item.status).tone">{{ itemStatus(item.status).label }}</StatusChip>
+        <StatusChip v-if="equipment" :tone="equipmentTone(equipment.status)">{{ equipment.status.label }}</StatusChip>
+        <StatusChip v-else-if="item.status" :tone="itemStatus(item.status).tone">{{ itemStatus(item.status).label }}</StatusChip>
         <StatusChip v-if="item.reagent_expiry_date" :tone="expiryTone">{{ expiryText }}</StatusChip>
-        <StatusChip v-if="metrologyStatuses[metrologyStatus]" :tone="metrologyStatuses[metrologyStatus].tone">{{ metrologyStatuses[metrologyStatus].label }}</StatusChip>
+        <StatusChip v-if="!equipment && metrologyStatuses[metrologyStatus]" :tone="metrologyStatuses[metrologyStatus].tone">{{ metrologyStatuses[metrologyStatus].label }}</StatusChip>
       </template>
       <template #actions>
         <Link v-if="canReport" :href="route('vap_non_conformities.create', { inventory_item: item.id })" class="ds-button ds-button-quiet">Abrir não conformidade</Link>
-        <Link :href="route('vap_labels.labels.index', { records: isEquipment ? 'equipment' : 'reagent', pick: item.id })" class="ds-button ds-button-quiet">Imprimir etiqueta</Link>
+        <Link v-if="referenceItem && hasPermission('view_inventory')" :href="materialRegister" class="ds-button ds-button-quiet">Certificados e etiquetas</Link>
+        <Link v-else-if="!referenceItem" :href="route('vap_labels.labels.index', { records: isEquipment ? 'equipment' : 'reagent', pick: item.id })" class="ds-button ds-button-quiet">Imprimir etiqueta</Link>
         <Link v-if="canEdit" :href="route('vap-inventory.items.edit', item.id)" class="ds-button ds-button-secondary">Modificar</Link>
       </template>
     </PageHeader>
 
     <section v-if="!isEquipment" class="pl-panel mb-6" aria-labelledby="item-balance-title">
       <div class="pl-panel-head">
-        <h2 id="item-balance-title" class="pl-k">Saldo</h2>
+        <h2 id="item-balance-title" class="pl-k">Saldo disponível</h2>
         <div class="flex flex-wrap items-center gap-1">
+          <Link v-if="(item.is_reagent || isReagent) && hasPermission('view_inventory') && hasPermission('view_iitems') && hasPermission('edit_inventory') && hasPermission('add_reagent_consumption')" :href="route('vap-inventory.reagents.create', { item: item.id })" class="ds-table-action">Registar preparação</Link>
+          <Link v-if="!referenceItem && hasPermission('view_inventory')" :href="route((item.is_reagent || isReagent) && hasPermission('view_iitems') ? 'vap-inventory.reagents.index' : 'vap-inventory.lots.index', { item: item.id, state: 'all' })" class="ds-table-action">Lotes e validade</Link>
           <button v-if="canAdjust && inventory.length" type="button" class="ds-table-action" @click="adjustStockModal = true">Ajustar</button>
-          <button v-if="hasPermission('add_itransfers') && totalStock > 0" type="button" class="ds-table-action" @click="transferStockModal = true">Transferir</button>
-          <button v-if="hasPermission('add_reagent_consumption') && (item.is_reagent || isReagent)" type="button" class="ds-table-action" @click="consumeReagentModal = true">Registar consumo</button>
+          <button v-if="hasPermission('add_itransfers') && usableStock > 0" type="button" class="ds-table-action" @click="transferStockModal = true">Transferir</button>
+          <button v-if="hasPermission('add_reagent_consumption') && usableStock > 0 && (item.is_reagent || isReagent || isConsumable)" type="button" class="ds-table-action" @click="consumeReagentModal = true">Registar consumo</button>
         </div>
       </div>
       <div class="grid lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <div class="grid content-start">
           <div class="grid gap-3 p-5">
-            <p class="pl-d1 pl-num" :class="{ 'text-[var(--pl-bad)]': stock.status === 'out_of_stock' }">{{ formatQuantity(totalStock) }}<span class="ml-2 text-base font-normal text-[var(--pl-muted)]">{{ unitCode }}</span></p>
-            <span v-if="meter" class="pl-level" :data-level="stockStatuses[stock.status].level" aria-hidden="true"><i :style="{ width: `${meter.fill}%` }" /><b :style="{ left: `${meter.mark}%` }" /></span>
+            <p class="pl-d1 pl-num" :class="{ 'text-[var(--pl-bad)]': stock.status === 'out_of_stock' }">{{ formatQuantity(usableStock) }}<span class="ml-2 text-base font-normal text-[var(--pl-muted)]">{{ unitCode }}</span></p>
+            <p v-if="Number(totalStock) > Number(usableStock)" class="text-sm text-[var(--pl-muted)]">
+              Saldo físico {{ withUnit(totalStock, unitCode) }} · {{ withUnit(Number(totalStock) - Number(usableStock), unitCode) }} indisponíveis
+            </p>
+            <span v-if="meter" class="pl-level" :data-level="stockBadge.level" aria-hidden="true"><i :style="{ width: `${meter.fill}%` }" /><b :style="{ left: `${meter.mark}%` }" /></span>
             <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <StatusChip :tone="stockStatuses[stock.status].tone">{{ stockStatuses[stock.status].label }}</StatusChip>
+              <StatusChip :tone="stockBadge.tone">{{ stockBadge.label }}</StatusChip>
               <span v-if="stock.reorder" class="text-[var(--pl-muted)]">Repor a {{ withUnit(stock.reorder, unitCode) }}</span>
             </p>
           </div>
@@ -51,41 +58,24 @@
       </div>
     </section>
 
-    <section v-else class="pl-panel mb-6" aria-labelledby="item-calibration-title">
-      <div class="pl-panel-head">
-        <h2 id="item-calibration-title" class="pl-k">Calibração e metrologia</h2>
-        <div class="flex flex-wrap gap-3">
-          <Link v-if="hasPermission('add_calibrations')" :href="route('calibration.jobs.create', { item: item.id })" class="ds-table-action">Calibrar cá dentro</Link>
-          <button v-if="canCalibrate" type="button" class="ds-table-action" @click="recordCalibrationModal = true">Registar calibração</button>
-        </div>
-      </div>
-      <div class="grid lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-        <div class="grid content-start gap-3 p-5">
-          <template v-if="calibrationFacts.days !== null">
-            <p class="pl-d1 pl-num" :class="{ 'text-[var(--pl-bad)]': calibrationFacts.overdue }">{{ Math.abs(calibrationFacts.days) }}<span class="ml-2 text-base font-normal text-[var(--pl-muted)]">{{ Math.abs(calibrationFacts.days) === 1 ? 'dia' : 'dias' }} {{ calibrationFacts.overdue ? 'de atraso' : 'até calibrar' }}</span></p>
-            <p class="text-sm text-[var(--pl-muted)]">Próxima calibração a {{ formatDate(item.next_calibration_date) }}</p>
-          </template>
-          <template v-else>
-            <p class="pl-d2">Sem calibração marcada</p>
-            <p class="text-sm text-[var(--pl-muted)]">Registe a primeira calibração para o equipamento entrar no calendário metrológico.</p>
-          </template>
-        </div>
-        <dl class="pl-facts border-t border-[var(--pl-line)] lg:border-l lg:border-t-0">
-          <div v-for="fact in metrologyFacts" :key="fact.label" class="pl-fact"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div>
-        </dl>
-      </div>
-      <p v-if="item.metrology_notes" class="border-t border-[var(--pl-line)] p-5 text-sm">{{ item.metrology_notes }}</p>
-    </section>
+    <EquipmentPanel v-else-if="equipment" :record="equipment" :item="item" :facts="metrologyFacts"
+      :can-edit="canEdit" :can-calibrate="canCalibrate" :can-internal="equipment.can.internal" @work="openWork" @calibrate="recordCalibrationModal = true" />
 
+    <InventoryUsage v-if="equipment && stockUsage && (stockUsage.count || hasPermission('add_reagent_consumption'))" :usage="stockUsage" :equipment-id="item.id" class="mb-6">
+      <Link v-if="equipment.status.ready && hasPermission('add_reagent_consumption')" class="ds-table-action"
+        :href="route('vap-inventory.reagents.consumption.create', { equipment_id: item.id })">Registar consumo</Link>
+    </InventoryUsage>
     <div class="pl-dossier-grid">
       <div class="min-w-0">
         <TabGroup>
-          <TabList class="pl-tabs mb-6" aria-label="Registo do item">
-            <Tab v-for="tab in tabs" :key="tab.key" v-slot="{ selected }" as="template"><button type="button" class="pl-tab" :aria-selected="selected">{{ tab.label }}<span class="pl-num">{{ tab.count }}</span></button></Tab>
+          <TabList class="pl-tabs mb-6" :class="{ 'flex-wrap': equipment }" aria-label="Registo do item">
+            <Tab v-for="tab in tabs" :key="tab.key" v-slot="{ selected }" as="template"><button type="button" class="pl-tab" :class="{ 'text-xs px-2!': equipment }" :aria-selected="selected">{{ tab.label }}<span v-if="tab.count !== null" class="pl-num">{{ tab.count }}</span></button></Tab>
           </TabList>
 
           <TabPanels>
-            <TabPanel v-if="isEquipment">
+            <TabPanel v-if="equipment?.can.tasks || equipment?.can.plan"><EquipmentInterventions :record="equipment" @work="openWork" /></TabPanel>
+            <TabPanel v-if="equipment"><EquipmentTimeline :record="equipment" :item-id="item.id" /></TabPanel>
+            <TabPanel v-if="isEquipment && equipment?.can.tasks">
               <section class="pl-panel" aria-labelledby="item-calibrations-title">
                 <div class="pl-panel-head"><h2 id="item-calibrations-title" class="pl-k">Calibrações registadas</h2></div>
                 <template v-if="calibration?.history?.length">
@@ -109,7 +99,7 @@
                 <div class="pl-panel-head">
                   <h2 id="item-stock-title" class="pl-k">Existências por armazém</h2>
                   <button v-if="isEquipment && canAdjust && inventory.length" type="button" class="ds-table-action" @click="adjustStockModal = true">Ajustar</button>
-                  <button v-if="isEquipment && hasPermission('add_itransfers') && totalStock > 0" type="button" class="ds-table-action" @click="transferStockModal = true">Transferir</button>
+                  <button v-if="isEquipment && hasPermission('add_itransfers') && usableStock > 0" type="button" class="ds-table-action" @click="transferStockModal = true">Transferir</button>
                 </div>
                 <template v-if="positions.length">
                   <article v-for="position in positions" :key="position.id" class="border-b border-[var(--pl-line)] last:border-b-0">
@@ -124,11 +114,20 @@
                       </div>
                       <div class="sm:w-36"><StatusChip v-if="!isEquipment" :tone="stockStatuses[position.status].tone">{{ stockStatuses[position.status].label }}</StatusChip></div>
                     </div>
+                    <div v-if="Number(position.blocked_quantity) || Number(position.loose_quantity)" class="flex flex-wrap items-center justify-between gap-2 px-4 pb-3 text-xs text-[var(--pl-muted)]">
+                      <span v-if="Number(position.blocked_quantity)">Disponível {{ withUnit(position.usable_quantity, unitCode) }} · {{ withUnit(position.blocked_quantity, unitCode) }} indisponíveis</span>
+                      <span v-if="Number(position.loose_quantity)">Sem lote · {{ withUnit(position.loose_quantity, unitCode) }}</span>
+                      <p v-if="Number(position.loose_quantity) && position.loose_issue_block" class="basis-full text-sm text-[var(--pl-ink)]">{{ position.loose_issue_block }}</p>
+                      <button v-if="canAdjust && hasPermission('view_inventory') && Number(position.loose_quantity)" type="button" class="ds-table-action" @click="identifying = position">Identificar lote</button>
+                    </div>
                     <ul v-if="position.lots.length" class="border-t border-[var(--pl-line)] bg-[var(--pl-layer)]">
                       <li v-for="lot in position.lots" :key="lot.id" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--pl-line)] px-4 py-2.5 text-sm last:border-b-0">
-                        <span>Lote <span class="pl-num font-medium">{{ lot.batch_number }}</span></span>
+                        <Link v-if="hasPermission('view_inventory')" class="ds-link break-all font-medium" :href="route('vap-inventory.lots.show', lot.id)">Lote {{ lot.batch_number }} · #{{ lot.id }}</Link>
+                        <span v-else>Lote {{ lot.batch_number }}</span>
+                        <span v-if="lot.material_certificate" class="text-xs pl-muted wrap-anywhere">{{ lot.material_certificate.number }} · v{{ lot.material_certificate.version }}</span>
+                        <StatusChip :tone="lotStatus(lot).tone">{{ lotStatus(lot).label }}</StatusChip>
                         <span class="flex flex-wrap items-baseline gap-x-4">
-                          <span v-if="lot.expiry_date" :class="lot.expired ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ lot.expired ? 'Venceu a' : 'Até' }} {{ formatDate(lot.expiry_date) }}</span>
+                          <span v-if="lot.effective_expiry" :class="lot.expired ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ lot.expired ? 'Venceu a' : 'Até' }} {{ formatDate(lot.effective_expiry) }}</span>
                           <span class="pl-num">{{ withUnit(lot.qty_remaining, unitCode) }}</span>
                         </span>
                       </li>
@@ -264,6 +263,7 @@
             <div v-for="field in identificationFields" :key="field.label" class="pl-fact"><dt>{{ field.label }}</dt><dd class="pl-num">{{ field.value }}</dd></div>
             <div v-for="field in overviewFields" :key="field.label" class="pl-fact"><dt>{{ field.label }}</dt><dd>{{ field.value }}</dd></div>
           </dl>
+          <SupplierNotice :supplier="item.supplier" class="m-4" />
           <p v-if="item.description" class="border-t border-[var(--pl-line)] p-4 text-sm">{{ item.description }}</p>
         </section>
 
@@ -283,12 +283,14 @@
       </aside>
     </div>
 
-    <NextStepBar>
+    <NextStepBar v-if="!equipment">
       {{ nextStep.text }}
       <template v-if="nextStep.action" #actions>
-        <button v-if="nextStep.action === 'calibration'" type="button" class="ds-button ds-button-primary" @click="recordCalibrationModal = true">Registar calibração</button>
-        <Link v-else-if="nextStep.action === 'order'" :href="orderUrl" class="ds-button ds-button-primary">Criar pedido</Link>
+        <Link v-if="nextStep.action === 'order'" :href="orderUrl" class="ds-button ds-button-primary">Criar pedido</Link>
         <Link v-else-if="nextStep.action === 'need'" :href="needUrl" class="ds-button ds-button-primary">Pedir reposição</Link>
+        <button v-else-if="nextStep.action === 'identify'" type="button" class="ds-button ds-button-primary" @click="identifying = unassigned[0]">Identificar saldo inicial</button>
+        <Link v-else-if="nextStep.action === 'material'" :href="route('vap-inventory.lots.show', nextStep.id)" class="ds-button ds-button-primary">Abrir lote</Link>
+        <Link v-else-if="nextStep.action === 'lots'" :href="referenceItem ? materialRegister : route('vap-inventory.lots.index', { item: item.id })" class="ds-button ds-button-primary">Rever lotes</Link>
         <button v-else-if="nextStep.action === 'consume'" type="button" class="ds-button ds-button-primary" @click="consumeReagentModal = true">Registar consumo</button>
         <button v-else type="button" class="ds-button ds-button-primary" @click="adjustStockModal = true">Ajustar existências</button>
       </template>
@@ -311,17 +313,20 @@
       @success="transferStockModal = false"
     />
 
+    <IdentifyLot v-if="identifying" :can-identify-material="isReagent || isConsumable" :position="identifying" :item="item" @close="identifying = null" />
     <ConsumeReagentModal
-      v-if="item.is_reagent || isReagent"
-      :show="consumeReagentModal"
+      v-if="item.is_reagent || isReagent || isConsumable"
+      :show="consumeReagentModal" :can-use-in-control="canUseInControl"
       :item="item"
       :inventory="inventory"
-      :expired="expiryFacts.expired"
+      :equipment-options="equipmentOptions"
       @close="consumeReagentModal = false"
       @success="consumeReagentModal = false"
     />
 
+    <EquipmentWorkForm v-if="work" :record="equipment" :operation="work.operation" :task="work.task" :item="item" :suppliers="calibration.suppliers" @closed="work = null" />
     <RecordCalibrationModal
+      :record="equipment"
       v-if="canCalibrate"
       :show="recordCalibrationModal"
       :item="item"
@@ -333,6 +338,10 @@
 </template>
 
 <script setup>
+import { lotStatus } from '@/Support/inventoryLots.mjs'
+import IdentifyLot from '@/Components/vap-inventory/IdentifyLot.vue'
+import InventoryUsage from '@/Components/vap-inventory/InventoryUsage.vue'
+import SupplierNotice from '@/Components/vap-inventory/SupplierNotice.vue'
 import { computed, h, ref } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import { TabGroup, TabList, Tab, TabPanels, TabPanel } from '@headlessui/vue'
@@ -348,10 +357,15 @@ import StatusChip from '@/Components/plano/StatusChip.vue'
 import AdjustStockModal from '@/Components/vap-inventory/AdjustStockModal.vue'
 import TransferStockModal from '@/Components/vap-inventory/TransferStockModal.vue'
 import ConsumeReagentModal from '@/Components/vap-inventory/ConsumeReagentModal.vue'
+import EquipmentPanel from '@/Components/vap-inventory/EquipmentPanel.vue'
+import EquipmentInterventions from '@/Components/vap-inventory/EquipmentInterventions.vue'
+import EquipmentWorkForm from '@/Components/vap-inventory/EquipmentWorkForm.vue'
+import EquipmentTimeline from '@/Components/vap-inventory/EquipmentTimeline.vue'
+import { equipmentTone } from '@/Support/equipment.mjs'
 import RecordCalibrationModal from '@/Components/vap-inventory/RecordCalibrationModal.vue'
 import { usePermission } from '@/Composables/usePermissions'
 import { useRecordArchive } from '@/Composables/useRecordArchive'
-import { itemStatus, itemStock, metrologyStatuses, movementReason, orderStatus, runsOutOn, stockLasts, stockMeter, stockStatus, stockStatuses, usableLots, withUnit } from '@/Support/inventory.mjs'
+import { itemStatus, itemStock, itemStockBadge, metrologyStatuses, movementReason, orderStatus, runsOutOn, stockLasts, stockMeter, stockStatus, stockStatuses, usableLots, withUnit } from '@/Support/inventory.mjs'
 import { counted, daysUntil, formatCurrency, formatDate, formatQuantity } from '@/Utils/presentation.mjs'
 
 /**
@@ -372,12 +386,17 @@ const props = defineProps({
   forecast: { type: Object, default: () => ({ history: [] }) },
   /** Equipment only: { can_record, kinds, suppliers, history } */
   calibration: { type: Object, default: null },
+  equipment: { type: Object, default: null },
   recentTransactions: { type: Array, default: () => [] },
   recentOrders: { type: Array, default: () => [] },
   recentTransfers: { type: Array, default: () => [] },
   recentConsumptions: { type: Array, default: () => [] },
+  usableStock: { type: [Number, String], default: 0 },
+  stockUsage: { type: Object, default: null },
+  equipmentOptions: { type: Array, default: () => [] },
   totalStock: { type: [Number, String], default: 0 },
   isReagent: Boolean,
+  isConsumable: Boolean, canUseInControl: Boolean,
   isExpired: Boolean,
   daysToExpiry: Number,
   needsCalibration: Boolean,
@@ -394,26 +413,35 @@ const EmptyPanel = ({ title, text }) => h('div', { class: 'ds-empty-state m-4 gr
 ])
 EmptyPanel.props = ['title', 'text']
 
+const work = ref(null)
+function openWork(operation, task = null) {
+  work.value = { operation, task }
+}
 const isEquipment = computed(() => props.item.category?.inventory_type === 'equipment')
 const canCalibrate = computed(() => Boolean(props.calibration?.can_record))
 
 const adjustStockModal = ref(false)
 const transferStockModal = ref(false)
 const consumeReagentModal = ref(false)
+const identifying = ref(null)
 const recordCalibrationModal = ref(false)
 
 // --- Stock -------------------------------------------------------------------
 const unitCode = computed(() => props.item.unit?.code || '')
 const stock = computed(() => itemStock(props.inventory))
+const stockBadge = computed(() => itemStockBadge(stock.value))
 const meter = computed(() => stockMeter(stock.value))
 const history = computed(() => props.forecast?.history ?? [])
 const shortDay = date => date.slice(5).split('-').reverse().join('/')
 const positions = computed(() => props.inventory.map(position => ({
   ...position,
   status: stockStatus(position),
-  meter: stockMeter({ available: position.qty_available, reorder: position.reorder_point }),
+  meter: stockMeter({ available: position.usable_quantity, reorder: position.reorder_point }),
   lots: usableLots(position),
 })))
+const referenceItem = computed(() => props.item.consumption_mode === 'reference')
+const unassigned = computed(() => positions.value.filter(row => Number(row.loose_quantity) > 0))
+const materialRegister = computed(() => route('vap-inventory.reference-materials.index', { item: props.item.id, state: 'all' }))
 const openOrders = computed(() => props.recentOrders.filter(order => orderStatus(order.status).open))
 const ordered = computed(() => openOrders.value.reduce((total, order) => total + Number(order.pivot?.qty ?? 0), 0))
 
@@ -421,7 +449,7 @@ const stockFacts = computed(() => {
   const lastDay = runsOutOn(props.forecast?.days_left)
   return [
     { label: 'Uso por dia', value: props.forecast?.daily_use ? withUnit(Number(props.forecast.daily_use).toFixed(2), unitCode.value) : 'Sem consumos suficientes' },
-    lastDay && Number(props.totalStock) > 0 ? { label: 'Acaba por volta de', value: formatDate(lastDay) } : null,
+    lastDay && Number(props.usableStock) > 0 ? { label: 'Acaba por volta de', value: formatDate(lastDay) } : null,
     ordered.value ? { label: 'A caminho', value: withUnit(ordered.value, unitCode.value) } : null,
     props.forecast?.suggested_order ? { label: 'Encomenda sugerida', value: withUnit(props.forecast.suggested_order, unitCode.value) } : null,
   ].filter(Boolean)
@@ -436,10 +464,6 @@ const expiryFacts = computed(() => ({
   expired: Boolean(props.isExpired),
   days: daysUntil(props.item.reagent_expiry_date),
 }))
-const calibrationFacts = computed(() => ({
-  overdue: Boolean(props.needsCalibration),
-  days: daysUntil(props.item.next_calibration_date),
-}))
 const expiryTone = computed(() => expiryFacts.value.expired ? 'bad' : expiryFacts.value.days <= 60 ? 'wait' : 'ok')
 const expiryText = computed(() => {
   const { expired, days } = expiryFacts.value
@@ -447,14 +471,22 @@ const expiryText = computed(() => {
   return days === 0 ? 'Vence hoje' : days <= 60 ? `Vence em ${counted(days, 'dia')}` : 'Dentro da validade'
 })
 
+const calibrationFacts = computed(() => ({
+  overdue: Boolean(props.needsCalibration),
+  days: props.equipment?.today ? daysUntil(props.item.next_calibration_date, props.equipment.today) : daysUntil(props.item.next_calibration_date),
+}))
+
 const metrologyFacts = computed(() => [
+  calibrationFacts.value.days !== null && props.equipment?.status.key !== 'calibrating' && !['pending','rejected','voided'].includes(props.equipment?.calibration_disposition)
+    ? { label: 'Prazo de calibração', value: calibrationFacts.value.days === 0 ? 'Hoje'
+      : counted(Math.abs(calibrationFacts.value.days), 'dia') + (calibrationFacts.value.overdue ? ' de atraso' : ' até à calibração') } : null,
   { label: 'Última calibração', value: props.item.last_calibration_date ? formatDate(props.item.last_calibration_date) : 'Nunca' },
-  { label: 'Estado metrológico', value: metrologyStatuses[props.metrologyStatus]?.label ?? 'Sem controlo metrológico' },
-  { label: 'Incerteza', value: props.item.metrological_uncertainty_value ? `${formatQuantity(props.item.metrological_uncertainty_value)} ${props.item.metrological_uncertainty_unit || ''}`.trim() : 'Por indicar' },
+  { label: 'Estado metrológico', value: props.equipment?.status.calibration_issue || (metrologyStatuses[props.metrologyStatus]?.label ?? 'Sem controlo metrológico') },
+  { label: 'Incerteza', value: props.item.metrological_uncertainty_value != null ? `${formatQuantity(props.item.metrological_uncertainty_value)} ${props.item.metrological_uncertainty_unit || ''}`.trim() : 'Por indicar' },
   { label: 'Rastreabilidade', value: props.item.metrological_traceability_reference || 'Por indicar' },
   props.item.metrology_review_due_at ? { label: 'Próxima revisão', value: formatDate(props.item.metrology_review_due_at) } : null,
 ].filter(Boolean))
-const calibrationResult = status => ({ approved: { label: 'Aprovada', tone: 'ok' }, rejected: { label: 'Reprovada', tone: 'bad' } }[status] ?? { label: 'Concluída', tone: 'neutral' })
+const calibrationResult = status => ({ approved: { label: 'Aprovada', tone: 'ok' }, rejected: { label: 'Reprovada', tone: 'bad' } }[status] ?? { label: 'Sem aprovação', tone: 'wait' })
 
 const hasTechnicalSpecs = computed(() => {
   return props.item.resolution || props.item.precision || props.item.range ||
@@ -464,6 +496,7 @@ const hasTechnicalSpecs = computed(() => {
 
 const overviewFields = computed(() => [
   { label: 'Categoria', value: props.item.category?.name || '—' },
+  { label: 'Utilização', value: isEquipment.value ? '—' : props.item.consumption_mode === 'reference' ? 'Material de referência' : props.isReagent ? 'Reagente' : props.isConsumable ? 'Consumível' : 'Apenas existências' },
   { label: 'Tipo', value: props.item.type?.name || '—' },
   { label: 'Unidade', value: props.item.unit?.code || '—' },
   { label: 'Fornecedor', value: props.item.supplier?.name || '—' },
@@ -508,10 +541,12 @@ const controlFields = computed(() => [
 ].filter(Boolean))
 
 const tabs = computed(() => [
-  isEquipment.value ? { key: 'calibrations', label: 'Calibrações', count: props.calibration?.history?.length ?? 0 } : null,
+  props.equipment?.can.tasks || props.equipment?.can.plan ? { key: 'jobs', label: 'Intervenções', count: props.equipment.can.tasks ? props.equipment.tasks.filter(task => !task.is_executed).length : null } : null,
+  props.equipment ? { key: 'history', label: 'Histórico', count: props.equipment.events.length } : null,
+  isEquipment.value && props.equipment?.can.tasks ? { key: 'calibrations', label: 'Calibrações', count: props.calibration?.history?.length ?? 0 } : null,
   { key: 'stock', label: 'Existências', count: props.inventory.length },
   { key: 'movements', label: 'Movimentos', count: props.recentTransactions.length },
-  { key: 'orders', label: 'Pedidos e transferências', count: props.recentOrders.length + props.recentTransfers.length },
+  { key: 'orders', label: isEquipment.value ? 'Pedidos' : 'Pedidos e transferências', count: props.recentOrders.length + props.recentTransfers.length },
   isEquipment.value ? null : { key: 'consumption', label: 'Consumos', count: props.recentConsumptions.length },
   { key: 'documents', label: 'Documentos', count: props.documents.length },
 ].filter(Boolean))
@@ -526,11 +561,11 @@ const lede = computed(() => [
 const movementLabels = {
   stock_in: 'Entrada', stock_out: 'Saída', stock_transfer: 'Transferência', transfer_in: 'Chegou de outro armazém', transfer_out: 'Saiu para outro armazém',
   stock_adjustment_add: 'Ajuste: entrou', stock_adjustment_remove: 'Ajuste: saiu', stock_adjustment_set: 'Saldo corrigido',
-  consumption: 'Consumo', consumption_reversal: 'Consumo revertido',
+  reagent_preparation: 'Preparação de reagente', consumption: 'Consumo', consumption_reversal: 'Consumo revertido',
 }
 function movement(transaction) {
   const type = transaction.type?.code
-  const adds = type === 'consumption_reversal' || transaction.is_addition || /_(in|add)$/.test(type ?? '')
+  const adds = type === 'reagent_preparation' || type === 'consumption_reversal' || transaction.is_addition || /_(in|add)$/.test(type ?? '')
   const takes = type === 'consumption' || transaction.is_deduction || /_(out|remove)$/.test(type ?? '')
   return {
     label: movementLabels[type] ?? transaction.type?.name ?? 'Movimento',
@@ -541,26 +576,27 @@ function movement(transaction) {
 
 /** The single next action for this item, in order of urgency. */
 const nextStep = computed(() => {
-  if (isEquipment.value) {
-    const { overdue, days } = calibrationFacts.value
-    const action = canCalibrate.value ? 'calibration' : null
-    if (overdue) return { action, text: `Calibração em falta desde ${formatDate(props.item.next_calibration_date)}. Não use o equipamento em ensaios até a registar.` }
-    if (days !== null && days <= 30) return { action, text: `Calibração prevista para ${formatDate(props.item.next_calibration_date)}. Registe-a quando tiver o certificado.` }
-    if (days === null) return { action, text: 'Este equipamento não tem calibração marcada.' }
-    return { action: null, text: `Equipamento com calibração até ${formatDate(props.item.next_calibration_date)}.` }
-  }
-
   const replenish = hasPermission('add_iorders') ? 'order' : 'need'
+  if (referenceItem.value && hasPermission('view_inventory')) {
+    if (props.canAdjust && unassigned.value.length === 1) {
+      return { action: 'identify', text: 'Indique o lote do produtor e a data de recepção para verificar o material.' }
+    }
+    if (unassigned.value.length) return { action: null, text: 'Identifique o saldo sem lote por armazém antes de verificar o material.' }
+    const waiting = positions.value.flatMap(position => position.lots).filter(lot => lot.release_state === 'held' || lot.expired)
+    if (waiting.length === 1) return { action: 'material', id: waiting[0].id, text: 'Confira o certificado e a validade do lote ' + waiting[0].batch_number + '.' }
+    if (waiting.length > 1) return { action: 'lots', text: 'Existem lotes em quarentena ou fora de validade. Confira as decisões pendentes.' }
+  }
   if (stock.value.status !== 'in_stock' && openOrders.value.length) {
     return { action: null, text: `Existências a repor. Já ${openOrders.value.length === 1 ? 'há um pedido' : `há ${openOrders.value.length} pedidos`} em curso, com ${withUnit(ordered.value, unitCode.value)}.` }
   }
+  if (Number(props.totalStock) > 0 && Number(props.usableStock) === 0 && hasPermission('view_inventory')) return { action: 'lots', text: 'Não há saldo disponível para saída. Confira os lotes, a validade e a quarentena.' }
   if (expiryFacts.value.expired) return { action: replenish, text: 'Fora de validade: não use em ensaios. Peça a reposição.' }
-  if (!props.inventory.length || stock.value.status === 'out_of_stock') return { action: replenish, text: 'Sem existências em pelo menos um armazém. Peça a reposição.' }
+  if (!props.inventory.length || stock.value.status === 'out_of_stock') return { action: replenish, text: 'Sem saldo disponível em pelo menos um armazém. Peça a reposição.' }
   if (stock.value.status !== 'in_stock') {
     const lasts = stockLasts(props.forecast?.days_left)
     return { action: replenish, text: `No ponto de reposição${lasts ? `: ${lasts}` : ''}.${props.forecast?.suggested_order ? ` Encomende ${withUnit(props.forecast.suggested_order, unitCode.value)}.` : ''}` }
   }
-  if (hasPermission('add_reagent_consumption') && props.isReagent) return { action: 'consume', text: 'Registe cada consumo para manter o saldo e a rastreabilidade do lote.' }
+  if (hasPermission('add_reagent_consumption') && (props.isReagent || props.isConsumable)) return { action: 'consume', text: 'Registe cada consumo para manter o saldo e a rastreabilidade do lote.' }
   return props.canAdjust ? { action: 'adjust', text: 'Existências acima do ponto de reposição.' } : { action: null, text: 'Existências acima do ponto de reposição.' }
 })
 

@@ -1,3 +1,4 @@
+import { suggestedBatch } from '../../resources/js/Support/inventoryLots.mjs'
 import { laboratoryDate } from '../../resources/js/Utils/presentation.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -26,14 +27,25 @@ const record = () => ({ id: 7, reagent_name: 'Reagent A', quantity_used: '0.0001
 test('changing reagent resets dependent stock choices but preserves the entered technician', () => {
   const page = read('Pages/VAPInventory/Reagents/CreateConsumption.vue')
   const body = page.match(/function onReagentChange\(\) \{([\s\S]*?)\n\}/)[1]
-  const form = { reagent_id: 3, warehouse_id: 8, quantity_used: '1.25', used_by: 'Actual technician' }
-  new Function('form', body)(form)
+  const warehouse = page.match(/function chooseWarehouse[\s\S]*?\n\}/)[0]
+  const cleared = []
+  const form = { reagent_id: 3, warehouse_id: 8, batch_id: 34, quantity_used: '1.25', used_by: 'Actual technician',
+    clearErrors: (...keys) => cleared.push(...keys) }
+  const warehouses = ref([])
+  const position = computed(() => warehouses.value.find(row => row.id === form.warehouse_id)?.position)
+  const change = new Function('form', 'availableWarehouses', 'position', 'suggestedBatch', warehouse + '\n' + body)
+  change(form, warehouses, position, suggestedBatch)
   assert.equal(form.warehouse_id, '')
-  assert.equal(form.quantity_used, 0.01)
+  assert.equal(form.batch_id, '')
+  assert.equal(form.quantity_used, '')
+  assert.ok(cleared.includes('batch_id'))
   assert.equal(form.used_by, 'Actual technician')
+  warehouses.value = [{ id: 12, available_stock: '1.2500', position: { batches: [{ id: 14, qty_remaining: '1.2500' }] } }]
   form.used_by = ''
-  new Function('form', body)(form)
+  change(form, warehouses, position, suggestedBatch)
   assert.equal(form.used_by, '')
+  assert.equal(form.warehouse_id, 12)
+  assert.equal(form.batch_id, 14)
   const { descriptor, errors } = parse(page)
   assert.deepEqual(errors, [])
   const script = compileScript(descriptor, { id: 'create-consumption' })
@@ -45,12 +57,16 @@ test('changing reagent resets dependent stock choices but preserves the entered 
 test('intake defaults and resets to the signed-in operator without overriding the server redirect', () => {
   const page = read('Pages/VAPInventory/Reagents/CreateConsumption.vue')
   const initial = page.match(/const form = useForm\((\{[\s\S]*?\n\})\)/)[1]
-  const props = { users: [{ id: 23, name: 'Signed-in operator' }], backUrl: '/dashboard' }
-  const createDefaults = new Function('props', 'laboratoryDate', `return (${initial})`)
+  const props = { reagents: [], equipmentOptions: [], prefill: {}, users: [{ id: 23, name: 'Signed-in operator' }], backUrl: '/dashboard' }
+  const source = page.match(/const materials = computed\(\(\) => (.+)\)/)[1]
+  const createDefaults = new Function('props', 'laboratoryDate', `const materials = { value: ${source} }; return (${initial})`)
+  const prefilled = { ...props, reagents: [{ id: 8, material: false }, { id: 11, material: true }] }
+  assert.equal(createDefaults({ ...prefilled, prefill: { item_id: 8 } }, laboratoryDate).reagent_id, '')
+  assert.equal(createDefaults({ ...prefilled, prefill: { item_id: 11 } }, laboratoryDate).reagent_id, 11)
   const defaults = createDefaults(props, laboratoryDate)
   assert.equal(defaults.date, laboratoryDate(new Date()))
   assert.equal(defaults.used_by, 'Signed-in operator')
-  assert.equal(createDefaults({ users: [] }, laboratoryDate).used_by, '')
+  assert.equal(createDefaults({ ...props, users: [] }, laboratoryDate).used_by, '')
 
   const calls = []
   const visits = []
@@ -60,7 +76,12 @@ test('intake defaults and resets to the signed-in operator without overriding th
   }
   const confirmation = { value: true }
   const confirm = page.match(/function confirmSubmit\(\) \{([\s\S]*?)\n\}/)[1]
-  new Function('form', 'showSubmitConfirmation', 'route', 'router', confirm)(form, confirmation, name => name, { visit: url => visits.push(url) })
+  const submit = new Function('form', 'showSubmitConfirmation', 'route', 'router', 'isFormValid', confirm)
+  const router = { visit: url => visits.push(url) }
+  submit(form, confirmation, name => name, router, { value: false })
+  assert.equal(calls.length, 0)
+  confirmation.value = true
+  submit(form, confirmation, name => name, router, { value: true })
   assert.equal(confirmation.value, false)
   assert.equal(calls.length, 1)
   assert.equal(calls[0].url, 'vap-inventory.reagents.consumption.store')
@@ -160,7 +181,9 @@ for (const name of ['Consumption', 'ShowConsumption']) {
     assert.match(page, /maximumFractionDigits: 4/)
     if (name === 'ShowConsumption') {
       assert.match(page, /v-if="consumption.item && !consumption.item.is_archived"/)
-      assert.match(page, /Reagente arquivado\. Identificação preservada neste registo\./)
+      assert.match(page, /formatQuantity\(available\)/)
+      assert.match(page, /formatQuantity\(physicalStock\(\)\)/)
+      assert.match(page, /Item arquivado\. Identificação preservada neste registo\./)
     }
     assert.doesNotMatch(page, /router\.delete|consumption\.destroy|Eliminar registo/)
   })
@@ -176,7 +199,7 @@ test('item detail and intake preserve consumption permissions, reversal state an
     assert.deepEqual(template.errors, [])
   }
   const detail = read('Pages/VAPInventory/Items/Show.vue')
-  assert.match(detail, /hasPermission\('add_reagent_consumption'\) && \(item.is_reagent \|\| isReagent\)/)
+  assert.match(detail, /hasPermission\('add_reagent_consumption'\) && usableStock > 0 && \(item.is_reagent \|\| isReagent \|\| isConsumable\)/)
   assert.match(detail, /consumption.reversal \? `Consumo revertido:/)
   assert.match(detail, /type === 'consumption_reversal'/)
   assert.match(read('Pages/VAPInventory/Reagents/CreateConsumption.vue'), /maximumFractionDigits: 4/)

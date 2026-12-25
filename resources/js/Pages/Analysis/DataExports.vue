@@ -1,4 +1,6 @@
 <script setup>
+import { usePermission } from "@/Composables/usePermissions";
+import { plain } from "@/Support/uncertainty.mjs";
 import BaseInput from "@/Components/base/BaseInput.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import Pagination from "@/Components/pagination.vue";
@@ -51,15 +53,12 @@ const filterState = reactive({
 
 const isAudit = computed(() => filterState.view === "audit");
 
-const exportUrl = computed(() => route("analysis.data-exports.download", {
-  view: filterState.view,
-  stage: filterState.stage,
-  department_id: filterState.department_id || undefined,
-  date_from: filterState.date_from || undefined,
-  date_to: filterState.date_to || undefined,
-  search: filterState.search || undefined,
-  per_page: filterState.per_page,
-}));
+const { hasPermission } = usePermission();
+const budgetFilter = computed(() => isAudit.value && props.filters.budget_id
+  ? { budget_id: props.filters.budget_id, budget_version: props.filters.budget_version || undefined }
+  : {});
+const budgetName = computed(() => "OI-" + String(budgetFilter.value.budget_id).padStart(4, "0"));
+const exportUrl = computed(() => route("analysis.data-exports.download", queryPayload({ page: undefined })));
 
 const metrics = computed(() => {
   if (isAudit.value) {
@@ -89,6 +88,7 @@ function queryPayload(overrides = {}) {
     search: filterState.search || undefined,
     per_page: filterState.per_page,
     page: 1,
+    ...budgetFilter.value,
     ...overrides,
   };
 }
@@ -117,7 +117,11 @@ function clearFilters() {
   filterState.date_from = "";
   filterState.date_to = "";
   filterState.search = "";
-  visit(queryPayload());
+  removeBudgetFilter();
+}
+
+function removeBudgetFilter() {
+  visit(queryPayload({ budget_id: undefined, budget_version: undefined }));
 }
 
 function stageClass(stage) {
@@ -194,6 +198,13 @@ function valueOrDash(value) {
       </div>
 
       <form class="border-b border-[var(--ds-border)] p-5" @submit.prevent="applyFilters">
+        <div v-if="budgetFilter.budget_id" class="mb-4 flex flex-wrap items-center gap-3 text-sm">
+          <strong>Orçamento {{ budgetName }}<template v-if="budgetFilter.budget_version"> · v{{ budgetFilter.budget_version }}</template></strong>
+          <button v-if="budgetFilter.budget_version" class="ds-link" type="button" @click="visit(queryPayload({ budget_version: undefined }))">
+            Ver todas as versões
+          </button>
+          <button type="button" class="ds-link" @click="removeBudgetFilter">Remover filtro de orçamento</button>
+        </div>
         <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
           <label class="block xl:col-span-2">
             <span class="ds-field-label">Pesquisa</span>
@@ -203,7 +214,7 @@ function valueOrDash(value) {
                 v-model="filterState.search"
                 type="search"
                 class="ds-field w-full pl-10"
-                placeholder="Amostra, código, cliente ou parâmetro"
+                :placeholder="isAudit ? 'Amostra, cliente, parâmetro ou orçamento' : 'Amostra, código, cliente ou parâmetro'"
               />
             </span>
           </label>
@@ -329,7 +340,15 @@ function valueOrDash(value) {
               <td class="px-5 py-4">
                 <p class="font-mono text-xs font-bold text-[var(--ds-text)]">#{{ row.result_id }}</p>
                 <p class="mt-1 font-semibold text-[var(--ds-text)]">{{ valueOrDash(row.effective_value) }}</p>
-                <p v-if="row.uncertainty_value" class="mt-1 text-xs text-[var(--ds-text-muted)]">± {{ row.uncertainty_value }}</p>
+                <p v-if="row.uncertainty_value != null" class="mt-1 text-xs text-[var(--ds-text-muted)]">
+                  ± {{ row.uncertainty_value }}<template v-if="row.uncertainty_coverage_factor"> · k = {{ plain(row.uncertainty_coverage_factor) }}</template>
+                </p>
+                <p v-if="row.budget_reference" class="mt-1 flex flex-wrap items-center gap-x-2 text-xs">
+                  <span>{{ row.budget_reference }}<template v-if="Number(row.budget_version)"> · v{{ row.budget_version }}</template></span>
+                  <a v-if="Number(row.budget_version) && hasPermission(['view_parameters', 'manage_uncertainty_sources'])"
+                    :href="route('uncertainty-budgets.pdf', { budget: row.uncertainty_budget_id, version: row.budget_version })"
+                    class="ds-link" :aria-label="'Orçamento ' + row.budget_reference + ' v' + row.budget_version + ' (PDF)'">PDF</a>
+                </p>
               </td>
               <td class="px-5 py-4">
                 <p class="font-mono text-xs font-bold text-[rgb(var(--primary-800-rgb))] dark:text-[rgb(var(--primary-200-rgb))]">{{ valueOrDash(row.laboratory_code) }}</p>

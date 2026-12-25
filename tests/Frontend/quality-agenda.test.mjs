@@ -16,6 +16,15 @@ test('what is late comes first, then what has no date, then what is coming', () 
   assert.deepEqual(rows.map(row => [row.title, row.state]), [['Atrasada', 'late'], ['Sem data', 'undated'], ['Hoje', 'coming'], ['Futura', 'coming']])
 })
 
+test('inventory follow-up distinguishes expired lots from undated holds and preserves the exact warehouse lot link', () => {
+  const rows = agendaRows({ today, agenda: [
+    { tool: 'inventory', title: 'Material', note: 'Quarentena', due: null, url: '/vap-inventory/lots/12' },
+    { tool: 'inventory', title: 'Material', note: 'Vencido', due: '2026-12-18', url: '/vap-inventory/lots/14' },
+  ] })
+  assert.equal(tools.inventory, 'Lotes e validade')
+  assert.deepEqual(rows.map(row => [row.state, row.url]), [['late', '/vap-inventory/lots/14'], ['undated', '/vap-inventory/lots/12']])
+})
+
 test('one competence is one matter and its note explains the date shown', () => {
   const [row, ...others] = agendaRows({ today, qualifications: [qualification, { ...qualification }] })
   assert.equal(others.length, 0)
@@ -45,6 +54,9 @@ test('the map follows the order of the standard and flags only requirements with
     assert.deepEqual(order, [...order].sort((a, b) => a - b))
   }
   const rows = Object.fromEntries(sections.flatMap(section => section.rows).map(row => [row.subject, row]))
+  assert.equal(rows[tools.traceability].clause, '6.5')
+  assert.equal(rows[tools.traceability].to[0], 'calibration.standards.index')
+  assert.equal(rows[tools.traceability].text, 'Nenhum padrão activo')
   assert.equal(rows['Incerteza de medição'].none, true)
   assert.equal(rows['Incerteza de medição'].text, 'Nenhum orçamento aprovado')
   assert.equal(rows['Reclamações'].none, false)
@@ -62,4 +74,15 @@ test('every place the hub links to is a route of the app', () => {
     assert.ok(routes[to[0]], to[0])
     if (tool) assert.ok(tools[tool], tool)
   }
+})
+
+test('the environmental overview distinguishes active work, the next reading and a restricted register', () => {
+  const overview = changes => systemMap({ counts, summary: changes, coverage }).flatMap(section => section.rows)
+    .find(row => row.subject === 'Condições ambientais').text
+  assert.equal(overview({}), 'Acesso reservado')
+  assert.equal(overview({ environmental_entries_today: 0 }), 'Sem registos hoje')
+  assert.equal(overview({ environmental_entries_today: 1 }), '1 registo hoje')
+  assert.equal(overview({ environmental_open: 1, environmental_due: 2 }), '1 desvio em aberto · 2 pontos a medir')
+  assert.equal(overview({ environmental_due: 1, environmental_entries_today: 7 }), '1 ponto a medir')
+  assert.match(overview({ environmental_next_at: '2026-12-10T12:45:00+01:00' }), /^Próxima leitura · .*12:45/)
 })

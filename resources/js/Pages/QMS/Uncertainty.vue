@@ -9,7 +9,7 @@ import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import BudgetForm from './partials/BudgetForm.vue'
 import SourceForm from './partials/SourceForm.vue'
 import WeightBar from './partials/WeightBar.vue'
-import { figure, plain, statement } from '@/Support/uncertainty.mjs'
+import { budgetState, plain, statement } from '@/Support/uncertainty.mjs'
 import { counted, formatDate } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
@@ -24,7 +24,7 @@ const props = defineProps({
   parameters: { type: Array, default: () => [] },
   inventoryItems: { type: Array, default: () => [] },
   departments: { type: Array, default: () => [] },
-  canManage: Boolean,
+  canManage: Boolean, today: String,
 })
 const lab = computed(() => usePage().props.laboratory.active_lab)
 const fold = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -32,16 +32,25 @@ const fold = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').
 const search = ref('')
 const state = ref('')
 const states = {
-  approved: ['Em uso', budget => budget.status === 'approved' && budget.review_state !== 'due'],
-  draft: ['Em preparação', budget => budget.status !== 'approved'],
-  due: ['Revisão em atraso', budget => budget.review_state === 'due'],
-  over: ['Acima do máximo', budget => budget.result.meets_target === false],
+  submitted: ['Em revisão', budget => budget.status === 'submitted'],
+  returned: ['Devolvidos', budget => budget.status === 'returned'],
+  draft: ['Em preparação', budget => budget.status === 'draft'],
+  approved: ['Em vigor', budget => budget.released],
+  due: ['Por rever', budget => (budget.approved_result && !budget.released) || budget.method_issues.length || budget.control_issues.length || ['due', 'soon'].includes(budget.review_state)],
+  over: ['Acima do máximo', budget => !budget.result.missing && budget.result.meets_target === false],
 }
 const counts = computed(() => Object.fromEntries(Object.entries(states).map(([key, [, test]]) => [key, props.budgets.filter(test).length])))
+function priority(budget) {
+  if (budget.status === 'submitted') return 0
+  if (budget.status === 'returned' || (budget.approved_result && !budget.released)) return 1
+  if (budget.review_state === 'soon') return 2
+  return budget.status === 'draft' ? 3 : 4
+}
 const matches = computed(() => {
   const query = fold(search.value.trim())
   return props.budgets.filter(budget => (!state.value || states[state.value][1](budget))
-    && (!query || fold([budget.title, budget.reference, budget.method, budget.matrix, budget.parameter?.name, budget.parameter?.code, ...budget.shares.map(share => share.title)].join(' ')).includes(query)))
+    && (!query || fold([budget.title, budget.reference, budget.method, budget.matrix, budget.released_scope?.title, budget.submitted_by, budget.parameter?.name, budget.parameter?.code, ...budget.shares.map(share => share.title)].join(' ')).includes(query)))
+    .sort((a, b) => priority(a) - priority(b))
 })
 const loose = computed(() => props.sources.filter(source => !source.budget_id && (!search.value.trim() || fold([source.title, source.parameter?.name, source.inventory_item?.name, source.description].join(' ')).includes(fold(search.value.trim())))))
 
@@ -52,7 +61,7 @@ const archive = useForm({})
 function confirmArchive() {
   if (archive.processing) return
   const record = archiving.value
-  archive.transform(() => ({ context_lab_id: record.lab_id, revision: record.revision })).delete(route('uncertainty-sources.destroy', record.id), {
+  archive.transform(() => ({ context_lab_id: record.lab_id, revision: record.revision, budget_revision: props.budgets.find(budget => budget.id === record.budget_id)?.revision })).delete(route('uncertainty-sources.destroy', record.id), {
     preserveScroll: true, onSuccess: () => { archiving.value = null; editing.value = null },
   })
 }
@@ -61,7 +70,7 @@ const context = budget => [budget.parameter && budget.parameter.name !== budget.
 
 <template>
   <div class="pl-page space-y-6" data-template="queue">
-    <PageHeader title="Incerteza de medição" :trail="[{ title: 'Incerteza de medição' }]" lede="Um orçamento por ensaio e nível: cada fonte com o seu valor, e a incerteza que resulta de todas.">
+    <PageHeader title="Incerteza de medição" :trail="[{ title: 'Incerteza de medição' }]" lede="Reveja as estimativas por ensaio e acompanhe as versões disponíveis para os resultados.">
       <template #badges><StatusChip v-if="!canManage" tone="neutral">Só de leitura</StatusChip></template>
       <template v-if="canManage" #actions>
         <button type="button" class="ds-button ds-button-secondary" @click="editing = {}">Registar fonte</button>
@@ -85,20 +94,26 @@ const context = budget => [budget.parameter && budget.parameter.name !== budget.
       <section aria-label="Orçamentos" class="ub-list">
         <article v-for="budget in matches" :key="budget.id">
           <div class="min-w-0">
-            <p class="pl-num text-[length:var(--type-caption)] text-[var(--pl-muted)]">{{ budget.reference }}</p>
+            <p class="pl-num text-[length:var(--type-caption)] text-[var(--pl-muted)]">{{ budget.reference }}<template v-if="budget.approval_version"> · v{{ budget.approval_version }} {{ budget.released ? 'em vigor' : 'suspensa' }}</template></p>
             <h2 class="mt-1 text-[length:var(--type-lead)] font-semibold wrap-anywhere"><Link :href="route('uncertainty-budgets.show', budget.id)" class="ub-link">{{ budget.title }}</Link></h2>
             <p class="mt-1 text-sm text-[var(--pl-muted)] wrap-anywhere">{{ context(budget) }}</p>
           </div>
           <WeightBar :shares="budget.shares" :types="sourceTypes" />
-          <div class="ub-figure">
-            <strong class="pl-num">{{ statement(budget.result, budget.unit, budget.expression) ?? 'Por calcular' }}</strong>
-            <span v-if="budget.target_uncertainty" :class="{ 'text-[var(--pl-bad)]': budget.result.meets_target === false }">{{ budget.result.meets_target === false ? 'Acima do máximo de' : 'Máximo' }} {{ plain(budget.target_uncertainty) }} {{ budget.expression === 'relative' ? '%' : budget.unit }}</span>
-            <span v-else-if="budget.result.coverage_factor">k = {{ figure(budget.result.coverage_factor) }}</span>
+          <div class="ub-figure min-w-0">
+            <strong class="pl-num">{{ budget.result.missing ? 'Incompleto' : statement(budget.result, budget.unit, budget.expression) ?? 'Por calcular' }}</strong>
+            <span v-if="budget.released && budget.status !== 'approved'">Em vigor · {{ statement(budget.approved_result, budget.approved_result.unit, budget.approved_result.expression) }}</span>
+            <span v-else-if="budget.target_uncertainty && !budget.result.missing" :class="{ 'text-[var(--pl-bad)]': budget.result.meets_target === false }">{{ budget.result.meets_target === false ? 'Acima do máximo de' : 'Máximo' }} {{ plain(budget.target_uncertainty) }} {{ budget.expression === 'relative' ? '%' : budget.unit }}</span>
+            <span v-else-if="budget.result.coverage_factor">k = {{ plain(budget.result.coverage_factor) }}</span>
           </div>
-          <div class="ub-status">
-            <StatusChip :tone="budget.status === 'approved' ? 'ok' : 'wait'">{{ budget.status === 'approved' ? 'Em uso' : 'Em preparação' }}</StatusChip>
-            <span v-if="budget.result.missing">{{ counted(budget.result.missing, 'fonte por quantificar', 'fontes por quantificar') }}</span>
-            <span v-else-if="budget.review_due_at" :class="{ 'font-semibold text-[var(--pl-bad)]': budget.review_state === 'due' }">Rever {{ budget.review_state === 'due' ? 'desde' : 'até' }} {{ formatDate(budget.review_due_at) }}</span>
+          <div class="ub-status min-w-0">
+            <StatusChip :tone="budgetState(budget).tone">{{ budgetState(budget).label }}</StatusChip>
+            <span v-if="budget.status === 'submitted'" class="wrap-anywhere">{{ budget.submitted_by }}</span>
+            <span v-else-if="budget.method_review || budget.method_issues.length" class="text-[var(--pl-bad)]">Rever método</span>
+            <span v-else-if="budget.control_review || budget.control_issues.length" class="text-[var(--pl-bad)]">Rever controlo interno</span>
+            <span v-else-if="budget.withdrawn">Utilização suspensa</span>
+            <span v-else-if="budget.result.missing">{{ counted(budget.result.missing, 'fonte por quantificar', 'fontes por quantificar') }}</span>
+            <span v-else-if="budget.released_until || budget.review_due_at" :class="{ 'font-semibold text-[var(--pl-bad)]': (budget.released_until || budget.review_due_at) < today }">Rever até {{ formatDate(budget.released_until || budget.review_due_at) }}</span>
+            <span v-else class="wrap-anywhere">{{ budgetState(budget).next }}</span>
           </div>
         </article>
         <p v-if="!matches.length" class="py-8 text-sm text-[var(--pl-muted)]">Nenhum orçamento corresponde ao filtro. <button type="button" class="ds-link" @click="search = ''; state = ''">Limpar</button></p>
@@ -106,7 +121,7 @@ const context = budget => [budget.parameter && budget.parameter.name !== budget.
     </template>
     <section v-else class="ds-empty-state grid justify-items-start gap-2 p-6">
       <h2 class="pl-d3">Ainda não há orçamentos de incerteza.</h2>
-      <p class="max-w-xl text-sm text-[var(--pl-muted)]">Comece por um ensaio em uso. O orçamento junta o que já se sabe dele: cartas de controlo, ensaios de proficiência e certificados do equipamento.</p>
+      <p class="max-w-xl text-sm text-[var(--pl-muted)]">Comece por um ensaio em uso. Pode reutilizar estudos aprovados, cartas de controlo, fichas de controlo interno e certificados de equipamento.</p>
       <button v-if="canManage" type="button" class="ds-button ds-button-primary mt-2" @click="creating = {}">Abrir o primeiro orçamento</button>
     </section>
 
@@ -145,7 +160,7 @@ const context = budget => [budget.parameter && budget.parameter.name !== budget.
 .ub-list > article:hover { background: var(--pl-layer); box-shadow: -12px 0 var(--pl-layer), 12px 0 var(--pl-layer); }
 .ub-link::after { position: absolute; inset: 0; content: ""; }
 .ub-figure { display: grid; justify-items: end; gap: 4px; color: var(--pl-muted); font-size: var(--type-caption); text-align: right; }
-.ub-figure strong { color: var(--pl-fg); font-size: var(--type-section); font-weight: 500; white-space: nowrap; }
+.ub-figure strong { color: var(--pl-fg); font-size: var(--type-section); font-weight: 500; overflow-wrap: anywhere; }
 .ub-status { display: grid; justify-items: start; gap: 6px; color: var(--pl-muted); font-size: var(--type-caption); }
 .ub-loose { margin-top: 16px; border-top: 1px solid var(--pl-line); }
 .ub-loose > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: 8px 32px; border-bottom: 1px solid var(--pl-line); padding: 12px 0; }

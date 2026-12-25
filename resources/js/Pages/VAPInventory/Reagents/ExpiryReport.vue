@@ -1,7 +1,9 @@
 <script setup>
 import { counted, daysUntil, formatDate, laboratoryDate } from '@/Utils/presentation.mjs'
+import { lotStatus } from '@/Support/inventoryLots.mjs'
+import { withUnit } from '@/Support/inventory.mjs'
 import { Search } from '@lucide/vue'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
 import debounce from 'lodash-es/debounce.js'
 import BaseInput from '@/Components/base/BaseInput.vue'
@@ -14,10 +16,12 @@ import { usePermission } from '@/Composables/usePermissions'
 import { Eye as EyeIcon, SquarePen as PencilSquareIcon, X as XMarkIcon } from '@lucide/vue'
 
 /**
- * Reagent expiry report (Plano page). Reagents are listed first-expired,
- * first-out; the state cells are laboratory-wide counts that filter the list.
+ * Search, category and warehouse scope both registers. Status and sorting apply to item cards.
  */
 const props = defineProps({
+  lotPreview: { type: Array, default: () => [] },
+  today: { type: String, required: true },
+  lotSummary: { type: Object, default: null },
   reagents: { type: Object, default: () => ({ data: [] }) },
   filters: { type: Object, default: () => ({}) },
   categories: { type: Array, default: () => [] },
@@ -38,6 +42,12 @@ const filters = reactive({
   sort_direction: props.filters?.sort_direction === 'desc' ? 'desc' : 'asc',
 })
 
+const lotCells = computed(() => [
+  { state: 'expired', title: 'Vencidos', count: props.lotSummary?.expired },
+  { state: 'soon', title: 'Até 30 dias', count: props.lotSummary?.soon },
+  { state: 'held', title: 'Em quarentena', count: props.lotSummary?.held },
+  { state: 'undated', title: 'Sem prazo', count: props.lotSummary?.undated },
+])
 const reagentRows = computed(() => props.reagents?.data || [])
 const goodCount = computed(() => Math.max(Number(props.stats?.total_reagents || 0) - Number(props.stats?.expired || 0) - Number(props.stats?.expiring_soon || 0), 0))
 
@@ -48,13 +58,19 @@ const cells = computed(() => [
   { key: 'good', label: 'Mais de 60 dias', value: goodCount.value },
 ])
 
+const preview = computed(() => props.lotPreview.map(lot => ({ ...lot, status: lotStatus(lot, props.today) })))
+const lotUrl = (state = 'active') => route(hasPermission('view_iitems') ? 'vap-inventory.reagents.index' : 'vap-inventory.lots.index', {
+  state, reagents: 1, search: props.filters.search || undefined,
+  category: props.filters.category_id || undefined, warehouse: props.filters.warehouse_id || undefined,
+})
 const lede = computed(() => {
-  const expired = Number(props.stats?.expired || 0)
-  const windows = `Próximos 30 dias: ${props.stats?.expiring_30 || 0} · 31 a 60: ${props.stats?.expiring_31_60 || 0} · 61 a 90: ${props.stats?.expiring_61_90 || 0}.`
-
-  return expired
-    ? `${expired} ${expired === 1 ? 'reagente expirado deve sair de uso e ser segregado' : 'reagentes expirados devem sair de uso e ser segregados'} até à disposição. ${windows}`
-    : `Nenhum reagente expirado. ${windows}`
+  const count = props.lotSummary?.active || 0
+  if (!count) return 'Consulte a validade nas fichas dos itens e nas recepções de cada armazém.'
+  const expired = Number(props.lotSummary.expired || 0)
+  const soon = Number(props.lotSummary.soon || 0)
+  const overdue = expired ? counted(expired, 'lote vencido', 'lotes vencidos') : 'Sem lotes vencidos'
+  const approaching = soon ? counted(soon, 'lote vence nos próximos 30 dias', 'lotes vencem nos próximos 30 dias') : 'Nenhum lote vence nos próximos 30 dias'
+  return overdue + '. ' + approaching + '.'
 })
 
 const hasActiveFilters = computed(() => Boolean(filters.status || filters.category_id || filters.warehouse_id || filters.search))
@@ -147,9 +163,12 @@ async function exportReport() {
         'Content-Type': 'application/json',
         'X-CSRF-TOKEN': csrfToken(),
       },
-      body: JSON.stringify({ reportType: 'expiry', format: 'pdf', dateRange: '1y' }),
+      body: JSON.stringify({
+        reportType: 'expiry', format: 'pdf', categoryId: props.filters.category_id || null,
+        warehouseId: props.filters.warehouse_id || null, search: props.filters.search || null,
+      }),
     })
-    if (!response.ok) throw new Error('Não foi possível gerar o relatório de validade.')
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/pdf')) throw new Error('Não foi possível gerar o relatório de validade.')
     const blob = await response.blob()
     const objectUrl = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
@@ -166,19 +185,19 @@ async function exportReport() {
   }
 }
 
-watch(
-  filters,
-  debounce((value) => {
-    router.get(route('vap-inventory.items.reagents.expiry'), value, {
-      preserveState: true,
-      preserveScroll: true,
-      replace: true,
-      onStart: () => { loading.value = true },
-      onFinish: () => { loading.value = false },
-    })
-  }, 350),
-  { deep: true },
-)
+const refreshReport = debounce(() => {
+  router.get(route('vap-inventory.items.reagents.expiry'), { ...filters }, {
+    preserveState: true,
+    preserveScroll: true,
+    replace: true,
+    onFinish: () => { loading.value = false },
+  })
+}, 350)
+watch(filters, () => {
+  loading.value = true
+  refreshReport()
+}, { deep: true })
+onBeforeUnmount(() => refreshReport.cancel())
 </script>
 
 <template>
@@ -189,9 +208,10 @@ watch(
       :lede="lede"
     >
       <template #actions>
+        <Link v-if="hasPermission('view_iitems') && hasPermission('view_inventory')" :href="lotUrl()" class="ds-button ds-button-quiet">Gestão de reagentes</Link>
         <Link :href="route('vap-inventory.needs.create')" class="ds-button ds-button-quiet">Registar necessidade</Link>
         <Link v-if="hasPermission('add_iorders')" :href="route('vap-inventory.orders.create')" class="ds-button ds-button-quiet">Preparar ordem</Link>
-        <button v-if="hasPermission('view_inventory')" type="button" class="ds-button ds-button-secondary" :disabled="exporting" @click="exportReport">
+        <button v-if="hasPermission('view_inventory')" type="button" class="ds-button ds-button-secondary" :disabled="exporting || loading" title="Lotes e fichas da pesquisa, categoria e armazém seleccionados, em todos os estados" @click="exportReport">
           {{ exporting ? 'A preparar…' : 'Exportar PDF' }}
         </button>
       </template>
@@ -199,12 +219,10 @@ watch(
 
     <p v-if="exportError" class="pl-banner pl-banner-bad mb-6 text-sm" role="alert">{{ exportError }}</p>
 
-    <StateCells v-model="filters.status" class="mb-10" :items="cells" label="Filtrar reagentes por validade" />
-
     <form class="pl-filter" role="search" @submit.prevent>
       <label for="expiry-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
-      <BaseInput id="expiry-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" placeholder="nome, código ou lote" />
-      <div class="w-44">
+      <BaseInput id="expiry-search" v-model="filters.search" type="search" maxlength="100" data-bare class="pl-filter-input" placeholder="QR, nome, código ou lote" />
+      <div class="w-52">
         <BaseSelect v-model="filters.category_id" aria-label="Categoria">
           <option value="">Todas as categorias</option>
           <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
@@ -216,21 +234,67 @@ watch(
           <option v-for="warehouse in warehouses" :key="warehouse.id" :value="warehouse.id">{{ warehouse.name }}</option>
         </BaseSelect>
       </div>
-      <div class="w-40">
-        <BaseSelect v-model="filters.sort_by" aria-label="Ordenar por">
-          <option value="expiry_date">Validade</option>
-          <option value="name">Nome</option>
-          <option value="current_stock">Existências</option>
-        </BaseSelect>
-      </div>
-      <div class="w-36">
-        <BaseSelect v-model="filters.sort_direction" aria-label="Direcção">
-          <option value="asc">Ascendente</option>
-          <option value="desc">Descendente</option>
-        </BaseSelect>
-      </div>
       <button v-if="hasActiveFilters" type="button" class="ds-chip" @click="clearFilters">Limpar filtros <XMarkIcon class="h-3.5 w-3.5" aria-hidden="true" /></button>
     </form>
+
+    <section v-if="lotSummary" class="pl-panel mb-8" :aria-busy="loading" aria-label="Lotes de reagentes com saldo">
+      <div class="pl-panel-head flex-wrap">
+        <h2 class="pl-k">Lotes com saldo · {{ lotSummary.active }}</h2>
+        <Link :href="lotUrl()" class="ds-link text-sm">Ver todos os lotes</Link>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4">
+        <Link v-for="cell in lotCells" :key="cell.state" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pl-line)] px-4 py-3 hover:bg-[var(--pl-layer)]"
+          :href="lotUrl(cell.state)">
+          <span class="ds-link text-sm">{{ cell.title }}</span>
+          <span class="pl-num font-medium" :class="{ 'text-[var(--pl-bad)]': cell.count && cell.state === 'expired' }">{{ cell.count }}</span>
+        </Link>
+      </div>
+      <div v-if="preview.length" class="divide-y divide-[var(--pl-line)]">
+        <Link v-for="lot in preview" :key="lot.id" :href="route('vap-inventory.lots.show', lot.id)"
+          class="grid grid-cols-2 items-center gap-x-4 gap-y-2 px-4 py-3 text-sm hover:bg-[var(--pl-layer)] lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_1fr_1fr_1fr]">
+          <div class="min-w-0 break-words">
+            <span class="ds-link font-medium">{{ lot.batch_number }} · #{{ lot.id }}</span>
+            <span class="block text-xs text-[var(--pl-muted)]">{{ lot.item.name }}</span>
+          </div>
+          <span class="text-right lg:order-last"><StatusChip :tone="lot.status.tone">{{ lot.status.label }}</StatusChip></span>
+          <span class="break-words">
+            {{ lot.warehouse.name }}
+            <span v-if="lot.prepared" class="block text-xs text-[var(--pl-muted)]">Preparação interna · {{ formatDate(lot.prepared_on) }}</span>
+          </span>
+          <span class="pl-num text-right">{{ withUnit(lot.qty_remaining, lot.item.unit) }}</span>
+          <span class="pl-num col-span-2 lg:col-span-1 lg:text-right">
+            {{ lot.effective_expiry ? formatDate(lot.effective_expiry) : 'Sem prazo' }}
+            <span v-if="lot.opened_on" class="block text-xs text-[var(--pl-muted)]">Aberto em {{ formatDate(lot.opened_on) }}</span>
+          </span>
+        </Link>
+      </div>
+      <p class="border-t border-[var(--pl-line)] px-4 py-3 text-xs text-[var(--pl-muted)]">
+        {{ preview.length ? 'Primeiro os vencidos e em quarentena. Aplica-se o prazo mais curto entre a ficha do item e o lote, incluindo a validade após abertura.' : 'Sem lotes com saldo nesta selecção.' }}
+      </p>
+    </section>
+
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="pl-k">Prazos nas fichas dos itens · {{ reagents.total }} na selecção</h2>
+        <p v-if="stats.total_reagents" class="mt-1 text-xs text-[var(--pl-muted)]">Os totais por prazo abrangem todas as fichas do laboratório.</p>
+      </div>
+      <div v-if="stats.total_reagents" class="flex flex-wrap gap-2">
+        <div class="w-40">
+          <BaseSelect v-model="filters.sort_by" aria-label="Ordenar por">
+            <option value="expiry_date">Validade</option>
+            <option value="name">Nome</option>
+            <option value="current_stock">Existências</option>
+          </BaseSelect>
+        </div>
+        <div class="w-36">
+          <BaseSelect v-model="filters.sort_direction" aria-label="Direcção">
+            <option value="asc">Ascendente</option>
+            <option value="desc">Descendente</option>
+          </BaseSelect>
+        </div>
+      </div>
+    </div>
+    <StateCells v-model="filters.status" v-if="stats.total_reagents || filters.status" class="mb-5" :items="cells" label="Filtrar reagentes por validade" />
 
     <section class="pl-panel" aria-label="Reagentes por prioridade FEFO" :aria-busy="loading">
       <DataTable v-if="reagentRows.length">
@@ -265,7 +329,7 @@ watch(
               <span v-if="reagent.refrigerated" class="block text-xs text-[var(--pl-accent-text)]">Cadeia de frio</span>
             </td>
             <td class="text-right">
-              <span class="pl-num">{{ formatNumber(reagent.total_stock) }} un.</span>
+              <span class="pl-num">{{ withUnit(reagent.total_stock, reagent.unit) }}</span>
               <span class="block text-xs text-[var(--pl-muted)]">{{ counted(reagent.warehouse_count || 0, 'posição', 'posições') }}</span>
               <span class="ml-auto block max-w-52 text-xs text-[var(--pl-faint)]">{{ warehouseNames(reagent) }}</span>
             </td>
@@ -287,8 +351,8 @@ watch(
         </tbody>
       </DataTable>
       <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
-        <span class="pl-k">{{ hasActiveFilters ? 'Nenhum reagente neste filtro' : 'Sem reagentes com validade registada' }}</span>
-        <p class="text-sm text-[var(--pl-muted)]">{{ hasActiveFilters ? 'Experimente outro estado, categoria ou armazém.' : 'Registe a data de validade na ficha de cada reagente para o acompanhar aqui.' }}</p>
+        <span class="pl-k">{{ hasActiveFilters ? 'Sem fichas de item com prazo nesta selecção' : 'Sem prazo adicional nas fichas dos itens' }}</span>
+        <p class="text-sm text-[var(--pl-muted)]">{{ preview.length ? 'Consulte os prazos dos lotes acima.' : 'Aqui aparecem apenas os itens com validade definida na ficha.' }}</p>
       </div>
       <Pagination
         v-if="reagentRows.length"

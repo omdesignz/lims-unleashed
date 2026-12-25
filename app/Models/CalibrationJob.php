@@ -50,7 +50,7 @@ class CalibrationJob extends Model
             'received_at' => 'date:Y-m-d', 'due_at' => 'date:Y-m-d', 'calibrated_at' => 'date:Y-m-d',
             'submitted_at' => 'datetime', 'delivered_at' => 'datetime',
             'conformity_requested' => 'boolean', 'interval_agreed' => 'boolean', 'adjusted' => 'boolean',
-            'procedure_snapshot' => 'array', 'instrument_snapshot' => 'array', 'environment' => 'array',
+            'procedure_snapshot' => 'array', 'reference_snapshot' => 'array', 'instrument_snapshot' => 'array', 'environment' => 'array',
             'measurements' => 'array', 'results' => 'array', 'revision' => 'integer',
         ];
     }

@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Models\Complaint;
 use App\Models\User;
+use App\Services\LaboratoryWorkflowMutationAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -18,15 +19,19 @@ class UpdateComplaint
     public function execute(User $user, Complaint $complaint, array $data): Complaint
     {
         return DB::transaction(function () use ($user, $complaint, $data): Complaint {
+            $operator = app(LaboratoryWorkflowMutationAccess::class)->operator($user->id, $complaint->lab_id, 'edit_occurrences');
+            abort_unless($operator->can('view_occurrences'), 403);
             $complaint = Complaint::query()->where('lab_id', $complaint->lab_id)->lockForUpdate()->findOrFail($complaint->id);
 
+            if ($complaint->from_portal || collect($complaint->events)->where('operation', '!=', 'legacy')->isNotEmpty()
+                || DB::table('complaint_links')->where('complaint_id', $complaint->id)->exists()) {
+                throw ValidationException::withMessages(['status' => 'Utilize o tratamento e a revisão no dossier da reclamação.']);
+            }
             if (filled($data['revision'] ?? null) && ! hash_equals($complaint->revision(), $data['revision'])) {
                 throw ValidationException::withMessages(['revision' => 'Esta reclamação foi alterada entretanto. Actualize a página antes de guardar.']);
             }
 
             unset($data['revision']);
-            $from = $complaint->status;
-            $owner = $complaint->assigned_to_id;
             $complaint->fill($data);
 
             if ($complaint->status !== 'open') {
@@ -41,13 +46,8 @@ class UpdateComplaint
                 return $complaint;
             }
 
-            $complaint->save();
-            activity()->causedBy($user)->performedOn($complaint)->withProperties([
-                'complaint_reference' => $complaint->reference,
-                'from' => $from,
-                'status' => $complaint->status,
-                'owner' => $complaint->assigned_to_id !== $owner ? ($complaint->assignedTo()->value('name') ?? 'Sem responsável') : null,
-            ])->log('Atualizou uma reclamação ISO 17025');
+            $complaint->closed_at = $complaint->status === 'closed' ? ($complaint->closed_at ?? now()) : null;
+            $complaint->record($operator, 'legacy');
 
             return $complaint;
         });

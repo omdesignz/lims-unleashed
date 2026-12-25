@@ -2,6 +2,7 @@
 import Modal from "@/Components/modal.vue";
 import { ResultsDataService } from "@/Services/ResultsDataService.js";
 import ResultEquipmentField from "@/Components/results/ResultEquipmentField.vue";
+import { replacementIssue, uncertaintyFields } from "@/Support/uncertainty.mjs";
 import ResultUncertaintyOffer from "@/Components/results/ResultUncertaintyOffer.vue";
 import { equipmentOfResult } from "@/Support/resultEquipment";
 import { isOutsideReference } from "@/Support/resultLimits";
@@ -36,7 +37,7 @@ const emit = defineEmits(["close", "saved", "open-calculation"]);
 
 const selectedParameterId = ref("");
 const resultValue = ref("");
-const uncertaintyValue = ref("");
+const uncertainty = ref(uncertaintyFields());
 const methodDeviation = ref("");
 const equipment = ref(null);
 const notes = ref("");
@@ -127,6 +128,7 @@ const displayFormatLabel = computed(() => {
 });
 
 const canSave = computed(() => {
+  if (replacementIssue(selectedParameter.value, uncertainty.value)) return false;
   if (!selectedParameterId.value) {
     return false;
   }
@@ -153,7 +155,7 @@ watch(
   (parameter) => {
     if (!parameter) {
       resultValue.value = "";
-      uncertaintyValue.value = "";
+      uncertainty.value = uncertaintyFields();
       methodDeviation.value = "";
       notes.value = "";
       equipment.value = null;
@@ -171,7 +173,7 @@ watch(
       notes.value = parameter.approval_notes || "";
     }
 
-    uncertaintyValue.value = parameter.uncertainty_value || "";
+    uncertainty.value = uncertaintyFields(parameter);
     methodDeviation.value = parameter.method_deviation || "";
     equipment.value = equipmentOfResult(parameter);
   },
@@ -237,7 +239,7 @@ function saveIndividualResult() {
       ...(parameter.extra_data || {}),
       display_format: ResultsDataService.getDisplayFormat(parameter),
     },
-    uncertainty_value: uncertaintyValue.value || null,
+    ...uncertainty.value,
     method_deviation: methodDeviation.value.trim() || null,
     equipment_id: equipment.value,
     insertion_method: "individual",
@@ -373,19 +375,14 @@ function saveIndividualResult() {
           </div>
 
           <div class="grid gap-4 sm:grid-cols-2">
-            <div class="ds-field-group">
-              <label class="ds-field-label" for="individual-uncertainty">
-                Incerteza<template v-if="selectedParameter.uncertainty_coverage_factor"> expandida (k = {{ selectedParameter.uncertainty_coverage_factor }})</template>
-              </label>
-              <BaseInput
-                id="individual-uncertainty"
-                v-model="uncertaintyValue"
-                class="ds-field mt-2"
-                inputmode="decimal"
-                placeholder="Ex.: 0.1"
-              />
-              <ResultUncertaintyOffer v-model="uncertaintyValue" :parameter-id="selectedParameter.parameter_id?.value" :value="resultValue" :unit="selectedParameter.unit_id?.code || selectedParameter.unit_label" :coverage-factor="selectedParameter.uncertainty_coverage_factor" />
-            </div>
+            <ResultUncertaintyOffer
+              v-if="!selectedParameterIsQualitative"
+              id="individual-uncertainty"
+              :result="selectedParameter"
+              :draft="uncertainty"
+              :value="resultValue"
+              @change="Object.assign(uncertainty, $event)"
+            />
             <div class="ds-field-group">
               <label class="ds-field-label" for="individual-notes">Observações</label>
               <textarea

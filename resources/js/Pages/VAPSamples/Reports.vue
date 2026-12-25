@@ -92,10 +92,13 @@
             </p>
           </div>
         </div>
-        <button type="button" class="ds-button ds-button-secondary shrink-0" @click="showInternalQcOnly">
-          <CheckCircleIcon class="h-4 w-4" />
-          Ver apenas CQ interno
-        </button>
+        <div class="flex flex-wrap gap-2">
+          <Link class="ds-button ds-button-primary" :href="route('vap_samples.internal_qc')">Rever lotes</Link>
+          <button type="button" class="ds-button ds-button-secondary" @click="showInternalQcOnly">
+            <CheckCircleIcon class="h-4 w-4" />
+            Ver apenas CQ interno
+          </button>
+        </div>
       </div>
 
       <dl class="grid grid-cols-2 divide-x divide-y divide-[color:var(--ds-border)] sm:grid-cols-3 xl:grid-cols-6 xl:divide-y-0">
@@ -141,7 +144,7 @@
             <article v-for="sample in internalQcSamples" :key="sample.id" class="py-3">
               <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div class="min-w-0">
-                  <p class="truncate font-mono text-xs font-bold text-primary-800 dark:text-primary-200">{{ sample.code }}</p>
+                  <Link :href="route('vap_samples.internal_qc', { stage: 'all', sample: sample.id })" class="ds-link font-mono text-xs font-bold">{{ sample.code }}</Link>
                   <p class="mt-1 truncate text-sm font-bold text-[color:var(--ds-text)]">{{ sample.name }}</p>
                   <p class="mt-1 text-xs text-[color:var(--ds-text-soft)]">
                     {{ disciplineLabel(sample.quality_control?.discipline) }} · {{ qcPurposeLabel(sample.quality_control?.purpose) }}
@@ -477,6 +480,7 @@ const sampleScopeFilterOptions = computed(() => [
 const qcReleaseFilterOptions = computed(() => [
   { value: '', label: 'Todas as decisões' },
   { value: 'pending', label: 'Sem decisão final' },
+  { value: 'review_due', label: 'Reavaliação pendente' },
   { value: 'released', label: 'Liberada para uso' },
   { value: 'quarantined', label: 'Em quarentena' },
   { value: 'investigation_required', label: 'Investigação requerida' },
@@ -506,6 +510,7 @@ const disciplineBreakdown = computed(() => [
 ])
 const releaseDecisionBreakdown = computed(() => [
   { value: 'pending', label: 'Sem decisão final', total: internalQc.value.by_release_decision?.pending || 0 },
+  { value: 'review_due', label: 'Reavaliação pendente', total: internalQc.value.by_release_decision?.review_due || 0 },
   { value: 'released', label: 'Liberada para uso', total: internalQc.value.by_release_decision?.released || 0 },
   { value: 'quarantined', label: 'Em quarentena', total: internalQc.value.by_release_decision?.quarantined || 0 },
   { value: 'investigation_required', label: 'Investigação requerida', total: internalQc.value.by_release_decision?.investigation_required || 0 },
@@ -751,6 +756,7 @@ function qcDecisionLabel(value) {
 function qcReleaseLabel(value) {
   const map = {
     pending: 'Sem decisão final',
+    review_due: 'Reavaliação pendente',
     released: 'Liberada para uso',
     quarantined: 'Em quarentena',
     investigation_required: 'Investigação requerida',
@@ -763,6 +769,7 @@ function qcReleaseLabel(value) {
 
 function qcReleaseDotClass(value) {
   const map = {
+    review_due: 'lims-status-dot-critical',
     released: 'lims-status-dot-release',
     quarantined: 'lims-status-dot-critical',
     investigation_required: 'lims-status-dot-hold',

@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { impacts, levels, likelihoods, matrix, placeOf } from '@/Support/risks.mjs'
+import { impacts, levelFor, likelihoods, matrix, placeOf } from '@/Support/risks.mjs'
 import { counted } from '@/Utils/presentation.mjs'
 
 /**
@@ -8,6 +8,7 @@ import { counted } from '@/Utils/presentation.mjs'
  * path it draws how one record moved, from its first rating to the place it should reach.
  */
 const props = defineProps({
+  kind: { type: String, default: 'risk' },
   records: { type: Array, default: null },
   aim: Boolean,
   path: { type: Array, default: () => [] },
@@ -25,13 +26,13 @@ const spoken = computed(() => [`Agora ${here.value?.[0]} × ${here.value?.[1]}`,
 </script>
 
 <template>
-  <figure class="rm" :role="records ? undefined : 'img'" :aria-label="records ? undefined : spoken">
+  <figure class="rm" :data-kind="kind" :role="records ? undefined : 'img'" :aria-label="records ? undefined : spoken">
     <span class="rm-axis rm-axis-y" aria-hidden="true">Probabilidade</span>
     <div class="rm-body">
       <div v-for="row in matrix" :key="row.likelihood" class="rm-row">
         <span class="rm-name" :title="likelihoods[row.likelihood - 1]"><b class="pl-num">{{ row.likelihood }}</b><span>{{ likelihoods[row.likelihood - 1] }}</span></span>
         <template v-for="cell in row.cells" :key="cell.impact">
-          <button v-if="records" type="button" class="rm-cell" :data-level="cell.level" :data-empty="!counts[key(cell.likelihood, cell.impact)] || undefined" :disabled="!counts[key(cell.likelihood, cell.impact)]" :aria-pressed="modelValue === key(cell.likelihood, cell.impact)" :aria-label="`${likelihoods[cell.likelihood - 1]}, ${impacts[cell.impact - 1].toLowerCase()}: ${counted(counts[key(cell.likelihood, cell.impact)] ?? 0, 'registo', 'registos')}, ${levels[cell.level].label.toLowerCase()}`" @click="emit('update:modelValue', modelValue === key(cell.likelihood, cell.impact) ? null : key(cell.likelihood, cell.impact))">{{ counts[key(cell.likelihood, cell.impact)] || '' }}</button>
+          <button v-if="records" type="button" class="rm-cell" :data-level="cell.level" :data-empty="!counts[key(cell.likelihood, cell.impact)] || undefined" :disabled="!counts[key(cell.likelihood, cell.impact)]" :aria-pressed="modelValue === key(cell.likelihood, cell.impact)" :aria-label="`${likelihoods[cell.likelihood - 1]}, ${impacts[cell.impact - 1].toLowerCase()}: ${counted(counts[key(cell.likelihood, cell.impact)] ?? 0, 'registo', 'registos')}, ${levelFor({ kind, level: cell.level }).label.toLowerCase()}`" @click="emit('update:modelValue', modelValue === key(cell.likelihood, cell.impact) ? null : key(cell.likelihood, cell.impact))">{{ counts[key(cell.likelihood, cell.impact)] || '' }}</button>
           <span v-else class="rm-cell" data-empty :data-level="cell.level" />
         </template>
       </div>
@@ -45,7 +46,7 @@ const spoken = computed(() => [`Agora ${here.value?.[0]} × ${here.value?.[1]}`,
         <i v-if="target && target.join() !== here.join()" data-target :style="{ left: `${target[1] * 20 - 10}%`, top: `${(6 - target[0]) * 20 - 10}%` }" />
       </div>
     </div>
-    <span class="rm-axis" aria-hidden="true">Impacto</span>
+    <span class="rm-axis" aria-hidden="true">{{ kind === 'opportunity' ? 'Benefício' : 'Impacto' }}</span>
   </figure>
 </template>
 
@@ -68,6 +69,9 @@ const spoken = computed(() => [`Agora ${here.value?.[0]} × ${here.value?.[1]}`,
 .rm-cell[data-empty][data-level='medium'] { --ink: 12%; }
 .rm-cell[data-empty][data-level='high'] { --ink: 15%; }
 .rm-cell[data-empty][data-level='critical'] { --ink: 30%; }
+.rm[data-kind='opportunity'] .rm-cell { --tone: var(--pl-accent); }
+.rm[data-kind='opportunity'] .rm-cell:not([data-empty]) { --ink: 90%; color: var(--pl-accent-ink); }
+.rm[data-kind='opportunity'] .rm-cell:not([data-empty])[data-level='critical'] { --tone: var(--pl-ok); --ink: 100%; }
 button.rm-cell:not(:disabled):hover { outline: 1px solid var(--pl-fg); outline-offset: 1px; }
 button.rm-cell[aria-pressed='true'] { outline: 2px solid var(--pl-fg); outline-offset: 1px; }
 .rm-path { position: absolute; top: 0; right: 0; bottom: calc(var(--foot) + 2px); left: calc(var(--names) + 2px); pointer-events: none; }

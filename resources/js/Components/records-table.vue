@@ -95,8 +95,9 @@ const confirmationDialogDescription = computed(() => {
   );
 });
 
+const selectable = computed(() => props.record.data.filter((record) => record.action_capabilities?.select !== false));
 const selectedRecordIds = computed(() => {
-  return props.record.data
+  return selectable.value
     .filter((record) => record.selected)
     .map((record) => record.id);
 });
@@ -109,8 +110,8 @@ const displayFields = computed(() => {
 
 const allVisibleSelected = computed(() => {
   return (
-    props.record.data.length > 0 &&
-    props.record.data.every((record) => Boolean(record.selected))
+    selectable.value.length > 0 &&
+    selectable.value.every((record) => Boolean(record.selected))
   );
 });
 
@@ -187,7 +188,7 @@ function changeFilter(filterId) {
 function toggleSelectAll() {
   const nextValue = !allVisibleSelected.value;
 
-  props.record.data.forEach((record) => {
+  selectable.value.forEach((record) => {
     record.selected = nextValue;
   });
 }
@@ -297,6 +298,7 @@ function processAction(currentActionId) {
               <label class="pl-stack-select">
                 <span class="md:sr-only">{{ $t("gestlab.general.buttons.select_all") }}</span>
                 <CheckboxInput
+                  :disabled="!selectable.length"
                   :checked="allVisibleSelected"
                   :indeterminate="selectedRecordIds.length > 0 && !allVisibleSelected"
                   @change="toggleSelectAll"
@@ -315,6 +317,7 @@ function processAction(currentActionId) {
               <label>
                 <CheckboxInput
                   v-model="row.selected"
+                  :disabled="row.action_capabilities?.select === false"
                   :aria-label="`Seleccionar ${row[displayFields[0]?.value] ?? row.id}`"
                 />
               </label>

@@ -18,6 +18,7 @@ use App\Models\Profile;
 use App\Models\Result;
 use App\Models\Role;
 use App\Models\Sample;
+use App\Models\UncertaintyBudget;
 use App\Models\User;
 use App\Models\VAPLab;
 use App\Models\VAPSampleEntry;
@@ -469,5 +470,37 @@ class LaboratoryDataExportTest extends TestCase
         $this->verifiedAdmin();
 
         return $this->lab;
+    }
+
+    public function test_results_and_workbook_can_trace_a_specific_approved_budget_version_after_it_is_archived(): void
+    {
+        [$analysis, $parameters] = $this->analysisWithMultipleParameters();
+        $budget = UncertaintyBudget::factory()->create(['lab_id' => $this->lab->id]);
+        foreach ([1, 2] as $edition) {
+            $result = $this->createResultAtStage($analysis, $parameters->first(), 'approved');
+            $result->forceFill([
+                'uncertainty_budget_id' => $budget->id, 'uncertainty_value' => '0.14', 'uncertainty_coverage_factor' => '2.025',
+                'uncertainty_snapshot' => ['id' => $budget->id, 'reference' => $budget->reference(), 'version' => $edition],
+            ])->save();
+        }
+        $this->createResultAtStage($analysis, $parameters->last(), 'approved');
+        $this->actingAs($this->verifiedAdmin())->get(route('uncertainty-budgets.show', $budget))
+            ->assertInertia(fn (Assert $page) => $page->where('resultCount', 2)->where('resultsByVersion.2', 1));
+        $budget->delete();
+        $url = fn (array $filter): string => route('analysis.data-exports.index', ['view' => 'audit', ...$filter]);
+        $this->get($url(['search' => strtolower($budget->reference())]))->assertInertia(fn (Assert $page) => $page->where('summary.total', 2));
+        $filter = ['view' => 'audit', 'budget_id' => $budget->id, 'budget_version' => 2];
+        $this->get($url($filter))->assertInertia(fn (Assert $page) => $page
+            ->where('summary.total', 1)->where('records.data.0.result_id', $result->id)
+            ->where('records.data.0.budget_reference', $budget->reference())->where('records.data.0.uncertainty_coverage_factor', '2.025')
+            ->missing('records.data.0.uncertainty_snapshot'));
+        $this->get($url(['budget_version' => 2]))->assertSessionHasErrors('budget_id');
+        $file = $this->get(route('analysis.data-exports.download', $filter))->assertOk();
+        $sheet = $this->worksheetFromResponse($file->baseResponse);
+        $this->assertSame(2, $sheet->getHighestDataRow());
+        $this->assertSame('Factor k', $sheet->getCell('Y1')->getValue());
+        $this->assertEquals(2.025, $sheet->getCell('Y2')->getValue());
+        $this->assertSame($budget->reference(), $sheet->getCell('Z2')->getValue());
+        $this->assertSame(2, $sheet->getCell('AA2')->getValue());
     }
 }

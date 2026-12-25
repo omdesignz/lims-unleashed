@@ -2,13 +2,14 @@
 import MatrixForm from "@/Components/matrixes/MatrixForm.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import NextStepBar from "@/Components/plano/NextStepBar.vue";
-import { createEmptyMatrixData } from "@/Components/matrixes/matrixFormData";
+import { createEmptyMatrixData, createMatrixProfileFromRecord } from "@/Components/matrixes/matrixFormData";
 import Layout from "@/Shared/Layouts/Layout.vue";
 import { Link, router, useForm } from "@inertiajs/vue3";
 
 defineOptions({ layout: Layout });
 
-const form = useForm(createEmptyMatrixData());
+const props = defineProps({ selection: { type: Array, default: () => [] }, unavailable: Number });
+const form = useForm({ ...createEmptyMatrixData(), profiles: props.selection.map(createMatrixProfileFromRecord) });
 
 function submit() {
   form.post(route("matrixes.store"), {
@@ -22,6 +23,7 @@ function submit() {
   <form class="pl-page space-y-6" @submit.prevent="submit">
     <PageHeader :trail="[{ title: 'Matrizes', url: route('matrixes.index') }, { title: 'Adicionar matriz' }]" title="Adicionar matriz" lede="Agrupe perfis analíticos compativeis e configure preço, imposto e controlo departamental." />
 
+    <p v-if="unavailable" class="ds-field-error" role="alert">Há {{ unavailable }} perfis indisponíveis na selecção. Reveja a composição.</p>
     <section class="ds-card overflow-hidden">
       <MatrixForm :form="form" />
     </section>

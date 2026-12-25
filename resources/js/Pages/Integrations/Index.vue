@@ -36,7 +36,7 @@ import {
   TransitionChild,
   TransitionRoot,
 } from '@headlessui/vue'
-import { Head, router, useForm } from '@inertiajs/vue3'
+import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 
 defineOptions({ layout: Layout })
@@ -99,6 +99,13 @@ const { copied: copiedValue, copy: copyText } = useClipboardFeedback()
 
 const selectedConnector = computed(() => props.connectors.find((item) => item.uuid === selectedConnectorUuid.value) ?? null)
 const selectedTransmission = computed(() => props.transmissions.find((item) => item.id === selectedTransmissionId.value) ?? null)
+const transmissionBlock = computed(() => {
+  const transmission = selectedTransmission.value
+  if (transmission?.status !== 'matched') return null
+  return props.connectors.find(item => item.id === transmission.connector_id)?.equipment_block ?? null
+})
+const importProblem = ref(null)
+const importingId = ref(null)
 const reviewTransmissions = computed(() => props.transmissions.filter((item) => ['matched', 'quarantined'].includes(item.status)))
 const deliveryAttention = computed(() => props.deliveries.filter((item) => ['retrying', 'failed'].includes(item.status)).length)
 const outboundConnectors = computed(() => props.connectors.filter((item) => ['outbound', 'bidirectional'].includes(item.direction)))
@@ -356,7 +363,16 @@ function rotateToken(connector) {
 }
 
 function importTransmission(transmission) {
-  router.post(route('integration-hub.transmissions.import', transmission.id), {}, { preserveScroll: true })
+  if (transmissionBlock.value || importingId.value !== null) return
+  importingId.value = transmission.id
+  importProblem.value = null
+  router.post(route('integration-hub.transmissions.import', transmission.id), {}, {
+    preserveScroll: true,
+    onError: errors => {
+      importProblem.value = { id: transmission.id, message: errors['results.0.equipment_id'] || errors.transmission || Object.values(errors)[0] }
+    },
+    onFinish: () => { importingId.value = null },
+  })
 }
 
 function openRejectTransmission(transmission) {
@@ -770,11 +786,19 @@ function relativeTime(value) {
               </div>
               <div v-if="['matched', 'quarantined'].includes(selectedTransmission.status)" class="flex flex-wrap gap-2">
                 <button type="button" class="ds-button ds-button-secondary" @click="openRejectTransmission(selectedTransmission)">Rejeitar</button>
-                <button v-if="canImport && selectedTransmission.status === 'matched'" type="button" class="ds-button ds-button-primary" @click="importTransmission(selectedTransmission)">
+                <button v-if="canImport && selectedTransmission.status === 'matched'" type="button" class="ds-button ds-button-primary"
+                  :disabled="Boolean(transmissionBlock) || importingId !== null" @click="importTransmission(selectedTransmission)">
                   <CloudArrowDownIcon class="h-4 w-4" aria-hidden="true" /> Importar resultado
                 </button>
               </div>
             </div>
+
+            <div v-if="transmissionBlock" role="status" class="pl-banner pl-banner-warn m-5 flex flex-wrap items-center gap-2 text-sm">
+              <span><strong>Importação suspensa.</strong> {{ transmissionBlock.reason }}</span>
+              <Link v-if="transmissionBlock.url" class="ds-link" :href="transmissionBlock.url">Ficha do equipamento</Link>
+              <button type="button" class="ds-table-action" @click="router.reload({ only: ['connectors', 'transmissions', 'summary'] })">Actualizar estado</button>
+            </div>
+            <p v-else-if="importProblem?.id === selectedTransmission.id" class="ds-alert ds-alert-danger m-5 text-sm" role="alert">{{ importProblem.message }}</p>
 
             <div class="grid divide-y divide-[var(--ds-border)] xl:grid-cols-2 xl:divide-x xl:divide-y-0">
               <div class="px-5 py-5">

@@ -17,11 +17,16 @@ const shortDate = (value) => (/^\d{4}-\d{2}-\d{2}/.test(String(value ?? '')) ? `
 
 /** Maps a row of `results.equipment-options` to a combobox option. */
 export function equipmentOption(row) {
+    const state = equipmentState(row)
+
     return {
         value: row.value,
         label: row.label,
         metrology_status: row.metrology_status,
         next_calibration_date: row.next_calibration_date ?? null,
+        verification_due_on: row.verification_due_on ?? null,
+        disabled: row.ready === false || state?.released === false,
+        optionDetail: row.metrology_label || state?.label || '',
     }
 }
 
@@ -48,6 +53,7 @@ export function equipmentOfResult(result) {
         label: [evidence.code, evidence.name].filter(Boolean).join(' ') || `Equipamento #${evidence.equipment_id}`,
         metrology_status: evidence.metrology_status,
         next_calibration_date: evidence.next_calibration_date ?? null,
+        ...(evidence.control && { control: evidence.control, verification_due_on: evidence.control.verification_due_on }),
     }
 }
 
@@ -60,15 +66,25 @@ export function equipmentState(equipment) {
         return null
     }
 
-    const released = releasedStates.includes(equipment.metrology_status)
+    const operational = equipment.ready !== false && !equipment.disabled && (!equipment.control || equipment.control.state === 'available')
+    const released = operational && releasedStates.includes(equipment.metrology_status)
+    if (!operational) {
+        return {
+            tone: 'bad',
+            label: equipment.metrology_label || equipment.optionDetail || 'Equipamento indisponível',
+            detail: 'Seleccione outro equipamento ou conclua o seguimento antes do ensaio.',
+            released,
+        }
+    }
+    const verification = shortDate(equipment.verification_due_on)
     const next = shortDate(equipment.next_calibration_date)
     const tone = { validated: 'ok', review_due: 'wait', not_required: 'neutral' }[equipment.metrology_status] ?? 'bad'
 
     return {
         tone,
-        label: stateLabels[equipment.metrology_status] ?? equipment.metrology_status,
+        label: released && equipment.control?.verified_on ? 'Uso autorizado' : stateLabels[equipment.metrology_status] ?? equipment.metrology_status,
         detail: released
-            ? (next ? `Próxima calibração: ${next}` : '')
+            ? [next && 'Próxima calibração: ' + next, verification && 'Verificação válida até ' + verification].filter(Boolean).join(' · ')
             : 'Não está liberado para ensaio. O resultado será recusado até a metrologia ser regularizada.',
         released,
     }
@@ -81,6 +97,7 @@ export function equipmentState(equipment) {
  * @returns {number} how many results were filled
  */
 export function applyEquipmentToAll(results, equipment) {
+    if (!equipment || equipment.disabled || equipmentState(equipment)?.released === false) return 0
     let filled = 0
 
     for (const result of results ?? []) {

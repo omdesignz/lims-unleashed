@@ -51,6 +51,9 @@ class ResultsAuditExport implements FromGenerator, ShouldAutoSize, WithHeadings,
                 $row->approved_date,
                 $this->dataExportQuery->auditStageLabel($stage),
                 $row->updated_at,
+                $row->uncertainty_coverage_factor,
+                $this->safeText($row->budget_reference),
+                $row->budget_version ? (int) $row->budget_version : null,
             ];
         }
     }
@@ -82,6 +85,9 @@ class ResultsAuditExport implements FromGenerator, ShouldAutoSize, WithHeadings,
             'Data de aprovação',
             'Estado actual',
             'Última alteração',
+            'Factor k',
+            'Orçamento de incerteza',
+            'Versão do orçamento',
         ];
     }
 
@@ -90,12 +96,12 @@ class ResultsAuditExport implements FromGenerator, ShouldAutoSize, WithHeadings,
         $sheet->freezePane('A2');
         $sheet->setAutoFilter($sheet->calculateWorksheetDimension());
         $sheet->getRowDimension(1)->setRowHeight(24);
-        $sheet->getStyle('A1:X1')->applyFromArray([
+        $sheet->getStyle('A1:AA1')->applyFromArray([
             'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1F4B68']],
             'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
         ]);
-        $sheet->getStyle('A:X')->getAlignment()->setVertical(Alignment::VERTICAL_TOP);
+        $sheet->getStyle('A:AA')->getAlignment()->setVertical(Alignment::VERTICAL_TOP);
 
         return [];
     }

@@ -1,6 +1,5 @@
 <script setup>
 import { daysUntil, formatDate } from '@/Utils/presentation.mjs'
-import { Search } from '@lucide/vue'
 import { computed, reactive, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
 import debounce from 'lodash-es/debounce.js'
@@ -11,7 +10,7 @@ import PageHeader from '@/Components/plano/PageHeader.vue'
 import StateCells from '@/Components/plano/StateCells.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import { usePermission } from '@/Composables/usePermissions'
-import { Eye as EyeIcon, SquarePen as PencilSquareIcon, X as XMarkIcon } from '@lucide/vue'
+import { Search, Eye as EyeIcon, SquarePen as PencilSquareIcon, X as XMarkIcon } from '@lucide/vue'
 
 /**
  * Calibration schedule (Plano queue). Equipment with a next calibration date,
@@ -19,6 +18,8 @@ import { Eye as EyeIcon, SquarePen as PencilSquareIcon, X as XMarkIcon } from '@
  * list. Overdue equipment stays out of use until a documented technical review.
  */
 const props = defineProps({
+  today: String,
+  can_plan: Boolean,
   items: { type: Object, default: () => ({ data: [] }) },
   filters: { type: Object, default: () => ({}) },
   categories: { type: Array, default: () => [] },
@@ -37,32 +38,31 @@ const filters = reactive({
 
 const { hasPermission } = usePermission()
 const itemRows = computed(() => props.items?.data || [])
-const upcomingCount = computed(() => Math.max(Number(props.stats?.total_scheduled || 0) - Number(props.stats?.total_due || 0) - Number(props.stats?.due_soon || 0), 0))
+const upcomingCount = computed(() => Math.max(Number(props.stats?.total_scheduled || 0) - Number(props.stats?.total_due || 0) - Number(props.stats?.due_soon || 0) - Number(props.stats?.pending || 0), 0))
 
 const cells = computed(() => [
   { key: '', label: 'Todos', value: props.stats?.total_scheduled || 0 },
+  { key: 'pending', label: 'Por regularizar', value: props.stats?.pending || 0, tone: props.stats?.pending ? 'bad' : undefined },
   { key: 'overdue', label: 'Atrasados', value: props.stats?.total_due || 0, tone: props.stats?.total_due ? 'bad' : undefined },
   { key: 'due_soon', label: 'Até 30 dias', value: props.stats?.due_soon || 0 },
-  { key: 'upcoming', label: 'Em dia', value: upcomingCount.value },
+  { key: 'upcoming', label: 'Após 30 dias', value: upcomingCount.value },
 ])
 
 const lede = computed(() => {
   const overdue = Number(props.stats?.total_due || 0)
-  const window = `Entre 31 e 90 dias: ${formatNumber(props.stats?.due_31_90 || 0)}.`
-
-  return overdue
-    ? `${formatNumber(overdue)} ${overdue === 1 ? 'equipamento atrasado fica' : 'equipamentos atrasados ficam'} fora de uso até revisão técnica documentada. ${window}`
-    : `Nenhum equipamento com calibração atrasada. ${window}`
+  const pending = Number(props.stats?.pending || 0)
+  return [overdue && formatNumber(overdue) + ' com o prazo vencido', pending && formatNumber(pending) + ' sem calibração aprovada', props.stats?.due_31_90 && formatNumber(props.stats.due_31_90) + ' a vencer entre 31 e 90 dias'].filter(Boolean).join(' · ') || 'Consulte a validade e a autorização de uso de cada equipamento.'
 })
 
 const hasActiveFilters = computed(() => Boolean(filters.status || filters.type_id || filters.category_id || filters.search))
 
 function daysToCalibration(item) {
   const days = item.days_to_calibration
-  return days != null && days !== '' && Number.isFinite(Number(days)) ? Number(days) : daysUntil(item.next_calibration_date)
+  return days != null && days !== '' && Number.isFinite(Number(days)) ? Number(days) : daysUntil(item.next_calibration_date, props.today)
 }
 
 function statusLabel(item) {
+  if (item.pending) return 'Por regularizar'
   const days = daysToCalibration(item)
   if (days === null) return 'Sem data'
   if (days < 0) return 'Atrasado'
@@ -72,6 +72,7 @@ function statusLabel(item) {
 }
 
 function statusTone(item) {
+  if (item.pending) return 'bad'
   const days = daysToCalibration(item)
   if (days === null || days < 0) return 'bad'
   if (days <= 30) return 'wait'
@@ -79,6 +80,8 @@ function statusTone(item) {
 }
 
 function statusInstruction(item) {
+  if (item.equipment?.calibration_issue) return item.equipment.calibration_issue
+  if (item.equipment && !item.equipment.ready) return item.equipment.label + '. Consulte a ficha antes do uso.'
   const days = daysToCalibration(item)
   if (days === null) return 'Completar calendário metrológico.'
   if (days < 0) return 'Bloquear uso e documentar decisão técnica.'
@@ -102,7 +105,7 @@ function calibrationUtilization(item) {
   const next = new Date(item.next_calibration_date).getTime()
   const total = next - last
   if (total <= 0) return 100
-  return Math.min(Math.max(((Date.now() - last) / total) * 100, 0), 100)
+  return Math.min(Math.max(((new Date(props.today).getTime() - last) / total) * 100, 0), 100)
 }
 
 function metrologyLabel(status) {
@@ -156,35 +159,35 @@ watch(
     >
       <template #actions>
         <Link v-if="hasPermission('view_calibrations')" :href="route('calibration.jobs.index')" class="ds-button ds-button-secondary">Calibrações em curso</Link>
-        <Link :href="route('vap-maintenance.tasks.create')" class="ds-button ds-button-secondary">Criar tarefa</Link>
+        <Link v-if="can_plan" :href="route('vap-maintenance.tasks.create')" class="ds-button ds-button-secondary">Criar tarefa</Link>
       </template>
     </PageHeader>
 
-    <StateCells v-model="filters.status" class="mb-10" :items="cells" label="Filtrar equipamentos por prazo de calibração" />
+    <StateCells v-model="filters.status" class="mb-6" :items="cells" label="Filtrar equipamentos por prazo de calibração" />
 
     <form class="pl-filter" role="search" @submit.prevent>
       <label for="calibration-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
-      <BaseInput id="calibration-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" placeholder="nome, código, série, marca ou modelo" />
-      <div class="w-44">
+      <BaseInput id="calibration-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" maxlength="100" placeholder="Nome, código, série, marca ou modelo" />
+      <div v-if="types.length" class="w-[calc(50%-0.25rem)] sm:w-40">
         <BaseSelect v-model="filters.type_id" aria-label="Tipo de equipamento">
           <option value="">Todos os tipos</option>
           <option v-for="type in types" :key="type.id" :value="type.id">{{ type.name }}</option>
         </BaseSelect>
       </div>
-      <div class="w-44">
+      <div class="w-[calc(50%-0.25rem)] sm:w-48">
         <BaseSelect v-model="filters.category_id" aria-label="Categoria">
-          <option value="">Todas as categorias</option>
+          <option value="">Categorias</option>
           <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
         </BaseSelect>
       </div>
-      <div class="w-48">
+      <div class="w-[calc(50%-0.25rem)] sm:w-48">
         <BaseSelect v-model="filters.sort_by" aria-label="Ordenar por">
-          <option value="next_calibration_date">Próxima calibração</option>
-          <option value="last_calibration_date">Última calibração</option>
+          <option value="next_calibration_date">Próxima data</option>
+          <option value="last_calibration_date">Última data</option>
           <option value="name">Nome</option>
         </BaseSelect>
       </div>
-      <div class="w-36">
+      <div class="w-[calc(50%-0.25rem)] sm:w-36">
         <BaseSelect v-model="filters.sort_direction" aria-label="Direcção">
           <option value="asc">Ascendente</option>
           <option value="desc">Descendente</option>
@@ -213,12 +216,15 @@ watch(
               <span v-if="item.model || item.brand" class="block text-xs text-[var(--pl-faint)]">{{ [item.brand, item.model].filter(Boolean).join(' · ') }}</span>
             </td>
             <td>
-              <span class="pl-num">{{ formatDate(item.next_calibration_date) }}</span>
-              <span class="block text-xs" :class="daysToCalibration(item) < 0 ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ daysLabel(item) }}</span>
-              <div class="mt-2 grid min-w-40 gap-1">
-                <span class="flex justify-between gap-3 text-xs text-[var(--pl-muted)]"><span>Última {{ formatDate(item.last_calibration_date) || 'nunca' }}</span><span class="pl-num">{{ formatNumber(calibrationUtilization(item)) }}%</span></span>
-                <span class="pl-bar block" role="img" :aria-label="`Ciclo de calibração decorrido: ${formatNumber(calibrationUtilization(item))}%`"><i :class="{ 'pl-bar-late': daysToCalibration(item) < 0 }" :style="{ width: `${calibrationUtilization(item)}%` }" /></span>
-              </div>
+              <span v-if="item.pending" class="text-sm pl-muted">Validade por confirmar</span>
+              <template v-else>
+                <span class="pl-num">{{ formatDate(item.next_calibration_date) }}</span>
+                <span class="block text-xs" :class="daysToCalibration(item) < 0 ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ daysLabel(item) }}</span>
+                <div class="mt-2 grid min-w-40 gap-1">
+                  <span class="flex justify-between gap-3 text-xs text-[var(--pl-muted)]"><span>Última {{ item.last_calibration_date ? formatDate(item.last_calibration_date) : 'não registada' }}</span><span class="pl-num">{{ formatNumber(calibrationUtilization(item)) }}%</span></span>
+                  <span class="pl-bar block" role="img" :aria-label="`Ciclo de calibração decorrido: ${formatNumber(calibrationUtilization(item))}%`"><i :class="{ 'pl-bar-late': daysToCalibration(item) < 0 }" :style="{ width: `${calibrationUtilization(item)}%` }" /></span>
+                </div>
+              </template>
             </td>
             <td>
               <span class="pl-num">{{ item.serial_number || 'Sem série' }}</span>
@@ -229,14 +235,14 @@ watch(
             <td>
               <StatusChip :tone="statusTone(item)">{{ statusLabel(item) }}</StatusChip>
               <span class="block max-w-44 pt-1 text-xs text-[var(--pl-muted)]">{{ statusInstruction(item) }}</span>
-              <span v-if="item.metrology_status" class="block pt-1 text-xs" :class="metrologyTextClass(item.metrology_status)">Aptidão: {{ metrologyLabel(item.metrology_status) }}</span>
+              <span class="block pt-1 text-xs" :class="item.is_metrologically_ready ? metrologyTextClass(item.metrology_status) : 'text-[var(--pl-bad)]'">{{ item.is_metrologically_ready ? 'Uso permitido · ' + metrologyLabel(item.metrology_status) : 'Uso bloqueado' }}</span>
             </td>
             <td class="text-right">
               <div class="flex justify-end gap-1">
                 <Link :href="route('vap-inventory.items.show', item.id)" class="ds-table-action" :aria-label="`Abrir ficha de ${item.name}`">
                   <EyeIcon class="h-4 w-4" aria-hidden="true" />
                 </Link>
-                <Link :href="route('vap-inventory.items.edit', item.id)" class="ds-table-action" :aria-label="`Rever metrologia de ${item.name}`">
+                <Link v-if="item.can_edit" :href="route('vap-inventory.items.edit', item.id)" class="ds-table-action" :aria-label="`Rever metrologia de ${item.name}`">
                   <PencilSquareIcon class="h-4 w-4" aria-hidden="true" />
                 </Link>
               </div>

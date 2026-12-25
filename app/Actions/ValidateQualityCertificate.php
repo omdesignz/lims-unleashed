@@ -138,7 +138,9 @@ class ValidateQualityCertificate
      * The results the validator signs for, with who entered, verified and approved each
      * one and when.
      *
-     * @return list<array{id: int, parameter: ?string, value: ?string, unit: ?string, uncertainty: ?string, inserted: array{by: ?string, at: mixed}, verified: array{by: ?string, at: mixed}, approved: array{by: ?string, at: mixed}}>
+     * @return list<array{id: int, parameter: ?string, value: ?string, unit: ?string, uncertainty: ?string,
+     *     coverage_factor: ?string, uncertainty_budget_id: ?int, uncertainty_limitation: ?string, uncertainty_reference: ?string, uncertainty_version: ?int,
+     *     inserted: array{by: ?string, at: mixed}, verified: array{by: ?string, at: mixed}, approved: array{by: ?string, at: mixed}}>
      */
     public function resultsForRelease(int $labId, QualityCertificate $certificate): array
     {
@@ -152,7 +154,12 @@ class ValidateQualityCertificate
                 'parameter' => $result->parameter_label ?: $result->parameter?->name,
                 'value' => $result->approved_value ?? $result->verified_value ?? $result->inserted_value,
                 'unit' => $result->unit_label,
-                'uncertainty' => $result->uncertainty_value,
+                'uncertainty' => $result->uncertainty_value ?? data_get($result->calculation_metadata, 'uncertainty'),
+                'coverage_factor' => $result->uncertainty_coverage_factor,
+                'uncertainty_budget_id' => $result->uncertainty_budget_id,
+                'uncertainty_limitation' => $result->uncertainty_snapshot['limitation'] ?? null,
+                'uncertainty_reference' => $result->uncertainty_snapshot['reference'] ?? null,
+                'uncertainty_version' => $result->uncertainty_snapshot['version'] ?? null,
                 'inserted' => ['by' => $result->inserted_by, 'at' => $result->inserted_date],
                 'verified' => ['by' => $result->verified_by, 'at' => $result->verified_date],
                 'approved' => ['by' => $result->approved_by, 'at' => $result->approved_date],

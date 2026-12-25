@@ -51,9 +51,7 @@ class Profile extends Model
 
     public function getPriceBasedOnParametersAttribute(): float
     {
-        $parameters = $this->relationLoaded('parameters')
-            ? $this->parameters
-            : $this->parameters()->get();
+        $parameters = $this->relationLoaded('parameters') ? $this->parameters : $this->activeParameters()->get();
 
         return (float) $parameters
             ->filter(fn (Parameter $parameter) => $parameter->active && (bool) ($parameter->pivot?->count ?? true))
@@ -67,12 +65,12 @@ class Profile extends Model
 
     public function activeParameters(): BelongsToMany
     {
-        return $this->parameters()->wherePivotNull('deleted_at')->where('parameters.active', true);
+        return $this->parameters()->where('parameters.active', true);
     }
 
     public function parameters(): BelongsToMany
     {
-        return $this->belongsToMany(Parameter::class, 'parameter_profile')->withPivot('category_id', 'category_label', 'unit_id', 'unit_label', 'standard_id', 'standard_label', 'formula_id', 'formula_label', 'protocol_id', 'protocol_label', 'nwp_id', 'nwp_label', 'min_ref_value', 'max_ref_value', 'dilutions', 'extra_data', 'optimal_analysis_time', 'count', 'ref_val_origin', 'accredited', 'subcontractor', 'uncertainty_coverage_factor')
+        return $this->belongsToMany(Parameter::class, 'parameter_profile')->wherePivotNull('deleted_at')->withPivot('category_id', 'category_label', 'unit_id', 'unit_label', 'standard_id', 'standard_label', 'formula_id', 'formula_label', 'protocol_id', 'protocol_label', 'nwp_id', 'nwp_label', 'min_ref_value', 'max_ref_value', 'dilutions', 'extra_data', 'optimal_analysis_time', 'count', 'ref_val_origin', 'accredited', 'subcontractor', 'uncertainty_coverage_factor')
             ->using(ParameterProfile::class);
     }
 
@@ -83,6 +81,6 @@ class Profile extends Model
      */
     public function matrixes()
     {
-        return $this->belongsToMany(Matrix::class)->withPivot('matrix_id', 'matrix', 'profile_id', 'profile')->withTimestamps();
+        return $this->belongsToMany(Matrix::class)->wherePivotNull('deleted_at')->withPivot('matrix_id', 'matrix', 'profile_id', 'profile')->withTimestamps();
     }
 }

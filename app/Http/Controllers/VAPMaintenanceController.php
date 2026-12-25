@@ -18,8 +18,10 @@ use App\Models\InventoryItemSupplier;
 use App\Models\MaintenanceCategory;
 use App\Models\MaintenanceTask;
 use App\Models\User;
+use App\Services\EquipmentRegister;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
+use App\Services\SupplierQualification;
 use App\Support\MaintenanceTaskQuery;
 use App\Support\NotificationTemplateService;
 use Illuminate\Database\Eloquent\Builder;
@@ -102,7 +104,7 @@ class VAPMaintenanceController extends Controller
             'today' => today()->toDateString(),
             'categories' => MaintenanceCategory::availableToLaboratory($this->laboratoryAccess->activeLabId())->get(['id', 'name', 'code']),
             'equipment' => InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())->equipment()->get(),
-            'suppliers' => InventoryItemSupplier::all(),
+            'suppliers' => app(SupplierQualification::class)->options($this->laboratoryAccess->activeLabId(), request()->user()),
         ]);
     }
 
@@ -116,7 +118,7 @@ class VAPMaintenanceController extends Controller
             'categories' => MaintenanceCategory::availableToLaboratory($this->laboratoryAccess->activeLabId())->withTrashed()
                 ->where(fn ($query) => $query->whereNull('deleted_at')->orWhere('id', $task->category_id))->get(['id', 'name', 'code']),
             'equipment' => InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())->equipment()->get(),
-            'suppliers' => InventoryItemSupplier::all(),
+            'suppliers' => app(SupplierQualification::class)->options($this->laboratoryAccess->activeLabId(), request()->user()),
         ]);
     }
 
@@ -134,10 +136,11 @@ class VAPMaintenanceController extends Controller
     /**
      * Show maintenance task details
      */
-    public function showTask(MaintenanceTask $task)
+    public function showTask(MaintenanceTask $task, EquipmentRegister $register): Response
     {
         abort_unless($this->ownedTasks()->whereKey($task->id)->exists(), 404);
         $task->load(['category', 'equipment', 'supplier']);
+        app(SupplierQualification::class)->decorate(collect([$task->supplier])->filter(), $this->laboratoryAccess->activeLabId(), request()->user());
 
         // Get equipment history
         $equipmentHistory = $this->getEquipmentHistory($task->equipment_id);
@@ -146,6 +149,8 @@ class VAPMaintenanceController extends Controller
             'can' => $this->taskAbilities(),
             'task' => $task,
             'equipmentHistory' => $equipmentHistory,
+            'today' => today()->toDateString(),
+            'equipmentWork' => $register->forTask($task, request()->user()),
         ]);
     }
 
@@ -192,7 +197,7 @@ class VAPMaintenanceController extends Controller
     public function bulkUpdate(BulkMaintenanceTaskRequest $request, CompleteMaintenanceTasks $complete, UpdateMaintenanceTaskLifecycle $lifecycle)
     {
         if ($request->validated('action') === 'mark_executed') {
-            $complete->execute($request->user()->id, $this->laboratoryAccess->activeLabId(), $request->validated('task_ids'));
+            $complete->execute($request->user()->id, $this->laboratoryAccess->activeLabId(), $request->validated('task_ids'), $request->validated('performed_on'));
         } else {
             $lifecycle->execute(
                 $request->user()->id, $this->laboratoryAccess->activeLabId(),

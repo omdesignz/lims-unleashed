@@ -21,6 +21,9 @@ use App\Models\ItemCategory;
 use App\Models\LabCode;
 use App\Models\Product;
 use App\Models\QualityCertificate;
+use App\Models\QualityObjective;
+use App\Models\QualityObjectiveMeasurement;
+use App\Models\QualityRiskMeasure;
 use App\Models\ReagentConsumption;
 use App\Models\ReportSchedule;
 use App\Models\Result;
@@ -179,6 +182,41 @@ class LaboratoryReportsTest extends TestCase
         $line = collect($this->table($own, 'Evolução por parâmetro'))->firstWhere('parameter', 'Turvação');
         $this->assertSame([4, 1.2, 7.0, 9.0, '≤ 5', 2, [9.0, 7.0, 1.2]], [$line['tests'], $line['lowest'], $line['middle'], $line['highest'], $line['limit'], $line['outside'], $line['trend']]);
         $this->assertStringNotContainsString('Norte', json_encode($own, JSON_UNESCAPED_UNICODE));
+    }
+
+    public function test_quality_reports_show_period_targets_separately_from_live_follow_up_and_respect_indicator_access(): void
+    {
+        $reader = $this->member(['view_occurrences']);
+        $lab = ['lab_id' => $this->lab->id];
+        $objective = QualityObjective::factory()->create([...$lab, 'owner_id' => $reader->id, 'title' => 'Entregas no prazo', 'starts_on' => '2026-09-10']);
+        foreach (['2026-09-01' => 80, '2026-10-01' => 98.125, '2026-11-01' => 72] as $month => $value) {
+            QualityObjectiveMeasurement::factory()->create([...$lab, 'objective_id' => $objective->id, 'period_start' => $month, 'value' => $value]);
+        }
+        QualityObjective::factory()->create([...$lab, 'source' => 'samples_on_time', 'title' => 'Prazo de amostras', 'starts_on' => '2026-10-01']);
+        QualityObjective::factory()->create(['title' => 'Outro laboratório']);
+        QualityRiskMeasure::factory()->create([...$lab, 'due_on' => '2026-10-04', 'completed_at' => '2026-10-04 18:00']);
+        $report = $this->report('quality', $reader);
+        $indicators = collect($this->table($report, 'Indicadores'))->pluck('detail', 'name');
+        $this->assertSame('1 de 1', $indicators['Medidas de riscos e oportunidades no prazo']);
+        $this->assertTrue($indicators->has('Acções correctivas executadas no prazo'));
+        $this->assertTrue($indicators->has('Decisões da gestão executadas no prazo'));
+        $this->assertFalse($indicators->has('Amostras concluídas no prazo'));
+        $this->assertFalse($indicators->has('Satisfação dos clientes'));
+        $this->assertFalse($indicators->has('Avaliações com pontuação baixa'));
+        $authorised = $this->report('quality', $this->member(['view_occurrences', 'view_ratings']));
+        $names = array_column($this->table($authorised, 'Indicadores'), 'name');
+        $this->assertContains('Satisfação dos clientes', $names);
+        $this->assertContains('Avaliações com pontuação baixa', $names);
+        $rows = $this->table($report, 'Objectivos da qualidade');
+        $this->assertCount(1, $rows);
+        $this->assertSame($objective->url(), $rows[0]['url']);
+        $this->assertSame('≥ 95 %', $rows[0]['target']);
+        $this->assertSame('98,125 %', $rows[0]['last']);
+        $this->assertSame('1 de 1', $rows[0]['met']);
+        $this->assertStringContainsString('1 desvio em aberto', $rows[0]['follow']);
+        $this->actingAs($reader);
+        $this->get(route('laboratory-reports.pdf', ['report' => 'quality']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('laboratory-reports.excel', ['report' => 'quality']))->assertOk();
     }
 
     public function test_quality_and_calibration_follow_their_own_records(): void

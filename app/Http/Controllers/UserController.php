@@ -9,6 +9,7 @@ use App\Http\Requests\StaffAccountLifecycleRequest;
 use App\Http\Requests\UserPasswordRequest;
 use App\Http\Requests\UserRequest;
 use App\Http\Resources\UserResource;
+use App\Models\CompetencePlan;
 use App\Models\Permission;
 use App\Models\PersonnelQualification;
 use App\Models\Role;
@@ -147,6 +148,9 @@ class UserController extends Controller
             'personnelQualifications' => fn ($query) => $query->where('lab_id', $labId)->with(['department', 'qualifiedBy:id,name']),
         ])->whereIn('users.id', DB::table('lab_user')->where('lab_id', $labId)->select('user_id'))->findOrFail($id);
 
+        $managed = CompetencePlan::query()->where('lab_id', $labId)->where('user_id', $record->id)
+            ->with('department:id,name')->orderBy('id')->get(['id', 'qualification_id', 'renewal_of_id', 'status', 'capability', 'department_id', 'due_on']);
+        $links = $managed->pluck('id', 'qualification_id')->union($managed->pluck('id', 'renewal_of_id'));
         $qualifications = $record->personnelQualifications
             ->sortBy([
                 fn (PersonnelQualification $qualification) => $qualification->monitoringStatus(),
@@ -186,10 +190,10 @@ class UserController extends Controller
                         'label' => filled($item['label']) ? $item['label'] : $item['name'],
                     ];
                 })->toArray(),
-                'personnel_qualifications' => $qualifications->map(function ($qualification) {
+                'personnel_qualifications' => $qualifications->map(function ($qualification) use ($links) {
                     return [
-                        'id' => $qualification->id,
-                        'capability' => $qualification->capability,
+                        'id' => $qualification->id, 'plan_id' => $links->get($qualification->id),
+                        'capability' => $qualification->capability, 'activity' => CompetencePlan::ACTIVITIES[$qualification->capability] ?? null,
                         'department_id' => $qualification->department ? [
                             'value' => $qualification->department->id,
                             'label' => $qualification->department->name,
@@ -210,6 +214,14 @@ class UserController extends Controller
                 })->values()->toArray(),
             ],
             'competenceSummary' => $record->competenceSummary($labId),
+            'training' => request()->user()->can('view_users') ? [
+                'can_plan' => CompetencePlan::manages(request()->user()) && $record->is_active && $record->email_verified_at,
+                'plans' => $managed->whereIn('status', CompetencePlan::OPEN)->sortBy('due_on')->values()->map(fn (CompetencePlan $plan): array => [
+                    'url' => $plan->url(), 'reference' => $plan->reference(), 'activity' => $plan->label(),
+                    'department' => $plan->department?->name, 'stage' => CompetencePlan::STAGES[$plan->status],
+                    'due_on' => $plan->due_on->toDateString(),
+                ]),
+            ] : null,
             'accountCapabilities' => $this->accounts->capabilities(request()->user(), $record),
             'permissions' => collect(Permission::all())->map(function ($item) {
                 return [

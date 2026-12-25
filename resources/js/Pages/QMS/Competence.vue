@@ -1,93 +1,86 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { Link } from '@inertiajs/vue3'
-import { FileDown } from '@lucide/vue'
+import { FileDown, Plus, RotateCcw } from '@lucide/vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
-import StateCells from '@/Components/plano/StateCells.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import DataTable from '@/Components/tables/DataTable.vue'
-import { shortName } from '@/Support/responsibilities.mjs'
+import CompetenceForm from './partials/CompetenceForm.vue'
+import CompetenceGrid from './partials/CompetenceGrid.vue'
+import TrainingQueue from './partials/TrainingQueue.vue'
+import { initialCompetenceView, renewalRows } from '@/Support/competence.mjs'
 import { counted, formatDate } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
-
-/** Who may do what. A competence that rests on one person, or on nobody, comes first. */
-const props = defineProps({ people: { type: Array, required: true }, capabilities: { type: Array, required: true }, canEdit: Boolean })
-const states = {
-  active: { label: 'Autorizado', mark: '●', tone: 'ok' },
-  expiring_soon: { label: 'A caducar', mark: '◐', tone: 'wait' },
-  expiring_critical: { label: 'A caducar', mark: '◐', tone: 'wait' },
-  scheduled: { label: 'Começa depois', mark: '○', tone: 'neutral' },
-  expired: { label: 'Caducada', mark: '×', tone: 'bad' },
-}
-const filter = ref(null)
-const person = ref(null)
+const props = defineProps({
+  people: { type: Array, required: true }, capabilities: { type: Array, required: true }, authorizations: { type: Array, default: () => [] },
+  plans: { type: Array, required: true }, labId: Number, operatorId: Number, today: String, activities: Object, methods: Object,
+  departments: Array, sourceTypes: [Object, Array], canEdit: Boolean, canViewMatrix: Boolean, readOnly: Boolean, personal: Boolean, personalName: String,
+  prefill: { type: Object, default: null }, view: { type: String, default: null },
+})
+const title = computed(() => props.personal ? 'A minha formação' : 'Matriz de competências')
+const start = ref(props.prefill)
+const tab = ref(initialCompetenceView(props))
+const openCount = computed(() => props.plans.filter(row => row.open).length)
 const search = ref('')
-const holders = capability => Object.values(capability.holders)
-const tests = { none: item => item.able === 0, single: item => item.able === 1, expiring: item => holders(item).some(row => row.monitoring_status.startsWith('expiring')), expired: item => holders(item).some(row => row.monitoring_status === 'expired') }
-const cells = computed(() => [['none', 'Sem ninguém', 'bad'], ['single', 'Só uma pessoa', 'wait'], ['expiring', 'A caducar', 'wait'], ['expired', 'Com caducadas', 'bad']].map(([key, label, tone]) => ({ key, label, tone, value: props.capabilities.filter(tests[key]).length })))
-const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-const shown = computed(() => props.capabilities.filter(item => (!filter.value || tests[filter.value](item)) && (!person.value || item.holders[person.value]) && fold(`${item.name} ${item.departments.join(' ')}`).includes(fold(search.value.trim()))))
-const columns = computed(() => props.people.filter(item => props.capabilities.some(row => row.holders[item.id])))
-const without = computed(() => props.people.filter(item => !columns.value.includes(item)))
-const names = computed(() => Object.fromEntries(props.people.map(item => [item.id, item.name])))
-/** What the authorisation is worth today, with the date that matters for it. */
-const standing = (row) => {
-  if (row.monitoring_status === 'scheduled' && row.authorized_from) return `Começa a ${formatDate(row.authorized_from)}`
-  if (row.monitoring_status === 'expired' && row.authorized_until) return `Caducou a ${formatDate(row.authorized_until)}`
-  return `${states[row.monitoring_status]?.label ?? 'Por confirmar'}${row.authorized_until ? ` até ${formatDate(row.authorized_until)}` : ''}`
+const upcoming = row => row.monitoring_status.startsWith('expiring') || ['expired', 'suspended'].includes(row.monitoring_status)
+const onlyUpcoming = ref(props.authorizations.some(upcoming))
+const dueCount = computed(() => props.authorizations.filter(upcoming).length)
+const participants = computed(() => props.personal ? [{ id: props.operatorId, name: props.personalName }] : props.people)
+const rows = computed(() => renewalRows(props.authorizations, props.plans, participants.value, props.activities, search.value).filter(row => !onlyUpcoming.value || upcoming(row)))
+const validity = {
+  suspended: ['Suspensa', 'bad'], expired: ['Caducada', 'bad'], expiring_critical: ['Até 30 dias', 'bad'], expiring_soon: ['Até 60 dias', 'wait'],
+  active: ['Em vigor', 'ok'], scheduled: ['Programada', 'neutral'],
 }
 </script>
 
 <template>
-  <div class="pl-page space-y-6" data-template="queue">
-    <PageHeader title="Matriz de competências" :trail="[{ title: 'Matriz de competências' }]" lede="Quem está autorizado a fazer o quê, até quando, e onde o laboratório depende de uma só pessoa.">
-      <template v-if="capabilities.length" #actions><a :href="route('competence-matrix.pdf')" class="ds-button ds-button-secondary"><FileDown aria-hidden="true" class="size-4" /> PDF</a></template>
+  <div class="pl-page min-w-0 space-y-6" data-template="queue">
+    <PageHeader :title="title" :trail="[{ title }]" :lede="personal ? 'Formações em que participa, sessões que orienta e competências que lhe cabe avaliar.' : 'Planeie a formação, acompanhe as avaliações e confirme quem pode exercer cada actividade.'">
+      <template #actions>
+        <Link v-if="personal && canViewMatrix" class="ds-button ds-button-secondary" :href="route('competence-matrix.index')">Ver matriz</Link>
+        <a v-if="!personal && capabilities.length" :href="route('competence-matrix.pdf')" class="ds-button ds-button-secondary"><FileDown aria-hidden="true" class="size-4" /> Matriz em PDF</a>
+        <button v-if="canEdit" type="button" class="ds-button ds-button-primary" @click="start = {}"><Plus aria-hidden="true" class="size-4" /> Nova formação</button>
+      </template>
     </PageHeader>
-    <div v-if="!capabilities.length" class="ds-empty-state grid justify-items-start gap-2 p-6"><p class="font-semibold">Ainda sem competências registadas.</p><p class="max-w-xl text-sm text-[var(--pl-muted)]">As autorizações registam-se na ficha de cada pessoa.</p><Link :href="route('users.index')" class="ds-button ds-button-primary mt-2">Abrir pessoas</Link></div>
-    <template v-else>
-      <StateCells :items="cells" :model-value="filter" label="Atenção" @update:model-value="filter = filter === $event ? null : $event" />
-      <div class="flex flex-wrap items-end justify-between gap-4"><BaseInput v-model="search" type="search" label="Procurar" placeholder="Competência ou área" class="w-full sm:w-80" /><p class="flex flex-wrap gap-x-5 gap-y-1 text-sm text-[var(--pl-muted)]"><span v-if="person">Só {{ names[person] }} <button type="button" class="ds-link" @click="person = null">Ver todos</button></span><span role="status">{{ counted(shown.length, 'competência', 'competências') }}</span></p></div>
-      <div v-if="shown.length" class="cm-wide" tabindex="0" role="region" aria-label="Competências e pessoas">
-        <DataTable :stack="false" class="cm">
-          <thead><tr><th scope="col">Competência</th><th scope="col" class="text-right">Autorizados</th><th v-for="item in columns" :key="item.id" scope="col"><button type="button" :aria-pressed="person === item.id" :title="`Ver só ${item.name}`" @click="person = person === item.id ? null : item.id"><span>{{ shortName(item.name) }}</span></button></th></tr></thead>
-          <tbody><tr v-for="item in shown" :key="item.key"><th scope="row">{{ item.name }}<small v-if="item.departments.length">{{ item.departments.join(', ') }}</small></th><td class="text-right"><b class="pl-num cm-able" :data-thin="item.able < 2 || undefined">{{ item.able }}</b></td>
-            <td v-for="own in columns" :key="own.id"><component :is="canEdit ? Link : 'span'" v-if="item.holders[own.id]" :href="canEdit ? route('users.edit', own.id) : undefined" class="cm-mark" :data-tone="states[item.holders[own.id].monitoring_status]?.tone" :title="`${own.name}: ${standing(item.holders[own.id])}`"><span aria-hidden="true">{{ states[item.holders[own.id].monitoring_status]?.mark }}</span><span class="sr-only">{{ standing(item.holders[own.id]) }}</span></component></td></tr></tbody>
+    <div v-if="!personal || authorizations.length" class="pl-tabs flex-wrap" role="group" aria-label="Vistas de competência">
+      <button type="button" class="pl-tab" :aria-pressed="tab === 'training'" @click="tab = 'training'">Formação <span v-if="openCount" class="pl-num">{{ openCount }} em curso</span></button>
+      <button v-if="!personal" type="button" class="pl-tab" :aria-pressed="tab === 'matrix'" @click="tab = 'matrix'">Cobertura <span class="pl-num">{{ capabilities.length }}</span></button>
+      <button type="button" class="pl-tab" :aria-pressed="tab === 'renewals'" @click="tab = 'renewals'">{{ personal ? 'As minhas autorizações' : 'Autorizações' }} <span v-if="dueCount" class="pl-num">{{ dueCount }} a rever</span></button>
+    </div>
+    <TrainingQueue v-if="tab === 'training'" :plans="plans" :personal="personal" />
+    <CompetenceGrid v-else-if="tab === 'matrix'" :can-edit="canEdit" :people="people" :capabilities="capabilities" @start="start = $event" />
+    <div v-else class="grid min-w-0 gap-4">
+      <div class="flex flex-wrap items-end gap-4">
+        <div class="min-w-0 grow sm:max-w-sm"><BaseInput v-model="search" label="Procurar" type="search" :placeholder="personal ? 'Competência ou certificado' : 'Pessoa, competência ou certificado'" /></div>
+        <label class="flex items-center gap-2 pb-2 text-sm"><CheckboxInput v-model="onlyUpcoming" class="ds-checkbox" /> Suspensas, caducadas ou a caducar em 60 dias</label>
+        <span class="pl-muted pb-2 text-sm sm:ml-auto" role="status">{{ counted(rows.length, 'autorização', 'autorizações') }}</span>
+      </div>
+      <div v-if="rows.length" class="min-w-0 overflow-auto">
+        <DataTable>
+          <thead><tr><th>Pessoa e actividade</th><th>Âmbito</th><th>Evidência</th><th>Validade</th><th>Situação</th><th v-if="!personal">Seguimento</th></tr></thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td><Link v-if="row.plan_id" class="ds-link" :href="route('competence-plans.show', row.plan_id)">{{ row.name }}</Link><Link v-else-if="canEdit" class="ds-link" :href="route('users.edit', row.user_id)">{{ row.name }}</Link><strong v-else>{{ row.name }}</strong>
+                <small class="block pl-muted wrap-anywhere">{{ row.label }}</small></td>
+              <td>{{ row.department?.name || 'Todo o laboratório' }}</td>
+              <td>{{ row.training_reference || 'Sem referência' }}<small v-if="row.training_completed_at" class="block pl-muted">{{ formatDate(row.training_completed_at) }}</small>
+                <Link v-if="personal && row.renewal" class="ds-link block" :href="row.renewal.url">Ver renovação</Link></td>
+              <td class="pl-num">{{ row.authorized_until ? formatDate(row.authorized_until) : 'Sem termo' }}<small v-if="row.authorized_from" class="block pl-muted">Desde {{ formatDate(row.authorized_from) }}</small></td>
+              <td><StatusChip :tone="validity[row.monitoring_status]?.[1]">{{ validity[row.monitoring_status]?.[0] }}</StatusChip></td>
+              <td v-if="!personal"><Link v-if="row.renewal" class="ds-link" :href="row.renewal.url">{{ row.renewal.reference }} · Em curso</Link>
+                <Link v-else-if="canEdit && row.capability !== '*'" class="ds-table-action" :href="route('competence-matrix.index', { renew: row.id })"><RotateCcw aria-hidden="true" /> Renovar</Link><span v-else>—</span></td>
+            </tr>
+          </tbody>
         </DataTable>
       </div>
-      <p v-else class="text-sm text-[var(--pl-muted)]">Nenhuma competência com este filtro.</p>
-      <ul v-if="shown.length" class="cm-list"><li v-for="item in shown" :key="item.key"><p class="flex justify-between gap-4"><strong class="wrap-anywhere">{{ item.name }}</strong><span class="cm-able pl-num" :data-thin="item.able < 2 || undefined">{{ item.able }}</span></p><ul><li v-for="row in holders(item)" :key="row.id"><component :is="canEdit ? Link : 'span'" :href="canEdit ? route('users.edit', row.user_id) : undefined">{{ names[row.user_id] }}</component><StatusChip :tone="states[row.monitoring_status]?.tone">{{ standing(row) }}</StatusChip></li></ul></li></ul>
-      <p class="cm-legend"><span v-for="key in ['active', 'expiring_soon', 'scheduled', 'expired']" :key="key"><i class="cm-mark" :data-tone="states[key].tone" aria-hidden="true">{{ states[key].mark }}</i> {{ states[key].label }}</span></p>
-      <p v-if="without.length" class="text-sm text-[var(--pl-muted)]">Sem competências registadas: <template v-for="(item, index) in without" :key="item.id">{{ index ? ', ' : '' }}<Link v-if="canEdit" :href="route('users.edit', item.id)" class="ds-link">{{ item.name }}</Link><template v-else>{{ item.name }}</template></template>.</p>
-    </template>
+      <div v-else class="ds-empty-state grid justify-items-start gap-2 p-5 text-sm">
+        <p>{{ authorizations.length ? 'Não há autorizações com estes critérios.' : 'Ainda não há autorizações neste laboratório.' }}</p>
+        <button v-if="search || onlyUpcoming" type="button" class="ds-link" @click="search = ''; onlyUpcoming = false">Limpar filtros</button>
+        <button v-else-if="canEdit" type="button" class="ds-link" @click="start = {}">Registar necessidade</button>
+      </div>
+    </div>
+    <CompetenceForm v-if="start && canEdit" :context="props" operation="identify" :initial="start" @closed="start = null" />
   </div>
 </template>
-
-<style scoped>
-.cm-wide { overflow-x: auto; }
-.cm :deep(thead th) { vertical-align: bottom; }
-.cm :deep(thead th:nth-child(n + 3)) { width: 52px; padding-inline: 2px; text-align: center; }
-.cm thead button { display: inline-flex; min-width: 40px; justify-content: center; padding: 6px 0; }
-.cm thead button > span { writing-mode: vertical-rl; rotate: 180deg; font-weight: 500; white-space: nowrap; }
-.cm thead button:is(:hover, [aria-pressed='true']) { color: var(--pl-accent-text); }
-.cm tbody th { min-width: 240px; padding: 6px 12px; text-align: left; font-weight: 600; }
-.cm tbody th small { display: block; color: var(--pl-muted); font-size: var(--type-caption); font-weight: 400; }
-.cm tbody td:nth-child(n + 3) { padding: 4px 2px; text-align: center; }
-.cm-able { font-size: var(--type-lead); font-weight: 500; }
-.cm-able[data-thin] { color: var(--pl-bad); }
-.cm-mark { display: inline-grid; width: 36px; height: 32px; place-items: center; font-style: normal; font-size: var(--type-lead); line-height: 1; }
-a.cm-mark:hover { background: var(--pl-layer); }
-.cm-mark[data-tone='ok'] { color: var(--pl-accent-text); }
-.cm-mark:is([data-tone='wait'], [data-tone='bad']) { color: var(--pl-bad); }
-.cm-mark[data-tone='neutral'] { color: var(--pl-muted); }
-.cm-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--pl-muted); font-size: var(--type-caption); }
-.cm-legend > span { display: inline-flex; align-items: center; }
-.cm-list { display: none; }
-@media (max-width: 767px) {
-  .cm-wide, .cm-legend { display: none; }
-  .cm-list { display: grid; }
-  .cm-list > li { display: grid; gap: 8px; border-top: 1px solid var(--pl-line); padding: 14px 0; font-size: var(--type-body); }
-  .cm-list > li > ul > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 5px 0; }
-}
-</style>

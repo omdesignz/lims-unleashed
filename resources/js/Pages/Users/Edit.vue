@@ -190,18 +190,27 @@
             <p class="ds-copy mt-1 max-w-3xl text-sm">Autorizações, evidência de formação, validade e acompanhamento alinhados com a ISO/IEC 17025.</p>
           </div>
         </div>
+        <Link v-if="training?.can_plan && !editUserInfo" class="ds-button ds-button-secondary shrink-0" :href="route('competence-matrix.index', { person: record.id })">Planear formação</Link>
         <button v-if="editUserInfo" type="button" class="ds-button ds-button-secondary shrink-0" @click="addQualification">
           <PlusIcon class="h-4 w-4" />
           Adicionar qualificação
         </button>
       </header>
 
+      <p v-if="form.errors.personnel_qualifications" role="alert" class="ds-field-error px-5 py-3">{{ form.errors.personnel_qualifications }}</p>
+      <section v-if="training?.plans.length" class="grid gap-3 border-b border-[var(--ds-border)] px-5 py-4 sm:px-6" aria-labelledby="staff-training">
+        <h3 id="staff-training" class="ds-heading text-sm">Formação em curso</h3>
+        <div v-for="plan in training.plans" :key="plan.reference" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+          <Link class="ds-link wrap-anywhere" :href="plan.url">{{ plan.reference }} · {{ plan.activity }} · {{ plan.department || 'Todo o laboratório' }}</Link>
+          <span>{{ plan.stage }} · Até {{ formatDate(plan.due_on) }}</span>
+        </div>
+      </section>
       <div v-if="sortedQualifications.length" class="divide-y divide-[var(--ds-border)]">
         <article v-for="(qualification, index) in sortedQualifications" :key="qualification.id ?? `qualification-${index}`" class="px-5 py-5 sm:px-6">
           <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <h3 class="ds-heading text-sm">{{ qualification.capability || 'Nova qualificação' }}</h3>
+                <h3 class="ds-heading text-sm">{{ qualification.activity || qualification.capability || 'Nova qualificação' }}</h3>
                 <span class="ds-badge" :class="statusBadge(qualification.monitoring_status).className">{{ statusBadge(qualification.monitoring_status).label }}</span>
                 <span class="ds-badge" :class="readinessBadge(qualification.renewal_readiness).className">{{ readinessBadge(qualification.renewal_readiness).label }}</span>
                 <span class="ds-badge" :class="followUpBadge(qualification.follow_up_state).className">{{ followUpBadge(qualification.follow_up_state).label }}</span>
@@ -229,13 +238,17 @@
               </dl>
             </div>
 
-            <button v-if="editUserInfo" type="button" class="ds-button border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300" @click="removeQualification(qualification)">
+            <template v-if="qualification.plan_id">
+              <Link v-if="training" class="ds-link" :href="route('competence-plans.show', qualification.plan_id)">Abrir plano de formação</Link>
+              <span v-else class="ds-copy text-sm">Gerida na matriz de competências</span>
+            </template>
+            <button v-else-if="editUserInfo" type="button" class="ds-button border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300" @click="removeQualification(qualification)">
               <MinusCircleIcon class="h-4 w-4" />
               Remover
             </button>
           </div>
 
-          <div v-if="editUserInfo" class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div v-if="editUserInfo && !qualification.plan_id" class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <div class="ds-field-group">
               <label :for="`qualification-capability-${index}`" class="ds-field-label">Capacidade ou ensaio <span class="ds-field-required">*</span></label>
               <BaseInput :id="`qualification-capability-${index}`" v-model="qualification.capability" type="text" class="ds-field" placeholder="Ex.: Verificação de resultados" />
@@ -378,7 +391,7 @@ import { formatDate as displayDate } from '@/Utils/presentation.mjs'
 import { computed, ref } from 'vue'
 import { expiryHint, followUpBadge, readinessBadge, statusBadge } from '@/Utils/qualityPresentation'
 import PageHeader from '@/Components/plano/PageHeader.vue'
-import { Head, useForm } from '@inertiajs/vue3'
+import { Head, Link, useForm } from '@inertiajs/vue3'
 import {
   GraduationCap as AcademicCapIcon,
   RefreshCw as ArrowPathIcon,
@@ -410,6 +423,7 @@ const props = defineProps({
   permissions: { type: Array, default: () => [] },
   roles: { type: Array, default: () => [] },
   auth: { type: Object, default: () => ({}) },
+  training: { type: Object, default: null },
   competenceSummary: { type: Object, default: () => ({}) },
   accountCapabilities: { type: Object, default: () => ({}) },
 })
@@ -575,11 +589,12 @@ function addQualification() {
 }
 
 function qualificationIndex(qualification) {
-  return form.personnel_qualifications.findIndex((item) => item === qualification)
+  return form.personnel_qualifications.filter(item => !item.plan_id).indexOf(qualification)
 }
 
 function removeQualification(qualification) {
-  const index = qualificationIndex(qualification)
+  if (qualification.plan_id) return
+  const index = form.personnel_qualifications.indexOf(qualification)
 
   if (index >= 0) form.personnel_qualifications.splice(index, 1)
 }

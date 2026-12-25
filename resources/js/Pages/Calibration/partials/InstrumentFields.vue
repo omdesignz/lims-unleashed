@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
 import Combobox from '@/Components/combobox.vue'
+import { equipmentPrefill } from '@/Support/calibrationJobs.mjs'
 
 /** An instrument: what it is, whose it is, and what it has to comply with. */
 const props = defineProps({
@@ -10,17 +11,17 @@ const props = defineProps({
   procedures: { type: Array, default: () => [] },
   /** Inside the reception form the owner is already chosen. */
   owner: { type: Boolean, default: true },
+  internal: Boolean,
   customerName: { type: String, default: '' },
   itemName: { type: String, default: '' },
 })
 
-const holder = ref(props.form.inventory_item_id || (props.form.id && !props.form.customer_id) ? 'own' : 'customer')
+const holder = ref(props.internal || props.form.inventory_item_id || (props.form.id && !props.form.customer_id) ? 'own' : 'customer')
 const customer = ref(props.form.customer_id ? { value: props.form.customer_id, label: props.customerName } : null)
 const item = ref(props.form.inventory_item_id ? { value: props.form.inventory_item_id, label: props.itemName } : null)
 watch(customer, option => { props.form.customer_id = option?.value ?? null })
-watch(item, option => {
-  props.form.inventory_item_id = option?.value ?? null
-  if (option?.name && !props.form.name) props.form.name = option.name
+watch(item, (option, previous) => {
+  Object.assign(props.form, equipmentPrefill(props.form, option?.record, previous?.record))
 })
 watch(holder, value => { if (value === 'own') customer.value = null; else item.value = null })
 const suitable = computed(() => props.procedures.filter(procedure => procedure.discipline === props.form.discipline || procedure.id === props.form.calibration_procedure_id))
@@ -32,17 +33,19 @@ async function fetchOptions(url, describe) {
   return (body.data ?? body).map(describe)
 }
 const loadCustomers = query => fetchOptions(`${route('customers.getCustomer')}?q=${encodeURIComponent(query ?? '')}`, ({ id, name, code }) => ({ value: id, label: code ? `${name} · ${code}` : name }))
-const loadItems = query => fetchOptions(`${route('calibration.instruments.equipment')}?q=${encodeURIComponent(query ?? '')}`, ({ id, name, code }) => ({ value: id, label: code ? `${code} · ${name}` : name, name }))
+const loadItems = query => fetchOptions(`${route('calibration.instruments.equipment')}?q=${encodeURIComponent(query ?? '')}`, record => ({
+  value: record.id, record, label: [record.internal_code || record.code, record.name, record.serial_number].filter(Boolean).join(' · '),
+}))
 </script>
 
 <template>
   <div class="grid gap-8">
-    <section v-if="owner" class="pl-form-grid">
-      <fieldset class="pl-span-2 min-w-0">
+    <section v-if="owner || internal" class="pl-form-grid">
+      <fieldset v-if="owner" class="pl-span-2 min-w-0">
         <legend class="ds-field-label">De quem é</legend>
         <div class="pl-choices mt-2">
           <label class="pl-choice"><RadioInput v-model="holder" name="holder" value="customer" /><span><strong>De um cliente</strong><small>Calibração prestada como serviço.</small></span></label>
-          <label class="pl-choice"><RadioInput v-model="holder" name="holder" value="own" /><span><strong>Do laboratório</strong><small>Equipamento do inventário. A data de calibração fica lá actualizada.</small></span></label>
+          <label class="pl-choice"><RadioInput v-model="holder" name="holder" value="own" /><span><strong>Do laboratório</strong><small>Associe a ficha para acompanhar a disponibilidade e a verificação.</small></span></label>
         </div>
       </fieldset>
       <div v-if="holder === 'customer'" class="pl-span-2 ds-field-group">
@@ -50,7 +53,7 @@ const loadItems = query => fetchOptions(`${route('calibration.instruments.equipm
         <p v-if="form.errors.customer_id" class="ds-field-error" role="alert">{{ form.errors.customer_id }}</p>
       </div>
       <div v-else class="pl-span-2 ds-field-group">
-        <Combobox v-model="item" title-label="Equipamento do inventário" :load-options="loadItems" :has-error="Boolean(form.errors.inventory_item_id)" placeholder="Código ou nome" />
+        <Combobox v-model="item" title-label="Equipamento do inventário" :load-options="loadItems" :has-error="Boolean(form.errors.inventory_item_id)" placeholder="Nome, código ou série" />
         <p v-if="form.errors.inventory_item_id" class="ds-field-error" role="alert">{{ form.errors.inventory_item_id }}</p>
       </div>
     </section>
@@ -67,7 +70,7 @@ const loadItems = query => fetchOptions(`${route('calibration.instruments.equipm
       <BaseInput v-model="form.manufacturer" label="Marca" :error="form.errors.manufacturer" maxlength="120" />
       <BaseInput v-model="form.model" label="Modelo" :error="form.errors.model" maxlength="120" />
       <BaseInput v-model="form.serial_number" label="N.º de série" :error="form.errors.serial_number" maxlength="120" />
-      <BaseInput v-model="form.customer_tag" label="Código que o cliente usa" :error="form.errors.customer_tag" maxlength="120" />
+      <BaseInput v-model="form.customer_tag" :label="holder === 'own' ? 'Referência interna' : 'Código que o cliente usa'" :error="form.errors.customer_tag" maxlength="120" />
       <BaseInput v-model="form.location" label="Onde está" :error="form.errors.location" maxlength="200" />
       <BaseInput v-model="form.code" label="Código no laboratório" placeholder="Atribuído ao guardar" :error="form.errors.code" maxlength="30" />
     </section>
@@ -81,7 +84,7 @@ const loadItems = query => fetchOptions(`${route('calibration.instruments.equipm
 
     <section class="pl-form-grid" aria-label="Exigências">
       <BaseInput v-model="form.accuracy_class" label="Classe de exactidão" placeholder="Classe 1, E2, grau 0" :error="form.errors.accuracy_class" maxlength="60" />
-      <BaseInput v-model="form.interval_months" type="number" min="1" max="120" label="Calibrar a cada, em meses" :error="form.errors.interval_months" />
+      <BaseInput v-model="form.interval_months" type="number" min="1" max="120" label="Calibrar a cada, em meses" :hint="form.inventory_item_id && !form.interval_months ? 'Sem intervalo, a validade será decidida na ficha do equipamento.' : ''" :error="form.errors.interval_months" />
       <fieldset class="pl-span-2 min-w-0">
         <legend class="ds-field-label">Erro máximo admissível</legend>
         <p class="ds-field-hint">As parcelas somam-se. Sem nenhuma, vale a tolerância do procedimento.</p>

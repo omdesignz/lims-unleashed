@@ -16,6 +16,7 @@ use App\Models;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 use Tests\IsolatedPostgresTestCase;
@@ -149,6 +150,38 @@ class InventoryTransferConcurrencyTest extends IsolatedPostgresTestCase
         return $snapshot;
     }
 
+    public function test_parallel_preparations_credit_one_output_and_do_not_spend_the_same_source_twice(): void
+    {
+        [$lab, $operator, $item, $source, $destination, $stock] = $this->fixture();
+        $operation = $this->consumptionOperation($lab, $operator, $item, $source, $destination, 'prepare');
+        foreach (['view_inventory', 'view_iitems', 'edit_inventory'] as $name) {
+            $operator->givePermissionTo(Models\Permission::findOrCreate($name, 'web'));
+        }
+        $lot = $stock->batches()->create(['lab_id' => $lab->id, 'batch_number' => 'SRC-842', 'qty_received' => '10.0000',
+            'qty_remaining' => '10.0000', 'received_date' => today(), 'expiry_date' => today()->addWeek()]);
+        $operation['preparation'] = ['request_id' => (string) Str::uuid(), 'item_id' => $item->id, 'warehouse_id' => $destination->id,
+            'quantity' => '4.0002', 'prepared_on' => today()->toDateString(), 'expiry_date' => today()->addDays(3)->toDateString(),
+            'reference' => 'Registo RG-12', 'sources' => [['batch_id' => $lot->id, 'quantity' => '6.1255']]];
+        $this->assertSame([200, 200], $this->compete([$lab], [$operation, $operation]));
+        $this->assertSame('3.8745', $stock->fresh()->qty_available);
+        $this->assertSame('3.8745', $lot->fresh()->qty_remaining);
+        $this->assertSame('4.0002', Models\InventoryBatch::whereNotNull('preparation')->sole()->qty_remaining);
+        $this->assertSame(1, Models\ReagentConsumption::count());
+        $this->assertSame(2, Models\InventoryTransaction::count());
+
+        $operation['preparation']['request_id'] = (string) Str::uuid();
+        $operation['preparation']['sources'][0]['quantity'] = '2.0100';
+        $another = $operation;
+        $another['preparation']['request_id'] = (string) Str::uuid();
+        $statuses = $this->compete([$lab], [$operation, $another]);
+        sort($statuses);
+        $this->assertSame([200, 422], $statuses);
+        $this->assertSame('1.8645', $stock->fresh()->qty_available);
+        $this->assertSame('8.0004', Models\Inventory::where('warehouse_id', $destination->id)->sole()->qty_available);
+        $this->assertSame(2, Models\ReagentConsumption::count());
+        $this->assertSame(4, Models\InventoryTransaction::count());
+    }
+
     public function test_competing_consumptions_cannot_overspend_available_stock(): void
     {
         [$lab, $operator, $item, $source, $destination, $stock] = $this->fixture();
@@ -227,10 +260,13 @@ class InventoryTransferConcurrencyTest extends IsolatedPostgresTestCase
         $operation = $this->consumptionOperation($lab, $operator, $item, $source, $destination);
         $this->runOperation($operation);
         $before = $this->snapshot();
+        $dependent = require database_path('migrations/2026_12_23_094211_extend_method_validation_workflow.php');
         $migration = require database_path('migrations/2026_10_02_222759_create_reagent_consumption_reversals_table.php');
+        $dependent->down();
         $migration->down();
         $this->assertFalse(Schema::hasTable('reagent_consumption_reversals'));
         $migration->up();
+        $dependent->up();
         $this->assertSame($before, $this->snapshot());
     }
 
@@ -923,6 +959,7 @@ class InventoryTransferConcurrencyTest extends IsolatedPostgresTestCase
         try {
             match ($operation['stage']) {
                 'warehouse-save' => $app->make(App\Actions\SaveInventoryWarehouse::class)->execute($operation['lab'], $operator->id, $operation['warehouse_data'], $operation['warehouse_id']),
+                'prepare' => $app->make(App\Actions\RecordReagentPreparation::class)->execute($operation['lab'], $operator->id, $operation['preparation']),
                 'consume' => $app->make(App\Actions\ConsumeInventoryReagent::class)->execute($operation['lab'], $operator,
                     App\Models\InventoryItem::query()->findOrFail($operation['rows'][0]['item_id']), $operation['consumption_data']),
                 'reverse' => $app->make(App\Actions\ReverseInventoryReagentConsumption::class)->execute($operation['lab'], $operator->id, $operation['consumption_id']),

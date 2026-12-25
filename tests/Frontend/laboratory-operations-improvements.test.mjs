@@ -22,22 +22,29 @@ test('setup guide cannot show coverage for an empty lab and resumes at the first
   assert.ok(populated.find(step => step.id === 'uncertainty').tasks.some(task => task.includes('amostra piloto')))
 })
 
-test('intake requires a complete agreement before a conformity request can be queued', () => {
+function intakeValidation() {
   const source = readFileSync('resources/js/Pages/VAPSamples/Index.vue', 'utf8')
+  const origin = source.slice(source.indexOf('const isInternalRequest ='), source.indexOf('const getProposalLabel ='))
   const selection = source.slice(source.indexOf('const missingFields ='), source.indexOf('const isDiscardFormValid ='))
   const form = { name: 'Amostra QA', sample_type: 'AGUA', customer_id: 1, lab_id: 2, department_id: 3, warehouse_id: 4,
     client_submitted_info: { decision_rule: 'results_only' } }
   const issued = { value: false }
   const retained = { value: null }
-  let allowed = true
+  const allowed = { value: true }
   const available = { value: [] }
-  const validity = new Function('availableProfiles', 'canValidate', 'computed', 'form', 'isIssuedIntake', 'retainedRuleAgreement', `${selection}; return { get value(){return isFormValid.value}, get fields(){return missingFields.value} };`)(
-    available, () => allowed, getter => ({ get value() { return getter() } }), form, issued, retained,
+  const repeatedPlan = { value: null }
+  const validity = new Function('availableProfiles', 'canValidate', 'computed', 'form', 'isIssuedIntake', 'retainedRuleAgreement', 'repeatedPlan', `${origin}\n${selection}; return { get value(){return isFormValid.value}, get fields(){return missingFields.value} };`)(
+    available, () => allowed.value, getter => ({ get value() { return getter() } }), form, issued, retained, repeatedPlan,
   )
+  return { allowed, available, form, issued, retained, repeatedPlan, validity }
+}
+
+test('intake requires a complete agreement before a conformity request can be queued', () => {
+  const { allowed, available, form, issued, retained, validity } = intakeValidation()
   assert.equal(Boolean(validity.value), true)
-  allowed = false
+  allowed.value = false
   assert.deepEqual(validity.fields, [{ step: 1, id: 'sample-department', label: 'Departamento com autorização' }])
-  allowed = true
+  allowed.value = true
   form.client_submitted_info.product_id = 4
   assert.deepEqual(validity.fields, [{ step: 1, id: 'sample-product', label: 'Produto com perfis neste departamento' }])
   available.value = [{ id: 1 }]
@@ -59,6 +66,23 @@ test('intake requires a complete agreement before a conformity request can be qu
   retained.value = null
   issued.value = true
   assert.equal(Boolean(validity.value), true)
+})
+
+test('internal raw material intake requires a product and reconfirmation when the repeated plan changed', () => {
+  const { available, form, repeatedPlan, validity } = intakeValidation()
+  form.sample_type = 'MATERIA_PRIMA'
+  assert.equal(validity.value, true)
+  form.client_submitted_info.request_origin = 'internal'
+  assert.deepEqual(validity.fields.map(field => field.id), ['sample-product'])
+  form.client_submitted_info.product_id = 4
+  available.value = [{ id: 8 }]
+  repeatedPlan.value = { scope_changed: false }
+  assert.equal(validity.value, true)
+  form.sample_type = 'RAW_MATERIAL'
+  repeatedPlan.value.scope_changed = true
+  assert.deepEqual(validity.fields.map(field => field.id), ['sample-profiles'])
+  form.client_submitted_info.requested_profile_ids = [8]
+  assert.equal(validity.value, true)
 })
 
 for (const filename of ['resources/js/Components/LaboratorySetupGuide.vue', 'resources/js/Pages/QMS/Index.vue', 'resources/js/Pages/VAPSamples/Index.vue', 'resources/js/Pages/LaboratoryWorkflow/Index.vue', 'resources/js/Components/base/BaseInput.vue']) {
@@ -85,7 +109,7 @@ test('production startup graph excludes specialist bundles and stays below one m
   assert.ok(size < 1000000, `Startup JavaScript: ${size} bytes`)
   visit('resources/js/Pages/LaboratoryWorkbench.vue')
   const dashboard = [...seen].map(key => manifest[key].file)
-  assert.ok(dashboard.every(file => !/apexcharts|motion-v|pusher-js|studio-workbench|spreadsheet|axios-/.test(file)), dashboard.join(', '))
+  assert.ok(dashboard.every(file => !/apexcharts|motion-v|pusher-js|studio-workbench|spreadsheet|axios-|backend-modal/.test(file)), dashboard.join(', '))
   const total = dashboard.reduce((sum, file) => sum + statSync(`public/build/${file}`).size, 0)
   assert.ok(total < 720000, `Dashboard JavaScript: ${total} bytes`)
 })
@@ -250,6 +274,15 @@ test('draft protection intercepts destructive navigation once, allows saves and 
   assert.deepEqual(visits, [])
   assert.equal(navigate(other, { prefetch: true }), true)
   assert.equal(navigate(window.location, { preserveState: true }), true)
+  const search = new URL('?candidate=NC', window.location)
+  props.preservedPartial = 'linkable'
+  assert.equal(navigate(search, { preserveState: true, only: ['linkable'] }), true)
+  for (const [url, options] of [[other, { preserveState: true, only: ['linkable'] }], [search, { preserveState: false, only: ['linkable'] }], [search, { preserveState: true, only: ['linkable', 'record'] }]]) {
+    assert.equal(navigate(url, options), false)
+    approve(false)
+    await nextTick()
+  }
+  assert.deepEqual(visits, [])
   assert.equal(navigate(other), false)
   approve(false)
   await nextTick()

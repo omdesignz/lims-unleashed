@@ -23,7 +23,7 @@ class ReagentConsumed implements ShouldBroadcast, ShouldDispatchAfterCommit
 
     public function broadcastOn(): PrivateChannel
     {
-        return new PrivateChannel('inventory');
+        return new PrivateChannel('inventory.'.(int) $this->consumption->lab_id);
     }
 
     public function broadcastAs(): string

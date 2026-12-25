@@ -111,7 +111,8 @@
               :aria-current="isActive(item) ? 'page' : undefined"
               @click="sidebarOpen = false"
             >
-              {{ labels[item.key] }}
+              <component :is="item.icon" class="size-4 shrink-0" aria-hidden="true" />{{ labels[item.key] }}
+              <span v-if="item.key === 'requests' && unread" class="pl-num ml-auto font-bold">{{ unread }} <span class="sr-only">{{ labels.unread }}</span></span>
             </Link>
           </nav>
         </DialogPanel>
@@ -138,7 +139,8 @@
               :class="isActive(item) ? 'ds-nav-item-active' : ''"
               :aria-current="isActive(item) ? 'page' : undefined"
             >
-              {{ labels[item.key] }}
+              <component :is="item.icon" class="size-4 shrink-0" aria-hidden="true" />{{ labels[item.key] }}
+              <span v-if="item.key === 'requests' && unread" class="pl-num ml-auto font-bold">{{ unread }} <span class="sr-only">{{ labels.unread }}</span></span>
             </Link>
           </nav>
         </div>
@@ -157,10 +159,19 @@
         :key="item.key"
         :href="item.href"
         class="pl-bottom-item"
+        :aria-label="item.key === 'requests' && unread ? `${labels.shortRequests}, ${unread} ${labels.unread}` : labels[item.key]"
         :aria-current="isActive(item) ? 'page' : undefined"
       >
-        <component :is="item.icon" aria-hidden="true" />
-        <span>{{ labels[item.key] }}</span>
+        <div class="relative" aria-hidden="true">
+          <component :is="item.icon" />
+          <strong v-if="item.key === 'requests' && unread" class="absolute -top-0.5 left-full ml-0.5 text-[var(--pl-accent-text)]">{{ unread > 9 ? '9+' : unread }}</strong>
+        </div>
+        <span v-if="item.key === 'requests'">{{ labels.shortRequests }}</span>
+        <template v-else-if="item.key === 'certificates'">
+          <span class="min-[380px]:hidden">Cert.</span>
+          <span class="max-[380px]:hidden">{{ labels.certificates }}</span>
+        </template>
+        <span v-else>{{ labels[item.key] }}</span>
       </Link>
       <button type="button" class="pl-bottom-item" :aria-expanded="sidebarOpen" @click="sidebarOpen = true">
         <Bars3Icon aria-hidden="true" />
@@ -182,7 +193,8 @@ import { loadLanguageAsync } from 'laravel-vue-i18n'
 import BrandMark from '@/Components/brand/BrandMark.vue'
 import {
   Archive as ArchiveBoxIcon,
-  Share as ArrowUpOnSquareIcon,
+  MessagesSquare,
+  Star,
   Menu as Bars3Icon,
   Banknote as BanknotesIcon,
   FlaskConical as BeakerIcon,
@@ -204,6 +216,7 @@ import {
 
 const page = usePage()
 const portalAccount = computed(() => page.props?.auth?.user?.data ?? page.props?.auth?.user ?? {})
+const unread = computed(() => page.props.unread_requests ?? 0)
 const sidebarOpen = ref(false)
 const profileMenuOpen = ref(false)
 const languageMenuOpen = ref(false)
@@ -214,7 +227,10 @@ const dictionary = {
   en: {
     dashboard: 'Overview',
     services: 'Services',
-    requests: 'Requests',
+    requests: 'Requests and messages',
+    ratings: 'Feedback',
+    shortRequests: 'Requests',
+    unread: 'with unread messages',
     collections: 'Collections',
     certificates: 'Certificates',
     invoices: 'Invoices',
@@ -239,7 +255,10 @@ const dictionary = {
   pt: {
     dashboard: 'Resumo',
     services: 'Serviços',
-    requests: 'Pedidos',
+    requests: 'Pedidos e mensagens',
+    ratings: 'Avaliações',
+    shortRequests: 'Pedidos',
+    unread: 'com mensagens por ler',
     collections: 'Colheitas',
     certificates: 'Certificados',
     invoices: 'Facturas',
@@ -278,7 +297,8 @@ const activeLanguageLabel = computed(() => {
 const navigation = [
   { href: route('portal.home'), key: 'dashboard', icon: HomeModernIcon, match: '/portal/home' },
   { href: route('portal.services'), key: 'services', icon: WrenchScrewdriverIcon, match: '/portal/services' },
-  { href: route('portal.requests.index'), key: 'requests', icon: ArrowUpOnSquareIcon, match: '/portal/requests' },
+  { href: route('portal.requests.index'), key: 'requests', icon: MessagesSquare, match: '/portal/requests' },
+  ...(!page.props.impersonation ? [{ href: route('portal.ratings.index'), key: 'ratings', icon: Star, match: '/portal/rat' }] : []),
   { href: route('portal.collections'), key: 'collections', icon: TruckIcon, match: '/portal/collections' },
   { href: route('portal.qualitycertificates'), key: 'certificates', icon: BeakerIcon, match: '/portal/qualitycertificates' },
   { href: route('portal.invoices'), key: 'invoices', icon: BanknotesIcon, match: '/portal/invoices' },

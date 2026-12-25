@@ -5,16 +5,22 @@ namespace Tests\Feature;
 use App\Mcp\Servers\GestlabServer;
 use App\Mcp\Tools\WritingTool;
 use App\Models\AgentRequest;
+use App\Models\CalibrationStandard;
 use App\Models\Complaint;
 use App\Models\ControlChart;
 use App\Models\Department;
 use App\Models\EnvironmentalCondition;
+use App\Models\EnvironmentalPlan;
 use App\Models\Inventory;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryNeed;
 use App\Models\ISOActivityLog;
 use App\Models\ItemCategory;
+use App\Models\ManagementReview;
+use App\Models\ManagementReviewDecision;
+use App\Models\QualityObjective;
+use App\Models\QualityObjectiveMeasurement;
 use App\Models\QualityRisk;
 use App\Models\ReagentConsumption;
 use App\Models\Role;
@@ -169,7 +175,8 @@ class AgentToolsTest extends TestCase
     {
         $person = $this->person($this->lab, [AgentAccess::USE, 'view_occurrences', 'add_occurrences']);
         $key = $this->key($person, $this->lab, writes: true);
-        $complaint = ['title' => 'Relatório atrasado', 'description' => 'Pediu o relatório para dia 12.', 'severity' => 'medium', 'reported_by_name' => 'Ana Dias'];
+        $complaint = ['title' => 'Relatório atrasado', 'description' => 'Pediu o relatório para dia 12.', 'severity' => 'medium', 'reported_by_name' => 'Ana Dias',
+            'category' => 'delay', 'subject_reference' => 'CERT-2026-098', 'expected_outcome' => 'Receber uma cópia.'];
 
         $first = $this->useTool($key, 'register-complaint', $complaint);
         $second = $this->useTool($key, 'register-complaint', $complaint);
@@ -177,6 +184,9 @@ class AgentToolsTest extends TestCase
         $this->assertSame([$first['id'], true], [$second['id'], $second['already_recorded']]);
         $this->assertStringStartsWith('CMP-', $first['reference']);
         $this->assertSame(1, Complaint::query()->where('lab_id', $this->lab->id)->count());
+        $case = Complaint::findOrFail($first['id']);
+        $this->assertSame(['delay', 'CERT-2026-098', 'Receber uma cópia.'], [$case->category, $case->subject_reference, $case->expected_outcome]);
+        $this->assertTrue($case->events[0]['review_required']);
         $this->assertNotSame($first['id'], $this->useTool($key, 'register-complaint', [...$complaint, 'repeat' => true])['id']);
         $this->assertSame(2, Complaint::query()->where('lab_id', $this->lab->id)->count());
     }
@@ -210,6 +220,31 @@ class AgentToolsTest extends TestCase
         $this->assertSame('critical', $reading['status']);
         $this->assertStringContainsString('fora dos limites', $reading['message']);
         $this->assertSame('9.40', (string) EnvironmentalCondition::query()->findOrFail($reading['id'])->temperature_c);
+    }
+
+    public function test_agent_risk_intake_can_leave_scoring_to_people_and_filter_the_resulting_register(): void
+    {
+        $manager = $this->person($this->lab, [AgentAccess::USE, QualityRisk::MANAGE]);
+        $key = $this->key($manager, $this->lab, writes: true);
+        $fields = ['kind' => 'opportunity', 'title' => 'Revisão electrónica das entregas', 'area' => 'samples', 'assess_later' => true];
+        $reply = $this->useTool($key, 'register-risk', $fields);
+        $this->assertSame('assess', $reply['stage']);
+        $this->assertNull(QualityRisk::findOrFail($reply['id'])->likelihood);
+        $this->assertStringContainsString('impact', $this->refusedTool($key, 'register-risk', [...$fields, 'impact' => 4]));
+        QualityRisk::factory()->create(['lab_id' => $this->lab->id, 'title' => 'Revisão electrónica', 'likelihood' => null, 'impact' => null]);
+        QualityRisk::factory()->create(['lab_id' => $this->lab->id, 'kind' => 'opportunity', 'title' => 'Revisão electrónica']);
+        QualityRisk::factory()->create(['kind' => 'opportunity', 'title' => 'Revisão electrónica', 'likelihood' => null, 'impact' => null]);
+        $query = ['type' => 'risks', 'search' => 'revisao electronica', 'filters' => ['queue' => 'assess', 'kind' => 'opportunity']];
+        $found = $this->useTool($key, 'find-records', $query);
+        $this->assertSame(1, $found['total']);
+        $this->assertSame($reply['id'], $found['records'][0]['id']);
+        $args = ['type' => 'risks', 'id' => $reply['id']];
+        $page = $this->useTool($key, 'read-record', $args);
+        $this->assertSame('assess', $page['risk']['stage']);
+        $this->assertArrayNotHasKey('people', $page);
+        $this->assertArrayNotHasKey('ratings', $page);
+        $url = $this->useTool($key, 'document-link', $args)['url'];
+        $this->assertStringStartsWith('%PDF', $this->asAgent(null)->get($url)->assertOk()->getContent());
     }
 
     public function test_a_control_point_out_of_control_asks_for_a_person(): void
@@ -288,7 +323,103 @@ class AgentToolsTest extends TestCase
         $key = $this->key($this->person($this->lab, [AgentAccess::USE]), $this->lab);
 
         $this->assertSame(['daily-briefing', 'investigate-nonconformity', 'prepare-management-review', 'review-certificate', 'period-report'], array_column($this->talk($key, 'prompts/list')->json('result.prompts'), 'name'));
+        $review = $this->talk($key, 'prompts/get', ['name' => 'prepare-management-review'])->json('result.messages.0.content.text');
+        $this->assertStringContainsString('satisfaction', $review);
+        $this->assertStringContainsString('omita dados pessoais', $review);
         $this->assertStringContainsString('NC-2026-031', $this->talk($key, 'prompts/get', ['name' => 'investigate-nonconformity', 'arguments' => ['reference' => 'NC-2026-031']])->json('result.messages.0.content.text'));
         $this->assertStringContainsString('`nonconformities`', $this->talk($key, 'resources/read', ['uri' => 'gestlab://registers'])->json('result.contents.0.text'));
+    }
+
+    public function test_management_review_search_and_preparation_use_the_readers_laboratory_permissions(): void
+    {
+        $reader = $this->person($this->lab, [AgentAccess::USE, 'view_occurrences']);
+        $key = $this->key($reader, $this->lab);
+        $review = ManagementReview::factory()->create(['lab_id' => $this->lab->id, 'review_date' => today()->subYear(), 'status' => 'in_progress']);
+        ManagementReview::factory()->count(16)->create(['lab_id' => $this->lab->id]);
+        ManagementReview::factory()->create(['scope' => $review->reference]);
+        $proposal = ManagementReviewDecision::factory()->forReview($review)->create(['owner_id' => $reader->id]);
+        foreach ([$review->reference, $proposal->reference()] as $query) {
+            $found = $this->useTool($key, 'find-records', ['type' => 'management-reviews', 'search' => $query]);
+            $this->assertSame(1, $found['total']);
+            $this->assertSame($review->id, $found['records'][0]['id']);
+        }
+        $record = $this->useTool($key, 'read-record', ['type' => 'management-reviews', 'id' => $review->id]);
+        $this->assertFalse($record['review']['inputs_frozen']);
+        $this->assertSame('proposed', $record['commitments'][0]['state']);
+        $this->assertSame('corrective_actions', $record['correctiveActions']['key']);
+        $this->assertSame('previous', $record['previousDecisions']['key']);
+        $this->assertNotContains('internal_qc', array_column($record['inputs'], 'key'));
+        $this->assertArrayNotHasKey('team', $record);
+        $this->assertNotContains('satisfaction', array_column($record['inputs'], 'key'));
+        $manager = $this->person($this->lab, [AgentAccess::USE, 'view_occurrences', 'view_ratings']);
+        $allowed = $this->useTool($this->key($manager, $this->lab), 'read-record', ['type' => 'management-reviews', 'id' => $review->id]);
+        $figures = collect($allowed['inputs'])->firstWhere('key', 'satisfaction');
+        $this->assertNotNull($figures);
+        $this->assertSame(0, $figures['indicators']['total']);
+        $this->assertArrayNotHasKey('satisfaction', $figures['indicators']);
+        $this->assertStringContainsString('Sem respostas', $figures['detail']);
+        $this->assertArrayNotHasKey('ratings', $allowed);
+        $this->assertSame('in_progress', $review->fresh()->status);
+    }
+
+    public function test_a_read_only_agent_can_find_shortfalls_and_open_an_objective_report_within_its_lab(): void
+    {
+        $manager = $this->person($this->lab, [AgentAccess::USE, QualityObjective::MANAGE]);
+        $key = $this->key($manager, $this->lab);
+        $start = today()->startOfMonth()->subMonth();
+        $objective = QualityObjective::factory()->create(['lab_id' => $this->lab->id, 'owner_id' => $manager->id,
+            'starts_on' => $start, 'title' => 'Satisfação dos clientes']);
+        QualityObjectiveMeasurement::factory()->create(['objective_id' => $objective->id, 'lab_id' => $this->lab->id,
+            'value' => 80, 'period_start' => $start, 'recorded_by_id' => $manager->id]);
+        QualityObjective::factory()->create(['title' => 'Satisfação dos clientes', 'lab_id' => $this->lab->id]);
+        QualityObjective::factory()->create(['title' => 'Satisfação dos clientes']);
+        $found = $this->useTool($key, 'find-records', ['type' => 'objectives', 'search' => 'satisfacao', 'filters' => ['queue' => 'shortfalls']]);
+        $this->assertSame(1, $found['total']);
+        $this->assertSame($objective->id, $found['records'][0]['id']);
+        $args = ['type' => 'objectives', 'id' => $objective->id];
+        $page = $this->useTool($key, 'read-record', $args);
+        $this->assertSame('plan', $page['track'][0]['stage']);
+        $this->assertSame(1, $page['objective']['pending']);
+        $this->assertArrayNotHasKey('people', $page);
+        $url = $this->useTool($key, 'document-link', $args)['url'];
+        $this->assertStringStartsWith('%PDF', $this->asAgent(null)->get($url)->assertOk()->getContent());
+    }
+
+    public function test_agent_uses_the_environmental_plan_and_can_read_but_not_resolve_a_deviation(): void
+    {
+        $person = $this->person($this->lab, [AgentAccess::USE, 'view_temperatures', 'add_temperatures']);
+        $key = $this->key($person, $this->lab, writes: true);
+        $point = EnvironmentalPlan::factory()->create(['lab_id' => $this->lab->id, 'limits' => ['co2_max_ppm' => '500.00']]);
+        EnvironmentalPlan::factory()->create();
+        $found = $this->useTool($key, 'find-records', ['type' => 'environmental-plans']);
+        $this->assertSame([$point->id], array_column($found['records'], 'id'));
+        $fields = ['plan_id' => $point->id, 'co2_ppm' => 510.05];
+        $this->assertStringContainsString('limites', $this->refusedTool($key, 'record-environmental-reading', $fields + ['co2_max_ppm' => 700]));
+        $record = $this->useTool($key, 'record-environmental-reading', $fields);
+        $this->assertSame('critical', $record['status']);
+        $this->assertSame(route('environmental-conditions.deviations.show', $record['id']), $record['url']);
+        $this->assertSame($point->id, EnvironmentalCondition::findOrFail($record['id'])->plan_id);
+        $read = $this->useTool($key, 'read-record', ['type' => 'environmental-deviations', 'id' => $record['id']]);
+        $this->assertSame('open', $read['deviation']['state']);
+        $this->assertSame('500.00', $read['reading']['co2_max_ppm']);
+        $this->assertArrayNotHasKey('equipment_snapshot', $read['reading']);
+        $url = $this->useTool($key, 'document-link', ['type' => 'environmental-deviations', 'id' => $record['id']])['url'];
+        $this->assertStringStartsWith('%PDF', $this->asAgent(null)->get($url)->assertOk()->getContent());
+    }
+
+    public function test_agent_can_read_a_reference_chain_and_its_private_record_only_with_calibration_access(): void
+    {
+        $reader = $this->person($this->lab, [AgentAccess::USE, 'view_calibrations']);
+        $key = $this->key($reader, $this->lab);
+        $standard = CalibrationStandard::factory()->certified()->create(['lab_id' => $this->lab->id]);
+        $params = ['type' => 'calibration-standards', 'id' => $standard->id];
+        $read = $this->useTool($key, 'read-record', $params);
+        $this->assertSame($standard->currentCertificate->number, $read['certificates'][0]['chain'][0]['number']);
+        $this->assertArrayNotHasKey('people', $read);
+        $this->assertArrayNotHasKey('sources', $read);
+        $url = $this->useTool($key, 'document-link', $params)['url'];
+        $this->asAgent(null)->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $reader->revokePermissionTo('view_calibrations');
+        $this->asAgent(null)->get($url)->assertForbidden();
     }
 }

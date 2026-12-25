@@ -25,6 +25,8 @@ class MaintenanceTaskValidation
             'maintenance_task_year' => ['prohibited'],
             'seq' => ['prohibited'],
             'previous_date' => ['prohibited'],
+            'previous_task_id' => ['prohibited'],
+            'performed_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'next_date' => ['prohibited'],
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:10000'],

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { PackagePlus, SquarePen } from '@lucide/vue'
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
+import EquipmentStatusNotice from '../partials/EquipmentStatusNotice.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import PlanoChart from '@/Components/plano/PlanoChart.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
@@ -66,14 +67,16 @@ const remove = () => router.delete(route('calibration.instruments.destroy', prop
     <PageHeader :trail="[{ title: 'Instrumentos', url: route('calibration.instruments.index') }, { title: instrument.code }]" :title="instrument.name" :lede="[instrument.make, instrument.serial_number && `N.º ${instrument.serial_number}`].filter(Boolean).join(' · ')">
       <template #badges>
         <StatusChip v-if="instrument.status === 'retired'">Retirado</StatusChip>
+        <StatusChip v-else-if="instrument.own_equipment && !instrument.own_equipment.status.ready" tone="wait">{{ instrument.own_equipment.status.label }}</StatusChip>
         <StatusChip v-else-if="due" :tone="due.tone">{{ due.label }}</StatusChip>
         <StatusChip v-else>Por calibrar</StatusChip>
       </template>
       <template #actions>
         <button v-if="hasPermission('edit_calibrations')" type="button" class="ds-button ds-button-secondary" @click="editing = true"><SquarePen aria-hidden="true" /> Editar</button>
-        <Link v-if="hasPermission('add_calibrations') && instrument.status === 'active'" :href="route('calibration.jobs.create', { instrument: instrument.id })" class="ds-button ds-button-primary"><PackagePlus aria-hidden="true" /> Receber para calibrar</Link>
+        <Link v-if="hasPermission('add_calibrations') && instrument.status === 'active' && !['retired', 'maintenance', 'calibrating'].includes(instrument.own_equipment?.status.key)" :href="route('calibration.jobs.create', { instrument: instrument.id })" class="ds-button ds-button-primary"><PackagePlus aria-hidden="true" /> Receber para calibrar</Link>
       </template>
     </PageHeader>
+    <EquipmentStatusNotice v-if="instrument.own_equipment" :equipment="instrument.own_equipment" />
 
     <div class="pl-dossier-grid">
       <div class="min-w-0 space-y-6">
@@ -101,8 +104,8 @@ const remove = () => router.delete(route('calibration.instruments.destroy', prop
                 <td><Link :href="route('calibration.jobs.show', job.id)" class="pl-num font-medium hover:text-[var(--pl-accent-text)]">{{ job.number }}</Link></td>
                 <td class="pl-num">{{ job.calibrated_at ? formatDate(job.calibrated_at) : '—' }}</td>
                 <td><StatusChip :tone="jobStages[job.status].tone">{{ jobStages[job.status].label }}</StatusChip></td>
-                <td><a v-if="job.certificate" :href="route('calibration.certificates.pdf', job.certificate.id)" class="pl-num hover:text-[var(--pl-accent-text)]">{{ job.certificate.number }}</a><template v-else>—</template></td>
-                <td><StatusChip v-if="job.conformity" :tone="conformities[job.conformity].tone">{{ conformities[job.conformity].label }}</StatusChip><template v-else>—</template></td>
+                <td><span v-if="job.certificate?.held" class="pl-num">{{ job.certificate.number }}</span><a v-else-if="job.certificate" :href="route('calibration.certificates.pdf', job.certificate.id)" class="pl-num hover:text-[var(--pl-accent-text)]">{{ job.certificate.number }}</a><template v-else>—</template></td>
+                <td><StatusChip v-if="job.certificate?.held" tone="bad">Rastreabilidade suspensa</StatusChip><StatusChip v-else-if="job.conformity" :tone="conformities[job.conformity].tone">{{ conformities[job.conformity].label }}</StatusChip><template v-else>—</template></td>
               </tr>
             </tbody>
           </DataTable>

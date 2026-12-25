@@ -1,4 +1,6 @@
 <script setup>
+import { counted } from '@/Utils/presentation.mjs'
+import { withUnit } from '@/Support/inventory.mjs'
 import { Search } from '@lucide/vue'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
@@ -67,6 +69,9 @@ const filters = useForm({
   date_from: props.filters.date_from ?? '',
   date_to: props.filters.date_to ?? '',
   item_id: props.filters.item_id ?? '',
+  batch_id: props.filters.batch_id ?? '',
+  origin_id: props.filters.origin_id ?? '',
+  equipment_id: props.filters.equipment_id ?? '',
   warehouse_id: props.filters.warehouse_id ?? '',
   user_id: props.filters.user_id ?? '',
   search: props.filters.search ?? '',
@@ -94,30 +99,34 @@ const activeFilterCount = computed(() => [
   filters.date_from,
   filters.date_to,
   filters.item_id,
+  filters.batch_id,
+  filters.origin_id,
+  filters.equipment_id,
   filters.warehouse_id,
   filters.user_id,
   filters.search,
 ].filter(Boolean).length)
 
 const lede = computed(() => {
-  const records = Number(props.consumptions.total || 0)
-  const scope = filterPeriod.value ? ` (${filterPeriod.value})` : ''
-
-  return records
-    ? `${formatQuantity(records)} ${records === 1 ? 'registo' : 'registos'}${scope}: ${formatQuantity(props.stats.total_consumption)} consumidos em ${formatQuantity(props.stats.total_uses)} usos. Reversões preservam o consumo original.`
-    : `Nenhum consumo registado${scope}. Reversões preservam o consumo original.`
+  const count = Number(props.stats.total_uses || 0)
+  const scope = filterPeriod.value ? ' (' + filterPeriod.value + ')' : ''
+  const total = props.stats.single_unit ? ' · ' + formatQuantity(props.stats.total_consumption) + ' ' + props.stats.single_unit : ''
+  const reversed = Number(props.consumptions.total || 0) - count
+  if (!count && !reversed) return 'Nenhum consumo registado' + scope + '.'
+  return counted(count, 'consumo') + scope + total
+    + (reversed > 0 ? ' · ' + counted(reversed, 'reversão', 'reversões') + ' fora dos totais' : '')
 })
 
 const highlights = computed(() => [
-  ['Média diária', formatQuantity(props.stats.avg_daily_consumption)],
-  ['Pico diário', props.stats.peak_consumption_day?.date
-    ? `${formatQuantity(props.stats.peak_consumption_day.total_consumption)} · ${formatDate(props.stats.peak_consumption_day.date)}`
-    : 'Sem pico definido'],
-  ['Mais consumido', props.stats.most_consumed_item?.reagent_name
-    ? `${props.stats.most_consumed_item.reagent_name} · ${formatQuantity(props.stats.most_consumed_item.total_consumption)}`
-    : 'Sem consumo registado'],
+  ['Itens utilizados', formatQuantity(props.summaryByItem.length)],
+  ['Dia mais activo', props.stats.busiest_day?.date
+    ? formatDate(props.stats.busiest_day.date) + ' · ' + counted(props.stats.busiest_day.usage_count, 'uso')
+    : 'Sem consumos'],
+  ['Mais utilizado', props.stats.most_frequent_item?.reagent_name
+    ? props.stats.most_frequent_item.reagent_name + ' · ' + counted(props.stats.most_frequent_item.usage_count, 'uso')
+    : 'Sem consumos'],
   ['Mais activo', props.stats.most_active_user?.used_by
-    ? `${props.stats.most_active_user.used_by} · ${formatQuantity(props.stats.most_active_user.total_consumption)}`
+    ? props.stats.most_active_user.used_by + ' · ' + counted(props.stats.most_active_user.usage_count, 'uso')
     : 'Sem utilizador destacado'],
 ])
 
@@ -166,6 +175,9 @@ function resetFilters() {
   filters.date_from = ''
   filters.date_to = ''
   filters.item_id = ''
+  filters.batch_id = ''
+  filters.origin_id = ''
+  filters.equipment_id = ''
   filters.warehouse_id = ''
   filters.user_id = ''
   filters.search = ''
@@ -179,13 +191,16 @@ function resetFilters() {
 
 <template>
   <div class="pl-page" data-template="queue">
-    <Head title="Consumo de reagentes" />
+    <Head title="Consumo de reagentes e consumíveis" />
     <PageHeader
-      :crumbs="[{ title: 'Inventário', url: route('vap-inventory.items.index') }, { title: 'Consumo de reagentes' }]"
-      title="Consumo de reagentes"
+      :crumbs="[{ title: 'Inventário', url: route('vap-inventory.items.index') }, { title: 'Consumo de reagentes e consumíveis' }]"
+      title="Consumo de reagentes e consumíveis"
       :lede="lede"
     >
       <template #actions>
+        <Link v-if="hasPermission('view_iitems')" :href="route('vap-inventory.reagents.index')" class="ds-button ds-button-secondary">Gestão de reagentes</Link>
+        <Link v-else :href="route('vap-inventory.lots.index')" class="ds-button ds-button-secondary">Lotes e validade</Link>
+        <Link :href="route('vap-inventory.reports.consumption', filters.data())" class="ds-button ds-button-secondary">Analisar consumos</Link>
         <InventoryReportExportButton report-type="consumption" :filters="filters.data()" />
         <Link v-if="hasPermission('add_reagent_consumption')" :href="route('vap-inventory.reagents.consumption.create')" class="ds-button ds-button-primary">Registar consumo</Link>
       </template>
@@ -195,14 +210,19 @@ function resetFilters() {
       <div v-for="[label, value] in highlights" :key="label" class="pl-fact"><dt>{{ label }}</dt><dd class="pl-num">{{ value }}</dd></div>
     </dl>
 
+    <div v-if="filters.batch_id || filters.origin_id || filters.equipment_id" class="pl-panel flex flex-wrap items-center gap-4 p-4 text-sm">
+      <Link v-if="filters.origin_id" class="ds-link" :href="route('vap-inventory.lots.show', filters.origin_id)">Todas as parcelas da recepção #{{ filters.origin_id }}</Link>
+      <Link v-if="filters.batch_id" class="ds-link" :href="route('vap-inventory.lots.show', filters.batch_id)">Lote #{{ filters.batch_id }}</Link>
+      <Link v-if="filters.equipment_id" class="ds-link" :href="route('vap-inventory.items.show', filters.equipment_id)">Equipamento · {{ consumptions.data[0]?.equipment?.name || '#' + filters.equipment_id }}</Link>
+    </div>
     <form class="pl-filter" role="search" @submit.prevent="applyFilters">
       <label for="consumption-search" class="pl-filter-prompt"><Search aria-hidden="true" /><span class="sr-only">Pesquisar</span></label>
-      <BaseInput id="consumption-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" placeholder="reagente, utilizador ou observações" />
+      <BaseInput id="consumption-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" placeholder="Item, lote, certificado, utilizador ou observações" />
       <div class="w-40"><BaseInput v-model="filters.date_from" type="date" aria-label="Data inicial" placeholder="Desde" /></div>
       <div class="w-40"><BaseInput v-model="filters.date_to" type="date" aria-label="Data final" placeholder="Até" /></div>
       <div class="w-48">
-        <BaseSelect v-model="filters.item_id" aria-label="Reagente">
-          <option value="">Todos os reagentes</option>
+        <BaseSelect v-model="filters.item_id" aria-label="Item">
+          <option value="">Todos os itens</option>
           <option v-for="item in items" :key="item.id" :value="item.id">{{ item.name }} ({{ item.code }})</option>
         </BaseSelect>
       </div>
@@ -239,7 +259,7 @@ function resetFilters() {
         <thead>
           <tr>
             <th scope="col">Data</th>
-            <th scope="col">Reagente</th>
+            <th scope="col">Item</th>
             <th scope="col">Categoria</th>
             <th scope="col">Armazém</th>
             <th scope="col" class="text-right">Quantidade</th>
@@ -253,12 +273,18 @@ function resetFilters() {
             <td class="pl-num">{{ formatDate(consumption.date) }}</td>
             <td>
               <Link :href="route('vap-inventory.reagents.consumption.show', consumption.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ consumption.reagent_name }}</Link>
+              <span class="flex flex-wrap gap-x-3 text-xs text-[var(--pl-muted)]">
+                <Link v-if="consumption.batch" :href="route('vap-inventory.lots.show', consumption.batch.id)" class="ds-link">{{ consumption.batch.batch_number }}</Link>
+                <Link v-if="consumption.certificate" :href="consumption.certificate.url" class="ds-link wrap-anywhere">{{ consumption.certificate.number }} · v{{ consumption.certificate.version }}</Link>
+                <Link v-if="consumption.destination" :href="consumption.destination.url" class="ds-link">{{ consumption.destination.label }}</Link>
+                <span v-if="consumption.equipment">{{ consumption.equipment.name }}</span>
+              </span>
               <span class="block pl-num text-xs text-[var(--pl-muted)]">{{ consumption.item?.code || 'N/A' }}</span>
               <StatusChip v-if="consumption.reversal" tone="done" class="mt-1">Revertido</StatusChip>
             </td>
             <td class="text-[var(--pl-muted)]">{{ consumption.item?.category?.name || 'N/A' }}</td>
             <td>{{ consumption.warehouse?.name || 'N/A' }}</td>
-            <td class="pl-num text-right">{{ formatQuantity(consumption.quantity_used) }}</td>
+            <td class="pl-num text-right">{{ withUnit(consumption.quantity_used, consumption.item?.unit?.code) }}</td>
             <td>{{ consumption.used_by }}</td>
             <td class="max-w-xs text-[var(--pl-muted)]"><span class="line-clamp-2">{{ consumption.remarks || '—' }}</span></td>
             <td class="text-right">
@@ -266,7 +292,7 @@ function resetFilters() {
                 <Link :href="route('vap-inventory.reagents.consumption.show', consumption.id)" class="ds-table-action" :aria-label="`Ver consumo de ${consumption.reagent_name}`">
                   <EyeIcon class="h-4 w-4" aria-hidden="true" />
                 </Link>
-                <button v-if="hasPermission('delete_reagent_consumption') && !consumption.reversal" type="button" class="ds-table-action ds-table-action-danger" :disabled="reversal.processing.value" :aria-label="`Reverter consumo de ${consumption.reagent_name}`" @click="reversal.open(consumption)">
+                <button v-if="hasPermission('delete_reagent_consumption') && !consumption.reversal && consumption.can_reverse !== false" type="button" class="ds-table-action ds-table-action-danger" :disabled="reversal.processing.value" :aria-label="`Reverter consumo de ${consumption.reagent_name}`" @click="reversal.open(consumption)">
                   <ArrowUturnLeftIcon class="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
@@ -276,7 +302,7 @@ function resetFilters() {
       </DataTable>
       <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
         <span class="pl-k">{{ activeFilterCount ? 'Nenhum consumo neste filtro' : 'Ainda não há consumos' }}</span>
-        <p class="text-sm text-[var(--pl-muted)]">{{ activeFilterCount ? 'Ajuste o período, o reagente ou o armazém.' : 'Registe uma saída de reagente para começar o histórico.' }}</p>
+        <p class="text-sm text-[var(--pl-muted)]">{{ activeFilterCount ? 'Ajuste o período, o item ou o armazém.' : 'Registe uma saída de material para começar o histórico.' }}</p>
       </div>
       <Pagination
         v-if="consumptions.data?.length"
@@ -291,22 +317,22 @@ function resetFilters() {
 
     <div v-if="summaryByItem.length || summaryByUser.length" class="mt-10 grid gap-6 xl:grid-cols-2">
       <section v-if="summaryByItem.length" class="pl-panel" aria-labelledby="consumption-by-item-title">
-        <div class="pl-panel-head"><h2 id="consumption-by-item-title" class="pl-k">Consumo por reagente</h2><span class="pl-k pl-faint">Sem reversões</span></div>
+        <div class="pl-panel-head"><h2 id="consumption-by-item-title" class="pl-k">Consumo por item</h2><span class="pl-k pl-faint">Sem reversões</span></div>
         <DataTable>
           <thead>
             <tr>
-              <th scope="col">Reagente</th>
+              <th scope="col">Item</th>
               <th scope="col" class="text-right">Total</th>
               <th scope="col" class="text-right">Usos</th>
               <th scope="col" class="text-right">Média</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in summaryByItem" :key="item.reagent_id || item.reagent_name">
+            <tr v-for="item in summaryByItem" :key="item.reagent_id + '-' + item.reagent_name">
               <td>{{ item.reagent_name }}</td>
-              <td class="pl-num text-right">{{ formatQuantity(item.total_consumption) }}</td>
+              <td class="pl-num text-right">{{ withUnit(item.total_consumption, item.unit) }}</td>
               <td class="pl-num text-right">{{ formatQuantity(item.usage_count) }}</td>
-              <td class="pl-num text-right">{{ formatQuantity(item.avg_per_use) }}</td>
+              <td class="pl-num text-right">{{ withUnit(item.avg_per_use, item.unit) }}</td>
             </tr>
           </tbody>
         </DataTable>
@@ -318,14 +344,14 @@ function resetFilters() {
           <thead>
             <tr>
               <th scope="col">Utilizador</th>
-              <th scope="col" class="text-right">Total</th>
+              <th v-if="stats.single_unit" scope="col" class="text-right">Total</th>
               <th scope="col" class="text-right">Usos</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="user in summaryByUser" :key="user.used_by">
               <td>{{ user.used_by }}</td>
-              <td class="pl-num text-right">{{ formatQuantity(user.total_consumption) }}</td>
+              <td v-if="stats.single_unit" class="pl-num text-right">{{ withUnit(user.total_consumption, stats.single_unit) }}</td>
               <td class="pl-num text-right">{{ formatQuantity(user.usage_count) }}</td>
             </tr>
           </tbody>
@@ -346,7 +372,7 @@ function resetFilters() {
       @canceled="reversal.close"
     >
       <dl class="pl-panel pl-facts mt-4 text-left">
-        <div class="pl-fact"><dt>Reagente</dt><dd>{{ reversal.pending.value.reagent_name }}</dd></div>
+        <div class="pl-fact"><dt>Item</dt><dd>{{ reversal.pending.value.reagent_name }}</dd></div>
         <div class="pl-fact"><dt>Quantidade</dt><dd class="pl-num">{{ formatQuantity(reversal.pending.value.quantity_used) }}</dd></div>
         <div class="pl-fact"><dt>Armazém</dt><dd>{{ reversal.pending.value.warehouse?.name || 'armazém não definido' }}</dd></div>
       </dl>

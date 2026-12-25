@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\ProficiencyTest;
+use App\Services\ProficiencyFollowUp;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -35,6 +36,27 @@ class ProficiencyPerformance
     }
 
     /**
+     * Every judged result of this laboratory in the parameters asked for, oldest first.
+     *
+     * @param  list<string>  $keys
+     * @return array<string, list<array{id: int, reference: ?string, date: ?string, score: ?float, outcome: string}>>
+     */
+    public function judged(int $labId, array $keys): array
+    {
+        $results = array_fill_keys($keys, []);
+        foreach (ProficiencyTest::query()->where('lab_id', $labId)->orderByRaw(ProficiencyTest::DEADLINE_SQL)->orderBy('id')->get() as $round) {
+            foreach ($round->ownResults() as $cell) {
+                if (isset($results[$cell['name_key']]) && $cell['outcome'] !== 'pending') {
+                    $results[$cell['name_key']][] = ['id' => $round->id, 'reference' => $round->round_reference, 'date' => $round->deadlineDate()?->toDateString(),
+                        'score' => $cell['score'], 'outcome' => $cell['outcome']];
+                }
+            }
+        }
+
+        return $results;
+    }
+
+    /**
      * Every stage of the programme with its most pressing rounds.
      *
      * @param  Builder<ProficiencyTest>  $query
@@ -42,7 +64,7 @@ class ProficiencyPerformance
      */
     public function board(Builder $query): array
     {
-        $rounds = (clone $query)->get()->groupBy('status');
+        $rounds = (clone $query)->with('findings.nonConformity')->get()->groupBy('status');
 
         return collect(array_keys(ProficiencyTest::STAGES))->mapWithKeys(function (string $status) use ($rounds): array {
             $stage = $rounds->get($status, collect());
@@ -73,7 +95,7 @@ class ProficiencyPerformance
             'participant_count' => $round->participantCount(),
             'result_count' => count($own),
             'worst_score' => $scores === [] ? ($round->z_score === null ? null : (float) $round->z_score) : collect($scores)->sortByDesc(fn (float $score): float => abs($score))->first(),
-            'needs_action' => in_array($round->outcome, ['questionable', 'unsatisfactory'], true) && blank($round->corrective_actions),
+            'needs_action' => ProficiencyFollowUp::isPending($round),
         ];
     }
 

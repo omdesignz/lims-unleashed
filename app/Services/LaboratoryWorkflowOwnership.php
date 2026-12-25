@@ -175,7 +175,8 @@ class LaboratoryWorkflowOwnership
             return $this->eligibleUsers((int) $entry->lab_id)->whereKey($recipient->getKey())->exists();
         }
 
-        if ($recipient instanceof Warehouse && (int) $entry->warehouse_id === (int) $recipient->getKey()) {
+        if ($recipient instanceof Warehouse && (int) $entry->warehouse_id === (int) $recipient->getKey()
+            && in_array(data_get($entry->client_submitted_info, 'request_origin'), [null, 'client'], true)) {
             return Warehouse::query()->whereKey($recipient->getKey())
                 ->where('customer_id', $entry->customer_id)->exists();
         }

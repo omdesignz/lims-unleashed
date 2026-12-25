@@ -65,7 +65,8 @@ class ProficiencyTestRequest extends FormRequest
             'participants.*.contact' => ['nullable', 'string', 'max:255'],
             'participants.*.status' => ['nullable', 'in:pending,enrolled,submitted,reviewed,requires_action'],
             'parameters' => ['array', 'list'],
-            'parameters.*' => ['array:code,name,unit,assigned_value,assigned_uncertainty,standard_deviation'],
+            'parameters.*' => ['array:code,name,unit,assigned_value,assigned_uncertainty,standard_deviation,plan_id'],
+            'parameters.*.plan_id' => ['nullable', 'integer', Rule::exists('proficiency_plans', 'id')->where('lab_id', app(SampleLaboratoryAccess::class)->activeLabId())],
             'parameters.*.assigned_uncertainty' => ['nullable', 'numeric', 'gte:0'],
             'parameters.*.code' => ['nullable', 'string', 'max:100'],
             'parameters.*.name' => ['nullable', 'string', 'max:255'],
@@ -104,6 +105,7 @@ class ProficiencyTestRequest extends FormRequest
         $labId = app(SampleLaboratoryAccess::class)->activeLabId();
 
         return $rules + [
+            'owner_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'name' => ['required', 'string', 'max:255', Rule::unique('proficiency_tests', 'name')->where('lab_id', $labId)->ignore($test?->id)],
             'scheme_type' => ['required', Rule::in(['proficiency', 'interlaboratory'])],
             'role' => [$test ? 'sometimes' : 'required', Rule::in(['participant', 'organizer'])],
@@ -131,9 +133,9 @@ class ProficiencyTestRequest extends FormRequest
             }
             $data = $validator->getData();
             $test = $this->route('test');
-            $outcome = $data['outcome'] ?? $test?->outcome;
-            if (($data['status'] ?? null) === 'closed' && ! $test?->isClosed() && in_array($outcome, ['questionable', 'unsatisfactory'], true)
-                && blank($data['corrective_actions'] ?? $test?->corrective_actions)) {
+            // An old round can be recorded already closed; one being followed closes through its stages.
+            if (! $test && ($data['status'] ?? null) === 'closed' && in_array($data['outcome'] ?? null, ['questionable', 'unsatisfactory'], true)
+                && blank($data['corrective_actions'] ?? null)) {
                 $validator->errors()->add('corrective_actions', ProficiencyTest::ACTION_NEEDED);
             }
             if (collect($data['participants'] ?? [])->where('own', true)->count() > 1) {
@@ -173,6 +175,7 @@ class ProficiencyTestRequest extends FormRequest
         return [
             'name' => 'nome', 'date' => 'data', 'results' => 'resultados', 'scheme_type' => 'tipo de ensaio',
             'role' => 'papel do laboratório', 'provider_name' => 'provedor', 'organizer_name' => 'organizador',
+            'owner_id' => 'responsável', 'parameters.*.plan_id' => 'linha do plano',
             'round_reference' => 'referência da ronda', 'status' => 'estado', 'outcome' => 'resultado',
             'participants.*.status' => 'estado do participante', 'participant_results.*.results.*.outcome' => 'classificação',
             'participant_results.*.results.*.z_score' => 'z-score', 'participant_results.*.results.*.uncertainty' => 'incerteza do resultado',

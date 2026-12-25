@@ -11,7 +11,7 @@ class CalibrationMeasurementRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can('edit_calibrations');
+        return ! $this->session()->has('impersonate') && $this->user()->can('edit_calibrations') && $this->user()->can('view_calibrations');
     }
 
     /** @return array<string, mixed> */
@@ -19,6 +19,8 @@ class CalibrationMeasurementRequest extends FormRequest
     {
         $number = ['nullable', 'numeric', 'between:-1000000000,1000000000'];
         $rules = [
+            'reference_versions' => ['sometimes', 'array', 'max:500'],
+            'reference_versions.*' => ['string', 'size:64'],
             'revision' => ['required', 'integer'],
             'calibrated_at' => ['nullable', 'date', 'before_or_equal:today'],
             'adjusted' => ['required', 'boolean'],

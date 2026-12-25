@@ -3,8 +3,8 @@ import { amount, periodName } from '@/Support/objectives.mjs'
 
 /** One block per period, in order: kept, missed, or still without a figure. */
 defineProps({ track: { type: Array, required: true }, objective: { type: Object, required: true } })
-const state = period => (period.value === null ? (period.closed ? 'missing' : 'running') : period.met ? 'met' : 'missed')
-const words = { met: 'cumpre', missed: 'não cumpre', missing: 'sem valor', running: 'a decorrer' }
+const state = period => !period.closed ? 'running' : period.value === null ? (['nodata', 'absent'].includes(period.stage) ? 'nodata' : 'missing') : period.met ? 'met' : 'missed'
+const words = { met: 'cumpre', missed: 'não cumpre', nodata: 'sem dados', missing: 'por medir', running: 'a decorrer' }
 </script>
 
 <template>
@@ -17,6 +17,7 @@ const words = { met: 'cumpre', missed: 'não cumpre', missing: 'sem valor', runn
 .ps > [data-state='met'] { background: var(--pl-accent); }
 .ps > [data-state='missed'] { background: var(--pl-bad); }
 .ps > [data-state='missing'] { border: 1px dashed var(--pl-bad); }
+.ps > [data-state='nodata'] { background: var(--pl-line); }
 .ps > [data-state='running'] { border-color: var(--pl-line-strong); }
 .ps > [data-running]:not([data-state='running']) { opacity: 0.45; }
 </style>

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
-import { alerts, deadlineLabel, editRoster, hasResult, outcomeOf, overall, ownDraft, ownIndex, robust, roundDraft, roundPayload, scoreOf, standing } from '../../resources/js/Utils/proficiencyRound.mjs'
+import { alerts, controlReading, deadlineLabel, editRoster, everyMonths, followUpTones, hasResult, nextFollowUp, outcomeOf, overall, ownDraft, ownIndex, planGaps, plannedRound, planTones, recoveryOptions, robust, roundDraft, roundPayload, scoreOf, standing } from '../../resources/js/Utils/proficiencyRound.mjs'
 
 const existing = {
   participants: [{ code: 'A', name: 'Alfa' }, { code: '', name: 'Beta' }],
@@ -161,4 +161,53 @@ test('every proficiency screen compiles and every alert says what to do', () => 
     assert.deepEqual(compileTemplate({ source: descriptor.template.content, filename: path, id: path, compilerOptions: { bindingMetadata: script.bindings } }).errors, [], path)
   }
   for (const alert of Object.values(alerts)) assert.ok(alert.label && alert.text && ['bad', 'wait'].includes(alert.tone))
+})
+
+test('a round started from the plan keeps the line each parameter answers to', () => {
+  const plan = [{ id: 4, parameter: 'Chumbo', matrix: 'Água', unit: 'µg/L' }, { id: 9, parameter: 'chumbo', matrix: 'Solo', unit: null }, { id: 11, parameter: 'pH', matrix: null, unit: null }]
+  const { parameters, participants } = plannedRound(plan, 'Laboratório Central')
+  assert.deepEqual(parameters.map(row => [row.code, row.name, row.plan_id]), [['P-01', 'Chumbo (Água)', 4], ['P-02', 'chumbo (Solo)', 9], ['P-03', 'pH', 11]])
+  assert.deepEqual(participants.map(person => [person.name, person.own]), [['Laboratório Central', true]])
+  assert.deepEqual(plannedRound(plan, 'Laboratório Central', 'organizer').participants, [])
+  const draft = roundDraft({ parameters, participants })
+  editRoster(draft, 'parameters', 0)
+  assert.deepEqual(roundPayload(draft).parameters.map(row => row.plan_id), [9, 11])
+})
+
+test('the plan counts only the lines still waiting for a round', () => {
+  const entries = Object.keys(planTones).map(state => ({ state }))
+  assert.deepEqual(planGaps(entries).map(entry => entry.state), ['missing', 'overdue', 'due_soon'])
+  assert.deepEqual([1, 6, 12].map(everyMonths), ['Todos os meses', 'A cada 6 meses', 'A cada 12 meses'])
+})
+
+test('values already handed in are told apart without reaching the server', () => {
+  const draft = ownDraft({ role: 'participant', participants: [{ code: 'A', name: 'Alfa' }], parameters: [{ code: 'X' }], participant_results: [{ code: 'A', name: 'Alfa', results: [{ parameter_code: 'X', value: '3.5' }] }] })
+  assert.deepEqual(draft.participants[0].results[0].handed, ['value'])
+  draft.participants[0].results[0].uncertainty = '0,2'
+  assert.deepEqual(draft.participants[0].results[0].handed, ['value'])
+  const [cell] = roundPayload(draft).participant_results[0].results
+  assert.ok(!('handed' in cell))
+  assert.equal(cell.uncertainty, '0.2')
+})
+
+test('a failed result asks for one thing at a time', () => {
+  const row = { settled: false, state: 'open', steps: ['assess', 'link'], must_escalate: false, outcome: 'questionable', laterRounds: [], charts: [] }
+  assert.equal(nextFollowUp(row).operation, 'assess')
+  assert.equal(nextFollowUp({ ...row, state: 'investigating' }).operation, 'investigate')
+  assert.equal(nextFollowUp({ ...row, state: 'verification' }).operation, 'verify')
+  assert.equal(nextFollowUp({ ...row, state: 'open', must_escalate: true, outcome: 'unsatisfactory' }).operation, 'assess')
+  assert.match(nextFollowUp({ ...row, state: 'investigating', must_escalate: true, outcome: 'unsatisfactory' }).text, /insatisfatório trata-se numa não conformidade/)
+  assert.match(nextFollowUp({ ...row, state: 'investigating', must_escalate: true }).text, /Dois avisos seguidos/)
+  assert.equal(nextFollowUp({ ...row, state: 'case' }).operation, undefined)
+  assert.match(nextFollowUp({ ...row, steps: [] }).text, /Reabra-a/)
+  assert.equal(nextFollowUp({ ...row, settled: true }), null)
+  for (const state of ['open', 'escalate', 'investigating', 'verification', 'case', 'verified', 'treated', 'corrected']) assert.ok(followUpTones[state])
+})
+
+test('recovery is shown first by a later round, then by a chart under control', () => {
+  const row = { laterRounds: [{ id: 7, reference: 'R-2', score: 0.4 }], charts: [{ id: 3, name: 'Pb', since: { clear: true, count: 5 } }, { id: 4, name: 'Pb solo', since: { clear: false, count: 1 } }, { id: 5, name: 'Pb ar', since: null }] }
+  assert.deepEqual(recoveryOptions(row).map(({ kind, id }) => [kind, id]), [['round', 7], ['chart', 3], ['document', null]])
+  assert.equal(controlReading({ count: 0, signals: 0 }), 'Sem pontos nesse período')
+  assert.equal(controlReading({ count: 1, signals: 0 }), '1 ponto sob controlo')
+  assert.equal(controlReading({ count: 6, signals: 2 }), '6 pontos, 2 fora de controlo')
 })

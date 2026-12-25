@@ -25,7 +25,7 @@ final class MethodValidationCalculation
     public const JUDGED = ['selectivity', 'robustness', 'other'];
 
     /**
-     * @param  array{characteristic: string, readings: ?list<list<float|int>>, reference_value: ?float, reference_uncertainty: ?float, limit_min: ?float, limit_max: ?float, judged: ?string}  $study
+     * @param  array{characteristic: string, readings: ?list<list<float|int>>, reference_value: ?float, reference_uncertainty: ?float, limit_min: ?float, limit_max: ?float, judged: ?string, minimum_count?: ?int}  $study
      * @return array{figures: array<string, float|int|null>, value: ?float, meets: ?bool, issue: ?string}
      */
     public static function evaluate(array $study): array
@@ -43,11 +43,34 @@ final class MethodValidationCalculation
         };
         $limited = $study['limit_min'] !== null || $study['limit_max'] !== null;
 
+        if ($issue === null && ($study['minimum_count'] ?? 0) > ($figures['count'] ?? 0)) {
+            $issue = 'below_plan';
+        }
+        if (($value !== null && ! is_finite($value)) || array_filter($figures, fn (float|int|null $v): bool => $v !== null && ! is_finite($v))) {
+            return ['figures' => ['count' => $figures['count']], 'value' => null, 'meets' => null, 'issue' => 'invalid_scale'];
+        }
+
         return [
             'figures' => $figures, 'value' => $value, 'issue' => $issue ?? ($limited ? null : 'no_limit'),
-            'meets' => $value === null || ! $limited ? null
+            'meets' => $value === null || $issue !== null || ! $limited ? null
                 : ($study['limit_min'] === null || $value >= $study['limit_min']) && ($study['limit_max'] === null || $value <= $study['limit_max']),
         ];
+    }
+
+    /** Retain the full figure if ordinary rounding would move it onto or across an acceptance limit. */
+    public static function displayValue(string $characteristic, float $value, ?float $minimum, ?float $maximum): string
+    {
+        $text = $characteristic === 'linearity'
+            ? number_format($value, 5, '.', '')
+            : (string) (abs($value) >= 1e5 ? round($value) : (float) sprintf('%.5G', $value));
+        foreach ([$minimum, $maximum] as $limit) {
+            if ($limit !== null && ($value <=> $limit) !== ((float) $text <=> $limit)) {
+                $text = json_encode($value, JSON_THROW_ON_ERROR);
+                break;
+            }
+        }
+
+        return str_replace('.', ',', $text);
     }
 
     /**
@@ -128,9 +151,11 @@ final class MethodValidationCalculation
      */
     private static function linearity(array $pairs): array
     {
-        $pairs = array_values(array_filter($pairs, fn (array $pair): bool => count($pair) >= 2));
+        if (array_filter($pairs, fn (array $pair): bool => count($pair) !== 2)) {
+            return [['count' => count($pairs)], null, 'invalid_pairs'];
+        }
         $x = array_column($pairs, 0);
-        if (count($pairs) < 3 || count(array_unique($x)) < 3) {
+        if (count($pairs) < 3 || count(array_unique($x, SORT_NUMERIC)) < 3) {
             return [['count' => count($pairs)], null, 'few_levels'];
         }
         $y = array_column($pairs, 1);
@@ -141,7 +166,7 @@ final class MethodValidationCalculation
             $sxy += ($across - $centre) * ($up - $height);
             $syy += ($up - $height) ** 2;
         }
-        if ($syy == 0.0) {
+        if ($syy == 0.0 || $sxx == 0.0) {
             return [['count' => count($pairs)], null, 'few_levels'];
         }
         $slope = $sxy / $sxx;
@@ -158,7 +183,7 @@ final class MethodValidationCalculation
         }
 
         return [[
-            'count' => count($pairs), 'levels' => count(array_unique($x)), 'slope' => $slope, 'intercept' => $intercept,
+            'count' => count($pairs), 'levels' => count(array_unique($x, SORT_NUMERIC)), 'slope' => $slope, 'intercept' => $intercept,
             'residual' => sqrt($left / (count($pairs) - 2)), 'worst' => $worst,
         ], 1 - $left / $syy, null];
     }
@@ -179,10 +204,23 @@ final class MethodValidationCalculation
         return [['count' => count($values), 'mean' => self::mean($values), 'deviation' => $deviation, 'detection' => 3 * $deviation], 10 * $deviation, null];
     }
 
-    /** @param list<float> $values */
+    /**
+     * Sum deviations with compensation so that repeated decimal readings retain their centre.
+     *
+     * @param  list<float>  $values
+     */
     private static function mean(array $values): float
     {
-        return array_sum($values) / count($values);
+        $origin = min($values) < 0 && max($values) > 0 ? 0.0 : $values[0];
+        $total = $correction = 0.0;
+        foreach ($values as $value) {
+            $offset = $value - $origin;
+            $next = $total + $offset;
+            $correction += abs($total) >= abs($offset) ? ($total - $next) + $offset : ($offset - $next) + $total;
+            $total = $next;
+        }
+
+        return $origin + ($total + $correction) / count($values);
     }
 
     /** @param list<float> $values */

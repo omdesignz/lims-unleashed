@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,7 +21,7 @@ class VAPNonConformity extends Model implements HasMedia
 
     protected $attributes = ['workflow_revision' => 0];
 
-    protected $hidden = ['workflow_history'];
+    protected $hidden = ['qualification_supplier_id', 'supplier_assessment_id', 'supplier_order_id', 'supplier_task_id', 'supplier_link', 'workflow_history', 'qc_source_snapshot', 'control_chart_point_id', 'qc_sample_entry_id'];
 
     protected $fillable = [
         'lab_id',
@@ -51,6 +52,8 @@ class VAPNonConformity extends Model implements HasMedia
         'effective_at',
         'evidence',
         'root_cause',
+        'containment',
+        'impact_assessment',
         'corrective_actions',
         'preventive_actions',
         'comments',
@@ -60,6 +63,8 @@ class VAPNonConformity extends Model implements HasMedia
     protected $casts = [
         'workflow_revision' => 'integer',
         'workflow_history' => 'array',
+        'supplier_link' => 'array', 'qc_source_snapshot' => 'array',
+        'plan_started_at' => 'datetime',
         'closed_at' => 'datetime',
         'reported_at' => 'datetime',
         'due_date' => 'datetime',
@@ -93,6 +98,32 @@ class VAPNonConformity extends Model implements HasMedia
         return $this->hasMany(VAPNonConformityAction::class, 'nc_id');
     }
 
+    /** @return HasMany<AuditCheck, $this> */
+    public function auditChecks(): HasMany
+    {
+        return $this->hasMany(AuditCheck::class, 'non_conformity_id');
+    }
+
+    public function controlPoint(): BelongsTo
+    {
+        return $this->belongsTo(ControlChartPoint::class, 'control_chart_point_id');
+    }
+
+    public function qualityLot(): BelongsTo
+    {
+        return $this->belongsTo(VAPSampleEntry::class, 'qc_sample_entry_id');
+    }
+
+    public function linkedToQualityControl(): bool
+    {
+        return $this->control_chart_point_id !== null || $this->qc_sample_entry_id !== null;
+    }
+
+    public function tracksActions(): bool
+    {
+        return $this->plan_started_at !== null || $this->linkedToQualityControl();
+    }
+
     public function reportedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reported_by_id');
@@ -107,6 +138,11 @@ class VAPNonConformity extends Model implements HasMedia
     public function scopeOpen($query)
     {
         return $query->whereIn('status', ['opened', 'in_progress']);
+    }
+
+    public function scopeAwaitingVerification(Builder $query): Builder
+    {
+        return $query->where('status', '!=', 'closed')->whereNull('verified_at');
     }
 
     public function scopeClosed($query)

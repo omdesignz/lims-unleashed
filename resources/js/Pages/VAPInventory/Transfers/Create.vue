@@ -1,4 +1,7 @@
 <script setup>
+import LotPicker from '@/Components/vap-inventory/LotPicker.vue'
+import { selectedSource, suggestedBatch } from '@/Support/inventoryLots.mjs'
+import { withUnit } from '@/Support/inventory.mjs'
 import { laboratoryDate } from '@/Utils/presentation.mjs'
 import { computed, onMounted, ref, watch } from 'vue'
 import { Link, useForm } from '@inertiajs/vue3'
@@ -30,6 +33,8 @@ const props = defineProps({
     type: [String, Number],
     default: '',
   },
+  stockLots: { type: Object, default: () => ({}) },
+  defaultBatch: { type: Number, default: null },
   initialStockInfo: {
     type: Object,
     default: () => ({}),
@@ -40,7 +45,8 @@ const form = useForm({
   item_id: props.defaultItem || '',
   source_id: props.defaultSource || '',
   destination_id: '',
-  qty: 1,
+  qty: '',
+  batch_id: '',
   sent_date: laboratoryDate(new Date()),
   expected_date: '',
   obs: '',
@@ -56,11 +62,16 @@ const selectedSourceWarehouseOption = ref(warehouseOptionFor(props.defaultSource
 const selectedDestinationWarehouseOption = ref(null)
 
 const selectedItem = computed(() => props.items.find((item) => String(item.id) === String(form.item_id)) || null)
+const units = quantity => withUnit(quantity, selectedItem.value?.unit?.code)
 const sourceWarehouse = computed(() => props.warehouses.find((warehouse) => String(warehouse.id) === String(form.source_id)) || null)
 const destinationWarehouse = computed(() => props.warehouses.find((warehouse) => String(warehouse.id) === String(form.destination_id)) || null)
 
+const stockLots = ref({ ...props.stockLots })
+const position = computed(() => stockLots.value[form.item_id + '_' + form.source_id])
 const currentStock = computed(() => stockForWarehouse(form.source_id))
-const maxQuantity = computed(() => Number(currentStock.value || 0))
+const selected = computed(() => selectedSource(position.value, form.batch_id, form.sent_date))
+const maxQuantity = computed(() => Math.min(currentStock.value, selected.value.max))
+form.batch_id = suggestedBatch(position.value, form.sent_date, props.defaultBatch)
 const remainingSourceStock = computed(() => Math.max(maxQuantity.value - Number(form.qty || 0), 0))
 
 const warehouseStockRows = computed(() => props.warehouses.map((warehouse) => ({
@@ -79,7 +90,7 @@ const itemOptions = computed(() => props.items.map((item) => ({
 
 const sourceWarehouseOptions = computed(() => sourceWarehouses.value.map((warehouse) => ({
   value: warehouse.id,
-  label: `${warehouse.name} (Disponível: ${warehouse.available_stock})`,
+  label: `${warehouse.name} (Disponível: ${units(warehouse.available_stock)})`,
 })))
 
 const destinationWarehouseOptions = computed(() => destinationWarehouses.value.map((warehouse) => ({
@@ -92,7 +103,7 @@ const isFormValid = computed(() => (
   && Boolean(form.source_id)
   && Boolean(form.destination_id)
   && String(form.destination_id) !== String(form.source_id)
-  && Number(form.qty) > 0
+  && !loadingStock.value && Number(form.qty) > 0
   && Number(form.qty) <= maxQuantity.value
 ))
 
@@ -101,8 +112,9 @@ const nextStep = computed(() => {
   if (!form.item_id) return 'Seleccione o item a movimentar.'
   if (!form.source_id) return 'Escolha o armazém de origem com saldo disponível.'
   if (!form.destination_id || String(form.destination_id) === String(form.source_id)) return 'Escolha um destino diferente da origem.'
-  if (!(Number(form.qty) > 0) || Number(form.qty) > maxQuantity.value) return `Indique uma quantidade entre 0,0001 e ${maxQuantity.value}.`
-  return `${form.qty} de ${selectedItem.value?.name} de ${sourceWarehouse.value?.name} para ${destinationWarehouse.value?.name}. A reserva é aplicada ao criar.`
+  if (selected.value.blocked) return selected.value.blocked
+  if (!(Number(form.qty) > 0) || Number(form.qty) > maxQuantity.value) return `Indique uma quantidade entre 0,0001 e ${units(maxQuantity.value)}.`
+  return `${units(form.qty)} de ${selectedItem.value?.name} de ${sourceWarehouse.value?.name} para ${destinationWarehouse.value?.name}. A reserva é aplicada ao criar.`
 })
 
 function stockForWarehouse(warehouseId) {
@@ -135,6 +147,7 @@ function warehouseOptionFor(warehouseId) {
 async function fetchRealTimeStock() {
   if (!form.item_id) return
 
+  const itemId = form.item_id
   loadingStock.value = true
   stockRefreshError.value = ''
 
@@ -150,15 +163,19 @@ async function fetchRealTimeStock() {
     }
 
     const data = await response.json()
+    if (itemId !== form.item_id) return
     const updates = {}
+    const lots = { ...stockLots.value }
     props.warehouses.forEach((warehouse) => {
-      updates[`${form.item_id}_${warehouse.id}`] = Number(data.stocks?.[warehouse.id] || 0)
+      updates[itemId + '_' + warehouse.id] = Number(data.stocks?.[warehouse.id] || 0)
+      lots[itemId + '_' + warehouse.id] = data.lots?.[warehouse.id]
     })
+    stockLots.value = lots
     stockInfo.value = { ...stockInfo.value, ...updates }
   } catch (error) {
     stockRefreshError.value = 'Não foi possível actualizar as existências neste momento.'
   } finally {
-    loadingStock.value = false
+    if (itemId === form.item_id) loadingStock.value = false
   }
 }
 
@@ -167,7 +184,8 @@ function submit() {
 
   form.transform((data) => ({
     ...data,
-    qty: Number(data.qty),
+    batch_id: data.batch_id || null,
+    qty: String(data.qty),
   })).post(route('vap-inventory.transfers.store'), {
     preserveScroll: true,
   })
@@ -180,7 +198,9 @@ watch(selectedItemOption, async (option) => {
   form.item_id = nextItemId
   form.source_id = ''
   form.destination_id = ''
-  form.qty = 1
+  form.qty = ''
+  form.batch_id = ''
+  loadingStock.value = false
   selectedSourceWarehouseOption.value = null
   selectedDestinationWarehouseOption.value = null
   form.clearErrors('item_id', 'source_id', 'destination_id', 'qty')
@@ -192,14 +212,15 @@ watch(selectedItemOption, async (option) => {
 
 watch(selectedSourceWarehouseOption, (option) => {
   form.source_id = option?.value || ''
-  form.clearErrors('source_id')
+  form.clearErrors('source_id', 'batch_id', 'qty')
+  form.batch_id = suggestedBatch(position.value, form.sent_date)
 
   if (String(selectedDestinationWarehouseOption.value?.value || '') === String(form.source_id)) {
     selectedDestinationWarehouseOption.value = null
   }
 
   if (Number(form.qty) > maxQuantity.value) {
-    form.qty = Math.max(maxQuantity.value, 1)
+    form.qty = ''
   }
 })
 
@@ -275,6 +296,7 @@ onMounted(() => {
         <p>A quantidade não pode ultrapassar o saldo da origem. A data prevista alimenta o alerta de atraso na fila.</p>
       </header>
       <div class="pl-form-grid">
+        <LotPicker v-if="position" v-model="form.batch_id" :position="position" :date="form.sent_date" :unit="selectedItem?.unit?.code" :error="form.errors.batch_id" />
         <div class="ds-field-group">
           <label for="transfer-qty" class="ds-field-label">Quantidade <span class="ds-field-required">*</span></label>
           <BaseInput
@@ -288,11 +310,11 @@ onMounted(() => {
             :aria-invalid="Boolean(form.errors.qty)"
             required
           />
-          <span class="ds-field-hint">Saldo na origem: <span class="pl-num">{{ maxQuantity }}</span> · fica <span class="pl-num">{{ remainingSourceStock }}</span> após a reserva.</span>
+          <span class="ds-field-hint">Saldo seleccionado: <span class="pl-num">{{ units(maxQuantity) }}</span> · fica <span class="pl-num">{{ units(remainingSourceStock) }}</span> após a reserva.</span>
           <span v-if="form.errors.qty" class="ds-field-error" role="alert">{{ form.errors.qty }}</span>
         </div>
 
-        <DateTimePicker v-model="form.sent_date" type="date" label="Data de envio" :min="minDate" :error="form.errors.sent_date" />
+        <DateTimePicker v-model="form.sent_date" type="date" label="Data de envio" :max="minDate" :error="form.errors.sent_date" />
 
         <DateTimePicker v-model="form.expected_date" type="date" label="Recepção esperada" :min="form.sent_date || minDate" :error="form.errors.expected_date" />
 
@@ -337,7 +359,7 @@ onMounted(() => {
             <tr v-for="warehouse in warehouseStockRows" :key="warehouse.id">
               <td>{{ warehouse.name }}</td>
               <td class="text-[var(--pl-muted)]">{{ warehouse.location?.name || 'Sem localização' }}</td>
-              <td class="pl-num text-right">{{ warehouse.available_stock }}</td>
+              <td class="pl-num text-right">{{ units(warehouse.available_stock) }}</td>
               <td>
                 <StatusChip v-if="String(warehouse.id) === String(form.source_id)" tone="run">Origem</StatusChip>
                 <StatusChip v-else-if="String(warehouse.id) === String(form.destination_id)" tone="ok">Destino</StatusChip>

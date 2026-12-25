@@ -1,4 +1,6 @@
 <script setup>
+import ResultUncertaintyOffer from "@/Components/results/ResultUncertaintyOffer.vue";
+import { replacementIssue, uncertaintyFields } from "@/Support/uncertainty.mjs";
 import StatusChip from "@/Components/plano/StatusChip.vue";
 import { equipmentOfResult, equipmentState } from "@/Support/resultEquipment";
 import { ResultsDataService } from "@/Services/ResultsDataService.js";
@@ -9,7 +11,6 @@ import {
   FileSearch as DocumentMagnifyingGlassIcon,
   TriangleAlert as ExclamationTriangleIcon,
   Pencil as PencilIcon,
-  Scale as ScaleIcon,
   ShieldCheck as ShieldCheckIcon,
   X as XMarkIcon,
 } from "@lucide/vue";
@@ -205,13 +206,13 @@ function toggleResultDisplayFormat(result) {
 }
 
 function openEdit(result) {
-  closeAllEditModes();
+  if (isEditing(result) || !closeAllEditModes()) return;
 
   const resultId = getResultUniqueId(result);
   editingResults.value[resultId] = true;
   editedValues.value[resultId] = {
     value: result[valueField.value] ?? sourceOf(result) ?? "",
-    uncertainty: result.uncertainty_value ?? "",
+    uncertainty: uncertaintyFields(result),
     minRef: result.min_ref_value ?? "",
     maxRef: result.max_ref_value ?? "",
     notes: result[notesField.value] ?? "",
@@ -239,8 +240,9 @@ function saveEdit(resultId) {
   }
 
   const values = editedValues.value[resultId] || {};
+  if (replacementIssue(result, values.uncertainty)) return;
   result[valueField.value] = values.value;
-  result.uncertainty_value = values.uncertainty === "" ? null : values.uncertainty;
+  Object.assign(result, values.uncertainty);
   result[notesField.value] = values.notes || null;
   result.method_deviation = values.deviation?.trim() ? values.deviation.trim() : null;
 
@@ -249,8 +251,10 @@ function saveEdit(resultId) {
     result.max_ref_value = values.maxRef === "" ? null : values.maxRef;
   }
 
-  result.was_edited = String(values.value) !== String(sourceValue(result));
+  result.was_edited = String(values.value) !== String(sourceValue(result))
+    || (result.uncertainty_snapshot?.revision ?? null) !== result.uncertainty_revision;
   result.edited_at = new Date().toISOString();
+  delete editedValues.value[resultId];
   editingResults.value[resultId] = false;
 }
 
@@ -265,6 +269,12 @@ function closeAllEditModes() {
       saveEdit(resultId);
     }
   });
+  return !hasOpenEdit.value;
+}
+
+function uncertaintyError(result) {
+  const prefix = "results." + props.form.results.indexOf(result) + ".uncertainty_";
+  return ["value", "manual_reason", "revision", "budget_id"].map((key) => props.form.errors[prefix + key]).find(Boolean) || "";
 }
 
 function setDecision(result, decision) {
@@ -295,7 +305,7 @@ function submitReview() {
     return;
   }
 
-  closeAllEditModes();
+  if (!closeAllEditModes()) return;
 
   const missingResults = props.form.results.filter((result) => {
     const value = sourceValue(result);
@@ -456,8 +466,15 @@ function submitReview() {
                 <p class="ds-heading mt-2 text-sm">{{ displayValue(result) }}</p>
               </div>
               <div class="bg-[var(--ds-panel-raised)] p-3">
-                <p class="ds-table-heading">Incerteza<template v-if="result.uncertainty_coverage_factor"> (k = {{ result.uncertainty_coverage_factor }})</template></p>
-                <p class="ds-heading mt-2 text-sm">{{ result.uncertainty_value || "N/A" }}</p>
+                <ResultUncertaintyOffer
+                  v-if="!isQualitativeResult(result)"
+                  :id="'review-uncertainty-' + getResultUniqueId(result)"
+                  :result="result"
+                  :value="currentValue(result)"
+                  :error="uncertaintyError(result)"
+                  read-only
+                />
+                <p v-else class="ds-table-heading">Resultado qualitativo</p>
               </div>
               <div class="bg-[var(--ds-panel-raised)] p-3">
                 <p class="ds-table-heading">Referência</p>
@@ -471,6 +488,7 @@ function submitReview() {
               <template v-if="equipmentOfResult(result)">
                 <span class="font-semibold text-[var(--pl-fg)]">{{ equipmentOfResult(result).label }}</span>
                 <StatusChip v-if="equipmentState(equipmentOfResult(result))" :tone="equipmentState(equipmentOfResult(result)).tone">{{ equipmentState(equipmentOfResult(result)).label }} no registo</StatusChip>
+                <span v-if="equipmentOfResult(result).control?.verified_on">{{ equipmentOfResult(result).control.reference }} · {{ equipmentState(equipmentOfResult(result))?.detail }}</span>
               </template>
               <span v-else>Não registado</span>
             </p>
@@ -518,18 +536,15 @@ function submitReview() {
                   </div>
                 </div>
 
-                <div class="ds-field-group">
-                  <label class="ds-field-label">Incerteza</label>
-                  <div class="relative mt-2">
-                    <ScaleIcon class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" />
-                    <BaseInput
-                      :value="editedValues[getResultUniqueId(result)]?.uncertainty"
-                      class="ds-field pl-10"
-                      inputmode="decimal"
-                      @input="handleInputChange(getResultUniqueId(result), 'uncertainty', $event.target.value)"
-                    />
-                  </div>
-                </div>
+                <ResultUncertaintyOffer
+                  v-if="!isQualitativeResult(result)"
+                  :id="'review-uncertainty-' + getResultUniqueId(result)"
+                  :result="result"
+                  :draft="editedValues[getResultUniqueId(result)].uncertainty"
+                  :error="uncertaintyError(result)"
+                  :value="currentValue(result)"
+                  @change="Object.assign(editedValues[getResultUniqueId(result)].uncertainty, $event)"
+                />
 
                 <template v-if="isApproval">
                   <div class="ds-field-group">
@@ -584,6 +599,7 @@ function submitReview() {
                 <button
                   type="button"
                   class="ds-button ds-button-primary"
+                  :disabled="!!replacementIssue(result, editedValues[getResultUniqueId(result)].uncertainty)"
                   @click="saveEdit(getResultUniqueId(result))"
                 >
                   Guardar correcção
@@ -614,7 +630,7 @@ function submitReview() {
       </div>
     </section>
 
-    <footer class="ds-command-toolbar sticky bottom-4 z-10 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <footer class="ds-command-toolbar sticky bottom-[var(--bottombar-height)] md:bottom-4 z-10 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <p class="ds-table-heading">Prontidão da decisão</p>
         <p class="ds-copy mt-1 text-xs">

@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { byWeight } from '@/Support/uncertainty.mjs'
+import { byWeight, varianceShare } from '@/Support/uncertainty.mjs'
 
 /** What the uncertainty is made of: each source takes the width of its share of the variance. */
 const props = defineProps({
@@ -8,14 +8,13 @@ const props = defineProps({
   types: { type: Object, default: () => ({}) },
 })
 const ordered = computed(() => byWeight(props.shares))
-const percent = share => `${(share * 100).toLocaleString('pt-PT', { maximumFractionDigits: share < 0.1 ? 1 : 0 })} %`
-const label = computed(() => ordered.value.map(item => `${item.title} ${percent(item.share)}`).join(', '))
+const label = computed(() => ordered.value.map(item => `${item.title} ${varianceShare(item.share)}`).join(', '))
 </script>
 
 <template>
   <div v-if="ordered.length" class="wb">
-    <div class="wb-bar" role="img" :aria-label="label"><i v-for="(item, index) in ordered" :key="item.id" :style="{ flexGrow: item.share, '--step': Math.min(index, 4) }" :title="`${item.title}: ${percent(item.share)}`" /></div>
-    <p><b class="pl-num">{{ percent(ordered[0].share) }}</b> {{ ordered[0].title }}<template v-if="ordered.length > 1">, e mais {{ ordered.length - 1 }}</template></p>
+    <div class="wb-bar" role="img" :aria-label="label"><i v-for="(item, index) in ordered" :key="item.id" :style="{ flexGrow: item.share, '--step': Math.min(index, 4) }" :title="`${item.title}: ${varianceShare(item.share)}`" /></div>
+    <p><b class="pl-num">{{ varianceShare(ordered[0].share) }}</b> {{ ordered[0].title }}<template v-if="ordered.length > 1">, e mais {{ ordered.length - 1 }}</template></p>
   </div>
   <p v-else class="text-sm text-[var(--pl-faint)]">Sem fontes quantificadas</p>
 </template>

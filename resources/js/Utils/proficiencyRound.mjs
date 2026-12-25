@@ -136,7 +136,8 @@ export function roundDraft(test = {}) {
       }
       const index = columns.get(parameterKey)
       if (results[index]) conflict = true
-      results[index] = { ...cell, recorded: true }
+      // What was already handed in cannot be rewritten once the round is past submission.
+      results[index] = { ...cell, recorded: true, handed: ['value', 'uncertainty'].filter(field => cell[field] != null && cell[field] !== '') }
     }
   }
   const method = test.scoring_method ?? 'z'
@@ -186,7 +187,7 @@ export const stages = {
   planned: { label: 'Planeado', tone: 'neutral', note: 'Inscrição e calendário', next: 'in_progress', action: 'Receber a amostra', text: 'Passe a ronda a «Em curso» quando a amostra chegar ao laboratório.' },
   in_progress: { label: 'Em curso', tone: 'run', note: 'Ensaiar e enviar resultados', next: 'completed', action: 'Resultados enviados', text: 'Escreva os resultados e envie-os ao provedor dentro do prazo.' },
   completed: { label: 'Concluído', tone: 'wait', note: 'À espera do relatório', next: 'reviewed', action: 'Dar por avaliada', text: 'Com o relatório do provedor, escreva os valores atribuídos e o resultado global.' },
-  reviewed: { label: 'Revisto', tone: 'ok', note: 'Avaliar e agir', next: 'closed', action: 'Fechar a ronda', text: 'Se algum resultado falhou, escreva o que foi feito antes de fechar.' },
+  reviewed: { label: 'Revisto', tone: 'ok', note: 'Avaliar e agir', next: 'closed', action: 'Fechar a ronda', text: 'Trate os resultados que falharam antes de fechar a ronda.' },
   closed: { label: 'Fechado', tone: 'done', note: 'Arquivo de evidência' },
 }
 export const stageOrder = Object.keys(stages)
@@ -231,7 +232,7 @@ export function roundPayload({ conflict, participants, parameters: columns, ...r
   const participant_results = []
   const roster = participants.map(({ results, ...person }) => {
     const entries = []
-    results.forEach(({ recorded, ...cell }, index) => {
+    results.forEach(({ recorded, handed, ...cell }, index) => {
       if (!recorded && !hasResult(cell)) return
       const parameter = parameters[index]
       const { score, outcome } = standing(cell, parameter, method)
@@ -270,4 +271,54 @@ export function editRoster(form, type, removeIndex) {
     rows.push({ code, name: '', unit: '', assigned_value: '', assigned_uncertainty: '', standard_deviation: '' })
     for (const person of form.participants) person.results.push({ outcome: 'pending' })
   }
+}
+
+/** How each line of the participation plan stands. */
+export const planTones = { missing: 'bad', overdue: 'bad', due_soon: 'wait', scheduled: 'run', covered: 'ok', alternative: 'neutral', paused: 'neutral' }
+export const planGaps = entries => entries.filter(entry => ['missing', 'overdue', 'due_soon'].includes(entry.state))
+export const everyMonths = months => (months === 1 ? 'Todos os meses' : `A cada ${months} meses`)
+
+/** A round that starts from lines of the plan: its parameters, and this laboratory already enrolled. */
+export function plannedRound(entries, laboratory, role = 'participant') {
+  const names = entries.map(entry => entry.parameter.trim().toLowerCase())
+  return {
+    parameters: entries.map((entry, index) => ({
+      code: `P-${String(index + 1).padStart(2, '0')}`,
+      // The same parameter in two matrices needs two names, or their results would be read as one.
+      name: names.filter(name => name === names[index]).length > 1 && entry.matrix ? `${entry.parameter} (${entry.matrix})` : entry.parameter,
+      unit: entry.unit ?? '', plan_id: entry.id,
+    })),
+    participants: role === 'organizer' ? [] : [{ code: '', name: laboratory || 'Laboratório', contact: '', status: 'enrolled', own: true }],
+  }
+}
+
+export const followUpTones = { open: 'bad', escalate: 'bad', investigating: 'wait', verification: 'run', case: 'wait', verified: 'ok', treated: 'ok', corrected: 'ok' }
+
+/** What a result that did not go well asks for now, and the form that answers it. */
+export function nextFollowUp(row) {
+  if (row.settled) return null
+  if (row.state === 'case') return { text: 'As causas e as acções correctivas são tratadas no dossier. O resultado fica concluído quando a eficácia for confirmada.' }
+  if (!row.steps.length) return { text: 'A ronda está fechada. Reabra-a para continuar o seguimento.' }
+  if (row.state === 'escalate') return { operation: 'reopen', label: 'Reabrir', text: 'O resultado passou a insatisfatório depois de verificado. Reabra o seguimento e trate-o numa não conformidade.' }
+  if (row.state === 'open') return { operation: 'assess', label: 'Avaliar o impacto', text: 'Avalie se os resultados já emitidos podem estar errados e escolha quem segue o caso.' }
+  if (row.must_escalate) {
+    return { operation: 'report', text: row.outcome === 'unsatisfactory' ? 'Um resultado insatisfatório trata-se numa não conformidade.' : 'Dois avisos seguidos valem como um resultado insatisfatório e tratam-se numa não conformidade.' }
+  }
+  return row.state === 'investigating'
+    ? { operation: 'investigate', label: 'Registar causa e correcção', text: 'Procure a causa, corrija e diga porque não é precisa uma não conformidade.' }
+    : { operation: 'verify', label: 'Verificar a eficácia', text: recoveryOptions(row).length > 1 ? 'Já há evidência posterior à correcção. Confirme que o problema não voltou.' : 'Confirme com uma ronda posterior, com a carta de controlo ou com um documento.' }
+}
+
+/** What can show that a correction worked, the strongest evidence first. */
+export const recoveryOptions = row => [
+  ...row.laterRounds.map(round => ({ kind: 'round', id: round.id, label: `Ronda ${round.reference}`, note: `${round.score === null ? 'Satisfatória' : showScore(round.score)}, posterior à correcção` })),
+  ...row.charts.filter(chart => chart.since?.clear).map(chart => ({ kind: 'chart', id: chart.id, label: `Carta ${chart.name}`, note: `${chart.since.count} pontos sob controlo desde a correcção` })),
+  { kind: 'document', id: null, label: 'Documento', note: 'Ensaio repetido, material de referência ou outra evidência em anexo' },
+]
+
+/** What the internal control said while the round was being tested. */
+export function controlReading({ count, signals }) {
+  if (!count) return 'Sem pontos nesse período'
+  const points = `${count} ${count === 1 ? 'ponto' : 'pontos'}`
+  return signals ? `${points}, ${signals} fora de controlo` : `${points} sob controlo`
 }

@@ -31,10 +31,12 @@ class PrepareManagementReview extends Prompt
         return Response::text(<<<TEXT
         Prepare {$which}, segundo o ponto 8.9 da ISO/IEC 17025.
 
-        1. Encontre-a com find-records (type management-reviews) e leia-a com read-record: as entradas do período já vêm reunidas.
-        2. Complete com os objectivos (objectives), as auditorias (audits), os riscos (risks), as reclamações (complaints) e os ensaios de aptidão (proficiency-tests).
-        3. Escreva, por cada entrada da norma, uma linha com o número do período, a comparação com o anterior e o que isso quer dizer.
-        4. Proponha as decisões a tomar, cada uma com responsável sugerido e prazo. Marque-as como propostas.
+        1. Use find-records (type management-reviews, search para a referência) e read-record. Respeite o período. Quando inputs_frozen estiver activo, indique a data de recolha e distinga esses dados do seguimento actual.
+        2. Consulte o CQ interno, as constatações, as não conformidades e as acções correctivas. Assinale atrasos, verificações pendentes e falhas de eficácia sem contar uma origem ligada como um segundo desvio. Complete com os objectivos (objectives), as auditorias (audits), os riscos (risks), as reclamações (complaints) e os ensaios de aptidão (proficiency-tests).
+        3. Quando a entrada satisfaction estiver disponível, compare a satisfação e as avaliações com pontuação baixa com o período anterior. Apresente a taxa de resposta com o número de convites, as metas do período e o seguimento em atraso. Se não houver respostas, escreva "sem dados". Use os totais agregados e omita dados pessoais e comentários dos clientes.
+        4. Escreva, por cada entrada da norma, o valor do período e, quando existir, o valor da revisão anterior. Separe as pendências de outros períodos.
+        5. Identifique decisões anteriores ainda abertas. Cite os registos de origem e preserve as referências existentes.
+        6. Para cada proposta nova, sugira responsável, prazo de execução, critério de eficácia e data de verificação. Identifique-a como proposta e deixe a aprovação à direcção.
 
         Indique as entradas para as quais a aplicação não tem dados.
         TEXT);

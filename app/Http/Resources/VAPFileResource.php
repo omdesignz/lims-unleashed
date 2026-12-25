@@ -29,6 +29,8 @@ class VAPFileResource extends JsonResource
             'mime_type' => $this->mime_type,
             'status' => $this->status,
             'confidentiality_level' => $this->confidentiality_level,
+            'control_revision' => (int) $this->control_revision,
+            'requires_review' => (bool) $this->requires_review,
             'is_controlled' => $this->is_controlled,
             'requires_periodic_review' => $this->requires_periodic_review,
             'retention_period_days' => $this->retention_period_days,

@@ -8,6 +8,8 @@ use App\Models\ContractGuideItem;
 use App\Models\CreditNote;
 use App\Models\CreditNoteItem;
 use App\Models\Customer;
+use App\Models\CustomerRequest;
+use App\Models\CustomerRequestMessage;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\InvoiceReceipt;
@@ -77,12 +79,23 @@ class CreatePortalDocumentsDemo
                 'contact' => 'Contacto fictício', 'obs' => $notice, 'du_no' => 'DEMO-DU', 'bl' => 'DEMO-BL']);
             $this->create(ContractGuideItem::class, ['guide_id' => $guide->id, 'product_id' => $product->id,
                 'lot' => 'DEMO-LOT', 'obs' => $notice]);
-            $certificate = $this->certificate($marker.'-BA', $owner, $lab, $invoice, $product, $notice, true);
-            $unreleased = $this->certificate($marker.'-HIDDEN', $owner, $lab, $invoice, $product, $notice, false);
+            $request = $this->create(CustomerRequest::class, [
+                'lab_id' => $lab->id, 'customer_id' => $customer->id, 'warehouse_id' => $site->id,
+                'reference' => $marker.'-REQ', 'request_type' => 'analysis_request', 'status' => 'in_progress',
+                'submitted_at' => now(), 'email' => $site->email, 'title' => 'Análise de água · demonstração',
+                'description' => 'Quando estarão disponíveis os certificados das duas amostras?',
+                'extra_data' => ['sample_count' => 2, 'validated_batch_indexes' => [0, 1], 'samples' => [['sample_name' => 'Amostra A'], ['sample_name' => 'Amostra B']]],
+            ]);
+            $certificate = $this->certificate($marker.'-BA', $owner, $lab, $invoice, $product, $notice, true, $request);
+            $unreleased = $this->certificate($marker.'-HIDDEN', $owner, $lab, $invoice, $product, $notice, false, $request);
+            $this->create(CustomerRequestMessage::class, [
+                'customer_request_id' => $request->id, 'staff_id' => $author->id,
+                'body' => 'Já pode descarregar o primeiro certificado. O segundo ainda aguarda validação.',
+            ]);
             $foreign = $this->create(Invoice::class, [...$financial, 'warehouse_id' => $peer->id,
                 'inv_no' => $marker.'-PRIVATE', 'invoice_month' => today()->format('m/Y')]);
 
-            return ['marker' => $marker, 'lab_id' => $lab->id,
+            return ['marker' => $marker, 'lab_id' => $lab->id, 'request_id' => $request->id,
                 'portal' => ['id' => $site->id, 'email' => $site->email, 'password' => $password],
                 'documents' => ['invoice' => $invoice->id, 'quote' => $quote->id, 'credit_note' => $note->id,
                     'receipt' => $receipt->id, 'contract_guide' => $guide->id, 'quality_certificate' => $certificate->id],
@@ -91,11 +104,11 @@ class CreatePortalDocumentsDemo
     }
 
     /** @param array<string, int> $owner */
-    private function certificate(string $number, array $owner, VAPLab $lab, Invoice $invoice, Product $product, string $notice, bool $released): QualityCertificate
+    private function certificate(string $number, array $owner, VAPLab $lab, Invoice $invoice, Product $product, string $notice, bool $released, CustomerRequest $request): QualityCertificate
     {
         $site = array_intersect_key($owner, array_flip(['customer_id', 'warehouse_id']));
         $collection = $this->create(CollectionProduct::class, [...$site, 'invoice_id' => $invoice->id, 'product_id' => $product->id]);
-        $this->create(VAPSampleEntry::class, [...$site, 'lab_id' => $lab->id, 'collection_product_id' => $collection->id,
+        $this->create(VAPSampleEntry::class, [...$site, 'lab_id' => $lab->id, 'customer_request_id' => $request->id, 'collection_product_id' => $collection->id,
             'name' => $notice, 'code' => $number.'-AM', 'received_at' => now()]);
         $code = $this->create(LabCode::class, ['collection_id' => $collection->id, 'code' => $number.'-CL',
             'cl_month' => today()->format('Y'), 'codeable_type' => 'analysis']);

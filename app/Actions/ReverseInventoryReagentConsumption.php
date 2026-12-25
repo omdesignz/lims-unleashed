@@ -8,7 +8,9 @@ use App\Models\InventoryTransaction;
 use App\Models\InventoryTransactionType;
 use App\Models\ReagentConsumption;
 use App\Models\ReagentConsumptionReversal;
+use App\Models\User;
 use App\Services\InventoryConsumptionEvidence;
+use App\Services\ReagentQualityControl;
 use App\Support\InventoryQuantity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -25,6 +27,9 @@ class ReverseInventoryReagentConsumption
             $context = $this->evidence->lock($labId, $userId, (int) $source->reagent_id, (int) $source->warehouse_id, 'delete_reagent_consumption');
             $consumption = $this->evidence->record($context, ReagentConsumption::class, $consumptionId);
             abort_unless($consumption && (int) $consumption->lab_id === $labId, 404);
+            if ($consumption->preparation_batch_id) {
+                throw ValidationException::withMessages(['consumption' => 'Consumo integrado numa preparação. Retenha o lote preparado e documente a ocorrência antes de corrigir as existências.']);
+            }
             $transaction = $consumption->inventory_transaction_id === null ? null
                 : $this->evidence->record($context, InventoryTransaction::class, $consumption->inventory_transaction_id);
             $inventory = $transaction === null ? null : $this->evidence->record($context, Inventory::class, $transaction->inventory_id);
@@ -56,6 +61,9 @@ class ReverseInventoryReagentConsumption
 
                 return $this->evidence->record($context, ReagentConsumptionReversal::class, (int) $existing['id']);
             }
+            if ($consumption->sample_entry_id) {
+                app(ReagentQualityControl::class)->reversing($labId, $userId, $consumption->sample_entry_id);
+            }
             abort_if($inventory->trashed(), 404);
             $quantityScaled = InventoryQuantity::toScaled($consumption->quantity_used);
             $restoredScaled = InventoryQuantity::toScaled($inventory->qty_available) + $quantityScaled;
@@ -73,6 +81,10 @@ class ReverseInventoryReagentConsumption
             $this->evidence->save($context, $inventory);
             if ($batch !== null) {
                 $batch->qty_remaining = InventoryQuantity::add($batch->qty_remaining, $consumption->quantity_used);
+                if ($batch->release_state === 'withdrawn') {
+                    $batch->release_state = 'held';
+                    $batch->recordDecision(User::findOrFail($userId), 'restored', 'Reposição de consumo depois da retirada. Requer inspecção.');
+                }
                 $this->evidence->save($context, $batch);
             }
             $reversalType = $this->evidence->type($context, 'consumption_reversal');

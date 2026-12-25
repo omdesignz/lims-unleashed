@@ -155,15 +155,12 @@
             Fornecedor
           </h3>
           <div class="mt-5 space-y-4">
-            <label class="ds-field-group">
-              <span class="ds-field-label">Fornecedor</span>
-              <BaseSelect v-model="form.supplier_id" class="ds-field">
-                <option value="">Seleccione um fornecedor</option>
-                <option v-for="supplier in suppliers" :key="supplier.id" :value="supplier.id">
-                  {{ supplier.name }}
-                </option>
-              </BaseSelect>
-            </label>
+            <BaseSelect v-if="form.executed_by_supplier" v-model="form.supplier_id" label="Fornecedor" :error="form.errors.supplier_id" required>
+              <option value="">Seleccione um fornecedor</option>
+              <option v-for="row in suppliers" :key="row.id" :value="row.id">{{ row.name }}</option>
+            </BaseSelect>
+            <p v-else class="ds-field-hint">Execução interna. Para contratar um prestador, seleccione a execução por fornecedor.</p>
+            <SupplierNotice :supplier="supplier" :scope="scope" editing />
 
             <label class="ds-field-group">
               <span class="ds-field-label">Certificado de calibração</span>
@@ -186,7 +183,7 @@
         <section class="ds-command-surface p-5">
           <h3 class="text-base font-bold text-[var(--ds-text)]">Acções</h3>
           <div class="mt-4 space-y-3">
-            <button type="submit" class="ds-button ds-button-primary w-full" :disabled="form.processing">
+            <button type="submit" class="ds-button ds-button-primary w-full" :disabled="form.processing || Boolean(blockedSupplier)">
               <CheckCircleIcon class="h-4 w-4" />
               {{ form.processing ? 'A guardar...' : task ? 'Guardar alterações' : 'Criar tarefa' }}
             </button>
@@ -203,6 +200,9 @@
 </template>
 
 <script setup>
+import SupplierNotice from '@/Components/vap-inventory/SupplierNotice.vue'
+import { serviceScope } from '@/Support/supplierAssessments.mjs'
+import { computed } from 'vue'
 import { laboratoryDate } from '@/Utils/presentation.mjs'
 import { commercialDocumentThemeClasses } from '@/Composables/useCommercialDocumentTheme'
 import PageHeader from '@/Components/plano/PageHeader.vue'
@@ -249,6 +249,11 @@ const form = useForm(Object.fromEntries(Object.entries(defaults).map(([key, valu
   key, props.task?.[key] ?? value,
 ])))
 form.due_date = laboratoryDate(form.due_date)
+const supplier = computed(() => form.executed_by_supplier ? props.suppliers.find(row => row.id === Number(form.supplier_id)) : null)
+const scope = computed(() => serviceScope(props.categories.find(row => row.id === Number(form.category_id))?.code))
+const blockedSupplier = computed(() => supplier.value?.qualification?.blocked[scope.value]
+  && (!props.task || props.task.supplier_id !== supplier.value.id || laboratoryDate(props.task.due_date) !== form.due_date))
+
 
 const fieldClass = (field) => [
   'ds-field',
@@ -257,6 +262,8 @@ const fieldClass = (field) => [
 
 const submit = () => {
   if (form.processing) return
+  if (blockedSupplier.value) return
+  if (!form.executed_by_supplier) form.supplier_id = null
   if (props.task) {
     form.put(route('vap-maintenance.tasks.update', props.task.id))
   } else {

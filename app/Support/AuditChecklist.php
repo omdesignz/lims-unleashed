@@ -88,7 +88,7 @@ final class AuditChecklist
      * How far the audits of a period went through the standard.
      *
      * @param  Collection<int, AuditCheck>  $checks  with their audit loaded
-     * @return list<array{clause: string, subject: string, state: 'finding'|'audited'|'planned'|'missing', audits: list<string>, findings: int}>
+     * @return list<array{clause: string, subject: string, state: 'finding'|'audited'|'partial'|'planned'|'missing', audits: list<string>, findings: int, answered: int, questions: int}>
      */
     public static function coverage(Collection $checks): array
     {
@@ -97,11 +97,13 @@ final class AuditChecklist
         return array_map(function (array $option) use ($byClause): array {
             $own = $byClause->get($option['clause'], collect());
             $answered = $own->whereNotNull('verdict');
-            $findings = $answered->whereIn('verdict', ['nonconform', 'observation'])->count();
+            $findings = $answered->whereIn('verdict', AuditCheck::FINDINGS)->count();
 
             return [
                 'clause' => $option['clause'], 'subject' => $option['subject'], 'findings' => $findings,
+                'answered' => $answered->count(), 'questions' => $own->count(),
                 'state' => match (true) {
+                    $answered->isNotEmpty() && $answered->count() < $own->count() => 'partial',
                     $findings > 0 => 'finding',
                     $answered->isNotEmpty() => 'audited',
                     $own->isNotEmpty() => 'planned',

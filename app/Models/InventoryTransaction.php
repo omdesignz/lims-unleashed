@@ -15,7 +15,7 @@ class InventoryTransaction extends Model
 
     public const MENU_NAME = 'itransactions';
 
-    public const ADDITION_CODES = ['stock_in', 'stock_adjustment_add', 'consumption_reversal', 'RECEIPT'];
+    public const ADDITION_CODES = ['stock_in', 'stock_adjustment_add', 'consumption_reversal', 'RECEIPT', 'reagent_preparation'];
 
     public const DEDUCTION_CODES = ['stock_out', 'stock_adjustment_remove', 'consumption'];
 
@@ -91,6 +91,11 @@ class InventoryTransaction extends Model
     public function type(): BelongsTo
     {
         return $this->belongsTo(InventoryTransactionType::class, 'type_id');
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(InventoryBatch::class);
     }
 
     public function scopeRecent($query, $limit = 50)

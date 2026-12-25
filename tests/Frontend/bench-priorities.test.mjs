@@ -4,7 +4,7 @@ import test from 'node:test'
 import { effectScope, ref, nextTick } from 'vue'
 import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
 import { applyEquipmentToAll, equipmentOfResult, equipmentOption, equipmentState } from '../../resources/js/Support/resultEquipment.js'
-import { isOutsideReference } from '../../resources/js/Support/resultLimits.js'
+import { isOutsideReference, readingNumber } from '../../resources/js/Support/resultLimits.js'
 import { useRecordSearch } from '../../resources/js/Composables/useRecordSearch.js'
 
 const read = (path) => readFileSync(new URL(`../../resources/js/${path}`, import.meta.url), 'utf8')
@@ -53,7 +53,7 @@ test('the equipment of a result comes from the choice or from its recorded evide
   assert.equal(equipmentOfResult({ extra_data: { equipment: { equipment_id: null } } }), null)
   assert.equal(equipmentOfResult({}), null)
   assert.deepEqual(equipmentOption({ value: 3, label: 'pH-2 Medidor', name: 'Medidor', metrology_status: 'hold', ready: false }),
-    { value: 3, label: 'pH-2 Medidor', metrology_status: 'hold', next_calibration_date: null })
+    { value: 3, label: 'pH-2 Medidor', metrology_status: 'hold', next_calibration_date: null, verification_due_on: null, disabled: true, optionDetail: 'Equipamento indisponível' })
 })
 
 test('the metrological state says whether the equipment is released for testing', () => {
@@ -166,4 +166,36 @@ test('closing or replacing a search cancels scanner navigation even during JSON 
   const last = search.settle()
   scope.stop()
   assert.equal(await last, false)
+})
+
+test('valid calibration does not override a service hold or an expired verification in the result picker', () => {
+  const values = { value: 7, label: 'BA-7', metrology_status: 'validated', ready: false, metrology_label: 'Em manutenção' }
+  const option = equipmentOption(values)
+  assert.equal(option.disabled, true)
+  assert.equal(option.optionDetail, 'Em manutenção')
+  assert.equal(equipmentState(option).released, false)
+  assert.equal(equipmentState(option).tone, 'bad')
+  const rows = [{}]
+  assert.equal(applyEquipmentToAll(rows, option), 0)
+  assert.deepEqual(rows, [{}])
+  const ready = equipmentOption({ ...values, ready: true, metrology_label: 'Calibração válida', verification_due_on: '2027-01-30' })
+  assert.equal(ready.disabled, false)
+  assert.match(equipmentState(ready).detail, /30\/01\/2027/)
+  assert.equal(applyEquipmentToAll(rows, ready), 1)
+  const evidence = equipmentOfResult({ extra_data: { equipment: { equipment_id: 7, metrology_status: 'validated',
+    control: { reference: 'EQ-0007', state: 'available', verified_on: '2026-03-01', verification_due_on: '2026-04-15' },
+  } } })
+  assert.equal(equipmentState(evidence).label, 'Uso autorizado')
+  assert.match(equipmentState(evidence).detail, /15\/04\/2026/)
+})
+
+test('uncertainty and reference checks distinguish decimal commas and signs from partial readings', () => {
+  assert.equal(readingNumber('9,9'), 9.9)
+  assert.equal(isOutsideReference('9,9', 0, '9,5'), true)
+  assert.equal(readingNumber('−0,1'), -0.1)
+  assert.equal(isOutsideReference('−0,1', 0, null), true)
+  assert.equal(readingNumber('−1,3E-2'), -0.013)
+  for (const invalid of [' ', '0x11', '9,9mm', '9.9,1', 'Infinity', '<2', [], true]) {
+    assert.equal(readingNumber(invalid), null)
+  }
 })
