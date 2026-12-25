@@ -16,7 +16,7 @@ const socialProviders = computed(() => page.props.socialAuth?.providers ?? [])
 
 <template>
   <AuthExperienceShell
-    :title="brandLoginHeadline" eyebrow="Área interna" :description="brandLoginSubheadline"
+    :title="brandLoginHeadline" :description="brandLoginSubheadline"
     context-title="Acesso individual" context-description="Utilize a sua própria conta para que cada decisão fique associada ao responsável."
   >
     <Head title="Início de sessão" />

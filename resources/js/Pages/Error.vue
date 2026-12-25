@@ -37,7 +37,7 @@ const goBack = () => window.history.back()
 </script>
 
 <template>
-  <AuthExperienceShell :eyebrow="'Erro ' + status" :title="copy.title" :description="replacement?.description || copy.description" mode="recovery">
+  <AuthExperienceShell :code="status" :title="copy.title" :description="replacement?.description || copy.description" mode="recovery">
     <Head :title="copy.title" />
     <nav aria-label="Continuar" class="flex flex-wrap gap-3">
       <Link v-if="replacement" :href="route(replacement.route)" class="ds-button ds-button-primary">

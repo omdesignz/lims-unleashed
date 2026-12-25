@@ -29,7 +29,7 @@ function resend() {
 
 <template>
   <AuthExperienceShell
-    :mode="portal ? 'portal' : 'staff'" :eyebrow="portal ? 'Portal do cliente' : 'Área interna'"
+    :mode="portal ? 'portal' : 'staff'" picture="letter"
     title="Confirme o seu endereço"
     context-title="Ainda não recebeu a mensagem?"
     context-description="Verifique a pasta de correio indesejado. Se o endereço estiver incorrecto, contacte o administrador do laboratório."

@@ -1,10 +1,12 @@
 <script setup>
 import { ref } from 'vue'
 import { useIntersectionObserver } from '@vueuse/core'
-import { FileSearch, ListChecks, RotateCcw, UserRoundCheck } from '@lucide/vue'
+import { Check, RotateCcw, TriangleAlert, UserRound } from '@lucide/vue'
 
-defineProps({ steps: { type: Array, required: true } })
-const icons = [FileSearch, ListChecks, UserRoundCheck]
+defineProps({
+  steps: { type: Array, required: true },
+  rows: { type: Array, required: true },
+})
 const scene = ref(null)
 const started = ref(false)
 const replay = ref(0)
@@ -13,63 +15,70 @@ const { stop } = useIntersectionObserver(scene, ([entry]) => {
     started.value = true
     stop()
   }
-}, { threshold: 0.3 })
+}, { threshold: 0.35 })
 </script>
 
 <template>
-  <div ref="scene" class="flow" :class="{ started }">
-    <svg viewBox="0 0 540 390" fill="none" aria-hidden="true">
-      <defs>
-        <pattern id="grid" width="72" height="36" patternUnits="userSpaceOnUse">
-          <path d="M0 0 72 36M72 0 0 36" stroke="#719fff" stroke-opacity=".16" />
-          <circle cx="36" cy="18" r="1.5" fill="#80caff" opacity=".4"/>
-        </pattern>
-        <linearGradient id="glass" x2="0.8" y2="1">
-          <stop stop-color="#98efff"/><stop offset="1" stop-color="#147aff"/>
-        </linearGradient>
-        <radialGradient id="light">
-          <stop stop-color="#217bff" stop-opacity=".58"/><stop offset="1" stop-color="#217bff" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <rect width="540" height="390" fill="url(#grid)" />
-      <ellipse cx="153" cy="210" rx="200" ry="180" fill="url(#light)"/>
-      <path d="m-20 305 172 86 378-189M16 150l136-68L340 176M151 0V390" stroke="#80caff" stroke-opacity=".5" stroke-dasharray="3 7"/>
-      <g :key="replay">
-        <g v-for="(step, i) in steps" :key="step" :transform="`translate(152 ${281 - i*96})`">
-          <g class="layer" :style="{ '--delay': i * 780 + 'ms' }">
-            <g stroke="#bceeff" stroke-linejoin="round" stroke-width="1.3">
-              <path d="M-91 0 0 46 91 0V32L0 78 -91 32Z" fill="#0859d1"/>
-              <path d="M0 46 91 0V32L0 78Z" fill="#113e98"/>
-              <path d="m0-46 91 46L0 46 -91 0Z" fill="url(#glass)" />
-              <path d="m-80 0 80 40 80-40 -80-40Z" stroke-opacity=".65"/>
-              <path d="M-91 23 0 69 91 23" stroke="#6de5ff" stroke-width="3"/>
-            </g>
-            <circle v-for="n in 3" :key="n" :cx="-88+n*9" :cy="7+n*4.5" r="2" fill="#cffaff"/>
-            <component :is="icons[i]" x="-23" y="-23" width="46" height="46" transform="scale(1 .65) rotate(-30)" color="#072e70" />
-            <path d="m62 28 40-20h35" stroke="#99daff"/>
-            <circle cx="62" cy="28" r="3" fill="#fff"/><circle cx="137" cy="8" r="3" fill="#83e9ff"/>
-            <text x="155" y="0" fill="#95deff" font-size="12" font-family="var(--pl-mono)">0{{ i + 1 }} / {{ i === 2 ? 'EQUIPA' : 'AGENTE' }}</text>
-            <text x="155" y="25" fill="white" font-size="19" font-weight="600">{{ step }}</text>
-          </g>
-        </g>
-      </g>
-    </svg>
-    <button type="button" aria-label="Repetir animação" @click="replay++"><RotateCcw class="size-4" aria-hidden="true" /></button>
-  </div>
+  <figure ref="scene" class="flow" :class="{ started }">
+    <figcaption>
+      Exemplo ilustrativo
+      <button type="button" aria-label="Repetir animação" @click="replay++"><RotateCcw aria-hidden="true" /></button>
+    </figcaption>
+    <div :key="replay">
+      <ul>
+        <li v-for="(row, index) in rows" :key="row.name" :class="{ flagged: row.flag }" :style="{ '--turn': index }">
+          <span>{{ row.name }}</span>
+          <strong>{{ row.value }}</strong>
+          <span class="note">{{ row.note }}</span>
+          <em v-if="row.flag"><TriangleAlert aria-hidden="true" />{{ row.flag }}</em>
+        </li>
+      </ul>
+      <ol>
+        <li v-for="(step, index) in steps" :key="step" :class="{ team: index === steps.length - 1 }" :style="{ '--turn': rows.length + index }">
+          <component :is="index === steps.length - 1 ? UserRound : Check" aria-hidden="true" />
+          <span>{{ index === steps.length - 1 ? 'Equipa' : 'Agente' }}</span>
+          <strong>{{ step }}</strong>
+        </li>
+      </ol>
+    </div>
+  </figure>
 </template>
 
 <style scoped>
-.flow { position: relative; }
-svg { width: 100%; }
-button { position: absolute; bottom: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #ffffff50; border-radius: 50%; }
-button:hover { background: #ffffff20; }
-@media (prefers-reduced-motion: no-preference) {
-  .started .layer { animation: illuminate 920ms var(--pl-ease) var(--delay) backwards; }
-  @keyframes illuminate {
-    0% { opacity: .24; transform: translateY(14px); }
-    55% { opacity: 1; filter: drop-shadow(0 0 15px #48cfff); }
-    100% { filter: drop-shadow(0 0 0 transparent); }
-  }
+.flow { background: var(--paper); color: var(--ink); min-width: 0; }
+figcaption { display: flex; align-items: center; justify-content: space-between; padding-left: 28px; font-size: .9rem; border-bottom: 1px solid color-mix(in srgb, var(--ink) 16%, var(--paper)); }
+button { display: grid; place-items: center; width: 52px; height: 52px; cursor: pointer; transition: background .2s, color .2s; }
+button:hover { background: var(--ink); color: var(--paper); }
+button svg { width: 18px; }
+ul li { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); align-items: baseline; gap: 4px 16px; padding: 17px 28px; font-size: 1.02rem; border-bottom: 1px solid color-mix(in srgb, var(--ink) 10%, var(--paper)); }
+ul strong { font-weight: 650; font-variant-numeric: tabular-nums; }
+.note { text-align: right; font-size: .92rem; color: color-mix(in srgb, var(--ink) 72%, var(--paper)); }
+.flagged { background: color-mix(in srgb, var(--critical) 9%, var(--paper)); }
+.flagged strong, em { color: var(--critical); }
+em { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-style: normal; font-weight: 600; font-size: .95rem; }
+em svg { width: 17px; flex: none; }
+ol { padding-top: 14px; }
+ol li { display: grid; grid-template-columns: 20px 4.6rem minmax(0, 1fr); align-items: center; gap: 12px; padding: 7px 28px; }
+ol svg { width: 19px; color: var(--success); }
+ol strong { font-weight: 600; }
+.team { margin-top: 14px; padding-block: 22px; background: var(--action); color: var(--paper); font-size: 1.15rem; }
+.team svg { color: inherit; }
+@media (width < 40rem) {
+  ul li, ol li { padding-inline: 18px; }
+  ul li { grid-template-columns: minmax(0, 1fr) auto; }
+  .note { grid-column: 1 / -1; text-align: left; }
+  figcaption { padding-left: 18px; }
+  .team { font-size: 1rem; }
 }
-@media (prefers-reduced-motion: reduce) { button { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .flow:not(.started) :is(em, ol li) { opacity: 0; }
+  .started ul li { animation: read .5s calc(var(--turn) * 210ms) backwards; }
+  .started .flagged { animation: flag .5s calc(var(--turn) * 210ms) backwards; }
+  .started em { animation: arrive .3s calc(var(--turn) * 210ms + 260ms) backwards; }
+  .started ol li { animation: arrive .35s calc(var(--turn) * 210ms + 180ms) var(--pl-ease) backwards; }
+  @keyframes read { 40% { background: color-mix(in srgb, var(--action) 20%, var(--paper)); } }
+  @keyframes flag { from { background: var(--paper); } 40% { background: color-mix(in srgb, var(--action) 20%, var(--paper)); } }
+  @keyframes arrive { from { opacity: 0; } }
+}
+@media (prefers-reduced-motion: reduce) { button { visibility: hidden; } }
 </style>

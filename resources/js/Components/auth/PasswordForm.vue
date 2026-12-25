@@ -90,7 +90,7 @@ async function changeEmail() {
 
 <template>
   <AuthExperienceShell
-    :mode="portal ? 'portal' : 'staff'" :eyebrow="portal ? 'Portal do cliente' : 'Área interna'"
+    :mode="portal ? 'portal' : 'staff'" :picture="sent ? 'letter' : registering ? 'entrance' : 'lock'"
     :title="sent ? 'Verifique o seu correio' : title" :description="sent ? '' : description"
   >
     <Head :title="title" />
