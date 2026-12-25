@@ -179,14 +179,14 @@ function submitQcDecision() {
           </li>
         </ul>
       </details>
-      <details v-if="releaseGate.readings?.length" class="qc-disclosure" :open="!!releaseGate.readings[0].changed || (releaseGate.readings.length <= 5 && current?.decision !== 'released')">
+      <details v-if="releaseGate.readings?.length" class="qc-disclosure" :open="!!releaseGate.readings[0].changed || (releaseGate.outside_limits > 0 || releaseGate.readings.length <= 5 && current?.decision !== 'released')">
         <summary class="qc-summary">
           Resultados aprovados · {{ releaseGate.readings.length }}
           <ChevronDown class="ml-auto size-4" aria-hidden="true" />
         </summary>
         <dl class="divide-y divide-[var(--pl-line)]">
           <div v-for="item in releaseGate.readings" :key="item.id" class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 text-sm">
-            <dt class="font-medium">{{ item.parameter }} <StatusChip v-if="item.changed" tone="wait">Alterado</StatusChip><span v-if="analyses.length > 1" class="block font-normal text-[var(--pl-muted)]">{{ item.profile }}</span></dt>
+            <dt class="font-medium">{{ item.parameter }} <StatusChip v-if="item.conforms === false" tone="bad">Fora dos limites</StatusChip> <StatusChip v-if="item.changed" tone="wait">Alterado</StatusChip><span v-if="analyses.length > 1" class="block font-normal text-[var(--pl-muted)]">{{ item.profile }}</span></dt>
             <dd class="pl-num font-medium">{{ item.value }} {{ item.unit }}</dd>
             <dd v-if="item.minimum != null || item.maximum != null || item.uncertainty != null" class="flex w-full flex-wrap gap-x-4 text-[var(--pl-muted)]">
               <span v-if="item.minimum != null">Mín. {{ item.minimum }}</span>
@@ -248,6 +248,7 @@ function submitQcDecision() {
       :confirm="reviewing ? 'Confirmar revisão' : 'Confirmar decisão'" :disabled="blocked" @canceled="confirming = false" @confirmed="submitQcDecision">
       <p v-if="!reviewing" class="text-sm">{{ current ? decisionNames[current.decision] : 'Por decidir' }} → <strong>{{ decisionNames[qcDecisionForm.decision] }}</strong></p>
       <p v-if="reviewing" class="text-sm">A decisão mantém-se em «{{ current ? decisionNames[current.decision] : 'Por decidir' }}». Referência · {{ qcDecisionForm.reference }}</p>
+      <p v-if="!reviewing && sample.stock" class="text-sm">A decisão aplica-se ao lote {{ sample.stock.number }} no inventário.</p>
       <p class="wrap-anywhere whitespace-pre-line text-sm">{{ qcDecisionForm.notes }}</p>
     </ConfirmDialog>
   </section>

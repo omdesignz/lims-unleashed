@@ -124,9 +124,8 @@ class QualityControlDeviations
     {
         if ($record->qc_sample_entry_id) {
             VAPSampleEntry::query()->where('lab_id', $record->lab_id)->internalRawMaterialQualityControl()
-                ->whereKey($record->qc_sample_entry_id)->whereNull('qc_recheck_required_at')
-                ->where('client_submitted_info->qc_release->decision', 'released')->toBase()
-                ->update(['qc_recheck_required_at' => now()]);
+                ->whereKey($record->qc_sample_entry_id)
+                ->where('client_submitted_info->qc_release->decision', 'released')->requireRecheck();
         }
     }
 

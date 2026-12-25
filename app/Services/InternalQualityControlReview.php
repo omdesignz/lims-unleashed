@@ -7,6 +7,7 @@ use App\Models\CollectionProduct;
 use App\Models\Result;
 use App\Models\User;
 use App\Models\VAPSampleEntry;
+use App\Support\ReportDecisionRule;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -45,7 +46,7 @@ class InternalQualityControlReview
             $entry->setRelation('collectionProduct', null);
         }
         $linkedSampleIds = $this->linkedSampleIdsFor($entry);
-        $analyses = $this->buildLinkedAnalysisSummaries($linkedSampleIds, $internal);
+        $analyses = $this->buildLinkedAnalysisSummaries($linkedSampleIds, $internal, $this->acceptanceRule($entry));
         $cases = $internal ? QualityControlDeviations::forLot($entry) : collect();
         $gate = $this->buildQualityControlReleaseGate($entry, $analyses, $cases);
         if ($internal && $viewer?->can('view_samples')) {
@@ -122,6 +123,14 @@ class InternalQualityControlReview
         ];
     }
 
+    /** A report may omit the statement of conformity. The release of a lot always compares its results with the limits. */
+    private function acceptanceRule(VAPSampleEntry $entry): string
+    {
+        $rule = ReportDecisionRule::resolve(data_get($entry->client_submitted_info, 'decision_rule'));
+
+        return $rule === ReportDecisionRule::RESULTS_ONLY ? ReportDecisionRule::SIMPLE : $rule;
+    }
+
     /** @return Collection<string, array{profile:string, parameter:string}> */
     public function issuedChecks(VAPSampleEntry $entry): Collection
     {
@@ -156,7 +165,7 @@ class InternalQualityControlReview
      * @param  Collection<int, int>  $linkedSampleIds
      * @return Collection<int, array<string, mixed>>
      */
-    private function buildLinkedAnalysisSummaries(Collection $linkedSampleIds, bool $isQualityControl): Collection
+    private function buildLinkedAnalysisSummaries(Collection $linkedSampleIds, bool $isQualityControl, string $rule): Collection
     {
         if ($linkedSampleIds->isEmpty()) {
             return collect();
@@ -167,7 +176,7 @@ class InternalQualityControlReview
             ->whereIn('sample_id', $linkedSampleIds->all())
             ->orderBy('id')
             ->get()
-            ->map(function (Analysis $analysis) use ($isQualityControl): array {
+            ->map(function (Analysis $analysis) use ($isQualityControl, $rule): array {
                 $results = collect($analysis->sample?->results ?? [])->sortBy('id')->values();
                 $result = $results->sortByDesc('id')->first();
                 $totalResults = $results->count();
@@ -209,6 +218,10 @@ class InternalQualityControlReview
                         ...($item->uncertainty_snapshot ? ['budget' => Arr::only($item->uncertainty_snapshot, ['id', 'reference', 'version'])] : []),
                         'minimum' => $item->min_ref_value,
                         'maximum' => $item->max_ref_value,
+                        'conforms' => ReportDecisionRule::assess([
+                            'value' => $item->approved_value, 'minimum' => $item->min_ref_value, 'maximum' => $item->max_ref_value,
+                            'uncertainty' => $item->uncertainty_value, 'coverage_factor' => $item->uncertainty_coverage_factor,
+                        ], $rule),
                     ])->values()->all() : [],
                     'outstanding' => $isQualityControl ? $results->filter(fn (Result $item): bool => ! $item->inserted_date || ! $item->verified_date || ! $item->approved_date || blank($item->approved_value))
                         ->map(fn (Result $item): array => [
@@ -320,6 +333,7 @@ class InternalQualityControlReview
         $reagents = ReagentQualityControl::forEntry($sampleEntry);
         $pendingReagents = $reagents->where('pending', true)->count();
         $pendingCases = $cases->whereNull('verified_at')->count();
+        $outside = $analyses->pluck('readings')->collapse()->whereStrict('conforms', false)->count();
         $evidence = $this->evidence->fingerprint([
             $sampleEntry->only(['id', 'lab_id', 'code', 'name', 'status', 'retention_status', 'collection_product_id', 'received_at']),
             Arr::except($clientInfo, ['qc_release', 'qc_release_history']),
@@ -342,6 +356,7 @@ class InternalQualityControlReview
         $changed = (in_array($current, ['released', 'trend_recorded'], true) && $sampleEntry->qc_recheck_required_at !== null)
             || (filled($reference) && $reference !== $evidence);
         $needsReview = $decision === 'investigate_before_release'
+            || ($outside > 0 && $decision !== 'trend_only')
             || ($reagents->isNotEmpty() && ($changed || $reagents->contains('impact', true)) && ! (in_array($current, ['released', 'trend_recorded'], true) && ! $changed))
             || ($trace->isNotEmpty() && ($changed || $trace->contains(fn (object $row): bool => isset($row->state))
                 && ! in_array($current, ['released', 'trend_recorded'], true)))
@@ -415,10 +430,13 @@ class InternalQualityControlReview
             $message = 'O plano desta amostra serve para acompanhar tendências e não prevê libertação para uso.';
         } elseif ($requiresReview) {
             $status = 'requires_review';
-            $label = 'Revisão técnica necessária';
-            $message = $decision === 'trend_only'
-                ? 'Documente a conclusão da revisão antes de encerrar o registo de tendência.'
-                : 'Documente a conclusão da investigação e a referência da evidência. A libertação exige uma decisão posterior.';
+            $label = $outside && $decision !== 'trend_only' ? 'Resultados fora dos limites' : 'Revisão técnica necessária';
+            $message = match (true) {
+                $decision === 'trend_only' => 'Documente a conclusão da revisão antes de encerrar o registo de tendência.',
+                $outside > 0 => ($outside === 1 ? 'Há 1 resultado fora dos limites.' : "Há {$outside} resultados fora dos limites.")
+                    .' Rejeite o lote ou documente a investigação que justifica outra decisão.',
+                default => 'Documente a conclusão da investigação e a referência da evidência. A libertação exige uma decisão posterior.',
+            };
         } else {
             $status = 'ready_for_release';
             $label = 'Âmbito aprovado';
@@ -456,6 +474,7 @@ class InternalQualityControlReview
             'can_change' => ! $inactive,
             'scope_complete' => $scopeComplete,
             'pending_deviations' => $pendingCases,
+            'outside_limits' => $outside,
             'trace_links' => $trace, 'pending_traceability' => $pendingTrace,
             'environmental_links' => $environmental,
             'pending_environmental' => $pendingEnvironment,

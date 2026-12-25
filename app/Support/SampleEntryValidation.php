@@ -88,7 +88,7 @@ class SampleEntryValidation
             'client_submitted_info.conditioning_status' => ['nullable', Rule::in(['accepted', 'restricted', 'rejected'])],
             'client_submitted_info.quality_control_purpose' => ['nullable', Rule::in(['raw_material_release', 'supplier_qualification', 'process_validation', 'stability_follow_up', 'investigation', 'other'])],
             'client_submitted_info.analysis_discipline' => ['nullable', Rule::in(['microbiology', 'chemistry', 'microbiology_and_chemistry'])],
-            'client_submitted_info.material_category' => ['nullable', Rule::in(['raw_material', 'ingredient', 'packaging_material', 'intermediate', 'finished_product', 'environmental_control', 'other'])],
+            'client_submitted_info.material_category' => ['nullable', Rule::in(['raw_material', 'ingredient', 'packaging_material', 'intermediate', 'finished_product', 'environmental_control', 'culture_medium', 'reagent', 'other'])],
             'client_submitted_info.qc_decision' => ['nullable', Rule::in(['hold_until_release', 'release_if_compliant', 'investigate_before_release', 'trend_only'])],
             'client_submitted_info.lot' => ['nullable', 'string', 'max:255'],
             'client_submitted_info.batch' => ['nullable', 'string', 'max:255'],
@@ -127,6 +127,12 @@ class SampleEntryValidation
 
         if ($sampleEntry?->collection_product_id) {
             $rules['client_submitted_info.batch_sample_index'][] = Rule::in([data_get($sampleEntry->client_submitted_info, 'batch_sample_index')]);
+        }
+
+        if ($sampleEntry?->inventory_batch_id) {
+            foreach (['lot', 'supplier_name'] as $field) {
+                $rules['client_submitted_info.'.$field][] = Rule::in([data_get($sampleEntry->client_submitted_info, $field)]);
+            }
         }
 
         foreach (array_merge(PrepareSampleEntryPayload::SYSTEM_FIELDS, PrepareSampleEntryPayload::EVIDENCE_FIELDS, PrepareSampleEntryPayload::BATCH_FIELDS) as $field) {

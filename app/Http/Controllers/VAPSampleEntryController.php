@@ -4,6 +4,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CreateSampleEntry;
 use App\Actions\PrepareSampleEntryPayload;
 use App\Actions\UpdateSampleEntry;
 use App\Exports\VAPSampleEntriesTemplateExport;
@@ -30,11 +31,12 @@ use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
 use App\Services\CalibrationQualityLinks;
 use App\Services\EnvironmentalImpacts;
-use App\Services\ProficiencyImpacts;
 use App\Services\InternalQualityControlQueue;
 use App\Services\InternalQualityControlReview;
 use App\Services\LaboratoryWorkflowMutationAccess;
 use App\Services\PortalSampleIntake;
+use App\Services\ProficiencyImpacts;
+use App\Services\RawMaterialControl;
 use App\Services\ReagentQualityControl;
 use App\Services\SampleLaboratoryAccess;
 use App\Settings\GeneralSettings;
@@ -42,7 +44,6 @@ use App\Support\LaboratoryWorkflowNotifier;
 use App\Support\NotificationTemplateService;
 use App\Support\PdfResponse;
 use App\Support\PersonnelQualificationGate;
-use App\Support\SampleEntryCollectionFlowService;
 use App\Support\SampleEntryValidation;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -77,9 +78,10 @@ class VAPSampleEntryController extends Controller
         private readonly LaboratoryWorkflowMutationAccess $mutationAccess,
         private readonly InternalQualityControlReview $qualityReview,
         private readonly InternalQualityControlQueue $qualityQueue,
-        private readonly SampleEntryCollectionFlowService $collectionFlow,
         private readonly LaboratoryWorkflowNotifier $workflowNotifier,
         private readonly PersonnelQualificationGate $qualificationGate,
+        private readonly CreateSampleEntry $createSample,
+        private readonly RawMaterialControl $materialControl,
     ) {}
 
     private function buildInternalQualityControlPath(): array
@@ -667,16 +669,7 @@ class VAPSampleEntryController extends Controller
                     $proposal = isset($payload['proposal_id'])
                         ? Proposal::query()->where('lab_id', $lab)->lockForUpdate()->findOrFail($payload['proposal_id'])
                         : null;
-                    $payload = $this->preparePayload->execute($payload, $portalRequest, proposal: $proposal, approvedSnapshot: $snapshot);
-
-                    $sample = VAPSampleEntry::query()->create([
-                        ...$payload,
-                        'received_by_id' => $operator->id,
-                        'received_by_label' => $operator->name,
-                        'sample_year' => now()->year,
-                    ]);
-
-                    $this->collectionFlow->sync($sample->fresh());
+                    $sample = $this->createSample->execute($operator, $payload, $portalRequest, $proposal, $snapshot);
                     $this->markPortalRequestAsValidated($portalRequest, $sample);
                     $sample = $sample->fresh(['collectionProduct.code', 'warehouse', 'receivedBy']);
                     $this->sendSampleTrackingNotifications($sample, 'created');
@@ -754,7 +747,7 @@ class VAPSampleEntryController extends Controller
         UpdateInternalQualityControlDecisionRequest $request,
         VAPSampleEntry $sampleEntry
     ) {
-        [$sampleEntry, $decisionRecord] = DB::transaction(function () use ($request, $sampleEntry): array {
+        [$sampleEntry, $decisionRecord, $stock] = DB::transaction(function () use ($request, $sampleEntry): array {
             $labId = $this->laboratoryAccess->activeLabId();
             $this->mutationAccess->operator((int) $request->user()->id, $labId, 'edit_samples');
             $sampleEntry = VAPSampleEntry::query()->where('lab_id', $labId)
@@ -819,7 +812,7 @@ class VAPSampleEntryController extends Controller
                 throw new \LogicException('A auditoria da decisão de CQ não foi guardada.');
             }
 
-            return [$sampleEntry, $decisionRecord];
+            return [$sampleEntry, $decisionRecord, $review ? null : $this->materialControl->apply($sampleEntry, $request->user())];
         }, 3);
 
         if ($decisionRecord['decision'] === 'review_completed') {
@@ -833,7 +826,7 @@ class VAPSampleEntryController extends Controller
         );
 
         return redirect()->back()->with([
-            'message' => ($sampleEntry->code ?: $sampleEntry->name).' · '.$decisionRecord['label'].'. Decisão registada.',
+            'message' => ($sampleEntry->code ?: $sampleEntry->name).' · '.$decisionRecord['label'].'. Decisão registada.'.($stock ? ' '.$stock : ''),
             'type' => 'success',
         ]);
     }

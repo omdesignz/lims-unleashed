@@ -4,6 +4,7 @@
 
 namespace App\Models;
 
+use App\Services\RawMaterialControl;
 use App\Services\ScopedSequenceAllocator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -35,6 +36,7 @@ class VAPSampleEntry extends Model
         'seq',
         'proposal_id',
         'collection_product_id',
+        'inventory_batch_id',
         'customer_request_id',
         'customer_id',
         'warehouse_id',
@@ -99,7 +101,23 @@ class VAPSampleEntry extends Model
             if ($sample->isDirty(['name', 'received_at', 'status', 'retention_status', 'client_submitted_info'])) {
                 $sample->flagChangedQualityControlEvidence();
             }
+
+            if ($sample->isDirty('inventory_batch_id')) {
+                throw new LogicException('The stock lot of a sample cannot be changed.');
+            }
         });
+
+        $suspendStock = function (self $sample): void {
+            if ($sample->inventory_batch_id) {
+                RawMaterialControl::suspend($sample->lab_id, [$sample->inventory_batch_id]);
+            }
+        };
+        static::updated(function (self $sample) use ($suspendStock): void {
+            if ($sample->wasChanged('status') || ($sample->wasChanged('qc_recheck_required_at') && $sample->qc_recheck_required_at)) {
+                $suspendStock($sample);
+            }
+        });
+        static::deleted($suspendStock);
     }
 
     public function qualityControlDecision(bool $evidenceChanged = false): ?string
@@ -341,6 +359,23 @@ class VAPSampleEntry extends Model
         return $query
             ->whereIn('sample_type', ['MATERIA_PRIMA', 'RAW_MATERIAL'])
             ->where('client_submitted_info->request_origin', 'internal');
+    }
+
+    /**
+     * Flag signed releases for review without touching their evidence, and stop the use of the stock they released.
+     *
+     * @param  Builder<VAPSampleEntry>  $query
+     */
+    public function scopeRequireRecheck(Builder $query): int
+    {
+        $query->whereNull('qc_recheck_required_at');
+        $lots = (clone $query)->whereNotNull('inventory_batch_id')->toBase()->get(['lab_id', 'inventory_batch_id']);
+        $changed = $query->toBase()->update(['qc_recheck_required_at' => now()]);
+        foreach ($lots->groupBy('lab_id') as $lab => $rows) {
+            RawMaterialControl::suspend((int) $lab, $rows->pluck('inventory_batch_id')->all());
+        }
+
+        return $changed;
     }
 
     // Methods

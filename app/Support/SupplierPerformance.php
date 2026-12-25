@@ -5,12 +5,13 @@ namespace App\Support;
 use App\Models\InventoryOrder;
 use App\Models\InventoryOrderDetail;
 use App\Models\VAPNonConformity;
+use App\Models\VAPSampleEntry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
  * What the laboratory's own orders say about each supplier in the last twelve months:
- * deliveries that kept their date and receptions that ended in a non-conformity.
+ * deliveries that kept their date, receptions that ended in a non-conformity and lots rejected by internal control.
  */
 class SupplierPerformance
 {
@@ -45,6 +46,30 @@ class SupplierPerformance
             ->whereNotNull('qualification_supplier_id');
     }
 
+    /**
+     * Received lots whose internal control ended in a rejection. A lot that already has a case
+     * against the supplier is left out, so the same delivery never counts twice.
+     *
+     * @return Collection<int,int> Rejected lots by supplier.
+     */
+    public function rejectedLots(int $lab, ?int $supplier): Collection
+    {
+        return VAPSampleEntry::withTrashed()->where('sample_entries.lab_id', $lab)
+            ->where('client_submitted_info->qc_release->decision', 'rejected')
+            ->whereRaw("(client_submitted_info->'qc_release'->>'decided_at')::timestamptz >= ?", [today()->subYearNoOverflow()->addDay()])
+            ->join('i_inventory_batches', 'i_inventory_batches.id', '=', 'sample_entries.inventory_batch_id')
+            ->join('i_order_details', 'i_order_details.id', '=', 'i_inventory_batches.order_detail_id')
+            ->join('i_orders', 'i_orders.id', '=', 'i_order_details.order_id')->whereNotNull('i_orders.supplier_id')
+            ->when($supplier, fn (Builder $q) => $q->where('i_orders.supplier_id', $supplier))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('inventory_batch_cases')
+                ->join('v_non_conformities', 'v_non_conformities.id', '=', 'inventory_batch_cases.non_conformity_id')
+                ->whereColumn('inventory_batch_cases.batch_id', 'i_inventory_batches.id')
+                ->whereNull('v_non_conformities.deleted_at')->whereNotNull('v_non_conformities.qualification_supplier_id'))
+            ->groupBy('i_orders.supplier_id')->toBase()
+            ->selectRaw('i_orders.supplier_id, count(distinct i_inventory_batches.id) as lots')->pluck('lots', 'supplier_id')
+            ->map(fn (mixed $count): int => (int) $count);
+    }
+
     /** @return Collection<int,int> Legacy case IDs mapped to the supplier recorded in the receipt. */
     public function legacyReceipts(int $lab, ?int $supplier): Collection
     {
@@ -66,7 +91,7 @@ class SupplierPerformance
         })->map(fn (array $data): int => $data['supplier_id']);
     }
 
-    /** @return array<int, array{deliveries: int, on_time: int, on_time_rate: int|null, deviations: int, delivery_score: int|null, quality_score: int|null}> */
+    /** @return array<int, array{deliveries: int, on_time: int, on_time_rate: int|null, deviations: int, rejected_lots: int, delivery_score: int|null, quality_score: int|null}> */
     public function bySupplier(int $labId, ?int $supplier = null): array
     {
         $deliveries = $this->lines($labId, $supplier)->toBase()
@@ -79,20 +104,24 @@ class SupplierPerformance
             $deviations[$id] = ($deviations[$id] ?? 0) + 1;
         }
 
-        return $deliveries->keys()->merge($deviations->keys())->unique()->mapWithKeys(function (int|string $supplier) use ($deliveries, $deviations): array {
+        $rejected = $this->rejectedLots($labId, $supplier);
+
+        return $deliveries->keys()->merge($deviations->keys())->merge($rejected->keys())->unique()->mapWithKeys(function (int|string $supplier) use ($deliveries, $deviations, $rejected): array {
             $row = $deliveries->get($supplier);
             $count = (int) ($row->deliveries ?? 0);
             $dated = (int) ($row->dated ?? 0);
             $rate = $dated > 0 ? (int) round($row->on_time / $dated * 100) : null;
             $problems = (int) ($deviations[$supplier] ?? 0);
+            $rejections = (int) $rejected->get($supplier, 0);
 
             return [(int) $supplier => [
                 'deliveries' => $count,
                 'on_time' => (int) ($row->on_time ?? 0),
                 'on_time_rate' => $rate,
                 'deviations' => $problems,
+                'rejected_lots' => $rejections,
                 'delivery_score' => $dated >= self::ENOUGH_DELIVERIES ? $this->score($rate, [95, 85, 70, 50]) : null,
-                'quality_score' => $count >= self::ENOUGH_DELIVERIES ? $this->score(100 - $problems / $count * 100, [100, 95, 85, 70]) : null,
+                'quality_score' => $count >= self::ENOUGH_DELIVERIES ? $this->score(100 - ($problems + $rejections) / $count * 100, [100, 95, 85, 70]) : null,
             ]];
         })->all();
     }

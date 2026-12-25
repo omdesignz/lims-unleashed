@@ -143,6 +143,7 @@ use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\QuoteItemController;
 use App\Http\Controllers\RatingController;
 use App\Http\Controllers\RatingFollowUpController;
+use App\Http\Controllers\RawMaterialControlController;
 use App\Http\Controllers\ReagentConsumptionController;
 use App\Http\Controllers\ReagentDashboardController;
 use App\Http\Controllers\ReagentPreparationController;
@@ -1820,6 +1821,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
             Route::get('/', [InventoryBatchController::class, 'index'])->name('index');
             Route::get('/{batch}', [InventoryBatchController::class, 'show'])->whereNumber('batch')->name('show');
             Route::post('/{batch}/control', [InventoryBatchController::class, 'control'])->whereNumber('batch')->name('control');
+            Route::post('/{batch}/samples', [RawMaterialControlController::class, 'register'])->whereNumber('batch')->withoutMiddleware('can:view_inventory')->middleware('can:add_samples')->name('samples');
             Route::post('/positions/{position}', [InventoryBatchController::class, 'register'])->whereNumber('position')->name('register');
         });
 
@@ -1829,6 +1831,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
             // Export
             Route::get('/export', [VAPInventoryItemController::class, 'exportInventory'])->name('export.inventory');
             Route::get('/lookup', [VAPInventoryItemController::class, 'lookup'])->name('lookup');
+            Route::put('/{item}/raw-material-control', [RawMaterialControlController::class, 'save'])->whereNumber('item')->name('raw-material-control');
 
             Route::get('/', [VAPInventoryItemController::class, 'index'])->name('index');
             Route::get('/create', [VAPInventoryItemController::class, 'create'])->name('create');

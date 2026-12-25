@@ -216,6 +216,7 @@ final class InventoryLotRegister
         $revision = hash('sha256', json_encode([
             $lab, $id, $block, $order?->supplier_id, $lot->inventory->item->reagent_expiry_date?->toDateString(),
             ...($root->is_reference_material ? [$root->materialCertificate?->getRawOriginal()] : []),
+            ...($root->control_required ? [RawMaterialControl::releaseBlock($root)] : []),
             $family->map(fn (InventoryBatch $part): array => [$part->getRawOriginal(), $part->inventory->qty_available, $part->inventory->status]),
             $cases->map(fn (VAPNonConformity $case): array => [$case->id, $case->workflow_revision, $case->status]),
         ], JSON_THROW_ON_ERROR));
@@ -260,6 +261,7 @@ final class InventoryLotRegister
 
         return [
             'lot' => $row, 'today' => today()->toDateString(), 'revision' => $context['revision'],
+            'control' => RawMaterialControl::dossier($context['root'], $reader),
             'material' => ReferenceMaterialRegister::dossier($context, $reader),
             'provenance' => ReagentRegister::dossier($context['root'], $family, $reader),
             'receivedTransfer' => $lot->root_batch_id && $reader->can('view_itransfers')

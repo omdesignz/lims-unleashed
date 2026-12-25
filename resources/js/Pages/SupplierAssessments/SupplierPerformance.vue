@@ -18,6 +18,8 @@ const measures = computed(() => {
       note: data.on_time_rate == null ? 'Sem data prevista' : 'Com data prevista', problem: data.on_time_rate != null && data.on_time_rate < 85 },
     { key: 'deviations', label: 'Desvios na recepção', value: data.deviations, then: old?.deviations,
       note: 'Não conformidades', problem: data.deviations },
+    { key: 'rejected_lots', label: 'Lotes rejeitados', value: data.rejected_lots ?? 0, then: old?.rejected_lots ?? 0,
+      note: 'Controlo interno, sem NC associada', problem: data.rejected_lots },
     { key: 'services', label: 'Serviços executados', value: data.services, then: old?.services,
       note: data.scheduled ? rate(percent(data)) + ' no prazo' : 'Sem prazos registados' },
     { key: 'failed_calibrations', label: 'Calibrações rejeitadas', value: data.failed_calibrations, then: old?.failed_calibrations,

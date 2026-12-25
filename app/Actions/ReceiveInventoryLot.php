@@ -10,6 +10,7 @@ use App\Models\InventoryTransaction;
 use App\Models\InventoryTransactionType;
 use App\Models\User;
 use App\Services\InventoryAvailability;
+use App\Services\RawMaterialControl;
 use App\Support\InventoryQuantity;
 use Brick\Math\BigDecimal;
 use Illuminate\Validation\ValidationException;
@@ -51,6 +52,7 @@ final class ReceiveInventoryLot
         if ($batch->is_reference_material && (! $line->item->canIdentifyReference() || blank($input['batch_number'] ?? null))) {
             throw ValidationException::withMessages(['items' => 'Indique o lote do produtor e escolha um material com consumo por lote para verificar o certificado.']);
         }
+        $batch->control_required = ! $batch->is_reference_material && RawMaterialControl::required($line->item);
         $expiry = InventoryAvailability::expiry($line->item, $batch);
         $reasons = array_filter([
             $supplierBlock,
@@ -59,12 +61,14 @@ final class ReceiveInventoryLot
             $expiry && $expiry < today()->toDateString() ? 'Validade ultrapassada.' : null,
             ! $expiry && $line->item->is_reagent ? 'Confirme a validade do reagente.' : null,
             ($input['quarantine'] ?? false) ? ($input['inspection'] ?? 'Inspecção pendente.') : null,
+            $batch->control_required ? RawMaterialControl::PENDING : null,
         ]);
         $batch->release_state = $reasons ? 'held' : 'released';
         $batch->recordDecision($operator, 'receipt', $reasons ? implode(' ', $reasons) : 'Recepção aceite.', [
             'inspection' => $input['inspection'] ?? null, 'internal_number' => empty($input['batch_number']),
             'order_reference' => $order->reference, 'unit_price' => $input['unit_price'] ?? $line->unit_price,
             'currency' => $line->currency, 'request_id' => $receipt['request_id'],
+            'by_control' => $batch->control_required && count($reasons) === 1,
         ]);
         if (! $batch->save()) {
             throw new RuntimeException('Receipt lot persistence was rejected.');

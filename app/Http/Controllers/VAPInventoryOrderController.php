@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ReceiveInventoryLot;
+use App\Actions\RegisterRawMaterialSamples;
 use App\Enums\Orders\InventoryOrderItemStatus;
 use App\Enums\Orders\InventoryOrderTrackingStatus;
 use App\Events\InventoryOrderUpdatedEvent;
@@ -13,6 +14,7 @@ use App\Models\InventoryItemSupplier;
 use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryOrder;
 use App\Models\InventoryOrderDetail;
+use App\Models\RawMaterialPlan;
 use App\Models\VAPNonConformity;
 use App\Services\InventoryAvailability;
 use App\Services\InventoryLotRegister;
@@ -183,6 +185,10 @@ class VAPInventoryOrderController extends Controller
                 $item->status = InventoryOrderItemStatus::PARTIALLY_RECEIVED;
             }
         });
+
+        $controlled = RawMaterialPlan::where('lab_id', $order->lab_id)->where('active', true)
+            ->whereIn('inventory_item_id', $order->items->pluck('item_id'))->pluck('inventory_item_id');
+        $order->items->each(fn (InventoryOrderDetail $line) => $line->item?->setAttribute('control_required', $controlled->contains($line->item_id)));
 
         // Calculate order summary
         $order->item_count = $order->items->count();
@@ -608,6 +614,7 @@ class VAPInventoryOrderController extends Controller
                 });
             }
             DB::commit();
+            $samples = app(RegisterRawMaterialSamples::class)->afterReceipt($request->user(), collect($receivedItems)->pluck('batch'));
 
             $material = count($receivedItems) === 1 && $receivedItems[0]['batch']->is_reference_material
                 && ReagentRegister::readable($request->user());
@@ -617,6 +624,10 @@ class VAPInventoryOrderController extends Controller
 
             if ($createdNonConformity !== null) {
                 $response->with('warning', 'Foi registada uma não conformidade de recepção: '.$createdNonConformity->nc_number.'.');
+            } elseif ($samples) {
+                $response->with('warning', 'Lote em quarentena até à decisão do controlo interno. Amostras registadas: '.implode(', ', $samples).'.');
+            } elseif (collect($receivedItems)->contains('batch.control_required', true)) {
+                $response->with('warning', 'Lote em quarentena. Faltam as amostras do controlo interno.');
             } elseif (! $material && collect($receivedItems)->contains('batch.release_state', 'held')) {
                 $response->with('warning', 'Há lotes em quarentena. Verifique a inspecção e a validade antes de libertar o saldo.');
             }

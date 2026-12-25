@@ -118,8 +118,8 @@ final class ReagentQualityControl
     {
         if ($entries) {
             VAPSampleEntry::where('lab_id', $lab)->internalRawMaterialQualityControl()->whereKey($entries)
-                ->whereNull('qc_recheck_required_at')->whereIn('client_submitted_info->qc_release->decision', ['released', 'trend_recorded'])
-                ->toBase()->update(['qc_recheck_required_at' => now()]);
+                ->whereIn('client_submitted_info->qc_release->decision', ['released', 'trend_recorded'])
+                ->requireRecheck();
         }
     }
 

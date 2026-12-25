@@ -251,6 +251,8 @@
                             <option value="intermediate">Produto intermédio</option>
                             <option value="finished_product">Produto acabado</option>
                             <option value="environmental_control">Controlo ambiental</option>
+                            <option value="culture_medium">Meio de cultura</option>
+                            <option value="reagent">Reagente</option>
                             <option value="other">Outro</option>
                           </BaseSelect>
                         </div>
@@ -258,7 +260,8 @@
                       <div class="mt-4 grid gap-4 md:grid-cols-3">
                         <div class="ds-field-group">
                           <label class="ds-field-label" for="qc-lot">Lote</label>
-                          <BaseInput id="qc-lot" v-model="form.client_submitted_info.lot" type="text" class="ds-field" placeholder="Lote da matéria-prima" />
+                          <BaseInput id="qc-lot" v-model="form.client_submitted_info.lot" type="text" class="ds-field" :readonly="Boolean(editingSample?.inventory_batch_id)" placeholder="Lote da matéria-prima" />
+                          <p v-if="editingSample?.inventory_batch_id" class="ds-field-hint">O lote e o fornecedor vêm do inventário.</p>
                         </div>
                         <div class="ds-field-group">
                           <label class="ds-field-label" for="qc-batch">Batch / OP</label>
@@ -266,7 +269,7 @@
                         </div>
                         <div class="ds-field-group">
                           <label class="ds-field-label" for="qc-supplier">Fornecedor</label>
-                          <BaseInput id="qc-supplier" v-model="form.client_submitted_info.supplier_name" type="text" class="ds-field" placeholder="Fornecedor ou origem interna" />
+                          <BaseInput id="qc-supplier" v-model="form.client_submitted_info.supplier_name" type="text" class="ds-field" :readonly="Boolean(editingSample?.inventory_batch_id)" placeholder="Fornecedor ou origem interna" />
                         </div>
                       </div>
                     </div>

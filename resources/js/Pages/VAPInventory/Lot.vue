@@ -9,6 +9,7 @@ import BaseInput from '@/Components/base/BaseInput.vue'
 import MaterialCertificate from '@/Components/vap-inventory/MaterialCertificate.vue'
 import ReagentProvenance from '@/Components/vap-inventory/ReagentProvenance.vue'
 import { reagentLabels } from '@/Support/reagentPreparation.mjs'
+import LotControl from '@/Components/vap-inventory/LotControl.vue'
 import LotDecision from '@/Components/vap-inventory/LotDecision.vue'
 import { lotStatus } from '@/Support/inventoryLots.mjs'
 import { movementReason, withUnit } from '@/Support/inventory.mjs'
@@ -24,6 +25,7 @@ const props = defineProps({
   transit: { type: Array, required: true },
   material: { type: Object, default: null }, materialVersion: Number,
   provenance: { type: Object, default: null },
+  control: { type: Object, default: null },
   usage: { type: Object, default: null },
   permissions: { type: Object, required: true },
   order: { type: Object, default: null },
@@ -46,7 +48,7 @@ const state = computed(() => lotStatus(props.lot, props.today))
 const expired = computed(() => props.lot.effective_expiry && props.lot.effective_expiry < props.today)
 const held = computed(() => props.lot.release_state === 'held')
 const inStock = computed(() => Number(props.lot.qty_remaining) > 0)
-const mayRelease = computed(() => held.value && !props.activeCase && !props.supplierBlock && !props.provenance?.releaseBlock && !props.material?.releaseBlock && !expired.value)
+const mayRelease = computed(() => held.value && !props.activeCase && !props.control?.block && !props.supplierBlock && !props.provenance?.releaseBlock && !props.material?.releaseBlock && !expired.value)
 const mayWithdraw = computed(() => inStock.value && (held.value || expired.value))
 const units = quantity => withUnit(quantity, props.lot.item.unit)
 const allLots = computed(() => route(props.material ? 'vap-inventory.reference-materials.index' : reagent.value ? 'vap-inventory.reagents.index' : 'vap-inventory.lots.index'))
@@ -58,12 +60,14 @@ const decisions = {
   material_approved: 'Verificação do certificado', material_withdrawn: 'Retirada do certificado',
   receipt: 'Recepção', identify: 'Identificação', hold: 'Quarentena', release: 'Libertação', report: 'Abertura de investigação',
   transfer: 'Entrada por transferência', withdraw: 'Retirada', restored: 'Reposição sob controlo', reopened: 'Reabertura da investigação',
+  control: 'Controlo interno',
 }
 const states = { held: 'Quarentena', released: 'Libertado', withdrawn: 'Retirado' }
 const advice = computed(() => {
   if (props.lot.archived) return 'O item ou armazém foi arquivado. A ficha mantém o histórico.'
   if (props.activeCase) return 'Investigação em curso. O encerramento exige uma decisão de libertação separada para voltar a utilizar o lote.'
   if (expired.value && inStock.value) return 'O prazo de validade terminou. Reveja os consumos e registe a retirada do saldo.'
+  if (held.value && props.control?.block) return props.control.block
   if (held.value && props.supplierBlock) return props.supplierBlock
   if (held.value && props.material?.releaseBlock) return props.material.releaseBlock
   if (held.value && props.provenance?.releaseBlock) return props.provenance.releaseBlock
@@ -179,6 +183,7 @@ const advice = computed(() => {
       </div>
 
       <aside class="grid min-w-0 content-start gap-6">
+        <LotControl v-if="control" :control="control" :root="lot.root" :item-id="lot.item.id" />
         <section v-if="(reagent || material) && !lot.archived" class="pl-panel">
           <div class="pl-panel-head"><h2 class="pl-k">Etiquetas QR</h2><span class="text-xs text-[var(--pl-muted)]">75 × 40 mm</span></div>
           <div class="grid gap-4 p-5">

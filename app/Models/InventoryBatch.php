@@ -36,6 +36,7 @@ class InventoryBatch extends Model
         'is_reference_material',
         'material_released_on',
         'material_certificate_id',
+        'control_required',
     ];
 
     protected static function booted(): void
@@ -50,6 +51,9 @@ class InventoryBatch extends Model
             if ($batch->getOriginal('is_reference_material') && ! $batch->is_reference_material) {
                 throw new LogicException('Reference material identification cannot be removed.');
             }
+            if ($batch->getOriginal('control_required') && ! $batch->control_required) {
+                throw new LogicException('Raw material control cannot be waived.');
+            }
             if ($batch->isDirty(['lab_id', 'inventory_id', 'order_detail_id', 'root_batch_id', 'batch_number', 'qty_received', 'received_date', 'preparation', 'preparation_request_id', 'prepared_by_id'])) {
                 throw new LogicException('Inventory batch ownership cannot be reassigned.');
             }
@@ -60,6 +64,7 @@ class InventoryBatch extends Model
     {
         return [
             'is_reference_material' => 'boolean',
+            'control_required' => 'boolean',
             'material_released_on' => 'date:Y-m-d',
             'qty_received' => 'decimal:4',
             'qty_remaining' => 'decimal:4',
@@ -114,11 +119,11 @@ class InventoryBatch extends Model
     }
 
     /** @param array<string,mixed> $context */
-    public function recordDecision(User $operator, string $action, string $reason, array $context = []): void
+    public function recordDecision(?User $operator, string $action, string $reason, array $context = []): void
     {
         $this->quality_log = [...($this->quality_log ?? []), [
             'action' => $action, 'state' => $this->release_state, 'reason' => $reason,
-            'user_id' => $operator->id, 'actor' => $operator->name, 'at' => now()->toIso8601String(),
+            'user_id' => $operator?->id, 'actor' => $operator?->name ?? 'Sistema', 'at' => now()->toIso8601String(),
             'balance' => $this->qty_remaining, 'expiry_date' => $this->expiry_date?->toDateString(),
             ...$context,
         ]];
