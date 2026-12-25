@@ -186,7 +186,7 @@ class PortalSampleLabelTest extends TestCase
         $code = $this->labels($ticket)['sheet']['rows'][0]['code'];
         $lookup = route('vap_samples.labels.lookup');
         $this->staff();
-        foreach (['broken', 'https://example.test', str_replace('-1-', '-2-', $code), substr($code, 0, -1).(str_ends_with($code, '0') ? '1' : '0')] as $value) {
+        foreach (['broken', 'https://example.test', preg_replace('/-1-(?=[^-]+$)/', '-2-', $code), substr($code, 0, -1).(str_ends_with($code, '0') ? '1' : '0')] as $value) {
             $this->postJson($lookup, ['code' => $value])->assertUnprocessable()->assertJsonValidationErrors('code');
         }
         $this->qualification->update(['is_active' => false]);
