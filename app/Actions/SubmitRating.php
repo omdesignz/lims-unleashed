@@ -63,6 +63,7 @@ class SubmitRating
         $rating = Rating::query()->create([
             ...$identity, 'user_id' => $rater instanceof User ? $rater->id : null, 'rating_request_id' => $invitation?->id,
             'criteria' => collect($criteria)->mapWithKeys(fn (array $criterion): array => [(string) $criterion['id'] => (int) $validated['criteria'][$criterion['id']]])->all(),
+            'reply_requested' => $channel === 'portal' && ($validated['reply_requested'] ?? false),
             'review' => $validated['review'] ?? null, 'metadata' => ['submitted_via' => $channel, 'criteria_snapshot' => $criteria],
         ]);
         if ($channel === 'internal') {

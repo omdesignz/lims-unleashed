@@ -176,8 +176,8 @@ final class LaboratoryGuide
             ->where(fn ($query) => $query->whereNull('authorized_from')->orWhereDate('authorized_from', '<=', today()))
             ->where(fn ($query) => $query->whereNull('authorized_until')->orWhereDate('authorized_until', '>=', today())))
             ->count();
-        $documents = VAPFile::query()->where('lab_id', $labId)->where('type', 'file')
-            ->where('archived', false)->whereNull('obsolete_at')->where('is_controlled', true);
+        $documents = VAPFile::query()->catalogue()->where('lab_id', $labId)->where('type', 'file')
+            ->where('archived', false)->whereNull('obsolete_at')->where('catalogue_is_controlled', true);
 
         return [
             'active_staff' => $staffCount,
@@ -185,8 +185,9 @@ final class LaboratoryGuide
             'staff_without_valid_qualification' => $staffCount - $qualified,
             'equipment_records' => InventoryItem::forLaboratory($labId)->equipment()->count(),
             'controlled_documents' => (clone $documents)->count(),
-            'effective_controlled_documents' => $documents->whereIn('status', ['approved', 'effective'])
-                ->where('approved_at', '<=', now())->where('effective_at', '<=', now())->count(),
+            'effective_controlled_documents' => $documents->where(fn ($query) => $query->issued()
+                ->orWhere(fn ($legacy) => $legacy->doesntHave('versions')->whereIn('status', ['approved', 'effective'])
+                    ->where('approved_at', '<=', now())->where('effective_at', '<=', now())))->count(),
             'responsibility_assignments' => ResponsibilityMatrixEntry::query()->where('lab_id', $labId)->inForce()->count(),
             'uncertainty_sources' => UncertaintySource::query()->where('lab_id', $labId)->where('is_active', true)->count(),
         ];

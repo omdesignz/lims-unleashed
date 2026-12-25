@@ -11,9 +11,12 @@ use App\Models\CalibrationJob;
 use App\Models\CalibrationProcedure;
 use App\Models\CalibrationStandard;
 use App\Models\CalibrationStandardCertificate;
+use App\Models\CalibrationTraceIssue;
 use App\Models\CollectionProduct;
+use App\Models\CompetencePlan;
 use App\Models\Complaint;
 use App\Models\ControlChart;
+use App\Models\ControlChartPoint;
 use App\Models\CounterAnalysis;
 use App\Models\CreditNote;
 use App\Models\CreditNoteItem;
@@ -21,6 +24,9 @@ use App\Models\CustomerRequest;
 use App\Models\Department;
 use App\Models\DirectCollection;
 use App\Models\EnvironmentalCondition;
+use App\Models\EnvironmentalDeviation;
+use App\Models\EnvironmentalPlan;
+use App\Models\EquipmentControl;
 use App\Models\ExportCertificate;
 use App\Models\ExportCertificateItem;
 use App\Models\ImportCertificate;
@@ -33,12 +39,14 @@ use App\Models\InternalAudit;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryOrder;
+use App\Models\InventorySupplierAssessment;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\InvoiceReceipt;
 use App\Models\LabCode;
 use App\Models\MaintenanceTask;
 use App\Models\ManagementReview;
+use App\Models\ManagementReviewDecision;
 use App\Models\Matrix;
 use App\Models\MethodValidation;
 use App\Models\MethodValidationStudy;
@@ -46,18 +54,23 @@ use App\Models\Occurrence;
 use App\Models\PackagingCategory;
 use App\Models\PaidService;
 use App\Models\Parameter;
+use App\Models\ProficiencyFinding;
+use App\Models\ProficiencyPlan;
 use App\Models\ProficiencyTest;
 use App\Models\Profile;
 use App\Models\ProgrammedCollection;
 use App\Models\QualityCertificate;
 use App\Models\QualityCertificateRevision;
+use App\Models\QualityImprovement;
 use App\Models\QualityObjective;
 use App\Models\QualityObjectiveMeasurement;
 use App\Models\QualityRisk;
 use App\Models\Quote;
 use App\Models\QuoteItem;
+use App\Models\Rating;
 use App\Models\ReagentConsumption;
 use App\Models\Receipt;
+use App\Models\ReferenceMaterialCertificate;
 use App\Models\ResponsibilityMatrixEntry;
 use App\Models\Result;
 use App\Models\Sample;
@@ -74,6 +87,7 @@ use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
 use App\Models\Worksheet;
 use App\Notifications\InboxChannel;
+use App\Observers\InternalQualityControlObserver;
 use App\Observers\OperationalModelObserver;
 use App\Services\FinancialDocumentAssembly;
 use App\Services\LaboratoryApprovalChain;
@@ -157,6 +171,7 @@ class AppServiceProvider extends ServiceProvider
             'counteranalysis' => CounterAnalysis::class,
             'collectionproduct' => CollectionProduct::class,
             'complaint' => Complaint::class,
+            'rating' => Rating::class,
             'labcode' => LabCode::class,
             'sample' => Sample::class,
             'department' => Department::class,
@@ -186,12 +201,21 @@ class AppServiceProvider extends ServiceProvider
             'sample_entry' => VAPSampleEntry::class,
             'maintenance_task' => MaintenanceTask::class,
             'management_review' => ManagementReview::class,
+            'management_review_decision' => ManagementReviewDecision::class,
             'environmental_condition' => EnvironmentalCondition::class,
+            'environmental_plan' => EnvironmentalPlan::class,
+            'calibration_trace_issue' => CalibrationTraceIssue::class,
+            'environmental_deviation' => EnvironmentalDeviation::class,
             'responsibility_matrix_entry' => ResponsibilityMatrixEntry::class,
             'proficiency_test' => ProficiencyTest::class,
+            'proficiency_plan' => ProficiencyPlan::class,
+            'proficiency_finding' => ProficiencyFinding::class,
             'internal_audit' => InternalAudit::class,
             'audit_check' => AuditCheck::class,
             'quality_risk' => QualityRisk::class,
+            'equipment_control' => EquipmentControl::class,
+            'competence_plan' => CompetencePlan::class,
+            'quality_improvement' => QualityImprovement::class,
             'quality_objective' => QualityObjective::class,
             'quality_objective_measurement' => QualityObjectiveMeasurement::class,
             'method_validation' => MethodValidation::class,
@@ -209,11 +233,14 @@ class AppServiceProvider extends ServiceProvider
             'vap_file' => VAPFile::class,
             'vap_non_conformity' => VAPNonConformity::class,
             'control_chart' => ControlChart::class,
+            'control_chart_point' => ControlChartPoint::class,
             'calibration_certificate' => CalibrationCertificate::class,
             'calibration_instrument' => CalibrationInstrument::class,
             'calibration_job' => CalibrationJob::class,
             'calibration_procedure' => CalibrationProcedure::class,
             'calibration_standard' => CalibrationStandard::class,
+            'inventory_supplier_assessment' => InventorySupplierAssessment::class,
+            'reference_material_certificate' => ReferenceMaterialCertificate::class,
             'calibration_standard_certificate' => CalibrationStandardCertificate::class,
             'reagent_consumption' => ReagentConsumption::class,
             'quality_certificate_revision' => QualityCertificateRevision::class,
@@ -223,6 +250,10 @@ class AppServiceProvider extends ServiceProvider
             Matrix::class => Matrix::class,
             Parameter::class => Parameter::class,
         ]);
+
+        foreach ([Analysis::class, CollectionProduct::class, CounterAnalysis::class, LabCode::class, Result::class, Sample::class] as $model) {
+            $model::observe(InternalQualityControlObserver::class);
+        }
 
         foreach ([Invoice::class, Quote::class, CreditNote::class, Receipt::class, ImportCertificate::class, ExportCertificate::class, QualityCertificate::class] as $model) {
             $model::observe(OperationalModelObserver::class);

@@ -99,7 +99,7 @@
      19.1
     ],
     [
-     18.0,
+     18,
      18.1,
      18.3,
      18.2
@@ -130,7 +130,7 @@
   "study": {
    "readings": [
     [
-     10.0,
+     10,
      10.4
     ],
     [
@@ -154,7 +154,7 @@
    "groups": 3,
    "mean": 10.2,
    "repeatability": 0.1825741858350557,
-   "between": 0.0,
+   "between": 0,
    "deviation": 0.1825741858350557,
    "degrees": 5
   },
@@ -225,7 +225,7 @@
   "study": {
    "readings": [
     [
-     22.0,
+     22,
      22.1,
      21.9,
      22.2
@@ -417,5 +417,184 @@
   "value": null,
   "meets": null,
   "issue": "no_judgement"
+ },
+ {
+  "name": "a provisional value cannot meet an incomplete plan",
+  "study": {
+   "readings": [
+    [
+     10,
+     10
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": 2,
+   "judged": null,
+   "characteristic": "repeatability",
+   "minimum_count": 3
+  },
+  "figures": {
+   "count": 2,
+   "mean": 10,
+   "deviation": 0,
+   "limit": 0,
+   "degrees": 1
+  },
+  "value": 0,
+  "meets": null,
+  "issue": "below_plan"
+ },
+ {
+  "name": "an incomplete point cannot be silently discarded",
+  "study": {
+   "readings": [
+    [
+     2,
+     1.9
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     5
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": 0.9,
+   "limit_max": null,
+   "judged": null,
+   "characteristic": "linearity"
+  },
+  "figures": {
+   "count": 4
+  },
+  "value": null,
+  "meets": null,
+  "issue": "invalid_pairs"
+ },
+ {
+  "name": "an extra column cannot be silently ignored",
+  "study": {
+   "readings": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     3,
+     7
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": 0.9,
+   "limit_max": null,
+   "judged": null,
+   "characteristic": "linearity"
+  },
+  "figures": {
+   "count": 3
+  },
+  "value": null,
+  "meets": null,
+  "issue": "invalid_pairs"
+ },
+ {
+  "name": "recovery exactly on both limits with a decimal reference",
+  "study": {
+   "readings": [
+    [
+     5.1,
+     5.11,
+     5.09
+    ]
+   ],
+   "reference_value": 5.1,
+   "reference_uncertainty": 0.005,
+   "limit_min": 100,
+   "limit_max": 100,
+   "judged": null,
+   "characteristic": "trueness"
+  },
+  "figures": {
+   "count": 3,
+   "mean": 5.1,
+   "bias": 0,
+   "relative_bias": 0,
+   "uncertainty": 0.007637626158259733,
+   "significant": 0
+  },
+  "value": 100,
+  "meets": true,
+  "issue": null
+ },
+ {
+  "name": "identical decimal readings have no artificial dispersion",
+  "study": {
+   "readings": [
+    [
+     0.1,
+     0.1,
+     0.1
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": 0,
+   "judged": null,
+   "characteristic": "repeatability"
+  },
+  "figures": {
+   "count": 3,
+   "mean": 0.1,
+   "deviation": 0,
+   "limit": 0,
+   "degrees": 2
+  },
+  "value": 0,
+  "meets": true,
+  "issue": null
+ },
+ {
+  "name": "a tiny deviation is still outside a zero limit",
+  "study": {
+   "readings": [
+    [
+     0.1,
+     0.1,
+     0.100000000003
+    ]
+   ],
+   "reference_value": null,
+   "reference_uncertainty": null,
+   "limit_min": null,
+   "limit_max": 0,
+   "judged": null,
+   "characteristic": "repeatability"
+  },
+  "figures": {
+   "count": 3,
+   "mean": 0.100000000001,
+   "deviation": 1.7320508e-12,
+   "limit": 4.8497423e-12,
+   "degrees": 2
+  },
+  "value": 1.7320508e-9,
+  "meets": false,
+  "issue": null
  }
 ]

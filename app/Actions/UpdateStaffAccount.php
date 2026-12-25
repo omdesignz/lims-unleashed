@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Models\CompetencePlan;
 use App\Models\PersonnelQualification;
 use App\Models\User;
 use App\Models\VAPLab;
@@ -75,6 +76,8 @@ class UpdateStaffAccount
                 $intendedAccess[$field] = collect($ids)->map(fn ($id): int => (int) $id)->sort()->values()->all();
             }
             if (array_key_exists('personnel_qualifications', $data)) {
+                $plans = CompetencePlan::query()->where('lab_id', $labId)->where('user_id', $targetId)->get();
+                $protected = $plans->pluck('qualification_id')->merge($plans->pluck('renewal_of_id'))->filter();
                 $remaining = $intendedQualifications->where('lab_id', $labId);
                 $newQualifications = [];
                 $editableFields = PersonnelQualificationValidation::EDITABLE_FIELDS;
@@ -84,10 +87,13 @@ class UpdateStaffAccount
                     if ($unchanged) {
                         $remaining->forget($unchanged->id);
                     } else {
+                        if (ManageCompetenceAuthorization::reserved($plans, $qualification)) {
+                            throw ValidationException::withMessages(['personnel_qualifications' => 'Esta competência é acompanhada na matriz. Abra o plano para alterar a autorização.']);
+                        }
                         $newQualifications[] = $qualification;
                     }
                 }
-                foreach ($remaining as $qualification) {
+                foreach ($remaining->except($protected->all()) as $qualification) {
                     if (! $qualification->delete()) {
                         throw new LogicException('Staff qualification removal was not persisted.');
                     }

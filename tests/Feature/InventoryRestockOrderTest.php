@@ -190,4 +190,28 @@ class InventoryRestockOrderTest extends TestCase
             ])->id,
         ]);
     }
+
+    public function test_restock_leaves_out_out_of_scope_and_overdue_conditional_suppliers_and_retains_the_current_decision(): void
+    {
+        $restricted = $this->supplier();
+        $late = $this->supplier();
+        $eligible = $this->supplier();
+        $values = [
+            'lab_id' => $this->lab->id, 'assessed_by_user_id' => $this->buyer->id, 'phase' => 'decided',
+            'status' => 'approved', 'approved_supplier' => true, 'risk_level' => 'medium', 'assessment_date' => today()->subWeek(),
+            'supply_scopes' => ['supply'], 'next_review_at' => today()->addMonth(),
+        ];
+        InventorySupplierAssessment::factory()->create([...$values, 'inventory_item_supplier_id' => $restricted->id, 'supply_scopes' => ['maintenance']]);
+        InventorySupplierAssessment::factory()->create([...$values, 'inventory_item_supplier_id' => $late->id,
+            'status' => 'conditional', 'approved_supplier' => false, 'action_state' => 'verification', 'follow_up_due_at' => today()->subDay()]);
+        $decision = InventorySupplierAssessment::factory()->create([...$values, 'inventory_item_supplier_id' => $eligible->id]);
+        foreach ([$restricted, $late, $eligible] as $supplier) {
+            $this->position($supplier);
+        }
+        $toast = $this->restock();
+        $this->assertSame('warning', $toast['type']);
+        $this->assertStringContainsString($restricted->name, $toast['message']);
+        $this->assertStringContainsString($late->name, $toast['message']);
+        $this->assertSame($decision->id, $this->orders()->sole()->supplier_decision['assessment']['id']);
+    }
 }

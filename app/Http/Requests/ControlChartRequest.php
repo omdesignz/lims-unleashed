@@ -11,7 +11,9 @@ class ControlChartRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $permission = ($this->isMethod('post') ? 'add_' : 'edit_').ControlChart::MENU_NAME;
+
+        return $this->user()?->can($permission) && ! $this->session()->has('impersonate');
     }
 
     /**
@@ -22,10 +24,11 @@ class ControlChartRequest extends FormRequest
         $creating = $this->isMethod('post');
 
         return [
+            'revision' => $creating ? ['prohibited'] : ['required', 'string', 'size:64'],
             'name' => [$creating ? 'required' : 'sometimes', 'required', 'string', 'max:160'],
             // The type decides what a point is; it is fixed once the chart exists.
             'chart_type' => $creating ? ['required', Rule::in(ControlChartEvaluation::TYPES)] : ['prohibited'],
-            'parameter_id' => ['nullable', 'integer', 'exists:parameters,id'],
+            'parameter_id' => ['nullable', 'integer', Rule::exists('parameters', 'id')->whereNull('deleted_at')],
             // Only a product marked as control material: its samples are quality control samples.
             'control_product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->where('is_control_material', true)->whereNull('deleted_at')],
             'method' => ['nullable', 'string', 'max:160'],
@@ -53,7 +56,11 @@ class ControlChartRequest extends FormRequest
                 $validator->errors()->add('standard_deviation', 'Uma carta de médias precisa do desvio-padrão para traçar os limites.');
             }
 
-            if ($type === ControlChartEvaluation::RANGE && filled($this->input('centre_line')) && (float) $this->input('centre_line') <= 0) {
+            if ($type === ControlChartEvaluation::RANGE && filled($this->input('standard_deviation'))) {
+                $validator->errors()->add('standard_deviation', 'Uma carta de amplitudes usa apenas a amplitude média.');
+            }
+
+            if ($type === ControlChartEvaluation::RANGE && is_numeric($this->input('centre_line')) && (float) $this->input('centre_line') <= 0) {
                 $validator->errors()->add('centre_line', 'A amplitude média tem de ser positiva.');
             }
         });

@@ -41,7 +41,7 @@
               aria-controls="order-panel-reception"
               :aria-selected="activeTab === 'reception'"
               @click="activeTab = 'reception'"
-            >Recepção <span class="pl-num">{{ pendingItems.length }}</span></button>
+            >Por receber <span class="pl-num">{{ pendingItems.length }}</span></button>
           </div>
 
           <div v-show="activeTab === 'lines'" id="order-panel-lines" role="tabpanel" aria-labelledby="order-tab-lines">
@@ -109,24 +109,41 @@
             <p v-if="!pendingItems.length" class="p-4 text-sm text-[var(--pl-muted)]">Todas as linhas foram recebidas.</p>
           </div>
         </section>
+        <section v-if="receivedLots.length" class="pl-panel min-w-0" aria-label="Lotes recebidos">
+          <div class="pl-panel-head">
+            <h2 class="pl-k">Lotes recebidos <span class="pl-num">{{ receivedLots.length }}</span></h2>
+            <a v-if="printableLotIds.length > 1 && printableLotIds.length <= 100" class="ds-table-action"
+              :href="route('printBatchLabels', { ids: printableLotIds.join(',') })" target="_blank" rel="noopener">
+              Imprimir {{ printableLotIds.length }} etiquetas
+            </a>
+          </div>
+          <div v-for="lot in receivedLots" :key="lot.id" class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--pl-line)] p-4 text-sm">
+            <div class="min-w-0 flex-1">
+              <Link v-if="lot.can_open" :href="route('vap-inventory.lots.show', lot.id)" class="ds-link break-all font-medium">{{ lot.batch_number }}</Link>
+              <strong v-else>{{ lot.batch_number }}</strong>
+              <p class="mt-1 text-xs text-[var(--pl-muted)]">{{ orderItems.find(row => row.id === lot.order_detail_id)?.item?.name }} · {{ formatDate(lot.date) }} · {{ formatQuantity(lot.qty_received) }} {{ orderItems.find(row => row.id === lot.order_detail_id)?.item?.unit?.code }}</p>
+              <p v-if="lot.is_reference_material" class="mt-1 text-xs font-medium">Material de referência</p>
+              <p v-if="lot.expiry" class="mt-1 text-xs">Validade até {{ formatDate(lot.expiry) }}</p>
+            </div>
+            <StatusChip v-if="lot.release_state === 'withdrawn'" tone="neutral">Retirado</StatusChip>
+            <StatusChip v-else-if="lot.expired" tone="bad">Vencido</StatusChip>
+            <StatusChip v-else-if="lot.release_state === 'held'" tone="wait">Quarentena</StatusChip>
+            <StatusChip v-else tone="ok">Aceite</StatusChip>
+            <a v-if="lot.can_open" class="ds-table-action" :href="route('printBatchLabels', { ids: lot.id })" target="_blank" rel="noopener">Etiqueta QR</a>
+          </div>
+        </section>
       </div>
 
       <aside class="grid min-w-0 gap-6">
         <section class="pl-panel" aria-labelledby="order-supplier-title">
           <div class="pl-panel-head">
             <h2 id="order-supplier-title" class="pl-k">Fornecedor</h2>
-            <StatusChip v-if="order.supplier?.latest_assessment" :tone="supplierAssessmentTone">{{ supplierStatusLabel(order.supplier.latest_assessment.status) }}</StatusChip>
-            <StatusChip v-else tone="wait">Sem avaliação</StatusChip>
           </div>
           <dl class="pl-facts">
             <div class="pl-fact"><dt>Nome</dt><dd>{{ order.supplier?.name || 'Sem fornecedor' }}</dd></div>
             <div class="pl-fact"><dt>Endereço</dt><dd>{{ order.supplier?.address || '—' }}</dd></div>
-            <template v-if="order.supplier?.latest_assessment">
-              <div class="pl-fact"><dt>Risco</dt><dd>{{ supplierRiskLabel(order.supplier.latest_assessment.risk_level) }}</dd></div>
-              <div class="pl-fact"><dt>Score</dt><dd class="pl-num">{{ order.supplier.latest_assessment.total_score ?? '—' }}/100</dd></div>
-            </template>
-            <div v-else class="pl-fact"><dt>Avaliação</dt><dd>Sem avaliação formal registada.</dd></div>
           </dl>
+          <SupplierNotice :supplier="order.supplier" :decision="order.supplier_decision" :order="order.id" class="m-4" />
         </section>
 
         <section class="pl-panel" aria-labelledby="order-facts-title">
@@ -242,12 +259,12 @@
 
                       <div>
                         <label for="receiveDate" class="ds-field-label">Data de recepção</label>
-                        <DateTimePicker id="receiveDate" v-model="receiveDate" type="date" required class="ds-field" />
+                        <DateTimePicker id="receiveDate" v-model="receiveDate" :max="laboratoryDate(new Date())" type="date" required class="ds-field" />
                       </div>
 
                       <div v-if="isReceivingSingleItem && receivingItem">
                         <label for="unitPrice" class="ds-field-label">Preço unitário</label>
-                        <BaseInput id="unitPrice" v-model.number="receivingUnitPrice" type="number" step="0.01" min="0" class="ds-field" />
+                        <BaseInput id="unitPrice" v-model.number="receivingUnitPrice" type="number" step="0.0001" min="0" class="ds-field" />
                         <p class="mt-1 text-xs text-[var(--pl-muted)]">Preço original: {{ formatCurrency(receivingItem.unit_price || 0) }}</p>
                       </div>
 
@@ -256,6 +273,10 @@
                         <BaseInput id="reason" v-model="receivingReason" type="text" class="ds-field" placeholder="Ex.: recepção normal" />
                       </div>
                     </div>
+
+                    <p class="text-xs text-[var(--pl-muted)]">Registe um lote por linha. Se chegaram lotes diferentes, receba cada parcela em separado.</p>
+                    <ReceiptInspection v-for="line in inspectionLines" :key="line.id" v-model="inspections[line.id]"
+                      :line="line" :blocked="!!supplierUse?.blocked" :reporting="registerNonConformity" :single="isReceivingSingleItem" />
 
                     <div>
                       <label for="notes" class="ds-field-label">Observações</label>
@@ -268,7 +289,7 @@
                         <div class="flex-1">
                           <label for="registerNonConformity" class="text-sm font-medium">Registar não conformidade de recepção</label>
                           <p id="ncAvailabilityNote" class="mt-1 text-xs text-[var(--pl-muted)]">
-                            {{ !receivingAbilities.register_non_conformity ? 'Sem permissão para criar não conformidades. A recepção normal permanece disponível.' : nonConformitiesAvailable ? 'Use esta opção para divergências de qualidade, documentação, dano, preço, lote ou qualquer desvio que exija rastreabilidade.' : 'Registo indisponível nesta instalação. Esta recepção não criará uma não conformidade.' }}
+                            {{ !receivingAbilities.register_non_conformity ? 'Sem permissão para criar não conformidades. A recepção normal permanece disponível.' : nonConformitiesAvailable ? 'As linhas desta recepção ficam em quarentena até encerrar a investigação e libertar os lotes.' : 'Registo indisponível nesta instalação. Esta recepção não criará uma não conformidade.' }}
                           </p>
                         </div>
                       </div>
@@ -344,11 +365,14 @@
 </template>
 
 <script setup>
+import SupplierNotice from '@/Components/vap-inventory/SupplierNotice.vue'
+import ReceiptInspection from '@/Components/vap-inventory/ReceiptInspection.vue'
+import { usage } from '@/Support/supplierAssessments.mjs'
 import { laboratoryDate } from '@/Utils/presentation.mjs'
 import { Link, router } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
 import { X as XMarkIcon } from '@lucide/vue'
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import Journey from '@/Components/plano/Journey.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
@@ -375,6 +399,8 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  materialLine: { type: Number, default: null },
+  receivedLots: { type: Array, default: () => [] },
   receivingAbilities: { type: Object, default: () => ({ receive: false, register_non_conformity: false }) },
 })
 
@@ -395,10 +421,15 @@ const receiptRequestId = ref(null)
 const receiptError = ref('')
 const isCancelModalOpen = ref(false)
 const receivingQuantities = reactive({})
+const inspections = ref({})
+const inspectionLines = computed(() => isReceivingSingleItem.value
+  ? (receivingItem.value ? [receivingItem.value] : [])
+  : pendingItems.value.filter(item => Number(receivingQuantities[item.id]) > 0))
 const activeTab = ref('lines')
 
 const order = computed(() => props.order)
 const orderItems = computed(() => props.order.items || [])
+const printableLotIds = computed(() => props.receivedLots.filter(lot => lot.can_open).map(lot => lot.id))
 const receptionNonConformitySummary = computed(() => props.order.reception_non_conformity_summary || {})
 
 const orderDetailFields = computed(() => [
@@ -524,23 +555,8 @@ const canReceiveOrder = computed(() => props.receivingAbilities.receive && ['ORD
 const canCancel = computed(() => props.receivingAbilities.receive && ['PENDING', 'APPROVED', 'ORDERED'].includes(normalizeStatus(props.order.status)))
 const isCancelled = computed(() => normalizeStatus(props.order.status).startsWith('CANCELLED'))
 
-const supplierAssessmentTone = computed(() => {
-  const assessment = props.order?.supplier?.latest_assessment
-
-  if (!assessment) {
-    return 'wait'
-  }
-
-  if (['rejected', 'suspended'].includes(assessment.status) || assessment.risk_level === 'critical') {
-    return 'bad'
-  }
-
-  if (assessment.status === 'conditional' || assessment.risk_level === 'high') {
-    return 'wait'
-  }
-
-  return 'ok'
-})
+const supplierUse = computed(() => usage(props.order.supplier?.qualification, 'supply'))
+const supplierAssessmentTone = computed(() => supplierUse.value?.tone ?? 'wait')
 
 const supplierBannerClass = computed(() => ({
   bad: 'pl-banner-bad',
@@ -549,21 +565,10 @@ const supplierBannerClass = computed(() => ({
 }[supplierAssessmentTone.value]))
 
 const receivingSupplierMessage = computed(() => {
-  const assessment = props.order?.supplier?.latest_assessment
-
-  if (!assessment) {
-    return 'Sem avaliação registada para o fornecedor desta encomenda.'
-  }
-
-  if (['rejected', 'suspended'].includes(assessment.status) || assessment.risk_level === 'critical') {
-    return 'Recepção sensível: confirme evidências, conformidade documental e desvios antes de dar entrada nas existências.'
-  }
-
-  if (assessment.status === 'conditional' || assessment.risk_level === 'high') {
-    return 'Fornecedor sob monitorização reforçada. Registe observações de recepção e qualquer não conformidade encontrada.'
-  }
-
-  return 'Fornecedor avaliado sem alertas críticos no momento da recepção.'
+  const state = supplierUse.value
+  if (state?.blocked) return state.message + ' As quantidades recebidas ficam em quarentena.'
+  if (state?.message) return state.message + ' Confira os documentos à recepção.'
+  return state ? 'Fornecedor avaliado. Confirme as condições e os documentos da entrega.' : 'Confirme o prestador e os documentos da entrega.'
 })
 
 function normalizeStatus(status) {
@@ -582,28 +587,6 @@ function formatStatus(status) {
   }
 
   return statusMap[normalizeStatus(status)] || status || 'Sem estado'
-}
-
-function supplierStatusLabel(status) {
-  const map = {
-    approved: 'Aprovado',
-    conditional: 'Condicional',
-    suspended: 'Suspenso',
-    rejected: 'Rejeitado',
-  }
-
-  return map[status] || status || 'Sem avaliação'
-}
-
-function supplierRiskLabel(risk) {
-  const map = {
-    low: 'Risco baixo',
-    medium: 'Risco médio',
-    high: 'Risco elevado',
-    critical: 'Risco crítico',
-  }
-
-  return map[risk] || risk || 'Sem classificação'
 }
 
 function statusTone(status) {
@@ -786,8 +769,19 @@ function openReceivingModal(item = null) {
     })
   }
 
+  inspections.value = Object.fromEntries(pendingItems.value.map(line => [line.id, {
+    batch_number: '', expiry_date: '', inspection: '', quarantine: false, is_reference_material: line.item?.consumption_mode === 'reference',
+  }]))
   isReceivingModalOpen.value = true
 }
+
+onMounted(() => {
+  const match = pendingItems.value.find(item => item.id === props.materialLine)
+  if (match && canReceiveOrder.value && canReceiveItem(match)) {
+    openReceivingModal(match)
+    inspections.value[match.id].is_reference_material = true
+  }
+})
 
 function closeReceivingModal() {
   if (isSubmitting.value) {
@@ -797,6 +791,7 @@ function closeReceivingModal() {
   isReceivingModalOpen.value = false
 
   window.setTimeout(() => {
+    if (isReceivingModalOpen.value) return
     isReceivingSingleItem.value = false
     receivingItem.value = null
     receivingQuantity.value = 1
@@ -887,7 +882,7 @@ function submitReceipt() {
 
     const receiptData = {
       request_id: receiptRequestId.value,
-      items: itemsData,
+      items: itemsData.map(line => ({ ...line, ...inspections.value[line.id] })),
       receive_date: receiveDate.value,
       reason: receivingReason.value || 'Recepção de Item',
       notes: receivingNotes.value,

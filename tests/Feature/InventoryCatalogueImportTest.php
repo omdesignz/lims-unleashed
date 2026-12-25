@@ -37,6 +37,12 @@ class InventoryCatalogueImportTest extends TestCase
             $this->assertSame($lab->id, $item->lab_id);
             $this->assertSame($category->id, $item->category_id);
             $this->assertSame($requiredType, $item->fresh()->category->inventory_type);
+            if ($requiredType === InventoryCategoryType::EQUIPMENT) {
+                $this->assertSame('commissioning', $item->fresh()->equipmentControl->state);
+                $this->assertFalse($item->fresh()->is_metrologically_ready);
+            } else {
+                $this->assertNull($item->fresh()->equipmentControl);
+            }
         } catch (ValidationException $exception) {
             $this->assertFalse($allowed);
             $this->assertArrayHasKey('category_id', $exception->errors());

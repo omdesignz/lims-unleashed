@@ -36,6 +36,7 @@ class BulkMaintenanceTaskRequest extends FormRequest
             'task_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
             'action' => ['required', Rule::in(['mark_executed', 'reschedule', 'delete', 'restore'])],
             'new_date' => ['nullable', 'required_if:action,reschedule', 'date_format:Y-m-d'],
+            'performed_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'send_notification' => ['prohibited'],
         ];
     }

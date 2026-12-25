@@ -11,15 +11,20 @@ use App\Models\Customer;
 use App\Models\InventoryItem;
 use App\Models\InventoryUnit;
 use App\Models\ItemCategory;
+use App\Models\MaintenanceCategory;
 use App\Models\Permission;
 use App\Models\User;
 use App\Models\VAPLab;
 use App\Settings\GeneralSettings;
 use App\Support\CalibrationCertificateDocument;
+use App\Support\CalibrationEngine;
 use App\Support\CalibrationLabels;
 use App\Support\CalibrationTemplates;
+use App\Support\EquipmentStatus;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use LogicException;
 use Tests\TestCase;
@@ -281,7 +286,7 @@ class CalibrationTest extends TestCase
         $certificate = $job->certificates()->sole();
         $html = view('PDFs.calibration-certificate', ['certificate' => $certificate, 'document' => new CalibrationCertificateDocument($certificate), 'settings' => app(GeneralSettings::class)])->render();
 
-        foreach (['Certificado de Calibração', $certificate->number, 'Padrões utilizados', 'M-', 'Incerteza U', '0,00017', 'banda de guarda', 'segundo o intervalo acordado'] as $text) {
+        foreach (['Certificado de Calibração', $certificate->number, 'Padrões utilizados', 'Cadeia de rastreabilidade', 'M-', 'Incerteza U', '0,00017', 'As linhas tracejadas indicam a tolerância.', 'banda de guarda', 'segundo o intervalo acordado'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
         $this->assertStringStartsWith('%PDF', $this->get(route('calibration.certificates.pdf', $certificate))->assertOk()->getContent());
@@ -407,5 +412,408 @@ class CalibrationTest extends TestCase
         $this->post(route('calibration.standards.store'), [])->assertForbidden();
         $this->actingAs($this->member(['view_calibrations', 'edit_calibrations']));
         $this->step($job, 'issue')->assertForbidden();
+    }
+
+    private function internalItem(): InventoryItem
+    {
+        return InventoryItem::query()->create([
+            'lab_id' => $this->lab->id, 'name' => 'Balança interna',
+            'category_id' => ItemCategory::query()->firstOrCreate(['name' => 'Instrumentos', 'inventory_type' => 'equipment'])->id,
+            'unit_id' => InventoryUnit::query()->firstOrCreate(['code' => 'cal-un'], ['description' => 'Calibration unit'])->id,
+            'metrological_uncertainty_value' => 0.01, 'metrological_uncertainty_unit' => 'g', 'metrological_traceability_reference' => 'Padrões externos',
+        ]);
+    }
+
+    public function test_internal_certificate_records_its_identity_and_void_reopens_the_impact_assessment(): void
+    {
+        $item = $this->internalItem();
+        $instrument = CalibrationInstrument::factory()->create(['lab_id' => $this->lab->id, 'inventory_item_id' => $item->id, 'customer_id' => null]);
+        $job = $this->issued(attributes: ['calibration_instrument_id' => $instrument->id, 'interval_agreed' => true]);
+        $control = $item->fresh()->equipmentControl;
+        $this->assertSame($job->certificates()->sole()->id, $control->certificate_id);
+        $this->assertSame('verification', $control->state);
+        $this->assertSame('approved', $control->calibration_disposition);
+        $this->assertFalse($item->fresh()->is_metrologically_ready);
+        $this->step($job, 'void', ['reason' => 'Referência indisponível.'])->assertSessionHasNoErrors();
+        $this->assertSame('held', $control->refresh()->state);
+        $this->assertSame('voided', $control->calibration_disposition);
+        $this->assertTrue($control->impact_required);
+        $this->assertSame('void', last($control->events)['operation']);
+    }
+
+    public function test_a_material_cannot_be_submitted_as_an_internal_instrument(): void
+    {
+        $item = InventoryItem::query()->create([
+            'lab_id' => $this->lab->id, 'name' => 'Material',
+            'category_id' => ItemCategory::query()->firstOrCreate(['name' => 'Material', 'inventory_type' => 'material'])->id,
+            'unit_id' => InventoryUnit::query()->firstOrCreate(['code' => 'cal-un'], ['description' => 'Calibration unit'])->id,
+        ]);
+        $this->actingAs($this->member());
+        $this->post(route('calibration.instruments.store'), ['name' => 'Registo incorrecto', 'discipline' => 'length', 'unit' => 'mm', 'inventory_item_id' => $item->id])
+            ->assertSessionHasErrors('inventory_item_id');
+    }
+
+    public function test_an_internal_certificate_without_conformity_requires_a_real_decision_and_retains_its_binding(): void
+    {
+        $item = $this->internalItem();
+        $instrument = CalibrationInstrument::factory()->create(['lab_id' => $this->lab->id, 'inventory_item_id' => $item->id, 'customer_id' => null]);
+        $job = $this->issued(attributes: ['calibration_instrument_id' => $instrument->id, 'conformity_requested' => false]);
+        $certificate = $job->certificates()->sole();
+        $this->assertNull($certificate->payload['conformity']);
+        $this->assertSame('pending', $item->refresh()->equipmentControl->calibration_disposition);
+        $this->assertNull($item->next_calibration_date);
+        $this->assertFalse($item->is_metrologically_ready);
+        $this->assertNull($item->equipmentControl->pendingCalibrationTask());
+        Storage::fake('local');
+        $review = fn () => $this->post(route('vap-inventory.equipment.work', $item), [
+            'attachment_files' => [UploadedFile::fake()->createWithContent('decisao.txt', 'Revisão de certificado')],
+            'operation' => 'assess', 'revision' => EquipmentStatus::revision($item, $item->equipmentControl),
+            'context_lab_id' => $this->lab->id, 'calibration_status' => 'approved', 'calibration_certificate_no' => 'Não substituir',
+            'valid_until' => today()->addMonths(6)->toDateString(), 'reason' => 'Erros revistos contra o plano.',
+        ]);
+        $this->actingAs($this->member(['view_iequipments', 'edit_iequipments']));
+        $this->get(route('vap-inventory.items.show', $item))->assertInertia(fn (Assert $page) => $page
+            ->where('equipment.pending_certificate', null)->where('equipment.certificate_url', null));
+        $review()->assertForbidden();
+        $author = $this->member([...self::ALL, 'view_iequipments', 'edit_iequipments']);
+        $this->actingAs($author);
+        $this->get(route('vap-inventory.items.show', $item))->assertInertia(fn (Assert $page) => $page
+            ->where('equipment.pending_certificate.certificate', $certificate->number)
+            ->where('equipment.certificate_url', route('calibration.certificates.pdf', $certificate)));
+        $review()->assertSessionHasNoErrors();
+        $this->assertSame('verification', $item->refresh()->equipmentControl->state);
+        $this->assertSame($certificate->id, $item->equipmentControl->certificate_id);
+        $this->assertSame($certificate->number, $item->equipmentControl->latestCalibration()['certificate']);
+        $this->assertSame('approved', $item->equipmentControl->calibration_disposition);
+        $this->assertFalse($item->is_metrologically_ready);
+        $review()->assertSessionHasErrors('task_id');
+        $evidence = route('vap-inventory.equipment.evidence', [$item, last($item->equipmentControl->events)['files'][0]['id']]);
+        $this->get($evidence)->assertOk()->assertDownload();
+        $reader = $this->member(['view_iequipments', 'view_maintenance_tasks']);
+        $this->actingAs($reader)->get($evidence)->assertNotFound();
+        $this->get(route('vap-inventory.items.show', $item))->assertInertia(fn (Assert $page) => $page
+            ->where('equipment.events.0.files', [])->missing('equipment.events.0.details.certificate')->missing('equipment.events.0.details.reason'));
+        $this->actingAs($author);
+        $this->step($job, 'void', ['reason' => 'Referência indisponível.'])->assertSessionHasNoErrors();
+        $this->assertSame('voided', $item->refresh()->equipmentControl->calibration_disposition);
+        $this->actingAs($reader)->get(route('vap-inventory.items.show', $item))->assertInertia(fn (Assert $page) => $page
+            ->where('equipment.events.0.details', [])->where('equipment.impact_required', true));
+    }
+
+    public function test_an_adjustment_does_not_erase_the_failed_as_found_condition_on_internal_equipment(): void
+    {
+        $this->actingAs($this->member());
+        $item = $this->internalItem();
+        $instrument = CalibrationInstrument::factory()->create(['lab_id' => $this->lab->id, 'inventory_item_id' => $item->id, 'customer_id' => null]);
+        $job = $this->job(['calibration_instrument_id' => $instrument->id]);
+        $standard = $this->weights();
+        $sheet = $this->sheet($job, $standard, ['adjusted' => true, 'adjustment_notes' => 'Ajuste interno.',
+            'measurements' => ['as_found' => ['points' => [1 => ['readings' => ['200,0104', '200,0103', '200,0104']]]]]]);
+        $sheet['measurements']['as_left'] = $this->sheet($job, $standard)['measurements']['as_found'];
+        $this->put(route('calibration.jobs.measurements', $job), $sheet)->assertSessionHasNoErrors();
+        $this->step($job, 'submit')->assertSessionHasNoErrors();
+        $this->actingAs($this->member());
+        $this->step($job, 'issue')->assertSessionHasNoErrors();
+        $control = $item->fresh()->equipmentControl;
+        $this->assertSame('approved', $control->calibration_disposition);
+        $this->assertSame('verification', $control->state);
+        $this->assertTrue($control->impact_required);
+        $this->assertTrue($control->latestCalibration()['as_found_failed']);
+    }
+
+    public function test_receiving_own_equipment_blocks_use_and_duplicate_orders_and_cancellation_requires_verification(): void
+    {
+        $actor = $this->member([...self::ALL, 'view_iequipments', 'edit_iequipments', 'delete_iequipments', 'add_maintenance_tasks', 'edit_maintenance_tasks']);
+        $this->actingAs($actor);
+        $item = $this->internalItem();
+        $item->update(['brand' => 'Métrica', 'model' => 'X-400', 'serial_number' => 'AN-47', 'location' => 'Sala 2']);
+        $open = route('calibration.jobs.create', ['item' => $item->id]);
+        $this->get($open)->assertInertia(fn (Assert $page) => $page->where('item.model', 'X-400')->where('item.brand', 'Métrica')
+            ->where('item.serial_number', 'AN-47')->where('item.location', 'Sala 2')->where('instrument', null));
+        $instrument = CalibrationInstrument::factory()->create(['lab_id' => $this->lab->id, 'inventory_item_id' => $item->id, 'customer_id' => null]);
+        $this->get($open)->assertInertia(fn (Assert $page) => $page->where('instrument.id', $instrument->id)->where('item', null));
+        $procedure = CalibrationProcedure::factory()->create(['lab_id' => $this->lab->id]);
+        $data = ['items' => [['calibration_instrument_id' => $instrument->id, 'calibration_procedure_id' => $procedure->id]],
+            'received_at' => today()->toDateString(), 'site' => 'laboratory', 'conformity_requested' => true, 'interval_agreed' => true];
+        $this->assertTrue($item->fresh()->is_metrologically_ready);
+        $this->withSession(['impersonate' => $actor->id])->post(route('calibration.jobs.store'), $data)->assertForbidden();
+        $this->assertFalse($instrument->jobs()->exists());
+        $this->assertNull($item->fresh()->equipmentControl);
+        $this->session(['impersonate' => null]);
+        $this->post(route('calibration.jobs.store'), $data)->assertSessionHasNoErrors();
+        $job = $instrument->jobs()->sole();
+        $control = $item->fresh()->equipmentControl;
+        $this->assertSame('calibrating', $control->state);
+        $this->assertSame($job->id, $control->active_calibration_job_id);
+        $this->assertFalse($item->fresh()->is_metrologically_ready);
+        $this->get(route('vap-inventory.items.show', $item))->assertInertia(fn (Assert $page) => $page
+            ->where('equipment.active_job_url', route('calibration.jobs.show', $job))
+            ->where('equipment.status.ready', false));
+        $this->get(route('calibration.jobs.show', $job))->assertInertia(fn (Assert $page) => $page
+            ->where('instrument.own_equipment.id', $item->id)->where('instrument.own_equipment.status.key', 'calibrating'));
+        $this->get(route('calibration.instruments.show', $instrument))->assertInertia(fn (Assert $page) => $page
+            ->where('instrument.own_equipment.status.ready', false)->where('instrument.own_equipment.status.key', 'calibrating'));
+        $this->get(route('vap-inventory.items.calibration.schedule', ['status' => 'pending']))->assertInertia(fn (Assert $page) => $page
+            ->where('stats.pending', 1)->where('items.data.0.pending', true)->where('items.data.0.next_calibration_date', null));
+        $this->post(route('calibration.jobs.store'), $data)->assertSessionHasErrors('items');
+        $this->assertSame(1, $instrument->jobs()->count());
+        $this->put(route('calibration.instruments.update', $instrument), [
+            'name' => $instrument->name, 'discipline' => $instrument->discipline, 'unit' => $instrument->unit, 'inventory_item_id' => $this->internalItem()->id,
+        ])->assertSessionHasErrors('inventory_item_id');
+        $this->assertSame($item->id, $instrument->fresh()->inventory_item_id);
+        $this->delete(route('vap-inventory.items.destroy', $item))->assertSessionHasErrors('id');
+        $this->post(route('vap-inventory.equipment.work', $item), ['operation' => 'retire', 'revision' => EquipmentStatus::revision($item->fresh(), $control),
+            'context_lab_id' => $this->lab->id, 'reason' => 'Retirar.'])->assertSessionHasErrors('operation');
+        $this->actingAs($this->member(['view_iequipments']))->get(route('vap-inventory.items.show', $item))->assertInertia(fn (Assert $page) => $page
+            ->where('equipment.active_job_url', null)->where('equipment.events.0.details', []));
+        $this->actingAs($actor);
+        $this->step($job, 'cancel', ['reason' => 'Intervenção adiada.'])->assertSessionHasNoErrors();
+        $this->assertNull($control->refresh()->active_calibration_job_id);
+        $this->assertSame('verification', $control->state);
+        $this->assertFalse($item->fresh()->is_metrologically_ready);
+        $this->assertSame(['receive', 'cancel'], array_column($control->events, 'operation'));
+    }
+
+    private function issueInternalOrder(?int $interval, User $reviewer): InventoryItem
+    {
+        $this->actingAs($this->member());
+        $item = $this->internalItem();
+        $instrument = CalibrationInstrument::factory()->create(['lab_id' => $this->lab->id, 'inventory_item_id' => $item->id, 'customer_id' => null, 'interval_months' => $interval]);
+        $procedure = CalibrationProcedure::factory()->configured(['repetitions' => 3, 'points' => [['value' => 50, 'kind' => 'percent'], ['value' => 100, 'kind' => 'percent']]])->create(['lab_id' => $this->lab->id]);
+        $this->post(route('calibration.jobs.store'), [
+            'items' => [['calibration_instrument_id' => $instrument->id, 'calibration_procedure_id' => $procedure->id]],
+            'received_at' => today()->toDateString(), 'site' => 'laboratory', 'conformity_requested' => true, 'interval_agreed' => false,
+        ])->assertSessionHasNoErrors();
+        $job = $instrument->jobs()->sole();
+        $this->put(route('calibration.jobs.measurements', $job), $this->sheet($job, $this->weights()))->assertSessionHasNoErrors();
+        $this->step($job, 'submit')->assertSessionHasNoErrors();
+        $this->assertSame($job->id, $item->fresh()->equipmentControl->active_calibration_job_id);
+        $this->actingAs($reviewer);
+        $this->step($job, 'issue')->assertSessionHasNoErrors();
+        $this->assertSame('pass', $job->certificates()->sole()->payload['conformity']);
+        $this->assertSame($job->certificates()->sole()->id, $item->refresh()->equipmentControl->certificate_id);
+
+        return $item;
+    }
+
+    public function test_internal_order_keeps_a_monthly_interval_on_the_maintenance_record(): void
+    {
+        $this->travelTo(today()->setDate(2028, 1, 31)->setTime(12, 0));
+        MaintenanceCategory::query()->firstOrCreate(['code' => 'CAL_INT'], ['name' => 'Calibração interna']);
+        $item = $this->issueInternalOrder(1, $this->member([...self::ALL, 'view_maintenance_tasks', 'add_maintenance_tasks', 'edit_maintenance_tasks']));
+        $control = $item->equipmentControl;
+        $task = $item->maintenance_tasks()->sole();
+        $this->assertNull($control->active_calibration_job_id);
+        $this->assertSame('approved', $control->calibration_disposition);
+        $this->assertSame('verification', $control->state);
+        $this->assertFalse($item->is_metrologically_ready);
+        $this->assertSame('2028-02-29', $item->next_calibration_date->toDateString());
+        $this->assertSame('months', $task->periodicity_unit);
+        $this->assertSame(1, (int) $task->periodicity);
+        $this->assertSame('2028-02-29', $task->due_date->toDateString());
+        $this->assertSame('2028-03-29', $task->next_date->toDateString());
+        $this->assertSame($task->id, $control->latestCalibration()['task_id']);
+        $this->assertSame(['receive', 'calibration'], array_column($control->events, 'operation'));
+    }
+
+    public function test_pass_without_a_configured_interval_waits_for_review_and_closes_the_active_order_only_on_issue(): void
+    {
+        $item = $this->issueInternalOrder(null, $this->member());
+        $control = $item->equipmentControl;
+        $this->assertSame('pending', $control->calibration_disposition);
+        $this->assertNull($control->active_calibration_job_id);
+        $this->assertNull($item->fresh()->next_calibration_date);
+        $this->assertFalse($item->fresh()->is_metrologically_ready);
+    }
+
+    public function test_internal_instrument_search_uses_serial_and_prefills_identity_only_with_inventory_access(): void
+    {
+        $item = $this->internalItem();
+        $item->update(['model' => 'B-10', 'serial_number' => 'SN-7788', 'brand' => 'Padrão', 'location' => 'Sala 1', 'internal_code' => 'LAB-47']);
+        $this->actingAs($this->member());
+        $url = route('calibration.instruments.equipment', ['q' => 'SN-7788']);
+        $this->getJson($url)->assertOk()->assertJsonCount(0);
+        $this->actingAs($this->member([...self::ALL, 'view_iequipments']));
+        $this->getJson($url)->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $item->id)
+            ->assertJsonPath('0.serial_number', 'SN-7788')->assertJsonPath('0.location', 'Sala 1')
+            ->assertJsonPath('0.model', 'B-10')->assertJsonMissingPath('0.metrological_traceability_reference');
+        $item->equipmentControl()->create(['lab_id' => $this->lab->id, 'state' => 'retired']);
+        $this->getJson($url)->assertOk()->assertJsonCount(0);
+    }
+
+    public function test_a_mixed_or_stale_reception_never_changes_the_labs_equipment(): void
+    {
+        $this->actingAs($this->member());
+        $item = $this->internalItem();
+        $procedure = CalibrationProcedure::factory()->create(['lab_id' => $this->lab->id]);
+        $customer = Customer::query()->create(['name' => 'Cliente '.fake()->unique()->numerify('#####')]);
+        $lab = CalibrationInstrument::factory()->create(['lab_id' => $this->lab->id, 'inventory_item_id' => $item->id, 'customer_id' => null]);
+        $external = CalibrationInstrument::factory()->create(['lab_id' => $this->lab->id, 'customer_id' => $customer->id]);
+        $entry = fn (CalibrationInstrument $instrument): array => ['calibration_instrument_id' => $instrument->id, 'calibration_procedure_id' => $procedure->id];
+        $order = ['received_at' => today()->toDateString(), 'site' => 'laboratory', 'conformity_requested' => true, 'interval_agreed' => false];
+        $url = route('calibration.jobs.store');
+        $this->post($url, [...$order, 'items' => [$entry($lab), $entry($external)]])->assertSessionHasErrors('items');
+        $this->post($url, [...$order, 'items' => [$entry($lab)], 'customer_id' => $customer->id])->assertSessionHasErrors('items');
+        $this->post($url, [...$order, 'items' => [$entry($external)], 'customer_id' => null])->assertSessionHasErrors('items');
+        $this->assertNull($item->fresh()->equipmentControl);
+        $this->assertFalse(CalibrationJob::query()->where('lab_id', $this->lab->id)->exists());
+    }
+
+    public function test_a_backdated_renewal_never_rewrites_the_saved_sheet_during_review(): void
+    {
+        $this->actingAs($this->member());
+        $standard = $this->weights();
+        $job = $this->job();
+        $first = $standard->certificates()->sole();
+        $this->put(route('calibration.jobs.measurements', $job), $this->sheet($job, $standard))->assertSessionHasNoErrors();
+        $snapshot = $job->refresh()->reference_snapshot;
+        $results = $job->results;
+        $this->step($job, 'submit')->assertSessionHasNoErrors();
+        $renewal = CalibrationStandardCertificate::factory()->create(['calibration_standard_id' => $standard->id, 'calibrated_at' => today()->subDays(2)]);
+        $this->step($job, 'issue')->assertSessionHasErrors('certificate');
+        $this->assertSame($snapshot, $job->refresh()->reference_snapshot);
+        $this->assertSame($results, $job->results);
+        $this->get(route('calibration.jobs.show', $job))->assertInertia(fn (Assert $p) => $p
+            ->where('standards.0.certificate.id', $first->id)->has('missing', 1));
+        $this->step($job, 'return', ['reason' => 'Rever a identificação do padrão.'])->assertSessionHasNoErrors();
+        $this->put(route('calibration.jobs.measurements', $job), $this->sheet($job->refresh(), $standard, [
+            'reference_versions' => [$standard->id => $snapshot[0]['version']],
+        ]))->assertSessionHasErrors('reference_versions');
+        $this->put(route('calibration.jobs.measurements', $job), $this->sheet($job->refresh(), $standard))->assertSessionHasNoErrors();
+        $this->step($job, 'submit')->assertSessionHasNoErrors();
+        $this->step($job, 'issue')->assertSessionHasNoErrors();
+        $issued = $job->certificates()->sole();
+        $this->assertSame($renewal->id, $issued->payload['standards'][0]['chain'][0]['id']);
+        $this->assertTrue($issued->isIntact());
+    }
+
+    public function test_an_investigation_suspends_delivery_printing_and_public_confirmation_without_rewriting_the_signed_record(): void
+    {
+        $operator = $this->member();
+        $job = $this->issued($operator, $this->member());
+        $issued = $job->certificates()->sole();
+        $reference = $job->standardCertificates()->sole();
+        $this->actingAs($operator)->postJson(route('calibration.trace.alert', $reference), [
+            'context_lab_id' => $this->lab->id, 'revision' => $reference->revision(), 'owner_id' => $operator->id,
+            'due_on' => today()->addDays(3)->toDateString(), 'reason' => 'Aviso do laboratório emissor.',
+        ])->assertRedirect();
+        $this->get(route('calibration.verify', $issued->verification_code))->assertInertia(fn (Assert $p) => $p
+            ->where('certificate.status', 'review')->missing('certificate.standards')->missing('certificate.reason'));
+        $this->get(route('calibration.certificates.pdf', $issued))->assertConflict();
+        $this->get(route('calibration.labels', ['jobs' => [$job->id]]))->assertConflict();
+        $this->get(route('calibration.jobs.index'))->assertInertia(fn (Assert $p) => $p->where('jobs.data.0.certificate.held', true));
+        $this->get(route('calibration.instruments.show', $job->instrument))->assertInertia(fn (Assert $p) => $p->where('jobs.0.certificate.held', true));
+        $this->step($job, 'deliver', ['receiver' => 'Cliente'])->assertSessionHasErrors('certificate');
+        $this->assertTrue($issued->refresh()->isIntact());
+        $this->assertSame('issued', $job->refresh()->status);
+        $this->step($job, 'amend', ['reason' => 'Nova medição.'])->assertSessionHasNoErrors();
+        $this->put(route('calibration.jobs.measurements', $job), $this->sheet($job->refresh(), $this->weights()))->assertSessionHasNoErrors();
+        $this->assertSame(0, $reference->jobs()->count());
+        $this->get(route('calibration.standards.show', $reference->standard))->assertInertia(fn (Assert $p) => $p
+            ->where('usage.issued.0.number', $issued->number)->where('jobs.0.number', $job->number));
+        $this->get(route('calibration.certificates.pdf', $issued))->assertConflict();
+    }
+
+    public function test_an_internal_source_must_match_the_equipment_and_its_void_opens_a_trace_investigation(): void
+    {
+        $author = $this->member([...self::ALL, 'view_iequipments']);
+        $reviewer = $this->member([...self::ALL, 'view_iequipments']);
+        $item = $this->internalItem();
+        $instrument = CalibrationInstrument::factory()->create(['lab_id' => $this->lab->id, 'inventory_item_id' => $item->id, 'customer_id' => null]);
+        $job = $this->issued($author, $reviewer, ['calibration_instrument_id' => $instrument->id, 'interval_agreed' => true]);
+        $source = $job->certificates()->sole();
+        $standard = CalibrationStandard::factory()->create(['lab_id' => $this->lab->id, 'inventory_item_id' => $item->id, 'serial_number' => $instrument->serial_number, 'kind' => CalibrationStandard::SCALE])->refresh();
+        $groups = $this->actingAs($author)->get(route('calibration.standards.show', $standard))->assertOk()->viewData('page')['props']['sources'][0]['groups'];
+        $published = (new CalibrationCertificateDocument($source))->rows('as_found')[0];
+        $this->assertEquals(CalibrationEngine::number($published['second']), $groups[0]['values'][0]['nominal']);
+        $this->assertEquals(CalibrationEngine::number($published['first']), $groups[0]['values'][0]['value']);
+        $data = [
+            'origin' => 'internal', 'source_certificate_id' => $source->id, 'context_lab_id' => $this->lab->id, 'revision' => $standard->revision(),
+            'number' => $source->number, 'issuer' => $source->payload['laboratory']['name'], 'method' => 'Comparação PC-21',
+            'calibrated_at' => $source->payload['job']['calibrated_at'], 'due_at' => $source->payload['next_calibration_at'],
+            'drift' => 0.00001, 'coverage_factor' => $groups[0]['coverage_factor'], 'values' => $groups[0]['values'],
+        ];
+        $other = $this->weights();
+        $this->actingAs($author)->post(route('calibration.standards.certificates.store', $other), ['revision' => $other->refresh()->revision()] + $data)
+            ->assertSessionHasErrors('source_certificate_id');
+        $wrong = $data;
+        $wrong['values'][0]['uncertainty'] *= 0.5;
+        $this->post(route('calibration.standards.certificates.store', $standard), $wrong)->assertSessionHasErrors('values');
+        $this->post(route('calibration.standards.certificates.store', $standard), $data)->assertSessionHasNoErrors();
+        $cert = $standard->certificates()->sole();
+        $this->actingAs($reviewer)->postJson(route('calibration.standards.certificates.review', [$standard, $cert]), [
+            'decision' => 'approved', 'review_note' => 'Dados confirmados com o original.', 'revision' => $cert->revision(), 'context_lab_id' => $this->lab->id,
+        ])->assertRedirect();
+        $this->assertSame($job->standardCertificates()->sole()->id, $cert->parents()->sole()->id);
+        $this->step($job, 'void', ['reason' => 'Origem a corrigir.'])->assertSessionHasNoErrors();
+        $this->assertSame('open', $cert->issues()->sole()->state);
+        $this->assertSame('held', $item->fresh()->equipmentControl->state);
+    }
+
+    public function test_a_drift_baseline_is_retained_and_can_put_the_signed_work_under_investigation(): void
+    {
+        $operator = $this->member();
+        $this->actingAs($operator);
+        $standard = $this->weights();
+        $baseline = $standard->certificates()->sole();
+        $latest = CalibrationStandardCertificate::factory()->create([
+            'calibration_standard_id' => $standard->id, 'calibrated_at' => today()->subWeek(),
+        ]);
+        $job = $this->job();
+        $this->put(route('calibration.jobs.measurements', $job), $this->sheet($job, $standard))->assertSessionHasNoErrors();
+        $this->step($job, 'submit')->assertSessionHasNoErrors();
+        $this->step($job, 'issue')->assertSessionHasNoErrors();
+        $issued = $job->certificates()->sole();
+        $this->assertSame($latest->id, $issued->payload['standards'][0]['certificate']['id']);
+        $this->assertSame($baseline->id, $issued->payload['standards'][0]['drift_source']['id']);
+        $this->assertDatabaseHas('calibration_trace_uses', ['issued_id' => $issued->id, 'reference_id' => $baseline->id, 'purpose' => 'Estimativa da deriva']);
+        $this->postJson(route('calibration.trace.alert', $baseline), [
+            'context_lab_id' => $this->lab->id, 'revision' => $baseline->revision(), 'owner_id' => $operator->id,
+            'due_on' => today()->addDays(3)->toDateString(), 'reason' => 'A referência usada para a deriva deve ser revista.',
+        ])->assertRedirect();
+        $this->assertSame([$issued->id], $baseline->issues()->sole()->affected['issued']);
+        $this->get(route('calibration.jobs.show', $job))->assertInertia(fn (Assert $p) => $p
+            ->where('certificates.0.held', true)->where('certificates.0.holds.0.number', $baseline->number)
+            ->where('certificates.0.holds.0.url', route('calibration.standards.show', ['standard' => $standard->id, 'certificate' => $baseline->id])));
+        $this->get(route('calibration.certificates.pdf', $issued))->assertConflict();
+        $this->get(route('calibration.standards.show', $standard))->assertInertia(fn (Assert $p) => $p
+            ->where('certificates.0.drift_source.number', $baseline->number)
+            ->where('standard.problem', fn (string $message): bool => str_contains($message, 'deriva')));
+        $this->assertTrue($issued->refresh()->isIntact());
+    }
+
+    public function test_a_suspended_certificate_can_still_be_voided_during_an_unfinished_amendment(): void
+    {
+        $reviewer = $this->member();
+        $operator = $this->member(['view_calibrations', 'edit_calibrations']);
+        $job = $this->issued($operator, $reviewer);
+        $issued = $job->certificates()->sole();
+        $reference = $job->standardCertificates()->sole();
+        $this->step($job, 'amend', ['reason' => 'Repetir com outra referência.'])->assertSessionHasNoErrors();
+        $this->postJson(route('calibration.trace.alert', $reference), [
+            'context_lab_id' => $this->lab->id, 'revision' => $reference->revision(), 'owner_id' => $reviewer->id,
+            'due_on' => today()->addDays(3)->toDateString(), 'reason' => 'Certificado de origem inválido.',
+        ])->assertRedirect();
+
+        $reason = ['reason' => 'Sem condições para repetir a medição.'];
+        $this->actingAs($operator);
+        $this->step($job, 'void', $reason)->assertForbidden();
+        $this->actingAs($reviewer);
+        $this->step($job, 'void', ['revision' => $job->revision, ...$reason])->assertSessionHasErrors('revision');
+        $this->assertSame('issued', $issued->refresh()->status);
+        $this->step($job, 'void', $reason)->assertSessionHasNoErrors();
+        $this->assertSame('cancelled', $job->refresh()->status);
+        $this->assertNull($job->amendment_reason);
+        $this->assertSame('voided', $issued->refresh()->status);
+        $this->assertTrue($issued->isIntact());
+        $this->assertSame('open', $reference->issues()->sole()->state);
+        $this->get(route('calibration.verify', $issued->verification_code))->assertInertia(fn (Assert $p) => $p
+            ->where('certificate.status', 'voided'));
+        $this->step($job, 'void', $reason)->assertSessionHasErrors('status');
+
+        $first = $this->job();
+        $this->put(route('calibration.jobs.measurements', $first), $this->sheet($first, $this->weights()))->assertSessionHasNoErrors();
+        $this->step($first, 'void', $reason)->assertSessionHasErrors('certificate');
+        $this->assertSame('measuring', $first->refresh()->status);
     }
 }

@@ -5,6 +5,7 @@ import { ChevronDown, Paperclip, Plus, Trash2 } from '@lucide/vue'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
+import DraftGuard from '@/Components/DraftGuard.vue'
 import Combobox from '@/Components/combobox.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import { categories, severities, severityGuidance, textToWhys, whysToText } from '@/Support/nonConformity.mjs'
@@ -23,7 +24,10 @@ const props = defineProps({
   isEditing: { type: Boolean, default: false },
 })
 
+const managedPlan = props.isEditing && props.nonConformity?.tracks_actions
 const form = useForm({
+  ...(props.isEditing ? { workflow_revision: props.nonConformity.workflow_revision } : {}),
+  ...(props.source?.kind ? { source: { kind: props.source.kind, id: props.source.id, revision: props.source.revision, ...(props.source.kind === 'quality_objective' && { period_start: props.source.period_start }) } } : {}),
   department_id: props.nonConformity?.department_id || '',
   nc_number: props.nonConformity?.nc_number || '',
   title: props.nonConformity?.title || '',
@@ -46,14 +50,14 @@ const form = useForm({
   preventive_actions: props.nonConformity?.preventive_actions || '',
   comments: props.nonConformity?.comments || '',
   attachment_files: [],
-  actions_present: true,
-  actions: props.nonConformity?.actions || [],
+  ...(!managedPlan ? { actions_present: true, actions: cloneInitialActions() } : {}),
 })
 
 const root = ref(null)
 const selectedAttachmentFiles = ref([])
-const actions = ref(cloneInitialActions())
-const investigating = ref(props.isEditing)
+const actions = computed(() => form.actions ?? [])
+const investigating = ref(props.isEditing || (['supplier', 'supplier_order', 'supplier_task', 'environmental_condition', 'calibration_trace', 'proficiency_test'].includes(props.source?.kind)
+  && Boolean(form.comments || form.root_cause || form.corrective_actions)))
 const existingAttachments = computed(() => props.nonConformity?.media_attachments || [])
 const statusOptions = props.nonConformity?.status === 'resolved' ? [{ value: 'resolved', label: 'Resolvida: alterações exigem nova verificação' }] : [
   { value: 'opened', label: 'Aberta' },
@@ -122,14 +126,13 @@ function removeAttachmentFile(index) {
 function submit() {
   if (form.processing) return
   form.clearErrors()
-  form.actions = actions.value
   form.attachment_files = selectedAttachmentFiles.value
   const options = {
     forceFormData: true,
     onError: focusFirstErrorSection,
     onHttpException: response => {
       form.setError('request', response.status === 409
-        ? 'Não foi possível guardar. Os dados e ficheiros seleccionados foram mantidos; tente novamente.'
+        ? 'O dossier mudou ou não foi possível guardar os anexos. Reveja o registo antes de repetir. Os dados foram mantidos.'
         : 'O registo ou a autorização já não está disponível. Actualize a página antes de tentar novamente.')
       return false
     },
@@ -170,7 +173,7 @@ function cancel() {
   if (form.processing) return
   router.visit(props.isEditing && props.nonConformity?.id
     ? route('vap_non_conformities.show', props.nonConformity.id)
-    : route('vap_non_conformities.index'))
+    : ['audit_check', 'risk', 'quality_objective', 'complaint', 'equipment', 'supplier', 'supplier_order', 'supplier_task', 'environmental_condition', 'calibration_trace', 'proficiency_test'].includes(props.source?.kind) ? props.source.url : route('vap_non_conformities.index'))
 }
 
 function formatDateForInput(value) {
@@ -180,10 +183,12 @@ function formatDateForInput(value) {
 
 <template>
   <form ref="root" class="min-w-0" :aria-busy="form.processing" @submit.prevent="submit">
+    <DraftGuard :dirty="form.isDirty && !form.processing && !form.wasSuccessful" preserved-partial="linkable" />
     <p v-if="form.errors.request" role="alert" class="ds-alert ds-alert-danger mb-6">{{ form.errors.request }}</p>
+    <p v-else-if="form.errors.source || form.errors.workflow_revision" role="alert" class="ds-alert ds-alert-danger mb-6">{{ form.errors.source || form.errors.workflow_revision }}</p>
     <p v-else-if="form.hasErrors" role="alert" class="ds-alert ds-alert-danger mb-6">Reveja os campos assinalados. Nada foi guardado.</p>
     <p v-if="source" class="pl-banner mb-6 text-sm">
-      <span>Preenchido a partir de <Link :href="source.url" class="ds-link">{{ source.label }}</Link>. Confirme os dados antes de registar.</span>
+      <span>Preenchido a partir de <Link :href="source.url" class="ds-link">{{ source.label }}</Link>. Confirme os dados antes de registar.<span v-if="source.kind.startsWith('supplier')"> O desvio ficará associado ao fornecedor e contará na avaliação de desempenho.</span><span v-if="source.kind === 'equipment'"> A ficha ficará ligada a este dossier. As intervenções pendentes têm de ser avaliadas antes de confirmar a eficácia.</span><span v-else-if="source.kind === 'calibration_trace'"> O certificado ficará ligado a este dossier. Verifique o tratamento do problema de rastreabilidade antes de confirmar a eficácia das acções.</span><span v-else-if="source.kind === 'environmental_condition'"> A leitura ficará ligada ao dossier. Confirme a recuperação do ponto antes de verificar a eficácia das acções.</span><span v-else-if="source.kind === 'proficiency_test'"> Os resultados da ronda ainda sem dossier ficarão ligados a este. A ronda fecha depois de confirmada a eficácia das acções.</span><span v-else-if="source.kind === 'audit_check'"> A constatação ficará ligada a este dossier e às suas acções correctivas.</span><span v-else-if="source.kind === 'complaint'"> A reclamação ficará ligada ao dossier. O cliente pode receber a resposta enquanto as acções decorrem. O encerramento aguarda a verificação de eficácia.</span><span v-else-if="source.kind === 'quality_objective'"> Este dossier ficará ligado ao período do desvio. A confirmação de eficácia no objectivo aguarda a conclusão deste dossier.</span><span v-else-if="source.kind === 'risk'"> A verificação do registo de origem ficará dependente da conclusão deste dossier.</span><span v-else-if="source.kind"> A ligação ao CQ fica guardada. Se houver um lote de CQ associado, a libertação aguarda a verificação de eficácia.</span></span>
     </p>
 
     <section class="pl-form-section">
@@ -307,6 +312,9 @@ function formatDateForInput(value) {
           <p>A correcção resolve o caso. A acção correctiva elimina a causa. Acções retiradas ficam arquivadas no histórico.</p>
         </header>
         <div class="min-w-0 space-y-4">
+          <p v-if="managedPlan" class="text-sm">Gira as acções, os prazos e as evidências de execução no <Link class="ds-link" :href="route('vap_non_conformities.show', nonConformity.id)">plano do dossier</Link>.</p>
+          <div v-else class="space-y-4">
+          <p v-if="!isEditing" class="text-sm text-[var(--pl-muted)]">As propostas ficam em rascunho até definir o responsável e o critério de eficácia no dossier.</p>
           <article v-for="(action, index) in actions" :key="action.id || `new-${index}`" class="border border-[var(--pl-line)]">
             <div class="flex items-center justify-between gap-3 border-b border-[var(--pl-line)] bg-[var(--pl-layer)] py-1 pl-4 pr-2">
               <h3 class="text-sm font-semibold">Acção {{ index + 1 }}</h3>
@@ -319,7 +327,8 @@ function formatDateForInput(value) {
             </div>
           </article>
           <button type="button" class="ds-button ds-button-secondary" @click="addAction"><Plus aria-hidden="true" /> Acrescentar acção</button>
-          <BaseTextarea v-model="form.corrective_actions" label="Resumo das acções correctivas" hint="Opcional, quando o plano não se divide em acções com prazo." :error="form.errors.corrective_actions" :rows="3" maxlength="20000" />
+          </div>
+          <BaseTextarea v-model="form.corrective_actions" label="Resumo das acções correctivas" hint="Opcional. Acompanhe cada intervenção no plano do dossier." :error="form.errors.corrective_actions" :rows="3" maxlength="20000" />
           <BaseTextarea v-model="form.preventive_actions" label="Prevenção da repetição" placeholder="O que muda no método, na formação ou no equipamento" :error="form.errors.preventive_actions" :rows="3" maxlength="20000" />
           <BaseTextarea v-model="form.comments" label="Observações" :error="form.errors.comments" :rows="2" maxlength="20000" />
         </div>

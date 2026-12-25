@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Orders\InventoryItemStatus;
+use App\Services\InventoryAvailability;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -94,9 +95,9 @@ class Inventory extends Model
         return $this->hasMany(InventoryTransaction::class, 'inventory_id');
     }
 
-    public function scopeLowStock($query)
+    public function scopeLowStock(Builder $query): Builder
     {
-        return $query->whereColumn('qty_available', '<=', 'reorder_point');
+        return $query->whereRaw(InventoryAvailability::usableSql().' <= inventory.reorder_point');
     }
 
     public function scopeForLaboratory(Builder $query, int $labId): Builder
@@ -114,13 +115,14 @@ class Inventory extends Model
         return $query->where('qty_available', '>', 0);
     }
 
-    public function getStockStatusAttribute()
+    public function getStockStatusAttribute(): string
     {
-        if ($this->qty_available <= 0) {
+        $available = $this->usable_quantity ?? $this->qty_available;
+        if ($available <= 0) {
             return 'out_of_stock';
-        } elseif ($this->qty_available <= $this->min_stock_level) {
+        } elseif ($available <= $this->min_stock_level) {
             return 'critical_stock';
-        } elseif ($this->qty_available <= $this->reorder_point) {
+        } elseif ($available <= $this->reorder_point) {
             return 'low_stock';
         } else {
             return 'in_stock';
@@ -138,10 +140,10 @@ class Inventory extends Model
         };
     }
 
-    public function getStockStatusLabelAttribute()
+    public function getStockStatusLabelAttribute(): string
     {
         return match ($this->stock_status) {
-            'out_of_stock' => 'Sem existências',
+            'out_of_stock' => 'Sem saldo disponível',
             'critical_stock' => 'Crítico',
             'low_stock' => 'Existências baixas',
             'in_stock' => 'Disponível',

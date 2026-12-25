@@ -9,6 +9,7 @@ use App\Models\WorkflowTask;
 use App\Services\SampleLaboratoryAccess;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Validation\ValidationException;
 
 class WorkflowController extends Controller
 {
@@ -58,6 +59,11 @@ class WorkflowController extends Controller
             ->findOrFail($validated['file_id']);
         abort_unless($file->canBeWrittenBy($request->user()), 403);
 
+        abort_if($request->session()->has('impersonate'), 403);
+        if ($file->requires_review || $file->status === 'in_review') {
+            throw ValidationException::withMessages(['file_id' => 'Atribua a revisão a partir da ficha do documento.']);
+        }
+
         // A new task starts pending; it is read back so the response carries
         // the status the database gave it.
         $task = WorkflowTask::query()->create($validated)->refresh();
@@ -70,6 +76,10 @@ class WorkflowController extends Controller
         $file = $task->file;
         abort_unless($file && (int) $file->lab_id === $this->laboratory->activeLabId(), 404);
         $this->authorizeOpinion($request, $task, $file);
+
+        if ($task->version_id || $task->cancelled_at) {
+            throw ValidationException::withMessages(['status' => 'Registe o parecer na revisão correspondente.']);
+        }
 
         $validated = $request->validate([
             'status' => 'required|in:pending,in_progress,completed,rejected',
@@ -90,7 +100,7 @@ class WorkflowController extends Controller
         $this->authorizeOpinion($request, $task, $file);
 
         $validated = $request->validate([
-            'comment' => 'required|string',
+            'comment' => 'required|string|max:1000',
         ]);
 
         $task->comments()->create([
@@ -104,7 +114,12 @@ class WorkflowController extends Controller
     /** The person asked for an opinion gives it, even when they may only read the document. */
     private function authorizeOpinion(Request $request, WorkflowTask $task, VAPFile $file): void
     {
+        abort_if($request->session()->has('impersonate'), 403);
+        if ($task->version_id !== null) {
+            abort_unless($task->isOpen() && $file->status === 'in_review' && ! $file->archived
+                && $file->workingVersion()->id === $task->version_id && $task->review_round === $file->workingVersion()->review_round, 403);
+        }
         abort_unless($file->canBeWrittenBy($request->user())
-            || ((int) $task->assigned_to === $request->user()->id && $file->canBeReadBy($request->user())), 403);
+            || ($task->assigned_to === $request->user()->id && ($file->canBeReadBy($request->user()) || $file->reviewing($request->user()))), 403);
     }
 }

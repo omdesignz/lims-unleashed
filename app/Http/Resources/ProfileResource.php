@@ -21,19 +21,23 @@ class ProfileResource extends JsonResource
             'description' => $this->description,
             'price' => $this->price_based_on_parameters,
             'category_id' => AnalysisCategoryResource::make($this->type),
-            'category' => AnalysisCategoryResource::make($this->type)?->name,
-            'parameters' => ParameterResource::collection($this->whenLoaded('parameters')),
+            'category' => $this->type?->name,
+            'parameters' => $this->when(! $request->routeIs('profiles.index', 'matrixes.index'),
+                fn () => ParameterResource::collection($this->whenLoaded('parameters'))),
+            'active_parameters_count' => $this->active_parameters_count ?? $this->whenLoaded('parameters',
+                fn (): int => $this->parameters->where('active', true)->unique('id')->count()),
+            'matrixes_count' => $this->whenHas('matrixes_count'),
             'deleted' => $this->deleted_at ? true : false,
             'links' => [
                 'edit_path' => route('profiles.edit', $this->id),
                 'show_path' => route('profiles.show', $this->id),
                 'delete_path' => route('profiles.destroy', [
-                    'recordIds' => [$this->id]
+                    'recordIds' => [$this->id],
                 ]),
                 'restore_path' => route('profiles.restore', [
-                    'recordIds' => [$this->id]
+                    'recordIds' => [$this->id],
                 ]),
-            ]
+            ],
         ];
     }
 }

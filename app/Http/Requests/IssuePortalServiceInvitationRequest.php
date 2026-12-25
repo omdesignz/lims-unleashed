@@ -24,6 +24,13 @@ class IssuePortalServiceInvitationRequest extends FormRequest
     {
         return [
             'recipient_email' => ['required', 'email', 'max:255'],
+            'details' => ['nullable', 'array:product_id,requested_profiles,packaging_id,collection_required'],
+            'details.product_id' => ['required_with:details', 'integer', 'min:1'],
+            'details.requested_profiles' => ['required_with:details', 'array', 'list', 'min:1'],
+            'details.requested_profiles.*' => ['integer', 'min:1', 'distinct'],
+            'details.packaging_id' => ['nullable', 'integer', 'min:1'],
+            'details.collection_required' => ['nullable', 'boolean'],
+            'analysis_preset' => ['prohibited'],
             'lab_id' => ['prohibited'],
             'warehouse_id' => ['prohibited'],
             'customer_id' => ['prohibited'],

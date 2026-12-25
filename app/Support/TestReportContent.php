@@ -270,9 +270,13 @@ class TestReportContent
                 'parameter' => $result->parameter_label ?: $result->parameter?->name ?: 'Parâmetro',
                 'method' => $this->method($result),
                 'value' => $this->resultValue($result),
+                'scientific_precision' => data_get($result->extra_data, 'display_format') === 'scientific'
+                    ? min(max((int) ($result->parameter?->decimal_places ?? 2), 0), 8) : null,
                 'unit' => $result->unit_label ?: $result->unit?->name,
                 'uncertainty' => $result->uncertainty_value ?? data_get($result->calculation_metadata, 'uncertainty'),
                 'coverage_factor' => $result->uncertainty_coverage_factor,
+                'uncertainty_reference' => $result->uncertainty_snapshot['reference'] ?? null,
+                'uncertainty_version' => $result->uncertainty_snapshot['version'] ?? null,
                 'minimum' => $result->min_ref_value,
                 'maximum' => $result->max_ref_value,
                 'origin' => $result->ref_val_origin,
@@ -332,9 +336,11 @@ class TestReportContent
             $body .= '<tr>'
                 .'<td>'.e((string) $result['parameter']).$this->flags($result, $markScope).'</td>'
                 .'<td>'.e((string) ($result['method'] ?: ControlledDocument::NOT_RECORDED)).'</td>'
-                .'<td class="doc-num doc-result-value">'.$this->valueHtml($result['value']).'</td>'
+                .'<td class="doc-num doc-result-value">'.$this->valueHtml($result['value'], $result['scientific_precision'] ?? null).'</td>'
                 .'<td>'.e((string) ($result['unit'] ?: ControlledDocument::NOT_RECORDED)).'</td>'
-                .($showUncertainty ? '<td class="doc-num">'.e($this->uncertainty($result['uncertainty'], $commonFactor === null ? ($result['coverage_factor'] ?? null) : null)).'</td>' : '')
+                .($showUncertainty ? '<td class="doc-num">'.e($this->uncertainty($result, $commonFactor === null ? ($result['coverage_factor'] ?? null) : null))
+                    .(filled($result['uncertainty_reference'] ?? null)
+                        ? '<br><small>'.e($result['uncertainty_reference']).(empty($result['uncertainty_version']) ? '' : ' · v'.(int) $result['uncertainty_version']).'</small>' : '').'</td>' : '')
                 .($showLimits ? '<td class="doc-num">'.e($this->limits($result)).'</td>' : '')
                 .($showAssessment ? '<td'.($assessment === false ? ' class="doc-nonconforming"' : '').'>'.e(match ($assessment) {
                     true => 'Conforme',
@@ -357,6 +363,10 @@ class TestReportContent
 
         if (($uncertainty = $this->uncertaintyNote($results)) !== null) {
             $notes[] = $uncertainty;
+        }
+
+        if ($results->contains(fn (array $result, int $index): bool => isset($result['scientific_precision']) && $assessments[$index] !== null)) {
+            $notes[] = 'Nos resultados em notação científica, a apreciação usa o valor registado antes do arredondamento.';
         }
 
         if ($markScope && $results->contains(fn (array $result): bool => ! $this->withinScope($result) && blank($result['subcontractor'] ?? null))) {
@@ -435,9 +445,16 @@ class TestReportContent
         ]));
     }
 
-    /** A result as markup: powers of ten are set as superscripts. */
-    private function valueHtml(mixed $value): string
+    /** Format only after the decision rule has used the original, unrounded reading. */
+    private function valueHtml(mixed $value, ?int $scientificPrecision): string
     {
+        if ($scientificPrecision !== null && ($number = ResultReading::number($value)) !== null) {
+            [$mantissa, $exponent] = explode('E', sprintf('%.'.$scientificPrecision.'E', $number));
+            if (str_contains((string) $value, ',')) {
+                $mantissa = str_replace('.', ',', $mantissa);
+            }
+            $value = $mantissa.' × 10^'.((int) $exponent);
+        }
         $text = e((string) (filled($value) ? $value : ControlledDocument::NOT_RECORDED));
 
         return (string) preg_replace('/10\^(-?\d+)/', '10<sup>$1</sup>', $text);
@@ -474,9 +491,13 @@ class TestReportContent
         };
     }
 
-    private function uncertainty(mixed $value, mixed $coverageFactor = null): string
+    /** @param array<string,mixed> $result */
+    private function uncertainty(array $result, mixed $coverageFactor = null): string
     {
-        $text = trim((string) $value);
+        $text = trim((string) $result['uncertainty']);
+        if (filled($result['uncertainty_reference'] ?? null) && str_contains((string) $result['value'], ',') && is_numeric($text)) {
+            $text = str_replace('.', ',', $text);
+        }
 
         if ($text === '') {
             return ControlledDocument::NOT_RECORDED;
@@ -535,7 +556,7 @@ class TestReportContent
             return null;
         }
 
-        return str_replace('.', ',', rtrim(rtrim(number_format($number, 2, '.', ''), '0'), '.'));
+        return str_replace('.', ',', rtrim(rtrim(number_format($number, 4, '.', ''), '0'), '.'));
     }
 
     /**
@@ -606,20 +627,13 @@ class TestReportContent
 
     private function resultValue(mixed $result): ?string
     {
-        $value = $result->approved_value ?: $result->verified_value ?: $result->inserted_value;
+        $value = collect([$result->approved_value, $result->verified_value, $result->inserted_value])->first(fn (mixed $reading): bool => filled($reading));
 
         if (blank($value)) {
             return null;
         }
 
-        if (data_get($result->extra_data, 'display_format') !== 'scientific' || ! is_numeric((string) $value)) {
-            return (string) $value;
-        }
-
-        $precision = min(max((int) ($result->parameter?->decimal_places ?? 2), 0), 8);
-        [$mantissa, $exponent] = explode('E', sprintf('%.'.$precision.'E', (float) $value));
-
-        return $mantissa.' × 10^'.((int) $exponent);
+        return (string) $value;
     }
 
     /**

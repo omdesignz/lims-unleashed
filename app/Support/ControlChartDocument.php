@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Models\ControlChart;
 use App\Models\ControlChartPoint;
+use App\Services\ControlChartSignals;
+use App\Services\QualityControlDeviations;
 use App\Settings\GeneralSettings;
 use Illuminate\Http\Response;
 use PDF;
@@ -18,7 +20,17 @@ class ControlChartDocument
     /** @var list<array<string, mixed>>|null */
     private ?array $points = null;
 
-    public function __construct(private readonly ControlChart $chart) {}
+    /** @var list<array<string, mixed>>|null */
+    private ?array $signals = null;
+
+    /** @return list<array<string, mixed>> */
+    public function signals(): array
+    {
+        return $this->signals ??= ControlChartSignals::evaluate($this->chart);
+    }
+
+    /** @param array<int,string> $sourceIssues */
+    public function __construct(private readonly ControlChart $chart, private readonly array $sourceIssues = []) {}
 
     /**
      * Every point in order of measurement, with its state and the rules it breaks.
@@ -32,40 +44,36 @@ class ControlChartDocument
         }
 
         $points = $this->chart->points->values();
-        $evaluations = ControlChartEvaluation::evaluate(
-            $points->map(fn (ControlChartPoint $point): array => ['value' => $point->value, 'excluded' => $point->excluded])->all(),
-            $this->chart->limits()
-        );
+        $signals = $this->signals();
+        $canViewSamples = auth()->user()?->can('view_samples') ?? false;
+        $canViewCases = auth()->user()?->can('view_occurrences') ?? false;
 
-        return $this->points = $points->map(function (ControlChartPoint $point, int $index) use ($evaluations): array {
-            $evaluation = $evaluations[$index];
+        return $this->points = $points->map(function (ControlChartPoint $point, int $index) use ($signals, $canViewSamples, $canViewCases): array {
+            $signal = $signals[$index];
+            $sample = $canViewSamples ? $point->sampleEntry : null;
+            if ($sample && (int) $sample->lab_id !== (int) $this->chart->lab_id) {
+                $sample = null;
+            }
 
             return [
-                'id' => $point->id,
-                'sequence' => $index + 1,
-                'measured_at' => $point->measured_at?->format('d/m/Y'),
-                'measured_at_iso' => $point->measured_at?->toDateString(),
-                'value' => $point->value,
+                ...$signal,
+                'revision' => ControlChartSignals::revision($this->chart, $point, $signal, $this->sourceIssues[$point->id] ?? null),
+                'deviations' => $canViewCases ? $point->deviations->where('lab_id', $this->chart->lab_id)->map(QualityControlDeviations::card(...))->values()->all() : [],
+                'first_signal' => $point->first_signal,
                 'value_label' => self::number($point->value),
                 'replicate_a' => $point->replicate_a,
                 'replicate_b' => $point->replicate_b,
-                'run_reference' => $point->run_reference,
-                'notes' => $point->notes,
-                'excluded' => $point->excluded,
+                'run_reference' => $point->visibleReference((int) $this->chart->lab_id, $canViewSamples),
+                'notes' => $sample || ! $point->fromResult() ? $point->notes : 'Resultado aprovado de material de controlo.',
                 'exclusion_reason' => $point->exclusion_reason,
                 'corrective_action' => $point->corrective_action,
                 'corrective_action_at' => $point->corrective_action_at?->format('d/m/Y H:i'),
                 'corrective_action_by' => $point->correctiveActionBy?->name,
                 'recorded_by' => $point->recordedBy?->name,
-                'from_result' => $point->result_id !== null,
-                'sample_entry_code' => $point->sampleEntry?->code,
-                'sample_entry_url' => $point->sample_entry_id ? route('vap_samples.show', $point->sample_entry_id) : null,
-                'state' => $evaluation['state'],
-                'state_label' => ControlChartEvaluation::STATES[$evaluation['state']],
-                'rules' => $evaluation['rules'],
-                'rule_labels' => array_map(fn (string $rule): string => ControlChartEvaluation::RULES[$rule], $evaluation['rules']),
-                'zone' => $evaluation['zone'],
-                'needs_action' => $evaluation['state'] === ControlChartEvaluation::OUT_OF_CONTROL && blank($point->corrective_action),
+                'from_result' => $point->fromResult(),
+                'source_issue' => $this->sourceIssues[$point->id] ?? null,
+                'sample_entry_code' => $sample?->code,
+                'sample_entry_url' => $sample ? route('vap_samples.show', $sample->id) : null,
             ];
         })->all();
     }

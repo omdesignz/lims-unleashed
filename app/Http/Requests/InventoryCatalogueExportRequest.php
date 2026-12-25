@@ -2,11 +2,9 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\InventoryCategoryType;
 use App\Services\InventoryCatalogueAccess;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class InventoryCatalogueExportRequest extends FormRequest
 {
@@ -28,8 +26,7 @@ class InventoryCatalogueExportRequest extends FormRequest
         return [
             'start' => ['nullable', 'date'],
             'end' => ['nullable', 'date', 'after_or_equal:start'],
-            'category_id' => ['nullable', 'integer', 'min:1'],
-            'inventory_type' => ['nullable', Rule::enum(InventoryCategoryType::class)],
+            ...InventoryCatalogueIndexRequest::filterRules($this->user()->can('view_maintenance_tasks')),
         ];
     }
 }

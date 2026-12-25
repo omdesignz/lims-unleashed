@@ -24,21 +24,39 @@ class MethodValidation extends Model implements QualityRecord
 
     public const DRAFT = 'draft';
 
+    public const RUNNING = 'running';
+
+    public const SUBMITTED = 'submitted';
+
+    public const RETURNED = 'returned';
+
+    public const SCOPE = [
+        'title', 'kind', 'method', 'matrix', 'unit', 'parameter_id', 'responsible_id', 'requirements',
+        'range_min', 'range_max', 'plan_due_at', 'uncertainty_max', 'uncertainty_expression',
+    ];
+
+    public const STARTERS = [
+        'verification' => ['repeatability', 'trueness', 'detection_limit'],
+        'validation' => ['selectivity', 'linearity', 'detection_limit', 'repeatability', 'intermediate_precision', 'trueness', 'robustness'],
+    ];
+
     public const APPROVED = 'approved';
 
     public const KINDS = ['verification' => 'Verificação', 'validation' => 'Validação'];
 
     protected $fillable = [
-        'lab_id', 'parameter_id', 'title', 'kind', 'method', 'matrix', 'unit', 'range_min', 'range_max', 'requirements', 'responsible_id',
-        'status', 'conclusion', 'approved_by_id', 'approved_at', 'review_due_at', 'created_by_id',
+        'lab_id', ...self::SCOPE, 'status', 'conclusion', 'approved_by_id', 'approved_at', 'review_due_at', 'created_by_id',
     ];
 
-    protected $attributes = ['kind' => 'verification', 'status' => self::DRAFT];
+    protected $attributes = ['kind' => 'verification', 'status' => self::DRAFT, 'plan_version' => 0, 'study_version' => 0];
 
     protected function casts(): array
     {
         return [
             'lab_id' => 'integer', 'parameter_id' => 'integer', 'responsible_id' => 'integer', 'range_min' => 'float', 'range_max' => 'float',
+            'plan_due_at' => 'date:Y-m-d', 'plan_version' => 'integer', 'study_version' => 'integer',
+            'plan' => 'array', 'submission' => 'array', 'approval' => 'array', 'budget_snapshot' => 'array',
+            'budget_id' => 'integer', 'uncertainty_max' => 'float',
             'approved_at' => 'datetime', 'review_due_at' => 'date:Y-m-d',
         ];
     }
@@ -48,15 +66,21 @@ class MethodValidation extends Model implements QualityRecord
         return 'VM-'.str_pad((string) $this->id, 4, '0', STR_PAD_LEFT);
     }
 
-    /** The evidence behind an approval changed: it has to be approved again. */
-    public function reopen(User $actor): void
+    public function takingResults(): bool
     {
-        if ($this->status !== self::APPROVED) {
-            return;
-        }
-        $before = $this->getRawOriginal();
-        $this->update(['status' => self::DRAFT, 'approved_at' => null, 'approved_by_id' => null]);
-        ISOActivityLog::recordQualityChange($this->refresh(), $actor, 'reopened', 'Reabriu a validação depois de uma alteração', $before);
+        return in_array($this->status, [self::RUNNING, self::RETURNED], true);
+    }
+
+    public function approvedBySubmitter(): bool
+    {
+        $decision = $this->approval;
+
+        return $this->status === self::APPROVED && isset($decision['id']) && $decision['id'] === ($decision['submission']['id'] ?? null);
+    }
+
+    public function budget(): BelongsTo
+    {
+        return $this->belongsTo(UncertaintyBudget::class, 'budget_id');
     }
 
     /** @return HasMany<MethodValidationStudy, $this> */

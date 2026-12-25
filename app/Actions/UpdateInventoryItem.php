@@ -2,6 +2,9 @@
 
 namespace App\Actions;
 
+use App\Enums\InventoryCategoryType;
+use App\Models\EquipmentControl;
+use App\Models\InventoryBatch;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemDocumentMedia;
 use App\Models\InventoryItemWarehouse;
@@ -10,11 +13,13 @@ use App\Models\InventoryTransactionType;
 use App\Models\ItemCategory;
 use App\Models\User;
 use App\Models\VAPLab;
+use App\Services\EquipmentServiceHistory;
 use App\Services\InventoryCatalogueAccess;
 use App\Services\InventoryItemCreationDocuments;
 use App\Services\InventoryItemEvidence;
 use App\Services\InventoryItemUpdateValidation;
 use App\Services\LaboratoryWorkflowMutationAccess;
+use App\Support\EquipmentStatus;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -59,12 +64,34 @@ class UpdateInventoryItem
                 $counter = DB::table('sequence_counters')->where('scope_hash', $hash)->lockForUpdate()->first();
                 $permission = $this->catalogueAccess->permission('edit', $this->catalogueAccess->type(
                     $references[ItemCategory::class][(int) $item->category_id]['inventory_type'] ?? null));
-                $this->access->operator($userId, $labId, $permission);
+                $operator = $this->access->operator($userId, $labId, $permission);
                 $this->assertAuthority($labId, $userId, $lab, $actor, $membership);
                 abort_unless((array) InventoryItem::withTrashed()->whereKey($itemId)->toBase()->first() === (array) $row,
                     409, 'O item foi alterado durante a autorização.');
                 Validator::make($data, $this->validation->rules($labId, $item))->validate();
                 $attributes = Arr::except($data, ['documents', 'warehouses']);
+                if (isset($attributes['consumption_mode'])) {
+                    $category = new ItemCategory;
+                    $category->setRawAttributes($references[ItemCategory::class][$item->category_id] ?? [], true);
+                    if ($category->inventory_type !== InventoryCategoryType::MATERIAL || $category->trashed()) {
+                        throw ValidationException::withMessages(['consumption_mode' => 'Escolha uma categoria activa de materiais.']);
+                    }
+                    $item->setRelation('category', $category);
+                    $mode = $attributes['consumption_mode'];
+                    if ($mode !== $item->materialUse()) {
+                        if ($item->materialUseLocked() || ($mode === 'reference' && ! empty($graph[InventoryBatch::class]))) {
+                            throw ValidationException::withMessages(['consumption_mode' => 'A utilização está associada a lotes ou consumos existentes.']);
+                        }
+                        $expiry = array_key_exists('reagent_expiry_date', $attributes) ? $attributes['reagent_expiry_date'] : $item->reagent_expiry_date;
+                        if ($mode === 'reagent' && ! $expiry && collect($graph[InventoryBatch::class])->contains(
+                            fn (array $lot): bool => $lot['release_state'] === 'released' && $lot['qty_remaining'] > 0 && ! $lot['expiry_date'])) {
+                            throw ValidationException::withMessages(['consumption_mode' => 'Antes de classificar como reagente, coloque em quarentena os lotes disponíveis sem validade.']);
+                        }
+                    }
+                    $attributes['is_reagent'] = $mode === 'reagent';
+                } elseif ($item->consumption_mode !== null) {
+                    $attributes['is_reagent'] = $item->consumption_mode === 'reagent';
+                }
                 foreach (array_keys(InventoryItemUpdateValidation::references()) as $field) {
                     if (array_key_exists($field, $attributes)) {
                         $attributes[$field] = $attributes[$field] === null ? null : (int) $attributes[$field];
@@ -76,6 +103,11 @@ class UpdateInventoryItem
                     }
                 }
                 $item->fill($attributes);
+                $technical = $permission === 'edit_iequipments' ? array_keys(array_intersect_key($item->getDirty(), EquipmentStatus::TECHNICAL)) : [];
+                if (array_intersect(['last_calibration_date', 'next_calibration_date'], $technical)
+                    && collect($graph[EquipmentControl::class])->contains(fn (array $control): bool => $control['calibration_disposition'] !== null)) {
+                    throw ValidationException::withMessages(['last_calibration_date' => 'Use o registo de calibração para alterar as datas de um certificado.']);
+                }
                 $hasMetadataChanges = $item->isDirty();
                 if ($hasMetadataChanges) {
                     $item->setUpdatedAt($item->freshTimestamp());
@@ -105,6 +137,15 @@ class UpdateInventoryItem
                     409, 'A sequência emitida do item foi alterada.');
                 $this->documents->assert($documents);
                 $expected->syncOriginal();
+
+                if ($technical) {
+                    $changes = array_map(fn (string $field): array => [
+                        'field' => $field, 'label' => EquipmentStatus::TECHNICAL[$field],
+                        'before' => $this->normalize($expected, $field, $row->{$field}),
+                        'after' => $this->normalize($expected, $field, $expected->getRawOriginal($field)),
+                    ], $technical);
+                    app(EquipmentServiceHistory::class)->changed($expected, $operator, $changes);
+                }
 
                 return $expected;
             });

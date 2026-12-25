@@ -97,6 +97,12 @@ class UpdateSampleEntry
             ]);
         }
 
+        if (($entry->collection_product_id || data_get($entry->client_submitted_info, 'qc_release'))
+            && data_get($entry->client_submitted_info, 'request_origin') === 'internal'
+            && filled(data_get($entry->client_submitted_info, 'qc_decision'))) {
+            $protectedFields[] = 'qc_decision';
+        }
+
         foreach ($protectedFields as $field) {
             $original = data_get($entry->client_submitted_info, $field);
 

@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\VAPNonConformity;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
+use App\Services\SupplierConnections;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -77,11 +78,33 @@ class SaveNonConformityRequest extends FormRequest
             'actions.*.due_at' => ['nullable', 'date'],
         ];
 
+        if ($recordId) {
+            $rules['source'] = ['missing'];
+        } else {
+            $rules += self::sourceRules(allowAudit: true);
+        }
+        foreach (['audit_check_id', 'qc_sample_entry_id', 'control_chart_point_id', 'qc_source_snapshot', 'plan_started_at', 'qualification_supplier_id', 'supplier_order_id', 'supplier_task_id', 'supplier_assessment_id', 'supplier_link'] as $protected) {
+            $rules[$protected] = ['missing'];
+        }
         if ($status === 'closed') {
             $rules = array_fill_keys(array_filter(array_keys($rules), fn ($key) => ! str_contains($key, '.')), ['missing']);
             $rules['comments'] = ['present', 'nullable', 'string', 'max:20000'];
         }
 
+        $rules['workflow_revision'] = $recordId ? ['sometimes', 'required', 'integer', 'min:0'] : ['missing'];
+
         return $rules;
+    }
+
+    /** @return array<string,array<int,mixed>> */
+    public static function sourceRules(bool $required = false, bool $allowAudit = false): array
+    {
+        return [
+            'source' => [...($required ? [] : ['sometimes']), 'required', $allowAudit ? 'array:kind,id,revision,period_start' : 'array:kind,id,revision'],
+            'source.kind' => ['required_with:source', Rule::in(['control_point', 'internal_qc', ...($allowAudit ? ['audit_check', 'risk', 'quality_objective', 'complaint', 'equipment', 'environmental_condition', 'proficiency_test', ...SupplierConnections::SOURCES, 'calibration_trace'] : [])])],
+            ...($allowAudit ? ['source.period_start' => ['required_if:source.kind,quality_objective', 'prohibited_unless:source.kind,quality_objective', 'date_format:Y-m-d']] : []),
+            'source.id' => ['required_with:source', 'integer', 'min:1'],
+            'source.revision' => ['required_with:source', 'string', 'size:64'],
+        ];
     }
 }

@@ -38,6 +38,17 @@ function findSelectedFormula() {
 }
 
 const selectedFormula = ref(findSelectedFormula());
+const calculationDraft = ref(null);
+const libraryChanged = computed(() => {
+  const formula = selectedFormula.value;
+  return Boolean(formula && props.form.formula_expression?.trim()
+    && props.form.formula_expression.trim() !== (formula.formula_expression || formula.expression || "").trim());
+});
+const precisionPreview = computed(() => {
+  const decimals = Number(props.form.decimal_places);
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 8) return "";
+  return new Intl.NumberFormat("pt-PT", { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(12.3456789);
+});
 
 const declaredCalculationParameters = computed(() => {
   return (Array.isArray(props.form.calculation_parameters) ? props.form.calculation_parameters : [])
@@ -62,6 +73,8 @@ const governanceIssues = computed(() => {
   if (!selectedFormula.value && !props.form.formula_expression?.trim()) {
     issues.push("Seleccione uma fórmula activa ou defina uma expressão personalizada.");
   }
+
+  if (libraryChanged.value) issues.push("A expressão guardada difere da fórmula actual. Confirme a versão a utilizar.");
 
   if (!declaredCalculationParameters.value.length) {
     issues.push("A expressão deve declarar pelo menos um parâmetro de entrada entre chavetas.");
@@ -88,14 +101,9 @@ const governanceIssues = computed(() => {
 watch(
   () => props.form.formula_expression,
   (expression) => {
-    if (props.form.requires_calculation && expression?.trim()) {
-      props.form.calculation_parameters = extractVariables(expression);
-      return;
-    }
-
-    if (props.form.requires_calculation && selectedFormula.value) {
-      props.form.calculation_parameters = formulaVariables(selectedFormula.value);
-    }
+    if (!props.form.requires_calculation) return;
+    const variables = extractVariables(expression);
+    props.form.calculation_parameters = variables.length ? variables : formulaVariables(selectedFormula.value);
   },
 );
 
@@ -103,10 +111,18 @@ watch(
   () => props.form.requires_calculation,
   (requiresCalculation) => {
     if (!requiresCalculation) {
+      calculationDraft.value = {
+        formula_id: props.form.formula_id,
+        formula_expression: props.form.formula_expression,
+        calculation_parameters: [...props.form.calculation_parameters],
+      };
       selectedFormula.value = null;
       props.form.formula_id = null;
       props.form.formula_expression = "";
       props.form.calculation_parameters = [];
+    } else if (calculationDraft.value) {
+      Object.assign(props.form, calculationDraft.value);
+      selectedFormula.value = findSelectedFormula();
     }
   },
 );
@@ -155,14 +171,16 @@ function selectFormula(formula) {
   props.form.formula_id = formula?.value ?? null;
 
   if (!formula) {
+    props.form.calculation_parameters = extractVariables(props.form.formula_expression);
     return;
   }
 
   props.form.formula_expression = formula.formula_expression || formula.expression || "";
-  props.form.decimal_places = Number.isInteger(Number(formula.decimal_places))
+  props.form.decimal_places = formula.decimal_places != null && Number.isInteger(Number(formula.decimal_places))
     ? Number(formula.decimal_places)
     : props.form.decimal_places;
-  props.form.calculation_parameters = formulaVariables(formula);
+  const variables = extractVariables(props.form.formula_expression);
+  props.form.calculation_parameters = variables.length ? variables : formulaVariables(formula);
 }
 
 function setResultType(type) {
@@ -215,13 +233,13 @@ function updateTaxType(taxType) {
 
         <div class="ds-field-group">
           <label for="parameter-code" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.code') }}</label>
-          <BaseInput id="parameter-code" v-model="form.code" type="text" class="ds-field font-mono" :aria-invalid="Boolean(form.errors.code)" placeholder="Abreviacao controlada" />
+          <BaseInput id="parameter-code" v-model="form.code" type="text" class="ds-field font-mono" :aria-invalid="Boolean(form.errors.code)" placeholder="Abreviação controlada" />
           <p v-if="form.errors.code" class="ds-field-error">{{ form.errors.code }}</p>
         </div>
 
         <div class="ds-field-group lg:col-span-2">
           <label for="parameter-description" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.description') }}</label>
-          <textarea id="parameter-description" v-model="form.description" class="ds-field min-h-28 resize-y" :aria-invalid="Boolean(form.errors.description)" placeholder="Matriz, principio do ensaio ou observações de utilização" />
+          <textarea id="parameter-description" v-model="form.description" rows="2" class="ds-field resize-y" :aria-invalid="Boolean(form.errors.description)" placeholder="Matriz, principio do ensaio ou observações de utilização" />
           <p v-if="form.errors.description" class="ds-field-error">{{ form.errors.description }}</p>
         </div>
       </div>
@@ -229,60 +247,11 @@ function updateTaxType(taxType) {
       <div class="mt-5 overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)]">
         <ToggleField v-model="form.active" id="parameter-active" :label="$t('gestlab.general.labels.parameters.active')" description="Disponibiliza o parâmetro para novos perfis e fluxos analíticos." />
       </div>
+      <p v-if="form.profiles_count" class="mt-3 border-l-2 border-[var(--pl-accent)] pl-3 text-sm" role="status">
+        Utilizado em {{ form.profiles_count }} {{ form.profiles_count === 1 ? 'perfil' : 'perfis' }}.
+        {{ form.active ? 'As alterações aplicam-se às próximas selecções.' : 'Ao desactivar, este parâmetro deixa de fazer parte de novos pedidos.' }}
+      </p>
       <p v-if="form.errors.active" class="ds-field-error mt-2">{{ form.errors.active }}</p>
-    </section>
-
-    <section class="px-5 py-5 sm:px-6">
-      <div class="mb-5 flex items-start gap-3">
-        <BanknotesIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-        <div>
-          <p class="ds-kicker">Serviço e fiscalidade</p>
-          <h2 class="ds-heading mt-1 text-base">Prazo, preço e tributacao</h2>
-          <p class="ds-copy mt-1 text-sm">Dados usados no planeamento da bancada e na composição comercial do ensaio.</p>
-        </div>
-      </div>
-
-      <div class="grid gap-5 lg:grid-cols-2">
-        <div class="ds-field-group">
-          <label for="parameter-time" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.optimal_analysis_time') }}</label>
-          <BaseInput id="parameter-time" v-model="form.optimal_analysis_time" type="text" class="ds-field" :aria-invalid="Boolean(form.errors.optimal_analysis_time)" placeholder="Ex.: 24h ou 3 dias uteis" />
-          <p v-if="form.errors.optimal_analysis_time" class="ds-field-error">{{ form.errors.optimal_analysis_time }}</p>
-        </div>
-
-        <div class="ds-field-group">
-          <label for="parameter-price" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.price') }} <span class="ds-field-required">*</span></label>
-          <BaseInput id="parameter-price" v-model.number="form.price" type="number" min="0" step="0.01" class="ds-field" :aria-invalid="Boolean(form.errors.price)" />
-          <p v-if="form.errors.price" class="ds-field-error">{{ form.errors.price }}</p>
-        </div>
-      </div>
-
-      <div class="mt-5 overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] divide-y divide-[var(--ds-border)]">
-        <ToggleField v-model="form.charge_tax" id="parameter-charge-tax" :label="$t('gestlab.general.labels.parameters.charge_tax')" description="Aplica a categoria fiscal seleccionada ao preço do parâmetro." />
-        <ToggleField v-model="form.withhold_tax" id="parameter-withhold-tax" :label="$t('gestlab.general.labels.parameters.withhold_tax')" description="Marca o serviço para retencao fiscal quando aplicavel." />
-      </div>
-
-      <div class="mt-5 ds-field-group">
-        <Combobox
-          v-if="form.charge_tax"
-          :model-value="form.tax_id"
-          :has-error="Boolean(form.errors.tax_id)"
-          :load-options="loadTaxTypes"
-          :title-label="$t('gestlab.general.labels.parameters.tax_id')"
-          placeholder="Seleccionar taxa"
-          @update:model-value="updateTaxType"
-        />
-        <Combobox
-          v-else
-          v-model="form.exemption_id"
-          :has-error="Boolean(form.errors.exemption_id)"
-          :load-options="loadExemptions"
-          :title-label="$t('gestlab.general.labels.parameters.exemption_id')"
-          placeholder="Seleccionar motivo de isencao"
-        />
-        <p v-if="form.errors.tax_id" class="ds-field-error">{{ form.errors.tax_id }}</p>
-        <p v-if="form.errors.exemption_id" class="ds-field-error">{{ form.errors.exemption_id }}</p>
-        <p v-if="form.charge_tax && form.tax_id" class="ds-field-hint">Taxa configurada: {{ form.tax_percentage }}%</p>
-      </div>
     </section>
 
     <section class="px-5 py-5 sm:px-6">
@@ -291,7 +260,7 @@ function updateTaxType(taxType) {
         <div>
           <p class="ds-kicker">Definição do resultado</p>
           <h2 class="ds-heading mt-1 text-base">Tipo e tratamento do valor</h2>
-          <p class="ds-copy mt-1 text-sm">O tipo seleccionado governa a entrada, verificação e apresentacao do resultado.</p>
+          <p class="ds-copy mt-1 text-sm">O tipo seleccionado governa a entrada, verificação e apresentação do resultado.</p>
         </div>
       </div>
 
@@ -319,6 +288,14 @@ function updateTaxType(taxType) {
 
       <div v-if="!form.result_is_qualitative" class="mt-5 overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)]">
         <ToggleField v-model="form.requires_calculation" id="parameter-calculated" :label="$t('gestlab.general.labels.parameters.requires_calculation')" description="Calcula o resultado a partir de entradas declaradas e de uma expressão controlada." />
+      </div>
+      <div v-if="!form.result_is_qualitative && !form.requires_calculation" class="mt-4 flex flex-wrap items-end gap-4">
+        <div class="ds-field-group max-w-48">
+          <label for="parameter-precision" class="ds-field-label">Casas decimais</label>
+          <BaseInput id="parameter-precision" v-model.number="form.decimal_places" type="number" min="0" max="8" class="ds-field" />
+          <p v-if="form.errors.decimal_places" class="ds-field-error">{{ form.errors.decimal_places }}</p>
+        </div>
+        <p v-if="precisionPreview" class="ds-field-hint pb-3">Exemplo de apresentação · <strong class="pl-num">{{ precisionPreview }}</strong></p>
       </div>
       <p v-if="form.errors.requires_calculation" class="ds-field-error mt-2">{{ form.errors.requires_calculation }}</p>
     </section>
@@ -358,19 +335,29 @@ function updateTaxType(taxType) {
         <textarea
           id="parameter-expression"
           v-model="form.formula_expression"
+          :readonly="Boolean(selectedFormula)"
           class="ds-field min-h-28 resize-y font-mono"
           :aria-invalid="Boolean(form.errors.formula_expression)"
           placeholder="Ex.: ({massa} / {volume})"
         />
+        <div v-if="libraryChanged" class="space-y-2 border-l-2 border-[var(--pl-accent)] pl-3 text-sm">
+          <p>Versão actual da fórmula</p>
+          <code class="block wrap-anywhere">{{ selectedFormula.formula_expression || selectedFormula.expression }}</code>
+          <button type="button" class="ds-link min-h-9" @click="selectFormula(selectedFormula)">Aplicar versão actual</button>
+        </div>
+        <button v-if="selectedFormula" type="button" class="ds-link min-h-9 text-sm" @click="selectFormula(null)">Usar como expressão personalizada</button>
+        <p v-if="form.formula_id && !selectedFormula" class="ds-field-error">A fórmula guardada já não está activa. Seleccione outra ou
+          <button type="button" class="underline" @click="selectFormula(null)">use a expressão guardada</button>.
+        </p>
         <p v-if="form.errors.formula_expression" class="ds-field-error">{{ form.errors.formula_expression }}</p>
-        <p v-else class="ds-field-hint">Declare cada entrada entre chavetas, por exemplo <span class="font-mono">{massa}</span>.</p>
+        <p v-else-if="!selectedFormula" class="ds-field-hint">Declare cada entrada entre chavetas, por exemplo <span class="font-mono">{massa}</span>.</p>
       </div>
 
       <div class="mt-5 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p class="text-sm font-black text-[var(--ds-text)]">Entradas de cálculo</p>
-            <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">Extraidas automaticamente da expressão activa.</p>
+            <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">Extraídas automaticamente da expressão activa.</p>
           </div>
           <span class="ds-chip">{{ declaredCalculationParameters.length }} entradas</span>
         </div>
@@ -402,5 +389,59 @@ function updateTaxType(taxType) {
         </div>
       </div>
     </section>
+
+    <section class="px-5 py-5 sm:px-6">
+      <div class="mb-5 flex items-start gap-3">
+        <BanknotesIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
+        <div>
+          <p class="ds-kicker">Serviço e fiscalidade</p>
+          <h2 class="ds-heading mt-1 text-base">Prazo, preço e tributação</h2>
+          <p class="ds-copy mt-1 text-sm">Dados usados no planeamento da bancada e na composição comercial do ensaio.</p>
+        </div>
+      </div>
+
+      <div class="grid gap-5 lg:grid-cols-2">
+        <div class="ds-field-group">
+          <label for="parameter-time" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.optimal_analysis_time') }}</label>
+          <BaseInput id="parameter-time" v-model="form.optimal_analysis_time" type="text" class="ds-field" :aria-invalid="Boolean(form.errors.optimal_analysis_time)" placeholder="Ex.: 24h ou 3 dias uteis" />
+          <p v-if="form.errors.optimal_analysis_time" class="ds-field-error">{{ form.errors.optimal_analysis_time }}</p>
+        </div>
+
+        <div class="ds-field-group">
+          <label for="parameter-price" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.price') }} <span class="ds-field-required">*</span></label>
+          <BaseInput id="parameter-price" v-model.number="form.price" type="number" min="0" step="0.01" class="ds-field" :aria-invalid="Boolean(form.errors.price)" />
+          <p v-if="form.errors.price" class="ds-field-error">{{ form.errors.price }}</p>
+        </div>
+      </div>
+
+      <div class="mt-5 overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] divide-y divide-[var(--ds-border)]">
+        <ToggleField v-model="form.charge_tax" id="parameter-charge-tax" :label="$t('gestlab.general.labels.parameters.charge_tax')" description="Aplica a categoria fiscal seleccionada ao preço do parâmetro." />
+        <ToggleField v-model="form.withhold_tax" id="parameter-withhold-tax" :label="$t('gestlab.general.labels.parameters.withhold_tax')" description="Marca o serviço para retencao fiscal quando aplicavel." />
+      </div>
+
+      <div class="mt-5 ds-field-group">
+        <Combobox
+          v-if="form.charge_tax"
+          :model-value="form.tax_id"
+          :has-error="Boolean(form.errors.tax_id)"
+          :load-options="loadTaxTypes"
+          :title-label="$t('gestlab.general.labels.parameters.tax_id')"
+          placeholder="Seleccionar taxa"
+          @update:model-value="updateTaxType"
+        />
+        <Combobox
+          v-else
+          v-model="form.exemption_id"
+          :has-error="Boolean(form.errors.exemption_id)"
+          :load-options="loadExemptions"
+          :title-label="$t('gestlab.general.labels.parameters.exemption_id')"
+          placeholder="Seleccionar motivo de isenção"
+        />
+        <p v-if="form.errors.tax_id" class="ds-field-error">{{ form.errors.tax_id }}</p>
+        <p v-if="form.errors.exemption_id" class="ds-field-error">{{ form.errors.exemption_id }}</p>
+        <p v-if="form.charge_tax && form.tax_id" class="ds-field-hint">Taxa configurada: {{ form.tax_percentage }}%</p>
+      </div>
+    </section>
+
   </div>
 </template>

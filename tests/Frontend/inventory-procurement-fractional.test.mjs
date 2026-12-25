@@ -50,6 +50,7 @@ function receiptHarness(price = 0) {
   const ref = value => ({ value });
   const calls = [];
   const context = {
+    inspections: ref({ 1: { batch_number: 'LOT-125', expiry_date: '2027-03-15', quarantine: true, inspection: 'Conferir documentação' } }),
     isSubmitting: ref(false), receiptError: ref(''), isReceivingSingleItem: ref(true),
     receiptRequestId: ref('6d4d704d-9d60-4d2e-b907-d11233f1b35d'),
     receivingItem: ref({ id: 1, unit_price: 20 }), receivingQuantity: ref('0.1250'),
@@ -72,6 +73,9 @@ test('receipt stays pending until Inertia finishes and blocks overlapping submis
   context.submit();
   assert.equal(calls.length, 1);
   assert.equal(calls[0][1].items[0].unit_price, 0);
+  assert.equal(calls[0][1].items[0].batch_number, 'LOT-125');
+  assert.equal(calls[0][1].items[0].expiry_date, '2027-03-15');
+  assert.equal(calls[0][1].items[0].quarantine, true);
   calls[0][2].onFinish();
   assert.equal(context.isSubmitting.value, false);
 });
@@ -144,3 +148,30 @@ test('purchase queues keep currencies separate and order authoring preserves iss
   assert.match(form, /onError\(errors\)/)
   assert.doesNotMatch(form, /total_price: lineTotal|new Date\(\).toISOString\(\)/)
 })
+
+test('multi-line receipts keep distinct inspections and exclude lines omitted from the delivery', () => {
+  const { context, calls } = receiptHarness();
+  context.isReceivingSingleItem.value = false;
+  context.pendingItems.value = [{ id: 1, unit_price: 10 }, { id: 2, unit_price: 0 }, { id: 3, unit_price: 30 }];
+  context.receivingQuantities = { 1: '0.6255', 2: '4.0000', 3: '0' };
+  context.inspections.value[2] = { batch_number: 'LOT-126', expiry_date: null, quarantine: false, inspection: '' };
+  context.submit();
+  const items = JSON.parse(JSON.stringify(calls[0][1].items));
+  assert.deepEqual(items, [
+    { id: 1, received_qty: '0.6255', unit_price: 10, ...context.inspections.value[1] },
+    { id: 2, received_qty: '4.0000', unit_price: 0, ...context.inspections.value[2] },
+  ]);
+});
+
+test('the order offers a combined label sheet only for accessible lots within the printing limit', () => {
+  const source = readFileSync(new URL(componentPaths[3], import.meta.url), 'utf8');
+  const { descriptor } = parse(source);
+  const script = compileScript(descriptor, { id: 'label-harness' });
+  const declaration = script.scriptSetupAst.find(node => node.declarations?.[0]?.id.name === 'printableLotIds');
+  const body = descriptor.scriptSetup.content.slice(declaration.start, declaration.end);
+  const lots = [{ id: 5, can_open: true }, { id: 6, can_open: false }, { id: 7, can_open: true }];
+  const ids = runInNewContext(`${body}; printableLotIds`, { props: { receivedLots: lots }, computed: derive => derive() });
+  assert.equal(ids.join(','), '5,7');
+  assert.match(source, /printableLotIds\.length > 1 && printableLotIds\.length <= 100/);
+  assert.match(source, /Por receber <span class="pl-num">{{ pendingItems\.length }}/);
+});

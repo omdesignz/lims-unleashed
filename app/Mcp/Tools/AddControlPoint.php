@@ -50,7 +50,7 @@ class AddControlPoint extends WritingTool
     protected function result(Model $record): array
     {
         $chart = ControlChart::query()->with('points')->findOrFail($record->control_chart_id);
-        $point = collect((new ControlChartDocument($chart))->points())->firstWhere('id', $record->id);
+        $point = collect((new ControlChartDocument($chart))->signals())->firstWhere('id', $record->id);
         $out = ($point['state'] ?? null) === ControlChartEvaluation::OUT_OF_CONTROL;
 
         return [

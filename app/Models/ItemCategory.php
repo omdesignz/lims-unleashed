@@ -39,6 +39,21 @@ class ItemCategory extends Model
         return ['inventory_type' => InventoryCategoryType::class];
     }
 
+    /** Material categories specifically designated for consumables, independently of reagent controls. */
+    public function isConsumablesCategory(): bool
+    {
+        $name = mb_strtolower($this->name);
+
+        return ! $this->trashed() && $this->inventory_type === InventoryCategoryType::MATERIAL
+            && (str_starts_with($name, 'consumíveis') || str_starts_with($name, 'consumiveis'));
+    }
+
+    public function scopeConsumables(Builder $query): Builder
+    {
+        return $query->where('inventory_type', InventoryCategoryType::MATERIAL->value)
+            ->where(fn (Builder $q) => $q->whereLike('name', 'consumíveis%')->orWhereLike('name', 'consumiveis%'));
+    }
+
     public function scopeWithTypeLock(Builder $query): Builder
     {
         return $query->addSelect($this->qualifyColumn('*'))->selectSub(

@@ -15,7 +15,7 @@ class UpdateComplaintRequest extends FormRequest
         $complaint = $this->route('complaint');
         abort_unless($complaint instanceof Complaint && (int) $complaint->lab_id === app(SampleLaboratoryAccess::class)->activeLabId(), 404);
 
-        return $this->user()?->can('edit_occurrences') ?? false;
+        return ! $this->session()->has('impersonate') && $this->user()?->can('edit_occurrences');
     }
 
     /**

@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\VAPLab;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
+use App\Services\InternalQualityControlReview;
 use App\Settings\GeneralSettings;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -76,6 +77,7 @@ class InternalQualityControlSampleFlowTest extends TestCase
         $sample = VAPSampleEntry::factory()->create(['lab_id' => $this->lab->id, 'sample_type' => 'MATERIA_PRIMA',
             'client_submitted_info' => ['request_origin' => 'internal', 'qc_release_history' => $history]]);
         $this->actingAs($this->admin)->patch(route('vap_samples.samples.internal-quality-control-decision', $sample), [
+            'revision' => app(InternalQualityControlReview::class)->inspect($sample->fresh())['gate']['revision'],
             'decision' => 'quarantined', 'notes' => 'Decision 21',
         ])->assertSessionHasNoErrors();
         $stored = $sample->fresh()->client_submitted_info['qc_release_history'];
@@ -163,6 +165,7 @@ class InternalQualityControlSampleFlowTest extends TestCase
                 ->assertSessionHas('type', 'success');
 
             $sample = VAPSampleEntry::query()->where('code', $code)->firstOrFail();
+            $this->assertSame($sample->id, session('internal_qc_id'));
             $sampleInfo = $sample->client_submitted_info;
 
             $this->assertSame('internal', data_get($sampleInfo, 'request_origin'));
@@ -181,6 +184,15 @@ class InternalQualityControlSampleFlowTest extends TestCase
                     ->whereIn('sample_id', data_get($sampleInfo, 'linked_sample_ids', []))
                     ->exists()
             );
+
+            $this->actingAs($user)->get(route('vap_samples.internal_qc', ['search' => $code, 'sample' => $sample->id]))
+                ->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->where('samples.data.0.progress.total', 1)
+                ->where('samples.data.0.progress.stage', 'insertion')
+                ->where('selected.gate.totals.expected', 1)
+                ->where('selected.gate.totals.missing', 1)
+                ->where('selected.gate.missing.0.parameter', 'Internal QC parameter')
+                ->where('selected.gate.missing.0.profile', $profile->name));
 
             $reportResponse = $this->actingAs($user)
                 ->get(route('vap_samples.reports', ['sample_scope' => 'internal_qc', 'status' => 'EN_PROGRESO']));
@@ -216,6 +228,7 @@ class InternalQualityControlSampleFlowTest extends TestCase
             $this->actingAs($user)
                 ->from(route('vap_samples.show', $sample))
                 ->patch(route('vap_samples.samples.internal-quality-control-decision', $sample), [
+                    'revision' => app(InternalQualityControlReview::class)->inspect($sample->fresh())['gate']['revision'],
                     'decision' => 'released',
                     'notes' => 'Tentativa de liberação antes dos resultados.',
                 ])
@@ -225,6 +238,7 @@ class InternalQualityControlSampleFlowTest extends TestCase
             $this->actingAs($user)
                 ->from(route('vap_samples.show', $sample))
                 ->patch(route('vap_samples.samples.internal-quality-control-decision', $sample), [
+                    'revision' => app(InternalQualityControlReview::class)->inspect($sample->fresh())['gate']['revision'],
                     'decision' => 'quarantined',
                     'notes' => 'Lote retido até conclusão da investigação técnica.',
                 ])
@@ -273,6 +287,40 @@ class InternalQualityControlSampleFlowTest extends TestCase
             $this->assertStringContainsString('QC Final Decision', $exportCsv);
             $this->assertStringContainsString('Em quarentena', $exportCsv);
             $this->assertStringContainsString('BATCH-CQ-001', $exportCsv);
+
+            $repeat = route('vap_samples.index', ['repeat_qc' => $sample->id]);
+            $this->get($repeat)->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->where('entryWorkflowDefaults.internal_qc.source', $code)
+                ->where('entryWorkflowDefaults.internal_qc.department_id', $department->id)
+                ->where('entryWorkflowDefaults.internal_qc.customer_id', $customer->id)
+                ->where('entryWorkflowDefaults.internal_qc.warehouse_id', $warehouse->id)
+                ->where('entryWorkflowDefaults.internal_qc.scope_changed', false)
+                ->where('entryWorkflowDefaults.internal_qc.plan.product_id', $product->id)
+                ->where('entryWorkflowDefaults.internal_qc.plan.requested_profile_ids', [$profile->id])
+                ->where('entryWorkflowDefaults.internal_qc.plan.supplier_name', 'Fornecedor CQ')
+                ->missing('entryWorkflowDefaults.internal_qc.plan.qc_release')
+                ->missing('entryWorkflowDefaults.internal_qc.plan.qc_release_history')
+                ->missing('entryWorkflowDefaults.internal_qc.plan.lot')
+                ->missing('entryWorkflowDefaults.internal_qc.plan.batch')
+                ->missing('entryWorkflowDefaults.internal_qc.plan.linked_sample_ids'));
+
+            $this->putJson(route('vap_samples.samples.update', $sample), [
+                'name' => $sample->name, 'sample_type' => $sample->sample_type, 'status' => $sample->status,
+                'customer_id' => $customer->id, 'warehouse_id' => $warehouse->id,
+                'department_id' => $department->id, 'lab_id' => $lab->id, 'received_at' => $sample->received_at,
+                'client_submitted_info' => ['qc_decision' => 'trend_only'],
+            ])->assertJsonValidationErrors('client_submitted_info.qc_decision');
+            $this->assertSame('hold_until_release', $sample->fresh()->client_submitted_info['qc_decision']);
+
+            $profile->parameters()->attach(Parameter::query()->create(['name' => 'New parameter', 'active' => true])->id);
+            $this->get($repeat)->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->where('entryWorkflowDefaults.internal_qc.scope_changed', true)
+                ->where('entryWorkflowDefaults.internal_qc.plan.product_id', null)
+                ->where('entryWorkflowDefaults.internal_qc.plan.requested_profile_ids', []));
+            PersonnelQualification::query()->where('user_id', $user->id)->update(['is_active' => false]);
+            $this->get($repeat)->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->where('entryWorkflowDefaults.internal_qc.department_id', null)
+                ->where('entryWorkflowDefaults.internal_qc.plan.requested_profile_ids', []));
         } finally {
             $settings->app_operation_mode = $originalMode;
             $settings->save();

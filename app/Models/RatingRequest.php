@@ -2,9 +2,12 @@
 
 namespace App\Models;
 
+use App\Services\RatingLaboratoryAccess;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use LogicException;
@@ -54,6 +57,43 @@ class RatingRequest extends Model
     public function lab(): BelongsTo
     {
         return $this->belongsTo(VAPLab::class, 'lab_id');
+    }
+
+    /** Load display references only while the original customer, site and laboratory still match. */
+    public function scopeWithReferences(Builder $invitations, ?User $reader = null): Builder
+    {
+        $invitations->select('rating_requests.*');
+        foreach (RatingLaboratoryAccess::SUBJECT_ACCESS as $type => $permission) {
+            if ($reader && ! $reader->can($permission)) {
+                continue;
+            }
+
+            [$records, $field] = match ($type) {
+                'customer_request' => [CustomerRequest::query()->contactable()->where('request_type', '!=', 'complaint'), 'reference'],
+                'sample_entry' => [VAPSampleEntry::query()->customerOrigin(), 'code'],
+                'proposal' => [VAPProposal::withoutGlobalScope('proposal_laboratory'), 'proposal_no'],
+            };
+            $invitations->addSelect([$type.'_reference' => $records->select($field)->where('rating_requests.rateable_type', $type)
+                ->whereColumn('id', 'rating_requests.rateable_id')->whereColumn('lab_id', 'rating_requests.lab_id')
+                ->whereColumn('customer_id', 'rating_requests.recipient_customer_id')->whereColumn('warehouse_id', 'rating_requests.rater_id')]);
+        }
+
+        return $invitations;
+    }
+
+    public function recipientName(): ?string
+    {
+        if ($this->channel !== 'portal' || $this->rater_type !== (new Warehouse)->getMorphClass()) {
+            return null;
+        }
+        $site = $this->rater;
+
+        return $site?->email_verified_at && $site->customer_id === $this->recipient_customer_id ? $site->name : null;
+    }
+
+    public function response(): HasOne
+    {
+        return $this->hasOne(Rating::class);
     }
 
     public function rateable(): MorphTo

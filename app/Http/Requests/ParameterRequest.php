@@ -3,6 +3,8 @@
 namespace App\Http\Requests;
 
 use App\Models\Formula;
+use App\Models\TaxExemption;
+use App\Models\TaxType;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -25,17 +27,16 @@ class ParameterRequest extends FormRequest
      */
     public function rules(): array
     {
-        $parameterId = $this->route('parameter');
+        $parameterId = (int) $this->route('parameter');
 
         $rules = [
-            'name' => ['required', 'min:1', Rule::unique('parameters', 'name')->ignore($parameterId)],
+            'name' => ['required', 'string', 'max:255', 'min:1', Rule::unique('parameters', 'name')->ignore($parameterId)],
             'description' => ['nullable', 'string'],
-            'code' => ['nullable', 'min:1', Rule::unique('parameters', 'code')->ignore($parameterId)],
+            'code' => ['nullable', 'string', 'max:255', 'min:1', Rule::unique('parameters', 'code')->ignore($parameterId)],
             'price' => ['required', 'numeric', 'min:0'],
             'tax_id' => [
-                Rule::requiredIf(fn () => $this->boolean('charge_tax')),
-                'nullable',
-                'exists:tax_types,id',
+                'bail', Rule::requiredIf(fn () => $this->boolean('charge_tax')),
+                'nullable', 'integer', Rule::exists('tax_types', 'id')->whereNull('deleted_at'),
             ],
             'tax_percentage' => ['required', 'numeric', 'min:0'],
             'charge_tax' => ['required', 'boolean'],
@@ -43,14 +44,13 @@ class ParameterRequest extends FormRequest
             'active' => ['required', 'boolean'],
             'result_is_qualitative' => ['required', 'boolean'],
             'exemption_id' => [
-                Rule::requiredIf(fn () => ! $this->boolean('charge_tax')),
-                'nullable',
-                'exists:tax_exemptions,id',
+                'bail', Rule::requiredIf(fn () => ! $this->boolean('charge_tax')),
+                'nullable', 'integer', Rule::exists('tax_exemptions', 'id')->whereNull('deleted_at'),
             ],
             'exemption_code' => ['nullable', 'string'],
             'optimal_analysis_time' => ['nullable', 'string', 'max:255'],
             'variables' => ['nullable', 'array'],
-            'formula_id' => ['nullable', 'exists:formulas,id'],
+            'formula_id' => ['bail', 'nullable', 'integer', 'exists:formulas,id'],
             'formula_expression' => ['nullable', 'string', 'max:2000'],
             'calculation_parameters' => ['nullable', 'array'],
             'calculation_parameters.*' => ['string', 'min:1'],
@@ -64,10 +64,8 @@ class ParameterRequest extends FormRequest
 
     /**
      * Get custom attributes for validator errors.
-     *
-     * @return array
      */
-    public function attributes()
+    public function attributes(): array
     {
         return [
             'name' => trans('gestlab.general.labels.parameters.name'),
@@ -82,23 +80,17 @@ class ParameterRequest extends FormRequest
         ];
     }
 
-    /**
-     * Configure the validator instance.
-     *
-     * @param  Validator  $validator
-     * @return void
-     */
-    public function prepareForValidation()
+    public function prepareForValidation(): void
     {
-        $resultIsQualitative = request()->boolean('result_is_qualitative');
-        $requiresCalculation = request()->boolean('requires_calculation');
-        $formulaId = request()->input('formula_id');
+        $resultIsQualitative = $this->boolean('result_is_qualitative');
+        $requiresCalculation = $this->boolean('requires_calculation');
+        $formulaId = $this->input('formula_id');
 
         if (is_array($formulaId)) {
             $formulaId = $formulaId['value'] ?? null;
         }
 
-        $calculationParameters = request()->input('calculation_parameters', []);
+        $calculationParameters = $this->input('calculation_parameters', []);
 
         if (is_string($calculationParameters)) {
             $decoded = json_decode($calculationParameters, true);
@@ -106,7 +98,7 @@ class ParameterRequest extends FormRequest
         }
 
         $normalizedCalculationParameters = collect($calculationParameters)
-            ->filter(fn ($value) => filled($value))
+            ->filter(fn ($value) => is_string($value) && filled($value))
             ->map(fn ($value) => trim((string) $value))
             ->filter()
             ->unique()
@@ -114,43 +106,43 @@ class ParameterRequest extends FormRequest
             ->all();
 
         $baseData = [
-            'withhold_tax' => request()->boolean('withhold_tax') ? 1 : 0,
-            'active' => request()->boolean('active') ? 1 : 0,
-            'charge_tax' => request()->boolean('charge_tax') ? 1 : 0,
+            'withhold_tax' => $this->boolean('withhold_tax') ? 1 : 0,
+            'active' => $this->boolean('active') ? 1 : 0,
+            'charge_tax' => $this->boolean('charge_tax') ? 1 : 0,
             'result_is_qualitative' => $resultIsQualitative ? 1 : 0,
             'requires_calculation' => $requiresCalculation ? 1 : 0,
             'formula_id' => $formulaId,
-            'formula_expression' => trim((string) request()->input('formula_expression', '')),
+            'formula_expression' => $this->input('formula_expression'),
             'calculation_parameters' => $normalizedCalculationParameters,
-            'decimal_places' => request()->input('decimal_places'),
+            'decimal_places' => $this->input('decimal_places'),
             'result_type' => $resultIsQualitative ? 'qualitative' : 'quantitative',
         ];
 
-        if (request()->boolean('charge_tax')) {
-            $this->merge([
-                'exemption_id' => null,
-                'exemption_code' => null,
-                'tax_id' => ! is_null(request()->tax_id) ? request()->tax_id['value'] : null,
-                'tax_percentage' => ! is_null(request()->tax_id) ? request()->tax_id['percent'] : 0,
-                ...$baseData,
-            ]);
-        } else {
-            $this->merge([
-                'exemption_id' => ! is_null(request()->exemption_id) ? request()->exemption_id['value'] : null,
-                'exemption_code' => ! is_null(request()->exemption_id) ? request()->exemption_id['label'] : null,
-                'tax_id' => ! is_null(request()->tax_id) ? request()->tax_id['value'] ?? null : null,
-                'tax_percentage' => ! is_null(request()->tax_id) ? request()->tax_id['percent'] : 0,
-                ...$baseData,
-            ]);
-        }
+        $taxId = $this->boolean('charge_tax') ? $this->optionValue('tax_id') : null;
+        $exemptionId = $this->boolean('charge_tax') ? null : $this->optionValue('exemption_id');
+        $this->merge([
+            ...$baseData,
+            'tax_id' => $taxId,
+            'tax_percentage' => filter_var($taxId, FILTER_VALIDATE_INT) ? (float) TaxType::query()->whereKey($taxId)->value('percent') : 0,
+            'exemption_id' => $exemptionId,
+            'exemption_code' => filter_var($exemptionId, FILTER_VALIDATE_INT) ? TaxExemption::query()->whereKey($exemptionId)->value('code') : null,
+        ]);
 
         if (! $requiresCalculation) {
             $this->merge([
                 'formula_id' => null,
                 'formula_expression' => '',
                 'calculation_parameters' => [],
+                'variables' => [],
             ]);
         }
+    }
+
+    private function optionValue(string $key): mixed
+    {
+        $value = $this->input($key);
+
+        return is_array($value) ? ($value['value'] ?? null) : $value;
     }
 
     public function after(): array
@@ -167,7 +159,7 @@ class ParameterRequest extends FormRequest
                     );
                 }
 
-                if (! $requiresCalculation) {
+                if (! $requiresCalculation || $validator->errors()->hasAny(['formula_id', 'formula_expression'])) {
                     return;
                 }
 
@@ -180,9 +172,11 @@ class ParameterRequest extends FormRequest
                 }
 
                 $formulaExpression = trim((string) $this->input('formula_expression', ''));
-                $resolvedExpression = $formulaExpression !== ''
-                    ? $formulaExpression
-                    : (string) ($formula?->formula_expression ?? '');
+                $libraryExpression = trim((string) ($formula?->formula_expression ?: $formula?->expression));
+                if ($formula && $formulaExpression !== '' && $formulaExpression !== $libraryExpression) {
+                    $validator->errors()->add('formula_expression', 'A expressão difere da fórmula activa. Actualize a fórmula ou escolha uma expressão personalizada.');
+                }
+                $resolvedExpression = $formula ? $libraryExpression : $formulaExpression;
 
                 if ($resolvedExpression === '') {
                     $validator->errors()->add(

@@ -49,7 +49,7 @@ class UncertaintyBudgetTest extends TestCase
         $this->source($budget, ['value' => '0,3', 'distribution' => 'standard']);
         $pending = $this->source($budget, ['title' => 'Por medir']);
         $this->approve($budget)->assertSessionHasErrors('approval');
-        $this->put(route('uncertainty-sources.update', $pending), ['title' => 'Padrão', 'source_type' => 'reference_material', 'budget_id' => $budget->id, 'value' => '8', 'is_relative' => true, 'distribution' => 'normal', 'coverage_factor' => '2'])
+        $this->put(route('uncertainty-sources.update', $pending), [...$this->context($budget), 'revision' => $pending->revision(), 'title' => 'Padrão', 'source_type' => 'reference_material', 'budget_id' => $budget->id, 'value' => '8', 'is_relative' => true, 'distribution' => 'normal', 'coverage_factor' => '2'])
             ->assertSessionHasNoErrors();
 
         $this->approve($budget)->assertSessionHasNoErrors();
@@ -70,7 +70,7 @@ class UncertaintyBudgetTest extends TestCase
         $approved = $budget->approved_result;
         $source = $budget->sources()->first();
 
-        $this->put(route('uncertainty-sources.update', $source), ['title' => $source->title, 'source_type' => 'method', 'budget_id' => $budget->id, 'value' => '0.9', 'distribution' => 'standard'])->assertSessionHasNoErrors();
+        $this->put(route('uncertainty-sources.update', $source), [...$this->context($budget), 'revision' => $source->revision(), 'title' => $source->title, 'source_type' => 'method', 'budget_id' => $budget->id, 'value' => '0.9', 'distribution' => 'standard'])->assertSessionHasNoErrors();
 
         $this->assertSame(UncertaintyBudget::DRAFT, $budget->refresh()->status);
         $this->assertSame($approved, $budget->approved_result);
@@ -88,9 +88,10 @@ class UncertaintyBudgetTest extends TestCase
         $budget = UncertaintyBudget::factory()->create(['lab_id' => $this->lab->id, 'target_uncertainty' => 0.5]);
         UncertaintySource::factory()->quantified(0.4)->create(['lab_id' => $this->lab->id, 'budget_id' => $budget->id]);
 
-        $this->approve($budget)->assertSessionHasErrors('approval');
+        $this->approve($budget)->assertSessionHasErrors('exception_reason');
         $this->change($budget, ['notes' => 'Aceite para rastreio; o limite legal é 5 mg/L.', 'target_uncertainty' => '0.5'])->assertSessionHasNoErrors();
-        $this->approve($budget)->assertSessionHasNoErrors();
+        $this->approve($budget)->assertSessionHasErrors('exception_reason');
+        $this->approve($budget, 'Utilização limitada ao rastreio.')->assertSessionHasNoErrors();
     }
 
     public function test_a_stale_or_foreign_budget_is_refused(): void
@@ -100,10 +101,10 @@ class UncertaintyBudgetTest extends TestCase
         $stale = $budget->revision();
         $this->change($budget, ['notes' => 'Outra versão']);
 
-        $this->post(route('uncertainty-budgets.approve', $budget), ['context_lab_id' => $this->lab->id, 'revision' => $stale])->assertSessionHasErrors('revision');
+        $this->post(route('uncertainty-budgets.approve', $budget), [...$this->decision(), 'revision' => $stale])->assertSessionHasErrors('revision');
         $this->get(route('uncertainty-budgets.show', $foreign))->assertNotFound();
         $this->get(route('uncertainty-budgets.pdf', $foreign))->assertNotFound();
-        $this->post(route('uncertainty-budgets.approve', $foreign), ['context_lab_id' => $this->lab->id, 'revision' => $foreign->refresh()->revision()])->assertNotFound();
+        $this->post(route('uncertainty-budgets.approve', $foreign), [...$this->decision(), 'revision' => $foreign->refresh()->revision()])->assertNotFound();
         $this->post(route('uncertainty-sources.store'), ['title' => 'X', 'source_type' => 'method', 'budget_id' => $foreign->id])->assertSessionHasErrors('budget_id');
 
         $this->actingAs($this->member('view_parameters'));
@@ -173,9 +174,29 @@ class UncertaintyBudgetTest extends TestCase
         return $budget->refresh();
     }
 
-    private function approve(UncertaintyBudget $budget): TestResponse
+    /** @return array<string,mixed> */
+    private function context(UncertaintyBudget $budget): array
     {
-        return $this->post(route('uncertainty-budgets.approve', $budget), ['context_lab_id' => $this->lab->id, 'revision' => $budget->refresh()->revision()]);
+        return ['context_lab_id' => $this->lab->id, 'budget_revision' => $budget->refresh()->revision()];
+    }
+
+    /** @return array<string,mixed> */
+    private function decision(): array
+    {
+        return ['context_lab_id' => $this->lab->id, 'review_due_at' => today()->addYear()->toDateString(),
+            'review_note' => 'Origem dos dados e valores confirmados.', 'confirmed' => true];
+    }
+
+    private function approve(UncertaintyBudget $budget, ?string $exception = null): TestResponse
+    {
+        $submission = $this->post(route('uncertainty-budgets.submit', $budget), ['context_lab_id' => $this->lab->id,
+            'revision' => $budget->refresh()->revision(), 'conclusion' => 'Adequado ao âmbito indicado.',
+            'independent_sources' => true, 'basis' => 'Caderno de registos 103.', 'exception_reason' => $exception]);
+        if ($budget->refresh()->status !== UncertaintyBudget::SUBMITTED) {
+            return $submission;
+        }
+
+        return $this->post(route('uncertainty-budgets.approve', $budget), [...$this->decision(), 'revision' => $budget->revision()]);
     }
 
     /** @param array<string, mixed> $values */
@@ -192,7 +213,7 @@ class UncertaintyBudgetTest extends TestCase
     /** @param array<string, mixed> $values */
     private function source(UncertaintyBudget $budget, array $values): UncertaintySource
     {
-        $this->post(route('uncertainty-sources.store'), $values + ['title' => 'Repetibilidade', 'source_type' => 'method', 'budget_id' => $budget->id])->assertSessionHasNoErrors();
+        $this->post(route('uncertainty-sources.store'), $values + [...$this->context($budget), 'title' => 'Repetibilidade', 'source_type' => 'method', 'budget_id' => $budget->id])->assertSessionHasNoErrors();
 
         return $budget->sources()->reorder('id', 'desc')->first();
     }

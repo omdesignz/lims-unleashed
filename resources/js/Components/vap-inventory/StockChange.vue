@@ -28,5 +28,5 @@ const props = defineProps({
 })
 
 const before = computed(() => Number(props.position.qty_available ?? 0))
-const state = computed(() => stockStatus({ ...props.position, qty_available: props.after }))
+const state = computed(() => stockStatus({ ...props.position, qty_available: props.after, usable_quantity: props.after }))
 </script>

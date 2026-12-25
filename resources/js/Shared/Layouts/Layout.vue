@@ -3,7 +3,7 @@
     <!-- The page header names the browser tab; a page's own Head, rendered after this one, still wins. -->
     <Head v-if="headerTitle" :title="headerTitle" />
     <a class="pl-skip" href="#main-content">Saltar para o conteúdo</a>
-    <backend-modal />
+    <backend-modal v-if="page.props._modal?.component" />
     <ToastList />
     <SessionWarning />
 
@@ -152,7 +152,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, provide, ref, watch, onMounted, onUnmounted } from 'vue'
+import { computed, defineAsyncComponent, nextTick, provide, ref, watch, onMounted, onUnmounted } from 'vue'
 import appSidebar from '../Navigation/app-sidebar.vue'
 import areaBar from '../Navigation/area-bar.vue'
 import ToastList from '@/Components/toast-list.vue'
@@ -171,7 +171,6 @@ import { usePermission } from '@/Composables/usePermissions'
 import { isThemeShortcut, useTheme } from '@/Composables/useTheme'
 import { useRecordSearch } from '@/Composables/useRecordSearch'
 import { trans, loadLanguageAsync } from 'laravel-vue-i18n'
-import backendModal from '@/Components/backend-modal.vue'
 import toast from '@/Stores/toast'
 import { notificationInbox } from '@/lib/notificationInbox'
 import { planoShellKey } from '@/Support/planoShell'
@@ -184,6 +183,7 @@ const props = defineProps({
 })
 
 const { isDark, toggle: toggleTheme } = useTheme(props.auth?.user?.theme, Boolean(props.auth?.user))
+const backendModal = defineAsyncComponent(() => import('@/Components/backend-modal.vue'))
 const page = usePage()
 const unreadNotificationCount = ref(props.auth?.user?.unread_notification_count ?? 0)
 const liveInbox = ref(null)
@@ -314,7 +314,7 @@ const navigation = computed(() => [
   { title: 'Fila de amostras', href: route('vap_samples.queue'), show: hasPermission('view_samples') },
   { title: 'Recepção e descarte', href: route('vap_samples.index'), show: hasPermission('view_samples') && hasPermission(['add_samples', 'edit_samples', 'delete_samples']) },
   { title: 'gestlab.menu.sample_reports', href: route('vap_samples.reports'), show: hasPermission('view_samples') },
-  { title: 'gestlab.menu.internal_quality_control', href: route('vap_samples.reports', { sample_scope: 'internal_qc' }), show: hasPermission('view_samples') },
+  { title: 'gestlab.menu.internal_quality_control', href: route('vap_samples.internal_qc'), show: hasPermission('view_samples') },
   { title: 'gestlab.menu.counter_analysis', href: route('counteranalysis.index'), show: hasPermission('view_counter_analysis') },
   { title: 'gestlab.menu.profiles', href: route('profiles.index'), show: hasPermission('view_profiles') },
   { title: 'gestlab.menu.matrixes', href: route('matrixes.index'), show: hasPermission('view_matrixes') },
@@ -333,10 +333,15 @@ const navigation = computed(() => [
   { title: 'gestlab.menu.occurrence_statuses', href: route('occurrencestatuses.index'), show: hasPermission('view_occurrence_statuses') },
   { title: 'gestlab.menu.occurrences', href: route('occurrences.index'), show: hasPermission('view_occurrences') },
   { title: 'Não conformidades laboratoriais', href: route('vap_non_conformities.index'), show: hasPermission('view_occurrences') },
+  { title: 'Satisfação dos clientes', href: route('ratings.index'), show: hasPermission('view_ratings') },
+  { title: 'Melhoria contínua', href: route('improvements.index'), show: hasPermission(['view_occurrences', 'manage_improvements']) },
   { title: 'Reclamações', href: route('complaints.index'), show: hasPermission('view_occurrences') },
   { title: 'Revisões pela gestão', href: route('management-reviews.index'), show: hasPermission('view_occurrences') },
   { title: 'gestlab.menu.inventory', href: route('vap-inventory.items.index'), show: canReadCatalogue.value },
-  { title: 'gestlab.menu.reagent_consumption', href: route('vap-inventory.reagents.consumption.index'), show: hasPermission('view_inventory') && canReadCatalogue.value },
+  { title: 'Lotes e validade', href: route('vap-inventory.lots.index'), show: hasPermission('view_inventory') && canReadCatalogue.value },
+  { title: 'Materiais de referência', href: route('vap-inventory.reference-materials.index'), show: hasPermission('view_inventory') && hasPermission('view_iitems') },
+  { title: 'Gestão de reagentes', href: route('vap-inventory.reagents.index'), show: hasPermission('view_inventory') && hasPermission('view_iitems') },
+  { title: 'Registos de consumo', href: route('vap-inventory.reagents.consumption.index'), show: hasPermission('view_inventory') && canReadCatalogue.value },
   { title: 'gestlab.menu.iequipments', href: route('vap-inventory.items.index', { inventory_type: 'equipment' }), show: hasPermission('view_iequipments') },
   { title: 'Integration Hub', href: route('integration-hub.index'), show: hasPermission('view_iequipments') || hasPermission('view_settings') },
   { title: 'gestlab.menu.iitems', href: route('vap-inventory.items.index', { inventory_type: 'material' }), show: hasPermission('view_iitems') },
@@ -364,6 +369,7 @@ const navigation = computed(() => [
   { title: 'gestlab.menu.risks', href: route('risks.index'), show: hasPermission(['view_occurrences', 'manage_risks']) },
   { title: 'gestlab.menu.quality_objectives', href: route('quality-objectives.index'), show: hasPermission(['view_occurrences', 'manage_quality_objectives']) },
   { title: 'gestlab.menu.method_validations', href: route('method-validations.index'), show: hasPermission(['view_parameters', 'manage_method_validations']) },
+  { title: 'gestlab.menu.my_training', href: route('competence-plans.mine'), show: true },
   { title: 'gestlab.menu.competence_matrix', href: route('competence-matrix.index'), show: hasPermission('view_users') },
   { title: 'gestlab.menu.control_charts', href: route('control-charts.index'), show: hasPermission('view_control_charts') },
   { title: 'gestlab.menu.proficiency_tests', href: route('proficiency_tests.index'), show: hasPermission('view_proficiency_tests') },
@@ -482,6 +488,10 @@ const planoTemplates = {
   'VAPInventory/Transfers/Index': 'queue',
   'VAPInventory/Transfers/Create': 'form',
   'VAPInventory/Transfers/Show': 'dossier',
+  'VAPInventory/Lots': 'queue',
+  'VAPInventory/ReferenceMaterials': 'queue',
+  'VAPInventory/Lot': 'dossier',
+  'VAPInventory/Reagents/Prepare': 'form',
   'VAPInventory/Reagents/Consumption': 'queue',
   'VAPInventory/Reagents/CreateConsumption': 'form',
   'VAPInventory/Reagents/ShowConsumption': 'dossier',

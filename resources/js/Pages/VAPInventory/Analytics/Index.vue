@@ -6,20 +6,20 @@
       :lede="lede"
     >
       <template #actions>
-        <button type="button" class="ds-button ds-button-secondary" @click="openReportModal('comprehensive')">
+        <button type="button" class="ds-button ds-button-secondary" :disabled="scopePending" @click="openReportModal('comprehensive')">
           <ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" />
           Gerar relatório
         </button>
-        <button type="button" class="ds-button ds-button-quiet" @click="openReportModal('consumption')">Exportar consumo</button>
+        <button type="button" class="ds-button ds-button-quiet" :disabled="scopePending" @click="openReportModal('consumption')">Exportar consumo</button>
       </template>
     </PageHeader>
 
-    <InventoryAnalytics :initial-data="initialData" :categories="categories" :warehouses="warehouses">
+    <InventoryAnalytics :initial-data="initialData" :categories="categories" :warehouses="warehouses" @scope-change="refreshScope" @scope-pending="scopePending = $event">
       <template #areas>
         <section class="pl-panel" aria-labelledby="analytics-areas">
           <div class="pl-panel-head">
             <h2 id="analytics-areas" class="pl-k">Áreas que exigem acompanhamento</h2>
-            <span class="pl-k pl-faint">{{ totalAlerts }} {{ totalAlerts === 1 ? 'alerta activo' : 'alertas activos' }}</span>
+            <span class="pl-k pl-faint">{{ counted(totalAlerts, 'posição a rever', 'posições a rever') }}</span>
           </div>
           <Link v-for="queue in assuranceQueues" :key="queue.label" :href="queue.href" class="pl-row">
             <span class="min-w-0">
@@ -77,7 +77,7 @@
                   <div class="grid gap-4 sm:grid-cols-2">
                     <BaseSelect v-model="report.type" label="Conteúdo">
                       <option value="comprehensive">Relatório integrado</option>
-                      <option value="consumption">Consumo de reagentes</option>
+                      <option value="consumption">Consumos de reagentes e consumíveis</option>
                       <option value="stock">Disponibilidade de existências</option>
                       <option value="expiry">Validade de reagentes</option>
                       <option value="calibration">Agenda de calibração</option>
@@ -145,11 +145,18 @@ const props = defineProps({
   warehouses: { type: Array, default: () => [] },
 })
 
+const scopePending = ref(false)
 const showReportModal = ref(false)
 const generatingReport = ref(false)
 const reportError = ref('')
-const metrics = computed(() => props.initialData?.metrics ?? {})
-const totalAlerts = computed(() => Number(metrics.value.reorderAlerts || 0) + Number(metrics.value.criticalAlerts || 0) + Number(metrics.value.expiringAlerts || 0))
+const scope = ref(props.initialData?.scope ?? {})
+const metrics = ref(props.initialData?.metrics ?? {})
+function refreshScope({ metrics: next, ...filters }) {
+  scope.value = filters
+  metrics.value = next
+}
+const lotUrl = state => route('vap-inventory.lots.index', { state, category: scope.value.categoryId || undefined, warehouse: scope.value.warehouseId || undefined })
+const totalAlerts = computed(() => Number(metrics.value.reviewPositions || 0))
 
 const report = reactive({
   type: 'comprehensive',
@@ -167,24 +174,29 @@ const lede = computed(() => {
   const critical = Number(metrics.value.criticalAlerts || 0)
 
   if (!totalAlerts.value) {
-    return `${items} ${Number(metrics.value.total_items) === 1 ? 'posição de existências monitorizada' : 'posições de existências monitorizadas'}, ${value} em inventário e nenhum alerta activo.`
+    return `${items} ${Number(metrics.value.total_items) === 1 ? 'posição de existências monitorizada' : 'posições de existências monitorizadas'}, ${value} em inventário e nenhuma posição a rever.`
   }
 
-  return `${items} ${Number(metrics.value.total_items) === 1 ? 'posição de existências monitorizada' : 'posições de existências monitorizadas'}, ${value} em inventário e ${totalAlerts.value} ${totalAlerts.value === 1 ? 'alerta activo' : 'alertas activos'}${critical ? ` (${critical} ${critical === 1 ? 'crítico' : 'críticos'})` : ''}.`
+  return `${items} ${Number(metrics.value.total_items) === 1 ? 'posição de existências monitorizada' : 'posições de existências monitorizadas'}, ${value} em inventário e ${totalAlerts.value} ${totalAlerts.value === 1 ? 'posição a rever' : 'posições a rever'}${critical ? ` (${critical} sem saldo disponível)` : ''}.`
 })
 
 const assuranceQueues = computed(() => [
   {
     label: 'Reposição de existências',
-    value: Number(metrics.value.reorderAlerts || 0),
-    detail: `${counted(Number(metrics.value.criticalAlerts || 0), 'posição crítica', 'posições críticas')} ou sem existências`,
-    href: route('vap-inventory.reports.low-stock'),
+    value: Number(metrics.value.reorderAlerts || 0) + Number(metrics.value.criticalAlerts || 0),
+    detail: `${counted(Number(metrics.value.criticalAlerts || 0), 'posição', 'posições')} sem saldo disponível`,
+    href: route('vap-inventory.reports.low-stock', { category_id: scope.value.categoryId || undefined, warehouse_id: scope.value.warehouseId || undefined }),
   },
+  ...(metrics.value.lotSummary ? [
+    { label: 'Lotes em quarentena', value: metrics.value.lotSummary.held, detail: 'Inspeccionar, investigar ou libertar', href: lotUrl('held') },
+    { label: 'Lotes vencidos', value: metrics.value.lotSummary.expired, detail: 'Verificar o saldo físico e registar a retirada', href: lotUrl('expired') },
+    { label: 'Lotes a vencer', value: metrics.value.lotSummary.soon, detail: 'Validade até 30 dias, incluindo hoje', href: lotUrl('soon') },
+  ] : []),
   {
     label: 'Validade de reagentes',
-    value: Number(metrics.value.expiringAlerts || 0),
-    detail: 'Lotes dentro da janela de validade controlada',
-    href: route('vap-inventory.items.reagents.expiry'),
+    value: null,
+    detail: 'Consultar os prazos das fichas e dos lotes de reagentes',
+    href: route('vap-inventory.items.reagents.expiry', { category_id: scope.value.categoryId || undefined, warehouse_id: scope.value.warehouseId || undefined }),
   },
   {
     label: 'Calibração de equipamento',
@@ -213,6 +225,10 @@ function formatCurrency(value) {
 }
 
 function openReportModal(type = 'comprehensive') {
+  report.categoryId = scope.value.categoryId || ''
+  report.warehouseId = scope.value.warehouseId || ''
+  report.startDate = scope.value.dateRange === 'custom' ? scope.value.startDate : dateOffset(-({ '7d': 6, '30d': 29, '90d': 89, '1y': 364 }[scope.value.dateRange] ?? 29))
+  report.endDate = scope.value.dateRange === 'custom' ? scope.value.endDate : dateOffset(0)
   report.type = ['consumption', 'stock', 'expiry', 'calibration', 'comprehensive'].includes(type) ? type : 'comprehensive'
   reportError.value = ''
   showReportModal.value = true
@@ -261,7 +277,7 @@ async function generateReport() {
       }),
     })
 
-    if (!response.ok) throw new Error('Não foi possível gerar o relatório com os filtros seleccionados.')
+    if (!response.ok || response.headers.get('content-type')?.includes('text/html')) throw new Error('Não foi possível gerar o relatório com os filtros seleccionados.')
 
     const blob = await response.blob()
     const objectUrl = URL.createObjectURL(blob)

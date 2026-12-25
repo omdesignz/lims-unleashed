@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\Orders\InventoryOrderItemStatus;
+use App\Enums\Orders\InventoryOrderTrackingStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -54,6 +56,26 @@ class InventoryOrderDetail extends Model
         'unit_price' => 'decimal:4',
         'total_price' => 'decimal:4',
     ];
+
+    /** Purchase lines still due for the position in the outer inventory query.
+     * @param Builder<InventoryOrderDetail> $query
+     * @return Builder<InventoryOrderDetail> */
+    public function scopeOutstandingForPosition(Builder $query): Builder
+    {
+        return $query->whereColumn('i_order_details.lab_id', 'inventory.lab_id')
+            ->whereColumn('i_order_details.item_id', 'inventory.item_id')
+            ->whereColumn('i_order_details.warehouse_id', 'inventory.warehouse_id')
+            ->whereColumn('i_order_details.received_qty', '<', 'i_order_details.qty')
+            ->whereNotIn('i_order_details.status', [
+                InventoryOrderItemStatus::CANCELLED, InventoryOrderItemStatus::CANCELLED_BY_SUPPLIER,
+                InventoryOrderItemStatus::CANCELLED_BY_USER, InventoryOrderItemStatus::REJECTED, InventoryOrderItemStatus::RECEIVED,
+            ])
+            ->whereHas('order', fn (Builder $order) => $order->whereIn('status', [
+                InventoryOrderTrackingStatus::PENDING, InventoryOrderTrackingStatus::APPROVED, InventoryOrderTrackingStatus::PLACED,
+                InventoryOrderTrackingStatus::ORDERED, InventoryOrderTrackingStatus::PROCESS_IN_PROGRESS,
+                InventoryOrderTrackingStatus::PARTIALLY_RECEIVED, InventoryOrderTrackingStatus::DELAYED,
+            ]));
+    }
 
     protected static function booted(): void
     {

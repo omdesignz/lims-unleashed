@@ -14,6 +14,7 @@ use App\Models\VAPLab;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
 use App\Notifications\OperationalNotification;
+use App\Services\RatingLaboratoryAccess;
 use App\Support\NotificationTemplateService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
@@ -133,6 +134,22 @@ class RatingLaboratoryOwnershipTest extends TestCase
         $other = $this->portalAccount();
         $page = $this->asPortal($other)->get(route('portal.ratings.index'))->assertOk()->viewData('page');
         $this->assertSame([], data_get($page, 'props.invitations.data'));
+    }
+
+    public function test_internal_quality_control_is_excluded_from_customer_feedback_even_for_the_source_site(): void
+    {
+        $sample = VAPSampleEntry::factory()->create([
+            'lab_id' => $this->lab->id, 'customer_id' => $this->recipient->customer_id, 'warehouse_id' => $this->recipient->id,
+            'sample_type' => 'MATERIA_PRIMA', 'client_submitted_info' => ['request_origin' => 'internal'],
+        ]);
+        $payload = array_replace($this->invitationPayload(), ['rateable_type' => 'sample_entry', 'rateable_id' => $sample->id]);
+        $this->post(route('ratings.invitations.store'), $payload)->assertNotFound();
+        $access = app(RatingLaboratoryAccess::class);
+        $this->assertTrue($access->subject($this->lab->id, 'sample_entry', $sample->id)->is($sample));
+        $invitation = $this->issue();
+        $invitation->forceFill(['rateable_type' => 'sample_entry', 'rateable_id' => $sample->id])->saveQuietly();
+        $this->assertFalse($access->pendingInvitations($this->recipient->id)->whereKey($invitation->id)->exists());
+        $this->asPortal($this->recipient)->get(route('portal.rating.create', ['invitation' => $invitation->invitation]))->assertNotFound();
     }
 
     public function test_peer_or_wrong_customer_subjects_and_unowned_types_are_closed(): void

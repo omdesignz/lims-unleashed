@@ -209,6 +209,7 @@ return [
         'laboratory_reports' => 'Reports',
         'quality_objectives' => 'Quality Objectives',
         'method_validations' => 'Method Validation',
+        'my_training' => 'My training',
         'competence_matrix' => 'Competence Matrix',
         'control_charts' => 'Control Charts',
         'calibration_jobs' => 'Calibrations',

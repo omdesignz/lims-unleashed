@@ -16,6 +16,7 @@ use App\Models\ReagentConsumption;
 use App\Models\ReagentConsumptionReversal;
 use App\Models\User;
 use App\Models\VAPLab;
+use App\Services\EquipmentServiceHistory;
 use App\Services\InventoryCatalogueAccess;
 use App\Services\InventoryItemCreationDocuments;
 use App\Services\InventoryItemCreationValidation;
@@ -63,11 +64,17 @@ class CreateInventoryItem
                     throw ValidationException::withMessages(['category_id' => 'A categoria não corresponde ao tipo desta importação.']);
                 }
                 $permission = $this->catalogueAccess->permission('add', $type);
-                $this->access->operator($userId, $labId, $permission);
+                $operator = $this->access->operator($userId, $labId, $permission);
                 $this->assertAuthority($labId, $userId, $lab, $actor, $membership);
                 $this->assertReferences($references);
                 Validator::make($data, $this->validation->rules($labId))->validate();
 
+                if (isset($data['consumption_mode'])) {
+                    if ($type !== InventoryCategoryType::MATERIAL) {
+                        throw ValidationException::withMessages(['consumption_mode' => 'A utilização em consumo só se aplica a materiais.']);
+                    }
+                    $data['is_reagent'] = $data['consumption_mode'] === 'reagent';
+                }
                 $item = new InventoryItem;
                 $attributes = array_fill_keys($item->getFillable(), null);
                 $attributes = array_replace($attributes, [
@@ -93,6 +100,7 @@ class CreateInventoryItem
                 abort_if(isset($retained[$item->id]), 409, 'A identidade do item foi reutilizada.');
                 $positions = [];
                 $ledgers = [];
+                $equipment = $type === InventoryCategoryType::EQUIPMENT;
                 $type = null;
                 $warehouseData = $data['warehouses'] ?? [];
                 usort($warehouseData, fn (array $left, array $right): int => (int) $left['id'] <=> (int) $right['id']);
@@ -138,6 +146,10 @@ class CreateInventoryItem
                 $expectedItem->exists = true;
                 $expectedItem->wasRecentlyCreated = true;
                 $expectedItem->syncOriginal();
+
+                if ($equipment) {
+                    app(EquipmentServiceHistory::class)->register($expectedItem, $operator);
+                }
 
                 return $expectedItem;
             });

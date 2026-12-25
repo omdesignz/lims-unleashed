@@ -9,8 +9,10 @@ use App\Models\AnalysisCategory;
 use App\Models\CounterAnalysis;
 use App\Models\Customer;
 use App\Models\Department;
+use App\Models\EnvironmentalCondition;
 use App\Models\ISOActivityLog;
 use App\Models\Matrix;
+use App\Models\MethodValidation;
 use App\Models\NormativeWorkProcedure;
 use App\Models\Parameter;
 use App\Models\PersonnelQualification;
@@ -23,6 +25,7 @@ use App\Models\Result;
 use App\Models\ResultCategory;
 use App\Models\Sample;
 use App\Models\Standard;
+use App\Models\UncertaintyBudget;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\VAPLab;
@@ -30,8 +33,10 @@ use App\Models\VAPProposal;
 use App\Models\VAPProposalTemplate;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
+use App\Services\InternalQualityControlReview;
 use App\Settings\GeneralSettings;
 use App\Support\AnalysisReportService;
+use App\Support\TestReportContent;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
@@ -714,9 +719,13 @@ class LaboratoryJourneyEndToEndTest extends TestCase
             $before = $entry->fresh()->client_submitted_info;
             $auditCount = DB::table('activity_log')->count();
             $this->as('reception')->get(route('vap_samples.show', $entry))->assertOk()
-                ->assertInertia(fn (Assert $page) => $page->where('workflowSummary.quality_control_release.can_release', false));
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('workflowSummary.quality_control_release.can_release', false)
+                    ->where('workflowSummary.quality_control_release.totals.expected', 2)
+                    ->where('workflowSummary.quality_control_release.totals.missing', $defect === 'missing parameter' ? 1 : 0));
             $this->people['reception']->givePermissionTo(Permission::findOrCreate('edit_samples', 'web'));
             $this->as('reception')->patch(route('vap_samples.samples.internal-quality-control-decision', $entry), [
+                'revision' => app(InternalQualityControlReview::class)->inspect($entry->fresh())['gate']['revision'],
                 'decision' => 'released', 'notes' => 'Attempt release with incomplete scope',
             ])->assertSessionHasErrors('decision');
             $this->assertSame($before, $entry->fresh()->client_submitted_info);
@@ -744,6 +753,7 @@ class LaboratoryJourneyEndToEndTest extends TestCase
         ISOActivityLog::creating(fn ($audit): ?bool => $audit->log_name === 'internal_quality_control' ? false : null);
         try {
             $this->withoutExceptionHandling()->as('reception')->patch(route('vap_samples.samples.internal-quality-control-decision', $entry), [
+                'revision' => app(InternalQualityControlReview::class)->inspect($entry->fresh())['gate']['revision'],
                 'decision' => 'quarantined', 'notes' => 'Should roll back when audit is vetoed',
             ]);
             $this->fail('A missing audit must abort the decision.');
@@ -794,14 +804,17 @@ class LaboratoryJourneyEndToEndTest extends TestCase
         }
     }
 
-    /** @return array{0: VAPSampleEntry, 1: Analysis} */
-    private function registeredSample(bool $internal = false): array
+    /**
+     * @param  array<string, string>  $qcPlan
+     * @return array{0: VAPSampleEntry, 1: Analysis}
+     */
+    private function registeredSample(bool $internal = false, array $qcPlan = []): array
     {
         $this->as('reception')->post(route('vap_samples.samples.store'), [
             'name' => 'Amostra directa E2E', 'sample_type' => $internal ? 'MATERIA_PRIMA' : 'AGUA', 'status' => 'POR_INICIAR',
             'customer_id' => $this->customer->id, 'warehouse_id' => $this->site->id, 'department_id' => $this->department->id,
             'lab_id' => $this->lab->id, 'received_at' => now()->toDateTimeString(),
-            'client_submitted_info' => ['request_origin' => $internal ? 'internal' : 'client', 'collection_type' => 'direct', 'product_id' => $this->product->id,
+            'client_submitted_info' => [...$qcPlan, 'request_origin' => $internal ? 'internal' : 'client', 'collection_type' => 'direct', 'product_id' => $this->product->id,
                 'matrix_id' => $this->product->matrix_id, 'requested_profile_ids' => [$this->profile->id]],
         ])->assertSessionHasNoErrors();
         $entry = VAPSampleEntry::query()->where('name', 'Amostra directa E2E')->latest('id')->firstOrFail();
@@ -809,13 +822,14 @@ class LaboratoryJourneyEndToEndTest extends TestCase
         return [$entry, Analysis::query()->whereIn('sample_id', data_get($entry->client_submitted_info, 'linked_sample_ids', []))->sole()];
     }
 
-    private function approvedCertificate(bool $internal = false): QualityCertificate
+    /** @param array<string,string> $qcPlan */
+    private function approvedCertificate(bool $internal = false, array $qcPlan = [], string $value = '5'): QualityCertificate
     {
-        [$entry, $analysis] = $this->registeredSample($internal);
+        [$entry, $analysis] = $this->registeredSample($internal, $qcPlan);
         $stages = [['analyst', 'analyze', 'inserted_value'], ['verifier', 'verify', 'verified_value'], ['approver', 'approve', 'approved_value']];
         foreach ($stages as [$role, $action, $field]) {
             $this->as($role)->post(route('results.store'), ['action' => $action, 'sample_id' => $analysis->sample_id,
-                'results' => $this->resultRows($role, $analysis, $action, $field, '5'), 'signature' => self::SIGNATURE])->assertSessionHasNoErrors();
+                'results' => $this->resultRows($role, $analysis, $action, $field, $value), 'signature' => self::SIGNATURE])->assertSessionHasNoErrors();
         }
 
         return app(AnalysisReportService::class)->ensureForCollectionProduct($entry->collectionProduct, $this->people['releaser']->id);
@@ -857,5 +871,505 @@ class LaboratoryJourneyEndToEndTest extends TestCase
     private function asPeer(): static
     {
         return $this->actingAs($this->peer)->withSession(['active_lab_id' => $this->peerLab->id]);
+    }
+
+    public function test_internal_quality_control_rechecks_the_review_against_the_current_approved_evidence(): void
+    {
+        $settings = app(GeneralSettings::class);
+        $originalMode = $settings->app_operation_mode;
+        try {
+            $settings->app_operation_mode = 'hybrid';
+            $settings->save();
+            $certificate = $this->approvedCertificate(true);
+            $entry = $certificate->collection->sampleEntry;
+            $this->people['reception']->givePermissionTo(Permission::findOrCreate('edit_samples', 'web'));
+            $url = route('vap_samples.samples.internal-quality-control-decision', $entry);
+            $gate = fn (): array => data_get($this->as('reception')->get(route('vap_samples.show', $entry))
+                ->assertOk()->viewData('page'), 'props.workflowSummary.quality_control_release');
+            $first = $gate();
+            $this->assertTrue($first['can_release']);
+            $this->assertTrue($first['scope_complete']);
+            $this->assertSame(2, $first['totals']['approved']);
+            $this->assertSame(2, $first['totals']['expected']);
+            $this->assertSame(0, $first['totals']['missing']);
+            $this->assertSame([], $first['missing']);
+            $this->assertArrayNotHasKey('readings', $first);
+            $workspace = route('vap_samples.internal_qc', ['sample' => $entry->id]);
+            $this->get($workspace)->assertInertia(fn (Assert $page) => $page->missing('selected.gate.readings')->missing('selected.analyses.0.readings'));
+            $this->people['reception']->givePermissionTo(Permission::findOrCreate('view_results', 'web'));
+            $this->get($workspace)->assertInertia(fn (Assert $page) => $page
+                ->has('selected.gate.readings', 2)->where('selected.gate.readings.0.value', '5')
+                ->missing('selected.gate.readings.0.inserted_value')->missing('samples.data.0.readings'));
+
+            $this->patch($url, ['decision' => 'quarantined', 'notes' => 'Confirmar a referência do fornecedor.', 'revision' => $first['revision']])
+                ->assertSessionHasNoErrors();
+            $hold = $gate();
+            $this->assertFalse($hold['can_release']);
+            $this->assertTrue($hold['can_review']);
+            $this->assertContains('review_completed', $hold['allowed_decisions']);
+            $this->assertNotContains('trend_recorded', $hold['allowed_decisions']);
+            $this->assertNotContains('released', $hold['allowed_decisions']);
+            $this->patch($url, ['decision' => 'released', 'notes' => 'Revisão em falta.', 'revision' => $hold['revision']])
+                ->assertSessionHasErrors('decision');
+            $this->patch($url, ['decision' => 'review_completed', 'notes' => 'Referência confirmada.', 'revision' => $hold['revision']])
+                ->assertSessionHasErrors('reference');
+            $review = ['decision' => 'review_completed', 'notes' => 'Referência confirmada.', 'reference' => 'REV-42'];
+            $this->patch($url, $review + ['revision' => $hold['revision']])->assertSessionHasNoErrors();
+            $reviewed = $gate();
+            $this->assertTrue($reviewed['can_release']);
+            $this->assertTrue($reviewed['reviewed']);
+            $this->assertSame('quarantined', $reviewed['current_decision']['decision']);
+            $this->assertSame('REV-42', $reviewed['history'][1]['reference']);
+            $this->assertDatabaseHas('activity_log', ['subject_id' => $entry->id, 'event' => 'review_completed', 'log_name' => 'internal_quality_control']);
+
+            $certificate->results->first()->forceFill(['approved_value' => '6'])->save();
+            $release = ['decision' => 'released', 'notes' => 'Âmbito confirmado.'];
+            $this->patch($url, $release + ['revision' => $reviewed['revision']])->assertSessionHasErrors('revision');
+            $updated = $gate();
+            $this->assertTrue($updated['evidence_changed']);
+            $this->assertFalse($updated['can_release']);
+            $this->assertFalse($updated['reviewed']);
+            $this->patch($url, $review + ['revision' => $updated['revision']])->assertSessionHasNoErrors();
+            $valid = $gate();
+            $this->patch($url, $release + ['revision' => $valid['revision']])->assertSessionHasNoErrors();
+            $this->patch($url, $release + ['revision' => $valid['revision']])->assertSessionHasErrors('revision');
+            $final = $gate();
+            $this->assertSame('released', $final['current_decision']['decision']);
+            $this->assertSame('quarantined', $final['current_decision']['previous_decision']);
+            $this->assertCount(4, $final['history']);
+            $this->assertFalse($final['can_release']);
+            $this->assertFalse($final['evidence_changed']);
+            $this->get(route('vap_samples.internal_qc.record', $entry))->assertOk()->assertHeader('content-type', 'application/pdf');
+            $certificate->results->first()->forceFill(['approved_value' => '0'])->save();
+            $changed = $gate();
+            $this->assertTrue($changed['evidence_changed']);
+            $this->assertFalse($changed['can_release']);
+            $this->assertTrue($changed['can_review']);
+            $corrected = collect($changed['readings'])->firstWhere('id', $certificate->results->first()->id);
+            $this->assertSame($corrected['id'], $changed['readings'][0]['id']);
+            $this->assertTrue($corrected['changed']);
+            $this->assertFalse($changed['readings'][1]['changed']);
+            $this->assertStringContainsString('1 resultado alterado · '.$corrected['parameter'], implode(' ', $changed['changes']));
+            $this->get($workspace)->assertInertia(fn (Assert $page) => $page->missing('selected.analyses.0.signatures')
+                ->missing('selected.snapshot')->missing('selected.gate.current_decision.snapshot')->missing('selected.gate.history.0.snapshot'));
+            $this->people['reception']->revokePermissionTo('view_results');
+            $restricted = $gate();
+            $this->assertArrayNotHasKey('readings', $restricted);
+            $this->assertSame(['1 resultado alterado'], $restricted['changes']);
+            $this->people['reception']->givePermissionTo(Permission::findOrCreate('view_results', 'web'));
+            $this->patch($url, ['decision' => 'trend_recorded', 'notes' => 'Sem reavaliação.', 'revision' => $changed['revision']])
+                ->assertSessionHasErrors('decision');
+            $this->assertContains('0', array_column($changed['readings'], 'value'));
+            $this->assertNotNull($entry->fresh()->qc_recheck_required_at);
+            $this->assertSame('released', data_get($entry->fresh()->client_submitted_info, 'qc_release.decision'));
+            $this->get(route('vap_samples.internal_qc', ['stage' => 'held']))->assertInertia(fn (Assert $page) => $page
+                ->where('counts.held', 1)->where('counts.closed', 0)->where('selected.id', $entry->id)
+                ->where('samples.data.0.decision', 'review_due')->where('selected.gate.can_review', true));
+            $this->get(route('vap_samples.reports', ['qc_release' => 'review_due']))->assertInertia(fn (Assert $page) => $page
+                ->where('internalQualityControl.by_release_decision.review_due', 1)
+                ->where('internalQualityControl.released', 0));
+            $this->patch($url, $release + ['revision' => $changed['revision']])->assertSessionHasErrors('decision');
+            $this->patch($url, $review + ['revision' => $changed['revision']])->assertSessionHasNoErrors();
+            $reviewedAgain = $gate();
+            $this->assertTrue($reviewedAgain['reviewed']);
+            $this->assertTrue($reviewedAgain['can_release']);
+            $this->assertSame('review_due', $entry->fresh()->qualityControlDecision());
+            $this->patch($url, $release + ['revision' => $reviewedAgain['revision']])->assertSessionHasNoErrors();
+            $this->assertNull($entry->fresh()->qc_recheck_required_at);
+            $this->assertFalse($gate()['evidence_changed']);
+            $this->assertSame('released', $entry->fresh()->qualityControlDecision());
+            $this->assertCount(6, $gate()['history']);
+            $certificate->results->first()->forceFill(['approved_value' => null])->save();
+            $blank = $gate();
+            $this->assertFalse($blank['can_release']);
+            $this->assertFalse($blank['scope_complete']);
+            $this->assertArrayNotHasKey('readings', $blank);
+        } finally {
+            $settings->app_operation_mode = $originalMode;
+            $settings->save();
+        }
+    }
+
+    /** @param array<string, string> $plan */
+    #[DataProvider('reviewPlans')]
+    public function test_internal_quality_control_plans_keep_investigation_and_trend_decisions_separate(array $plan, string $next): void
+    {
+        $settings = app(GeneralSettings::class);
+        $original = $settings->app_operation_mode;
+        try {
+            $settings->app_operation_mode = 'hybrid';
+            $settings->save();
+            $certificate = $this->approvedCertificate(true, $plan);
+            $entry = $certificate->collection->sampleEntry;
+            $this->people['reception']->givePermissionTo(Permission::findOrCreate('edit_samples', 'web'));
+            $this->as('reception');
+            $url = route('vap_samples.samples.internal-quality-control-decision', $entry);
+            $gate = fn (): array => app(InternalQualityControlReview::class)->inspect($entry->fresh())['gate'];
+            $submit = fn (string $decision) => $this->patchJson($url, [
+                'revision' => $gate()['revision'], 'decision' => $decision, 'notes' => 'Validação documentada.', 'reference' => 'QC-42',
+            ]);
+            $this->assertNotContains('released', $gate()['allowed_decisions']);
+            $submit('released')->assertJsonValidationErrors('decision');
+            if ($next === 'trend_recorded') {
+                $this->assertContains('trend_recorded', $gate()['allowed_decisions']);
+                $submit('rejected')->assertRedirect();
+                $this->assertSame(['investigation_required'], $gate()['allowed_decisions']);
+                $submit('review_completed')->assertJsonValidationErrors('decision');
+                $submit('investigation_required')->assertRedirect();
+            }
+
+            $this->assertTrue($gate()['can_review']);
+            $submit('trend_recorded')->assertJsonValidationErrors('decision');
+            $submit('review_completed')->assertRedirect();
+            $this->assertSame($next === 'released', $gate()['can_release']);
+            $submit($next)->assertRedirect();
+            $this->assertSame($next, $entry->fresh()->qualityControlDecision());
+
+            if ($next === 'released') {
+                $source = $certificate->results->first();
+                CounterAnalysis::query()->create(['result_id' => $source->id, 'sample_id' => $source->sample_id, 'status' => false]);
+                $this->assertSame('review_due', $entry->fresh()->qualityControlDecision());
+                $this->assertFalse($gate()['can_review']);
+            }
+        } finally {
+            $settings->app_operation_mode = $original;
+            $settings->save();
+        }
+    }
+
+    /** @return array<string,array{array<string,string>,string}> */
+    public static function reviewPlans(): array
+    {
+        return [
+            'prior investigation' => [['qc_decision' => 'investigate_before_release'], 'released'],
+            'restricted at reception' => [['conditioning_status' => 'restricted'], 'released'],
+            'trend only' => [['qc_decision' => 'trend_only'], 'trend_recorded'],
+        ];
+    }
+
+    public function test_an_environmental_excursion_requires_a_new_review_and_separate_decision_on_an_approved_lot(): void
+    {
+        $settings = app(GeneralSettings::class);
+        $original = $settings->app_operation_mode;
+        try {
+            $settings->app_operation_mode = 'hybrid';
+            $settings->save();
+            $entry = $this->approvedCertificate(true)->collection->sampleEntry;
+            $person = $this->people['reception'];
+            foreach (['edit_samples', 'view_temperatures', 'edit_temperatures', 'add_temperatures'] as $permission) {
+                $person->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+            }
+            $this->as('reception');
+            $url = route('vap_samples.samples.internal-quality-control-decision', $entry);
+            $gate = fn (): array => app(InternalQualityControlReview::class)->inspect($entry->fresh(), $person)['gate'];
+            $decide = fn (string $decision, ?string $revision = null) => $this->patchJson($url, [
+                'revision' => $revision ?? $gate()['revision'], 'decision' => $decision, 'notes' => 'Decisão documentada.', 'reference' => 'AMB-42',
+            ]);
+            $decide('released')->assertRedirect();
+            $first = $gate();
+            $measure = function (int $value): EnvironmentalCondition {
+                $this->postJson(route('environmental-conditions.store'), [
+                    'area' => 'Área de controlo', 'recorded_at' => now()->toDateTimeString(),
+                    'humidity_percent' => $value, 'humidity_max_percent' => 60,
+                ])->assertRedirect();
+
+                return EnvironmentalCondition::where('lab_id', $this->lab->id)->latest('id')->firstOrFail();
+            };
+            $source = $measure(65);
+            $work = fn (string $step, array $fields) => $this->postJson(route('environmental-conditions.deviations.work', $source), $fields + [
+                'context_lab_id' => $this->lab->id, 'operation' => $step, 'revision' => $source->fresh()->workRevision(),
+            ])->assertRedirect();
+            $work('contain', [
+                'owner_id' => $person->id, 'due_on' => today()->addDay()->toDateString(), 'affected_from' => now()->subHour()->toDateTimeString(),
+                'containment' => 'Trabalho interrompido.', 'impact' => 'Rever a decisão anterior.', 'lot_ids' => [$entry->id],
+            ]);
+            $this->assertSame('review_due', $entry->fresh()->qualityControlDecision());
+            $this->assertSame(['Avaliação ambiental do lote'], $gate()['changes']);
+            $decide('released', $first['revision'])->assertJsonValidationErrors('revision');
+            foreach (['released', 'trend_recorded', 'review_completed'] as $decision) {
+                $decide($decision)->assertJsonValidationErrors('decision');
+            }
+            $work('investigate', [
+                'cause' => 'Controlador desligado.', 'correction' => 'Controlo restabelecido.', 'corrected_at' => now()->toDateTimeString(),
+                'disposition' => 'local', 'rationale' => 'Sem exposição após a interrupção.',
+            ]);
+            $this->travel(2)->minutes();
+            $recovery = $measure(50);
+            $work('verify', [
+                'recovery_id' => $recovery->id, 'recovery_revision' => $recovery->revision(), 'verification' => 'Nova leitura confirmada.',
+            ]);
+            $this->assertTrue($gate()['can_review']);
+            $decide('released')->assertJsonValidationErrors('decision');
+            $decide('review_completed')->assertRedirect();
+            $this->assertSame('review_due', $entry->fresh()->qualityControlDecision());
+            $this->assertTrue($gate()['can_release']);
+            $decide('released')->assertRedirect();
+            $this->assertSame('released', $entry->fresh()->qualityControlDecision());
+            $this->assertFalse($gate()['evidence_changed']);
+            $this->assertCount(3, $gate()['history']);
+            $work('reopen', ['reason' => 'Nova evidência relevante.']);
+            $this->assertSame('review_due', $entry->fresh()->qualityControlDecision());
+            $this->assertFalse($gate()['can_review']);
+        } finally {
+            $settings->app_operation_mode = $original;
+            $settings->save();
+        }
+    }
+
+    public function test_method_study_imports_distinct_released_quality_controls_and_rechecks_them_at_approval(): void
+    {
+        $settings = app(GeneralSettings::class);
+        $original = $settings->app_operation_mode;
+        try {
+            $settings->app_operation_mode = 'hybrid';
+            $settings->save();
+            $staff = $this->people['reception'];
+            foreach (['edit_samples', 'manage_method_validations', 'view_results'] as $permission) {
+                $staff->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+            }
+            $certificates = [$this->approvedCertificate(true), $this->approvedCertificate(true, ['qc_decision' => 'trend_only'])];
+            $row = $certificates[0]->results->first();
+            $context = ['context_lab_id' => $this->lab->id];
+            $this->as('reception')->postJson(route('method-validations.store'), [
+                ...$context, 'title' => 'Confirmação', 'parameter_id' => $row->parameter_id, 'unit' => $row->unit_label,
+                'method' => 'M-01', 'kind' => 'verification', 'requirements' => 'Conferir a precisão neste âmbito.',
+                'responsible_id' => $staff->id, 'plan_due_at' => today()->addMonth()->toDateString(),
+                'programme' => [['characteristic' => 'repeatability', 'limit_max' => 2]],
+            ])->assertRedirect();
+            $method = MethodValidation::where('lab_id', $this->lab->id)->sole();
+            $this->postJson(route('method-validations.start', $method), [...$context, 'revision' => $method->revision()])->assertRedirect();
+            $options = fn (array $data = []) => $this->getJson(route('method-validations.options', [
+                ...$context, 'kind' => 'control', 'validation' => $method->id, ...$data,
+            ]))->assertOk();
+            $options()->assertExactJson([]);
+            $controls = [];
+            foreach ($certificates as $index => $certificate) {
+                $entry = $certificate->collection->sampleEntry;
+                $gate = $this->get(route('vap_samples.show', $entry))->assertOk()->viewData('page')['props']['workflowSummary']['quality_control_release'];
+                $this->patchJson(route('vap_samples.samples.internal-quality-control-decision', $entry), [
+                    'decision' => $index ? 'trend_recorded' : 'released', 'notes' => 'Âmbito confirmado.', 'revision' => $gate['revision'],
+                ])->assertRedirect();
+                $options(['search' => $entry->code])->assertJsonPath('0.id', $entry->id);
+                $choice = $options(['entry' => $entry->id])->assertJsonCount(1, '0.results')->assertJsonPath('0.importable', true)->json('0');
+                $controls[] = ['id' => $entry->id, 'revision' => $choice['revision']];
+            }
+
+            $study = $method->studies()->sole();
+            $record = fn (array $data) => $this->putJson(route('method-validations.studies.record', [$method, $study]), [
+                ...$context, 'parent_revision' => $method->refresh()->revision(), 'revision' => $study->revision(), 'from_controls' => true,
+                'performed_at' => today()->toDateString(), 'performed_by_id' => $staff->id, 'controls' => $controls, ...$data,
+            ]);
+            $record(['readings' => [[5, 6]]])->assertJsonValidationErrors('controls');
+            $record(['controls' => [$controls[0], $controls[0]]])->assertJsonValidationErrors('controls.0.id');
+            $record(['controls' => [['id' => $controls[0]['id'], 'revision' => str_repeat('0', 64)]]])->assertJsonValidationErrors('controls');
+            $record([])->assertRedirect();
+            $this->assertEquals([[5], [5]], $study->refresh()->readings);
+            $this->assertTrue($study->from_controls);
+            $this->get(route('vap_samples.internal_qc', ['stage' => 'all', 'sample' => $entry->id]))
+                ->assertInertia(fn (Assert $page) => $page->where('selected.gate.methods.0.id', $method->id));
+            $this->postJson(route('method-validations.submit', $method), [
+                ...$context, 'revision' => $method->refresh()->revision(), 'conclusion' => 'Adequado ao âmbito.',
+            ])->assertRedirect();
+            $row->forceFill(['approved_value' => '5.1'])->save();
+            $options(['entry' => $controls[0]['id']])->assertExactJson([]);
+            $this->postJson(route('method-validations.approve', $method), [
+                ...$context, 'revision' => $method->refresh()->revision(), 'review_note' => 'Conferido.', 'confirmed' => true,
+                'review_due_at' => today()->addYear()->toDateString(),
+            ])->assertJsonValidationErrors('approval');
+            $this->get(route('method-validations.show', $method))->assertInertia(fn (Assert $page) => $page
+                ->where('studies.0.controls.0.changed', true)->where('studies.0.controls.1.changed', false)->where('studies.0.controls.0.results.0.value', '5'));
+            $staff->revokePermissionTo('view_results');
+            $this->as('reception')->get(route('method-validations.show', $method))->assertInertia(fn (Assert $page) => $page
+                ->where('validation.canInspect', false)->where('studies.0.controls', [])->where('studies.0.readings', null)
+                ->where('studies.0.result.value', null)->where('studies.0.result.figures', [])->where('studies.0.canAnnotate', false));
+        } finally {
+            $settings->app_operation_mode = $original;
+            $settings->save();
+        }
+    }
+
+    public function test_uncertainty_budget_traces_released_controls_through_result_review_and_the_issued_report(): void
+    {
+        $settings = app(GeneralSettings::class);
+        $original = $settings->app_operation_mode;
+        try {
+            $settings->app_operation_mode = 'hybrid';
+            $settings->save();
+            $staff = $this->people['reception'];
+            foreach (['edit_samples', 'manage_uncertainty_sources', 'manage_method_validations', 'view_results'] as $permission) {
+                $staff->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+            }
+            $certificates = [$this->approvedCertificate(true, ['lot' => 'A']),
+                $this->approvedCertificate(true, ['lot' => 'A', 'qc_decision' => 'trend_only'], '5.2'),
+                $this->approvedCertificate(true, ['lot' => 'B'], '5.4')];
+            $row = $certificates[0]->results->first();
+            $budget = UncertaintyBudget::factory()->create([
+                'lab_id' => $this->lab->id, 'parameter_id' => $row->parameter_id, 'unit' => $row->unit_label,
+                'method' => $row->standard_label, 'matrix' => $this->product->matrix->code,
+                'fixed_factor' => '2.025', 'factor_reason' => 'Factor indicado no procedimento.', 'level' => 5,
+            ]);
+            $context = ['context_lab_id' => $this->lab->id];
+            $options = fn (array $data = []) => $this->getJson(route('uncertainty-budgets.controls', [
+                ...$context, 'budget' => $budget->id, ...$data,
+            ]));
+            $options()->assertForbidden();
+            $this->as('reception');
+            $options()->assertOk()->assertExactJson([]);
+            $controls = [];
+            foreach ($certificates as $index => $certificate) {
+                $entry = $certificate->collection->sampleEntry;
+                $gate = $this->get(route('vap_samples.show', $entry))->assertOk()->viewData('page')['props']['workflowSummary']['quality_control_release'];
+                $this->patchJson(route('vap_samples.samples.internal-quality-control-decision', $entry), [
+                    'decision' => $index === 1 ? 'trend_recorded' : 'released', 'notes' => 'Conferido para este âmbito.', 'revision' => $gate['revision'],
+                ])->assertRedirect();
+                $options(['search' => $entry->code])->assertOk()->assertJsonPath('0.id', $entry->id);
+                $selection = $options(['entry' => $entry->id])->assertOk()->assertJsonPath('0.eligible', true)->json('0');
+                $controls[] = ['id' => $selection['id'], 'revision' => $selection['revision']];
+            }
+            $save = fn (array $links) => $this->postJson(route('uncertainty-sources.store'), [
+                ...$context, 'title' => 'Precisão do controlo', 'source_type' => 'method', 'budget_id' => $budget->id,
+                'budget_revision' => $budget->refresh()->revision(), 'controls' => $links, 'value' => 99, 'distribution' => 'normal', 'coverage_factor' => 8,
+            ]);
+            $save([$controls[0], $controls[0]])->assertJsonValidationErrors('controls.0.id');
+            $save([$controls[0], $controls[2]])->assertJsonValidationErrors('control');
+            $save([$controls[0], ['id' => $controls[1]['id'], 'revision' => str_repeat('0', 64)]])->assertJsonValidationErrors('control');
+            $save([$controls[0], $controls[1]])->assertRedirect();
+            $save([$controls[1], $controls[0]])->assertJsonValidationErrors('control');
+            $source = $budget->sources()->sole();
+            $this->assertEqualsWithDelta(sqrt(0.02), $source->value, 1e-10);
+            $this->assertSame(1.0, $source->degrees_of_freedom);
+            $this->assertNull($source->coverage_factor);
+            $this->assertSame('standard', $source->distribution);
+            $this->assertNull($source->replicates);
+            $this->get(route('vap_samples.internal_qc', ['stage' => 'all', 'sample' => $controls[0]['id']]))
+                ->assertInertia(fn (Assert $page) => $page->where('selected.gate.uncertainty_budgets.0.reference', $budget->reference()));
+            $this->postJson(route('uncertainty-budgets.submit', $budget), [
+                ...$context, 'revision' => $budget->refresh()->revision(), 'conclusion' => 'Aplicável neste âmbito.', 'independent_sources' => true,
+            ])->assertRedirect();
+            $this->postJson(route('uncertainty-budgets.approve', $budget), [
+                ...$context, 'revision' => $budget->refresh()->revision(), 'review_note' => 'Decisões conferidas.', 'confirmed' => true,
+                'review_due_at' => today()->addYear()->toDateString(),
+            ])->assertRedirect();
+            $this->assertSame(1, $budget->refresh()->approval_version);
+            [$entry, $analysis] = $this->registeredSample();
+            $option = $this->as('analyst')->getJson(route('results.uncertainty-options'))->assertOk()
+                ->assertJsonPath('0.id', $budget->id)->assertJsonPath('0.version', 1)->json('0');
+            foreach ([['analyst', 'analyze', 'inserted_value'], ['verifier', 'verify', 'verified_value'], ['approver', 'approve', 'approved_value']] as [$role, $stage, $field]) {
+                $rows = $this->resultRows($role, $analysis, $stage, $field, '5.3');
+                $index = collect($rows)->search(fn (array $candidate): bool => $candidate['parameter_id']['value'] === $row->parameter_id);
+                if ($stage === 'analyze') {
+                    $rows[$index]['uncertainty_budget_id'] = $budget->id;
+                    $rows[$index]['uncertainty_revision'] = $option['revision'];
+                } else {
+                    $this->assertSame($budget->id, $rows[$index]['uncertainty_budget_id']);
+                    $this->assertSame($option['revision'], $rows[$index]['uncertainty_revision']);
+                    $this->assertSame('0.29', $rows[$index]['uncertainty_snapshot']['amount']);
+                }
+                $rows[$index]['uncertainty_value'] = '0.29';
+                $payload = ['action' => $stage, 'sample_id' => $analysis->sample_id, 'results' => $rows, 'signature' => self::SIGNATURE];
+                if ($stage === 'approve') {
+                    $payload['results'][$index]['uncertainty_revision'] = str_repeat('a', 64);
+                    $this->postJson(route('results.store'), $payload)->assertJsonValidationErrors('results.'.$index.'.uncertainty_value');
+                    $payload['results'][$index]['uncertainty_revision'] = $option['revision'];
+                }
+                $this->post(route('results.store'), $payload)->assertSessionHasNoErrors();
+            }
+
+            $issued = app(AnalysisReportService::class)->ensureForCollectionProduct($entry->collectionProduct, $this->people['releaser']->id);
+            $recorded = $issued->results->firstWhere('uncertainty_budget_id', $budget->id);
+            $this->assertSame('2.025', $recorded->uncertainty_coverage_factor);
+            $this->assertSame('0.29', $recorded->uncertainty_value);
+            $this->assertNotNull($recorded->approved_date);
+            $this->as('releaser')->get(route('qualitycertificates.getApprove', $issued), ['X-Modal' => '1'])
+                ->assertInertia(fn (Assert $page) => $page->where('release.ready', true)
+                    ->where('results', function ($results) use ($recorded, $budget): bool {
+                        $review = collect($results)->firstWhere('id', $recorded->id);
+
+                        return $review['uncertainty'] === '0.29' && $review['coverage_factor'] === '2.025'
+                            && $review['uncertainty_budget_id'] === $budget->id && $review['uncertainty_reference'] === $budget->reference()
+                            && $review['uncertainty_version'] === 1 && ! isset($review['uncertainty_snapshot']);
+                    }));
+            $this->post(route('qualitycertificates.approve', $issued), ['signature' => self::SIGNATURE])
+                ->assertRedirect(route('qualitycertificates.show', $issued))->assertSessionHasNoErrors();
+            $this->assertSame($this->people['releaser']->id, $issued->refresh()->validated_by_id);
+            $this->assertCount(1, $issued->getMedia('validation_signature'));
+            $download = $this->get(route('qualitycertificates.getPDF', ['id' => $issued->id]))
+                ->assertOk()->assertHeader('content-type', 'application/pdf');
+            $this->assertStringStartsWith('%PDF', $download->getContent());
+
+            $report = fn (): string => app(TestReportContent::class)->forCertificate($issued->fresh(), $settings)['{results_block}'];
+            $published = $report();
+            $this->assertStringContainsString($budget->reference().' · v1', $published);
+            $this->assertStringContainsString('± 0.29 (k = 2,025)', $published);
+            $this->as('reception')->get(route('uncertainty-budgets.show', $budget))
+                ->assertInertia(fn (Assert $page) => $page->where('resultCount', 1)->has('sources.0.control.entries', 2)
+                    ->missing('sources.0.control_snapshot')->where('budget.released', true));
+
+            $this->checkControlReuse($budget, array_slice($controls, 0, 2));
+            $this->assertSame($option['revision'], $this->getJson(route('results.uncertainty-options'))->assertOk()->json('0.revision'));
+            $row->forceFill(['approved_value' => '5.1'])->save();
+            $options(['entry' => $controls[0]['id']])->assertExactJson([]);
+            $this->getJson(route('results.uncertainty-options'))->assertExactJson([]);
+            $this->get(route('uncertainty-budgets.show', $budget))->assertInertia(fn (Assert $page) => $page
+                ->where('budget.released', false)->where('budget.control_review', true)->where('budget.control_issues.0', $source->id));
+            $this->assertSame($published, $report());
+            $staff->revokePermissionTo('view_results');
+            $this->as('reception');
+            $options()->assertForbidden();
+            $this->get(route('uncertainty-budgets.show', $budget))->assertInertia(fn (Assert $page) => $page
+                ->where('canInspect', false)->where('sources.0.control', null)->where('resultCount', null));
+        } finally {
+            $settings->app_operation_mode = $original;
+            $settings->save();
+        }
+    }
+
+    /** @param list<array{id:int,revision:string}> $controls */
+    private function checkControlReuse(UncertaintyBudget $budget, array $controls): void
+    {
+        $context = ['context_lab_id' => $this->lab->id];
+        $staff = $this->people['reception'];
+        $this->postJson(route('method-validations.store'), [
+            ...$context, ...$budget->only(['parameter_id', 'unit', 'method', 'matrix']),
+            'title' => 'Verificação de precisão', 'kind' => 'verification', 'requirements' => 'Conferir a precisão neste âmbito.',
+            'responsible_id' => $staff->id, 'plan_due_at' => today()->addMonth()->toDateString(),
+            'programme' => [['characteristic' => 'repeatability', 'limit_max' => 5]],
+        ])->assertRedirect();
+        $method = MethodValidation::where('lab_id', $this->lab->id)->sole();
+        $this->postJson(route('method-validations.start', $method), [...$context, 'revision' => $method->revision()])->assertRedirect();
+        $study = $method->studies()->sole();
+        $this->putJson(route('method-validations.studies.record', [$method, $study]), [
+            ...$context, 'parent_revision' => $method->refresh()->revision(), 'revision' => $study->revision(), 'from_controls' => true,
+            'performed_at' => today()->toDateString(), 'performed_by_id' => $staff->id, 'controls' => $controls,
+        ])->assertRedirect();
+        $this->postJson(route('method-validations.submit', $method), [
+            ...$context, 'revision' => $method->refresh()->revision(), 'conclusion' => 'Adequado ao âmbito.',
+        ])->assertRedirect();
+        $this->postJson(route('method-validations.approve', $method), [
+            ...$context, 'revision' => $method->refresh()->revision(), 'review_note' => 'Conferido.', 'confirmed' => true,
+            'review_due_at' => today()->addYear()->toDateString(),
+        ])->assertRedirect();
+        $offer = collect($this->get(route('uncertainty-budgets.show', $budget))->assertOk()->viewData('page')['props']['evidence']['sources'])
+            ->firstWhere('method_study_id', $study->id);
+        $this->assertNotNull($offer);
+        $import = fn (UncertaintyBudget $target, array $fields) => $this->postJson(route('uncertainty-sources.store'), [
+            ...$context, 'title' => 'Precisão', 'source_type' => 'method', 'budget_id' => $target->id, 'budget_revision' => $target->refresh()->revision(),
+            ...$fields,
+        ]);
+        $fromStudy = ['method_study_id' => $study->id, 'study_revision' => $offer['study_revision']];
+        $import($budget, $fromStudy)->assertJsonValidationErrors('study');
+        $this->assertSame(UncertaintyBudget::APPROVED, $budget->refresh()->status);
+        $this->assertSame(1, $budget->sources()->count());
+
+        $another = UncertaintyBudget::factory()->create(['lab_id' => $this->lab->id, ...$budget->only(UncertaintyBudget::SCOPE)]);
+        $import($another, $fromStudy)->assertRedirect();
+        $import($another, ['controls' => $controls])->assertJsonValidationErrors('control');
+        $staff->revokePermissionTo('view_results');
+        $this->as('reception')->get(route('uncertainty-budgets.show', $another))->assertInertia(fn (Assert $page) => $page->where('canInspect', false));
+        $this->postJson(route('uncertainty-budgets.submit', $another), [
+            ...$context, 'revision' => $another->refresh()->revision(), 'independent_sources' => true, 'conclusion' => 'Aplicável neste âmbito.',
+        ])->assertForbidden();
+        $staff->givePermissionTo(Permission::findOrCreate('view_results', 'web'));
+        $this->as('reception');
     }
 }

@@ -24,6 +24,8 @@ class LaboratoryDataExportRequest extends FormRequest
         return [
             'view' => ['required', Rule::in(['pending', 'audit'])],
             'stage' => ['required', Rule::in(['all', 'inserted', 'verified', 'approved'])],
+            'budget_id' => ['exclude_unless:view,audit', 'nullable', 'required_with:budget_version', 'integer', 'min:1', 'max:'.PHP_INT_MAX],
+            'budget_version' => ['exclude_unless:view,audit', 'nullable', 'integer', 'min:1', 'max:2147483647'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],

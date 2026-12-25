@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ControlDocumentRevision;
+use App\Http\Requests\ControlDocumentRevisionRequest;
+use App\Http\Requests\DocumentQualityRequest;
 use App\Http\Resources\VAPFileResource;
 use App\Http\Resources\VAPFileVersionResource;
 use App\Models\User;
@@ -9,19 +12,20 @@ use App\Models\VAPFile;
 use App\Models\VAPFilePermission;
 use App\Models\VAPFileShare;
 use App\Models\VAPFileVersion;
-use App\Models\WorkflowTask;
+use App\Services\DocumentQualityLinks;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\NotificationTemplateService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class VAPFileController extends Controller
 {
@@ -72,13 +76,23 @@ class VAPFileController extends Controller
 
     public function upload(Request $request)
     {
+        abort_if($request->session()->has('impersonate'), 403);
         $labId = $this->laboratory->activeLabId();
         $validated = $request->validate([
             'file' => 'required|file',
             'parent_id' => 'nullable|exists:v_files,id',
             'override' => 'nullable|boolean',
+            ...DocumentQualityRequest::draftRules(),
+            ...$this->revisionGuard(),
             ...$this->documentMetadataRules(),
         ]);
+
+        if (isset($validated['origin'])) {
+            if ($request->boolean('override') || ! $request->filled(['context_lab_id', 'document_number', 'document_type'])) {
+                throw ValidationException::withMessages(['origin' => 'Identifique o novo documento com número e tipo antes de o associar.']);
+            }
+            $validated['is_controlled'] = $validated['requires_review'] = true;
+        }
 
         $parentId = $validated['parent_id'] ?? null;
         $parent = $parentId ? VAPFile::query()->findOrFail($parentId) : null;
@@ -105,12 +119,17 @@ class VAPFileController extends Controller
         }
 
         if ($existingFile && ! $request->boolean('override')) {
+            $this->refuseForPage($request, 'file', 'Já existe um documento com esse nome nesta pasta. Abra-o para preparar uma nova revisão ou escolha outro título.');
+
             return response()->json([
                 'message' => trans('gestlab.general.labels.vap_filemanager.notifications.error_file_already_exists'),
                 'existing_file' => new VAPFileResource($existingFile->load(['versions.creator', 'permissions.user'])),
             ], 409);
         }
 
+        if (isset($validated['document_number'])) {
+            $this->checkNumber($labId, $parentId, $validated['document_number'], $existingFile?->id);
+        }
         $storagePath = $this->storeUploadedFile($uploadedFile, $fileName);
         $checksum = hash_file('sha256', $uploadedFile->getRealPath());
         $changeReason = $validated['change_reason'] ?? ($existingFile ? 'Conteúdo actualizado' : 'Primeira emissão');
@@ -123,45 +142,58 @@ class VAPFileController extends Controller
             ]));
         }
 
-        $file = DB::transaction(function () use ($fileName, $uploadedFile, $parent, $parentId, $storagePath, $checksum, $validated, $request, $changeReason, $labId) {
-            $file = VAPFile::create(array_merge(
-                $this->buildMetadataPayload($validated, $request),
-                [
-                    'lab_id' => $labId,
-                    'name' => $fileName,
-                    'type' => 'file',
-                    'size' => $uploadedFile->getSize(),
-                    'parent_id' => $parentId,
-                    'mime_type' => $uploadedFile->getMimeType(),
-                    'content' => $storagePath,
-                    'modified_at' => now(),
-                    'created_by' => $request->user()->id,
+        try {
+            $file = DB::transaction(function () use ($fileName, $uploadedFile, $parent, $parentId, $storagePath, $checksum, $validated, $request, $changeReason, $labId) {
+                $file = VAPFile::create(array_merge(
+                    $this->buildMetadataPayload($validated, $request),
+                    [
+                        'lab_id' => $labId,
+                        'name' => $fileName,
+                        'type' => 'file',
+                        'size' => $uploadedFile->getSize(),
+                        'parent_id' => $parentId,
+                        'mime_type' => $uploadedFile->getMimeType(),
+                        'content' => $storagePath,
+                        'modified_at' => now(),
+                        'created_by' => $request->user()->id,
+                        'revision_code' => 'R01',
+                    ]
+                ));
+
+                VAPFileVersion::create([
+                    'file_id' => $file->id,
                     'revision_code' => 'R01',
-                ]
-            ));
+                    'content' => $storagePath,
+                    'mime_type' => $uploadedFile->getMimeType(),
+                    'size' => $uploadedFile->getSize(),
+                    'checksum' => $checksum,
+                    'created_by' => $request->user()->id,
+                    'comment' => 'Versão inicial',
+                    'change_reason' => $changeReason,
+                ]);
 
-            VAPFileVersion::create([
-                'file_id' => $file->id,
-                'revision_code' => 'R01',
-                'content' => $storagePath,
-                'mime_type' => $uploadedFile->getMimeType(),
-                'size' => $uploadedFile->getSize(),
-                'checksum' => $checksum,
-                'created_by' => $request->user()->id,
-                'comment' => 'Versão inicial',
-                'change_reason' => $changeReason,
-            ]);
+                $this->grantInitialAccess($file, $parent, $request->user());
 
-            $this->grantInitialAccess($file, $parent, $request->user());
+                $this->logDocumentEvent($file, 'created', 'Documento controlado criado.', [
+                    'revision_code' => 'R01',
+                    'checksum' => $checksum,
+                    'change_reason' => $changeReason,
+                ]);
 
-            $this->logDocumentEvent($file, 'created', 'Documento controlado criado.', [
-                'revision_code' => 'R01',
-                'checksum' => $checksum,
-                'change_reason' => $changeReason,
-            ]);
+                if (isset($validated['origin'])) {
+                    app(DocumentQualityLinks::class)->openDraft($request->user(), $file, $validated['origin']);
+                }
 
-            return $file;
-        });
+                return $file;
+            });
+        } catch (Throwable $exception) {
+            Storage::delete($storagePath);
+            throw $exception;
+        }
+
+        if ($request->header('X-Inertia')) {
+            return to_route('file-manager.show', $file)->with('success', 'Rascunho guardado.');
+        }
 
         return new VAPFileResource($file->load([
             'versions.creator',
@@ -239,7 +271,7 @@ class VAPFileController extends Controller
     {
         $this->authorizeWrite($request, $file);
         abort_unless($file->type === 'file' && ! $file->archived, 422);
-        $validated = $request->validate(['file' => 'required|file', 'change_reason' => 'required|string|max:1000']);
+        $validated = $request->validate(['file' => 'required|file', 'change_reason' => 'required|string|max:1000', ...$this->revisionGuard()]);
         $uploadedFile = $request->file('file');
         $checksum = hash_file('sha256', $uploadedFile->getRealPath());
         if ($file->versions()->where('revision_code', $file->revision_code)->value('checksum') === $checksum) {
@@ -258,6 +290,7 @@ class VAPFileController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'change_reason' => 'nullable|string|max:1000',
+            ...$this->revisionGuard(),
         ]);
 
         $exists = VAPFile::query()
@@ -275,11 +308,19 @@ class VAPFileController extends Controller
             ], 409);
         }
 
-        $file->update([
-            'name' => $validated['name'],
-            'modified_at' => now(),
-            'change_reason' => $validated['change_reason'] ?? 'Documento renomeado',
-        ]);
+        DB::transaction(function () use ($validated, $request, $file): void {
+            if ($file->type === 'file') {
+                $this->lockDraft($file, $request->user(), $validated);
+                if ($file->requires_review && $file->state() !== 'draft') {
+                    throw ValidationException::withMessages(['name' => 'Crie um rascunho para mudar o nome desta revisão.']);
+                }
+            }
+            $file->update([
+                'name' => $validated['name'],
+                'modified_at' => now(),
+                'change_reason' => $validated['change_reason'] ?? 'Documento renomeado',
+            ]);
+        });
 
         $this->logDocumentEvent($file, 'renamed', 'Documento renomeado.', [
             'new_name' => $validated['name'],
@@ -342,6 +383,9 @@ class VAPFileController extends Controller
             ], 409);
         }
 
+        if ($file->document_number) {
+            $this->checkNumber($file->lab_id, $newParentId, $file->document_number, $file->id);
+        }
         $file->update([
             'parent_id' => $newParentId,
             'modified_at' => now(),
@@ -360,8 +404,25 @@ class VAPFileController extends Controller
     {
         $this->authorizeWrite($request, $file);
 
-        DB::transaction(fn (): int => VAPFile::query()->whereKey($this->withContents($file))->where('archived', false)
-            ->update(['archived' => true, 'archived_at' => now(), 'status' => 'archived']));
+        $guard = $request->validate($this->revisionGuard());
+        DB::transaction(function () use ($file, $request, $guard): void {
+            $ids = $this->withContents($file);
+            $records = VAPFile::query()->with(['versions', 'permissions'])->where('lab_id', $file->lab_id)->whereKey($ids)->where('archived', false)->orderBy('id')->lockForUpdate()->get();
+            if ($records->contains(fn (VAPFile $record): bool => in_array($record->state(), ['approved', 'in_review'], true))
+                || DB::table('v_file_quality_links')->whereIn('file_id', $ids)->whereIn('purpose', DocumentQualityLinks::REQUESTS)->whereNull('outcome')->exists()) {
+                throw ValidationException::withMessages(['file' => 'Conclua os pedidos e as revisões em curso antes de arquivar.']);
+            }
+            $this->assertRevision($records->firstWhere('id', $file->id) ?? $file, $guard);
+            $records->each(function (VAPFile $record) use ($request): void {
+                $this->authorizeWrite($request, $record);
+                if ($record->requires_review && $record->versionInForce()) {
+                    $this->authorizeApprove($request, $record);
+                }
+                ControlDocumentRevision::cancelTasks($record, 'Documento arquivado.');
+            });
+            VAPFile::query()->whereKey($records->modelKeys())->update(['archived' => true, 'archived_at' => now(),
+                'status' => 'archived', 'control_revision' => DB::raw('control_revision + 1')]);
+        });
         $file->refresh();
 
         $this->logDocumentEvent($file, 'archived', 'Documento arquivado.');
@@ -376,11 +437,22 @@ class VAPFileController extends Controller
         // Each document returns to where it was, not to the state of the folder that holds it.
         // The moment is the application's, which is how the dates were written, not the database clock's.
         $now = now()->toDateTimeString();
-        DB::transaction(fn (): int => VAPFile::query()->whereKey($this->withContents($file))->where('archived', true)->update([
-            'archived' => false,
-            'archived_at' => null,
-            'status' => DB::raw("CASE WHEN obsolete_at IS NOT NULL THEN 'obsolete' WHEN type = 'folder' OR (approved_at IS NOT NULL AND effective_at <= '{$now}') THEN 'effective' WHEN approved_at IS NOT NULL THEN 'approved' ELSE 'draft' END"),
-        ]));
+        $guard = $request->validate($this->revisionGuard());
+        DB::transaction(function () use ($file, $request, $guard, $now): void {
+            $records = VAPFile::query()->with(['versions', 'permissions'])->where('lab_id', $file->lab_id)
+                ->whereKey($this->withContents($file))->where('archived', true)->orderBy('id')->lockForUpdate()->get();
+            $this->assertRevision($records->firstWhere('id', $file->id) ?? $file, $guard);
+            foreach ($records as $record) {
+                $this->authorizeWrite($request, $record);
+                if ($record->requires_review && $record->versions->whereNotNull('approved_at')->isNotEmpty()) {
+                    $this->authorizeApprove($request, $record);
+                }
+            }
+            VAPFile::query()->whereKey($records->modelKeys())->update([
+                'archived' => false, 'archived_at' => null, 'control_revision' => DB::raw('control_revision + 1'),
+                'status' => DB::raw("CASE WHEN obsolete_at IS NOT NULL THEN 'obsolete' WHEN type = 'folder' OR (approved_at IS NOT NULL AND effective_at <= '{$now}') THEN 'effective' WHEN approved_at IS NOT NULL THEN 'approved' ELSE 'draft' END"),
+            ]);
+        });
         $file->refresh();
         if ($file->parent_id && VAPFile::query()->whereKey($file->parent_id)->where('archived', true)->exists()) {
             $file->update(['parent_id' => null]);
@@ -408,17 +480,23 @@ class VAPFileController extends Controller
             throw ValidationException::withMessages(['file' => 'Este documento tem de ser conservado até '.$file->retainedUntil()->format('d/m/Y').'.']);
         }
 
-        if ($file->content) {
-            Storage::delete($file->content);
+        $guard = $request->validate($this->revisionGuard());
+        $paths = DB::transaction(function () use ($file, $request, $guard): array {
+            $current = VAPFile::query()->where('lab_id', $file->lab_id)->lockForUpdate()->findOrFail($file->id);
+            $this->authorizeApprove($request, $current);
+            if ($current->retainedUntil()?->isFuture() || VAPFile::query()->whereKey($current->id)->preservingEvidence()->exists()) {
+                throw ValidationException::withMessages(['file' => 'O documento conserva pareceres, aprovações, distribuições ou registos da qualidade. Mantenha-o no arquivo.']);
+            }
+            $this->assertRevision($current, $guard);
+            $paths = $current->versions()->pluck('content')->push($current->content)->filter()->unique()->values()->all();
+            $this->logDocumentEvent($current, 'deleted', 'Documento eliminado permanentemente.');
+            abort_unless($current->delete(), 409);
+
+            return $paths;
+        });
+        if ($paths) {
+            Storage::delete($paths);
         }
-
-        foreach ($file->versions as $version) {
-            Storage::delete($version->content);
-        }
-
-        $this->logDocumentEvent($file, 'deleted', 'Documento eliminado permanentemente.');
-
-        $file->delete();
 
         if ($request->header('X-Inertia')) {
             return redirect()->route('file-manager', array_filter(['folder' => $file->parent_id]))->with('success', 'Eliminado em definitivo.');
@@ -497,12 +575,14 @@ class VAPFileController extends Controller
 
     public function compareVersions(Request $request, VAPFile $file, string $older, string $newer)
     {
-        $this->authorizeRead($request, $file);
+        $this->authorizeOwnedLaboratory($file);
+        abort_unless($file->canBeReadBy($request->user()) || $file->reviewing($request->user()), 403);
         abort_unless($file->type === 'file', 404);
 
         $versions = $file->versions()->whereKey([$older, $newer])->get()->keyBy('id');
         abort_unless($older !== $newer && $versions->has($older) && $versions->has($newer), 404);
 
+        abort_unless($versions->every(fn (VAPFileVersion $v): bool => $file->allowsRevision($request->user(), $v)), 403);
         $readText = function (VAPFileVersion $version): string {
             $mimeType = (string) $version->mime_type;
             abort_unless(str_starts_with($mimeType, 'text/') || in_array($mimeType, ['application/json', 'application/xml', 'application/javascript'], true), 415);
@@ -533,9 +613,15 @@ class VAPFileController extends Controller
     {
         $this->authorizeWrite($request, $file);
 
+        $guard = $request->validate([...$this->revisionGuard(), 'change_reason' => ['sometimes', 'required', 'string', 'max:1000']]);
         $restoredVersion = $file->versions()->with('creator')->findOrFail($version);
+        if (! $restoredVersion->intact()) {
+            throw ValidationException::withMessages(['file' => 'Não foi possível verificar a cópia a repor.']);
+        }
 
-        DB::transaction(function () use ($file, $restoredVersion, $request) {
+        DB::transaction(function () use ($file, $restoredVersion, $request, $guard) {
+            $this->lockDraft($file, $request->user(), $guard);
+            ControlDocumentRevision::cancelTasks($file, 'Revisão reposta a partir do histórico.');
             $revisionCode = $this->nextRevisionCode($file);
 
             VAPFileVersion::create([
@@ -575,40 +661,61 @@ class VAPFileController extends Controller
     public function download(Request $request, VAPFile $file)
     {
         $this->authorizeOwnedLaboratory($file);
-        abort_unless($file->canBeConsultedBy($request->user()), 403);
-        $version = match (true) {
-            ! $file->canBeReadBy($request->user()) => $file->versionInForce(),
-            $request->filled('version') => $file->versions()->whereKey((string) $request->query('version'))->firstOrFail(),
-            default => null,
-        };
-        $content = $version->content ?? $file->content;
+        $reader = $request->user();
+        abort_unless($file->canBeConsultedBy($reader), 403);
+        abort_unless($file->type === 'file', 404);
+        $request->validate(['version' => ['nullable', 'uuid']]);
+        $version = $request->filled('version') ? $file->versions()->findOrFail($request->query('version'))
+            : ($file->versionInForce() ?? $file->workingVersion());
+        abort_unless($file->allowsRevision($reader, $version), 403);
+        abort_unless($version->content && Storage::exists($version->content), 404);
+        abort_unless($version->intact(), 409);
+        $file->recordControl('downloaded', 'Documento descarregado.', ['revision_code' => $version->revision_code]);
 
-        if ($file->type !== 'file' || ! $content) {
-            return response()->json([
-                'message' => trans('gestlab.general.labels.vap_filemanager.notifications.error_file_not_found'),
-            ], 404);
-        }
-
-        $this->logDocumentEvent($file, 'downloaded', 'Documento descarregado.', $version ? ['revision_code' => $version->revision_code] : []);
-
-        return Storage::download($content, $file->name);
+        return Storage::download($version->content, $version->issue['name'] ?? $file->name, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function updateMetadata(Request $request, VAPFile $file)
     {
         $this->authorizeWrite($request, $file);
 
-        $validated = $request->validate($this->documentMetadataRules());
-        if (array_key_exists('lab_access', $validated) && (bool) $validated['lab_access'] !== $file->lab_access) {
-            $this->authorizeApprove($request, $file);
-        }
+        $validated = $request->validate([...$this->documentMetadataRules(), ...$this->revisionGuard()]);
+        DB::transaction(function () use ($validated, $request, $file): void {
+            if ($file->type === 'file') {
+                $this->lockDraft($file, $request->user(), $validated);
+            }
+            $validated = Arr::except($validated, ['context_lab_id', 'version_id', 'control_revision']);
+            if ($file->versionInForce()) {
+                unset($validated['review_due_at']);
+                if ($file->requires_review && $file->state() === 'effective') {
+                    foreach (['document_number', 'document_type', 'category', 'confidentiality_level', 'is_controlled', 'requires_periodic_review'] as $field) {
+                        if (array_key_exists($field, $validated) && $file->getAttribute($field) != $validated[$field]) {
+                            throw ValidationException::withMessages(['file' => 'Crie um rascunho para mudar a identificação ou o controlo da revisão em vigor.']);
+                        }
+                    }
+                }
+            }
+            if (isset($validated['document_number']) && $validated['document_number'] !== $file->document_number) {
+                $this->checkNumber($file->lab_id, $file->parent_id, $validated['document_number'], $file->id);
+            }
+            if (array_key_exists('requires_review', $validated) && (bool) $validated['requires_review'] !== $file->requires_review) {
+                $this->authorizeApprove($request, $file);
+                if ($file->requires_review || $file->status === 'in_review') {
+                    throw ValidationException::withMessages(['requires_review' => 'Não pode retirar a revisão independente de um documento controlado.']);
+                }
+            }
+            if (array_key_exists('lab_access', $validated) && (bool) $validated['lab_access'] !== $file->lab_access) {
+                $this->authorizeApprove($request, $file);
+            }
 
-        // Only what was sent changes; the state of a document moves through review and approval.
-        $file->update([...Arr::except($validated, ['effective_at', 'change_reason']), 'modified_at' => now()]);
+            // Only what was sent changes; the state of a document moves through review and approval.
+            $file->update([...Arr::except($validated, ['effective_at', 'change_reason']), 'modified_at' => now()]);
 
-        $this->logDocumentEvent($file, 'metadata_updated', 'Metadados documentais actualizados.', [
-            'change_reason' => $validated['change_reason'] ?? null,
-        ]);
+            $this->logDocumentEvent($file, 'metadata_updated', 'Metadados documentais actualizados.', [
+                'change_reason' => $validated['change_reason'] ?? null,
+            ]);
+
+        });
 
         return $this->respond($request, $file->fresh([
             'versions.creator',
@@ -621,172 +728,24 @@ class VAPFileController extends Controller
         ]), 'Dados do documento guardados.');
     }
 
-    public function submitReview(Request $request, VAPFile $file, NotificationTemplateService $templates)
+    public function control(ControlDocumentRevisionRequest $request, VAPFile $file, ControlDocumentRevision $action): VAPFileResource|RedirectResponse|JsonResponse
     {
-        $this->authorizeWrite($request, $file);
-
-        $validated = $request->validate([
-            'assigned_to' => [
-                'nullable',
-                Rule::exists('users', 'id'),
-                Rule::exists('lab_user', 'user_id')->where('lab_id', $file->lab_id),
-            ],
-            'due_date' => 'nullable|date',
-            'change_reason' => 'required|string|max:1000',
-        ]);
-
-        abort_unless($file->type === 'file' && ! $file->archived, 422);
-        $reviewer = empty($validated['assigned_to']) ? null : User::query()->findOrFail($validated['assigned_to']);
-
-        DB::transaction(function () use ($file, $validated, $reviewer) {
-            $file->update([
-                'status' => 'in_review',
-                'change_reason' => $validated['change_reason'],
-                'modified_at' => now(),
-            ]);
-
-            if ($reviewer) {
-                // Whoever is asked for an opinion has to be able to read what it is about.
-                if (! $file->canBeReadBy($reviewer)) {
-                    VAPFilePermission::query()->create(['file_id' => $file->id, 'user_id' => $reviewer->id, 'access_level' => 'read']);
-                }
-                WorkflowTask::query()->create([
-                    'file_id' => $file->id,
-                    'type' => 'review',
-                    'assigned_to' => $validated['assigned_to'],
-                    'status' => 'pending',
-                    'due_date' => $validated['due_date'] ?? null,
-                ]);
+        [$current, $message] = $action->execute($request, $file);
+        if ($request->header('X-Inertia')) {
+            if (! $current->canBeConsultedBy($request->user())) {
+                return to_route('file-manager', ['state' => 'mine'])->with('success', $message);
+            }
+            if (in_array($request->route()->getName(), ['files.opinion', 'files.send-back'], true)
+                && ! $current->canBeReadBy($request->user())) {
+                return to_route('file-manager.show', $current)->with('success', $message);
             }
 
-            $this->logDocumentEvent($file, 'submitted_for_review', 'Documento submetido para revisão.', [
-                'assigned_to' => $validated['assigned_to'] ?? null,
-                'due_date' => $validated['due_date'] ?? null,
-                'change_reason' => $validated['change_reason'],
-            ]);
-        });
-
-        if ($reviewer && ! $reviewer->is($request->user())) {
-            $templates->notify([$reviewer], 'documents.controlled_file.review_requested', [
-                'lab_id' => $file->lab_id,
-                'actor_name' => $request->user()->name,
-                'document_label' => $file->name,
-                'document_url' => route('file-manager.show', $file),
-            ]);
+            return back()->with('success', $message);
         }
 
-        return $this->respond($request, $file->fresh(['permissions.user', 'creator', 'owner', 'approver']), $reviewer ? "Enviado a {$reviewer->name} para revisão." : 'Documento em revisão.');
-    }
-
-    /** The document goes back to whoever is writing it, with what has to change. */
-    public function sendBack(Request $request, VAPFile $file)
-    {
-        $this->authorizeOwnedLaboratory($file);
-        abort_unless($file->canBeApprovedBy($request->user())
-            || ($file->canBeReadBy($request->user()) && $file->tasks()->where('assigned_to', $request->user()->id)->whereIn('status', ['pending', 'in_progress'])->exists()), 403);
-        $validated = $request->validate(['comment' => 'required|string|max:1000']);
-        if (! in_array($file->status, ['in_review', 'approved'], true)) {
-            throw ValidationException::withMessages(['comment' => 'Só um documento em revisão pode ser devolvido.']);
-        }
-
-        DB::transaction(function () use ($file, $validated, $request): void {
-            $own = $file->tasks()->where('assigned_to', $request->user()->id)->whereIn('status', ['pending', 'in_progress'])->first()
-                ?? $file->tasks()->make(['type' => 'review', 'assigned_to' => $request->user()->id]);
-            $own->fill(['status' => 'rejected', 'completed_at' => now()])->save();
-            $own->comments()->create(['comment' => $validated['comment'], 'created_by' => $request->user()->id]);
-            $file->update(['status' => 'draft', 'effective_at' => null, 'approved_at' => null, 'approved_by' => null, 'modified_at' => now()]);
-            $file->versions()->where('revision_code', $file->revision_code)->update(['approved_at' => null, 'approved_by' => null, 'effective_at' => null]);
-            $this->logDocumentEvent($file, 'sent_back', 'Documento devolvido para correcção.', ['change_reason' => $validated['comment']]);
-        });
-
-        return $this->respond($request, $file->fresh(['permissions.user', 'creator', 'owner', 'approver']), 'Devolvido para correcção.');
-    }
-
-    public function approve(Request $request, VAPFile $file)
-    {
-        $this->authorizeApprove($request, $file);
-
-        $validated = $request->validate([
-            'effective_at' => 'nullable|date',
-            'review_due_at' => 'nullable|date|after_or_equal:effective_at',
-            'change_reason' => 'required|string|max:1000',
-        ]);
-
-        abort_unless($file->type === 'file' && ! $file->archived, 422);
-        if (! in_array($file->status, ['draft', 'in_review'], true)) {
-            throw ValidationException::withMessages(['change_reason' => 'Esta revisão já foi aprovada.']);
-        }
-
-        $effectiveAt = isset($validated['effective_at']) ? Carbon::parse($validated['effective_at']) : now();
-        $reviewDueAt = isset($validated['review_due_at']) ? Carbon::parse($validated['review_due_at']) : ($file->review_interval_months ? $effectiveAt->copy()->addMonths($file->review_interval_months) : $file->review_due_at);
-
-        DB::transaction(function () use ($file, $validated, $request, $effectiveAt, $reviewDueAt) {
-            $status = $effectiveAt->isFuture() ? 'approved' : 'effective';
-
-            $file->update([
-                'status' => $status,
-                'approved_at' => now(),
-                'approved_by' => $request->user()->id,
-                'effective_at' => $effectiveAt,
-                'review_due_at' => $reviewDueAt,
-                'obsolete_at' => null,
-                'superseded_by' => null,
-                'change_reason' => $validated['change_reason'],
-                'modified_at' => now(),
-            ]);
-            $file->versions()->where('revision_code', $file->revision_code)
-                ->update(['approved_at' => now(), 'approved_by' => $request->user()->id, 'effective_at' => $effectiveAt]);
-
-            WorkflowTask::query()
-                ->where('file_id', $file->id)
-                ->whereIn('type', ['review', 'approve', 'publish'])
-                ->whereIn('status', ['pending', 'in_progress'])
-                ->update([
-                    'status' => 'completed',
-                    'completed_at' => now(),
-                ]);
-
-            $this->logDocumentEvent($file, 'approved', 'Documento aprovado para uso controlado.', [
-                'effective_at' => $effectiveAt->toDateTimeString(),
-                'review_due_at' => $reviewDueAt?->toDateString(),
-                'change_reason' => $validated['change_reason'],
-            ]);
-        });
-
-        return $this->respond($request, $file->fresh(['permissions.user', 'creator', 'owner', 'approver']),
-            $effectiveAt->isFuture() ? 'Aprovado. Entra em vigor a '.$effectiveAt->format('d/m/Y').'.' : "Revisão {$file->revision_code} em vigor.");
-    }
-
-    /** The document was read again and still says what it should. */
-    public function reviewed(Request $request, VAPFile $file)
-    {
-        $this->authorizeApprove($request, $file);
-        $validated = $request->validate(['review_due_at' => 'required|date|after:today', 'change_reason' => 'nullable|string|max:1000']);
-        abort_unless($file->versionInForce() !== null, 422);
-
-        $file->update(['last_reviewed_at' => now(), 'last_reviewed_by' => $request->user()->id, 'review_due_at' => $validated['review_due_at']]);
-        $this->logDocumentEvent($file, 'reviewed', 'Documento revisto sem alterações.', [
-            'review_due_at' => $validated['review_due_at'], 'change_reason' => $validated['change_reason'] ?? null,
-        ]);
-
-        return $this->respond($request, $file->fresh(['permissions.user', 'creator', 'owner', 'approver']), 'Revisto sem alterações.');
-    }
-
-    public function acknowledge(Request $request, VAPFile $file)
-    {
-        $this->authorizeOwnedLaboratory($file);
-        abort_unless($file->canBeConsultedBy($request->user()), 403);
-        $version = $file->versionInForce();
-        if ($version === null || $request->input('version_id') !== $version->id) {
-            throw ValidationException::withMessages(['version_id' => 'A revisão em vigor mudou. Leia a nova antes de confirmar.']);
-        }
-
-        $read = $file->acknowledgements()->firstOrCreate(['version_id' => $version->id, 'user_id' => $request->user()->id]);
-        if ($read->wasRecentlyCreated) {
-            $this->logDocumentEvent($file, 'acknowledged', 'Leitura confirmada.', ['revision_code' => $version->revision_code]);
-        }
-
-        return $this->respond($request, $file->fresh(['permissions.user', 'creator', 'owner', 'approver']), "Leitura da revisão {$version->revision_code} registada.");
+        return $current->canBeReadBy($request->user())
+            ? new VAPFileResource($current->load(['permissions.user', 'creator', 'owner', 'approver']))
+            : response()->json(['message' => $message]);
     }
 
     public function markObsolete(Request $request, VAPFile $file)
@@ -794,7 +753,8 @@ class VAPFileController extends Controller
         $this->authorizeApprove($request, $file);
 
         $validated = $request->validate([
-            'superseded_by' => ['nullable', Rule::exists('v_files', 'id')->where('lab_id', $file->lab_id)],
+            ...$this->revisionGuard(),
+            'superseded_by' => ['nullable', 'uuid', Rule::exists('v_files', 'id')->where('lab_id', $file->lab_id)],
             'change_reason' => 'required|string|max:1000',
         ]);
 
@@ -806,22 +766,34 @@ class VAPFileController extends Controller
             ], 422);
         }
 
-        if (! empty($validated['superseded_by'])) {
-            $this->authorizeRead($request, VAPFile::query()->findOrFail($validated['superseded_by']));
-        }
-
-        $file->update([
-            'status' => 'obsolete',
-            'obsolete_at' => now(),
-            'superseded_by' => $validated['superseded_by'] ?? null,
-            'change_reason' => $validated['change_reason'],
-            'modified_at' => now(),
-        ]);
-
-        $this->logDocumentEvent($file, 'obsolete', 'Documento marcado como obsoleto.', [
-            'superseded_by' => $validated['superseded_by'] ?? null,
-            'change_reason' => $validated['change_reason'],
-        ]);
+        DB::transaction(function () use ($request, $file, $validated): void {
+            $replacementId = $validated['superseded_by'] ?? null;
+            $files = VAPFile::query()->where('lab_id', $file->lab_id)->whereKey(array_filter([$file->id, $replacementId]))
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $current = $files->get($file->id) ?? abort(404);
+            $this->authorizeApprove($request, $current);
+            $this->assertRevision($current, $validated);
+            if ($replacementId) {
+                $replacement = $files->get($replacementId) ?? abort(404);
+                abort_unless($replacement->canBeConsultedBy($request->user()), 403);
+                if ($replacement->type !== 'file' || ! $replacement->versionInForce()) {
+                    throw ValidationException::withMessages(['superseded_by' => 'O documento substituto tem de estar em vigor.']);
+                }
+            }
+            if ($current->archived || $current->obsolete_at || $current->type !== 'file'
+                || in_array($current->state(), ['approved', 'in_review'], true)
+                || ($current->requires_review && $current->state() !== 'effective')
+                || DB::table('v_file_quality_links')->where('file_id', $current->id)->whereIn('purpose', DocumentQualityLinks::REQUESTS)->whereNull('outcome')->exists()) {
+                throw ValidationException::withMessages(['change_reason' => 'Conclua os pedidos e a revisão pendente antes de retirar o documento.']);
+            }
+            $current->update([
+                'status' => 'obsolete', 'obsolete_at' => now(), 'superseded_by' => $replacementId,
+                'change_reason' => $validated['change_reason'], 'modified_at' => now(),
+            ]);
+            $this->logDocumentEvent($current, 'obsolete', 'Documento marcado como obsoleto.', [
+                'superseded_by' => $replacementId, 'change_reason' => $validated['change_reason'],
+            ]);
+        });
 
         return $this->respond($request, $file->fresh(['permissions.user', 'creator', 'owner', 'approver', 'supersededBy']), 'Documento obsoleto: deixou de poder ser usado.');
     }
@@ -917,22 +889,31 @@ class VAPFileController extends Controller
     /** @param array<string, mixed> $validated */
     private function addRevision(VAPFile $file, UploadedFile $upload, string $path, string $checksum, string $reason, array $validated, User $author): void
     {
-        DB::transaction(function () use ($file, $upload, $path, $checksum, $reason, $validated, $author): void {
-            $contents = ['content' => $path, 'mime_type' => $upload->getMimeType(), 'size' => $upload->getSize(), 'revision_code' => $this->nextRevisionCode($file), 'change_reason' => $reason];
-            $file->versions()->create($contents + ['checksum' => $checksum, 'created_by' => $author->id, 'comment' => 'Ficheiro actualizado']);
-            // A document keeps its name; only the kind of file may change with the revision.
-            $extension = pathinfo($upload->getClientOriginalName(), PATHINFO_EXTENSION);
-            $file->update([
-                ...$this->revisionMetadataPayload($validated), ...$contents, 'modified_at' => now(),
-                'name' => $extension !== '' && strcasecmp(pathinfo($file->name, PATHINFO_EXTENSION), $extension) !== 0
-                    ? pathinfo($file->name, PATHINFO_FILENAME).'.'.$extension : $file->name,
-            ]);
-            $file->tasks()->whereIn('status', ['pending', 'in_progress'])->update(['status' => 'completed', 'completed_at' => now()]);
+        try {
+            DB::transaction(function () use ($file, $upload, $path, $checksum, $reason, $validated, $author): void {
+                $this->lockDraft($file, $author, $validated);
+                if ($file->requires_review && $file->workingVersion()->checksum === $checksum) {
+                    throw ValidationException::withMessages(['file' => 'Este ficheiro é igual à revisão actual.']);
+                }
+                $contents = ['content' => $path, 'mime_type' => $upload->getMimeType(), 'size' => $upload->getSize(), 'revision_code' => $this->nextRevisionCode($file), 'change_reason' => $reason];
+                $file->versions()->create($contents + ['checksum' => $checksum, 'created_by' => $author->id, 'comment' => 'Ficheiro actualizado']);
+                // A document keeps its name; only the kind of file may change with the revision.
+                $extension = pathinfo($upload->getClientOriginalName(), PATHINFO_EXTENSION);
+                $file->update([
+                    ...$this->revisionMetadataPayload($validated), ...$contents, 'modified_at' => now(),
+                    'name' => $extension !== '' && strcasecmp(pathinfo($file->name, PATHINFO_EXTENSION), $extension) !== 0
+                        ? pathinfo($file->name, PATHINFO_FILENAME).'.'.$extension : $file->name,
+                ]);
+                ControlDocumentRevision::cancelTasks($file, 'Nova revisão carregada.');
 
-            $this->logDocumentEvent($file, 'updated', 'Documento actualizado com nova revisão.', [
-                'revision_code' => $contents['revision_code'], 'checksum' => $checksum, 'change_reason' => $reason,
-            ]);
-        });
+                $this->logDocumentEvent($file, 'updated', 'Documento actualizado com nova revisão.', [
+                    'revision_code' => $contents['revision_code'], 'checksum' => $checksum, 'change_reason' => $reason,
+                ]);
+            });
+        } catch (Throwable $exception) {
+            Storage::delete($path);
+            throw $exception;
+        }
     }
 
     /** Whoever works in a folder goes on seeing what others put there. */
@@ -965,12 +946,14 @@ class VAPFileController extends Controller
 
     private function authorizeWrite(Request $request, VAPFile $file): void
     {
+        abort_if($request->session()->has('impersonate'), 403);
         $this->authorizeOwnedLaboratory($file);
         abort_unless($file->canBeWrittenBy($request->user()), 403);
     }
 
     private function authorizeApprove(Request $request, VAPFile $file): void
     {
+        abort_if($request->session()->has('impersonate'), 403);
         $this->authorizeOwnedLaboratory($file);
         abort_unless($file->canBeApprovedBy($request->user()), 403);
     }
@@ -1037,6 +1020,7 @@ class VAPFileController extends Controller
             'category' => $validated['category'] ?? null,
             'status' => 'draft',
             'confidentiality_level' => $validated['confidentiality_level'] ?? 'internal',
+            'requires_review' => $validated['requires_review'] ?? false,
             'is_controlled' => $validated['is_controlled'] ?? true,
             'requires_periodic_review' => $validated['requires_periodic_review'] ?? true,
             'retention_period_days' => $validated['retention_period_days'] ?? null,
@@ -1059,6 +1043,7 @@ class VAPFileController extends Controller
             'category' => 'nullable|string|max:255',
             'confidentiality_level' => 'nullable|in:public,internal,confidential,restricted',
             'is_controlled' => 'nullable|boolean',
+            'requires_review' => 'sometimes|boolean',
             'requires_periodic_review' => 'nullable|boolean',
             'retention_period_days' => 'nullable|integer|min:1|max:3650',
             'effective_at' => 'nullable|date',
@@ -1077,6 +1062,53 @@ class VAPFileController extends Controller
         ];
     }
 
+    /** @param array<string,mixed> $values */
+    private function lockDraft(VAPFile $file, User $author, array $values): void
+    {
+        $current = VAPFile::query()->where('lab_id', $file->lab_id)->whereKey($file->id)->lockForUpdate()->firstOrFail();
+        abort_unless($current->canBeWrittenBy($author), 403);
+        if ($current->type !== 'file' || $current->archived || $current->obsolete_at || in_array($current->state(), ['approved', 'in_review'], true)) {
+            throw ValidationException::withMessages(['file' => 'Devolva a revisão em análise ou aguarde a sua entrada em vigor antes de criar outra.']);
+        }
+        if ($current->control_revision !== $file->control_revision) {
+            throw ValidationException::withMessages(['version_id' => 'O documento mudou. Actualize a página.']);
+        }
+        $this->assertRevision($current, $values);
+
+        // Preserve the last issued details of legacy files before the first edit.
+        $issued = $current->versionInForce();
+        if ($issued && $issued->issue === null) {
+            $issued->update(['issue' => $current->issueMetadata()]);
+        }
+    }
+
+    /** @param array<string,mixed> $values */
+    private function assertRevision(VAPFile $current, array $values): void
+    {
+        if ($current->type !== 'file') {
+            return;
+        }
+        if (($current->requires_review && ! isset($values['version_id'], $values['control_revision']))
+            || (isset($values['version_id']) && $values['version_id'] !== $current->workingVersion()->id)
+            || (isset($values['control_revision']) && (int) $values['control_revision'] !== $current->control_revision)) {
+            throw ValidationException::withMessages(['version_id' => 'O documento mudou. Actualize a página antes de continuar.']);
+        }
+    }
+
+    /** @return array<string,array<int, string>> */
+    private function revisionGuard(): array
+    {
+        return ['context_lab_id' => ['sometimes', 'integer', Rule::in([$this->laboratory->activeLabId()])], 'version_id' => ['sometimes', 'uuid'], 'control_revision' => ['sometimes', 'integer', 'min:0']];
+    }
+
+    private function checkNumber(int $lab, ?string $parent, string $number, ?string $except): void
+    {
+        if (VAPFile::query()->where('lab_id', $lab)->where('parent_id', $parent)
+            ->when($except, fn ($query) => $query->whereKeyNot($except))->where('document_number', $number)->exists()) {
+            throw ValidationException::withMessages(['document_number' => 'Já existe um documento com este número na pasta. Abra o documento para criar uma nova revisão ou escolha outro número.']);
+        }
+    }
+
     private function nextRevisionCode(VAPFile $file): string
     {
         $nextNumber = $file->versions()->count() + 1;
@@ -1087,22 +1119,15 @@ class VAPFileController extends Controller
     private function storeUploadedFile($uploadedFile, string $fileName): string
     {
         $storagePath = 'files/'.Str::uuid().'/'.$fileName;
-        Storage::put($storagePath, file_get_contents($uploadedFile->getRealPath()));
+        if (! Storage::put($storagePath, $uploadedFile->getContent())) {
+            throw ValidationException::withMessages(['file' => 'Não foi possível guardar o ficheiro.']);
+        }
 
         return $storagePath;
     }
 
     private function logDocumentEvent(VAPFile $file, string $event, string $description, array $properties = []): void
     {
-        activity('document_control')
-            ->event($event)
-            ->withProperties(array_merge([
-                'file_id' => $file->id,
-                'file_name' => $file->name,
-                'document_number' => $file->document_number,
-                'revision_code' => $file->revision_code,
-                'status' => $file->status,
-            ], $properties))
-            ->log($description);
+        $file->recordControl($event, $description, $properties);
     }
 }

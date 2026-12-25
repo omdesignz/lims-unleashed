@@ -11,12 +11,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
 
 /** Something the laboratory set out to reach, and how far it got in each period (ISO/IEC 17025:2017, 8.2). */
-class QualityObjective extends Model implements QualityRecord
+class QualityObjective extends Model implements HasMedia, QualityRecord
 {
     /** @use HasFactory<QualityObjectiveFactory> */
-    use HasFactory, KeepsQualityHistory;
+    use HasFactory, InteractsWithMedia, KeepsQualityHistory;
 
     public const LOG = 'quality_objectives';
 
@@ -31,13 +33,28 @@ class QualityObjective extends Model implements QualityRecord
     /** Months in each period. */
     public const FREQUENCIES = ['monthly' => 1, 'quarterly' => 3, 'half_yearly' => 6, 'yearly' => 12];
 
-    protected $fillable = ['lab_id', 'title', 'plan', 'source', 'unit', 'direction', 'target', 'frequency', 'owner_id', 'starts_on', 'ends_on', 'status', 'conclusion', 'created_by_id'];
+    protected $fillable = ['lab_id', 'previous_id', 'title', 'definition', 'baseline', 'plan', 'source', 'unit', 'direction', 'target', 'frequency', 'owner_id', 'starts_on', 'ends_on', 'status', 'conclusion', 'created_by_id'];
 
     protected $attributes = ['source' => self::MANUAL, 'direction' => 'at_least', 'frequency' => 'monthly', 'status' => 'active'];
 
     protected function casts(): array
     {
-        return ['lab_id' => 'integer', 'target' => 'float', 'owner_id' => 'integer', 'starts_on' => 'date:Y-m-d', 'ends_on' => 'date:Y-m-d'];
+        return ['lab_id' => 'integer', 'previous_id' => 'integer', 'baseline' => 'float', 'events' => 'array', 'closed_results' => 'array', 'closed_at' => 'datetime', 'workflow_revision' => 'integer', 'target' => 'float', 'owner_id' => 'integer', 'starts_on' => 'date:Y-m-d', 'ends_on' => 'date:Y-m-d'];
+    }
+
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection('attachments')->useDisk('local');
+    }
+
+    public function reference(): string
+    {
+        return 'OQ-'.str_pad((string) $this->id, 4, '0', STR_PAD_LEFT);
+    }
+
+    public function url(?string $period = null): string
+    {
+        return route('quality-objectives.show', [$this->id, 'period' => $period]);
     }
 
     public function meets(?float $value): ?bool
@@ -46,48 +63,55 @@ class QualityObjective extends Model implements QualityRecord
     }
 
     /**
-     * Every period from the start to today or the end, calendar-aligned: a quarter starts in
-     * January, April, July or October.
+     * Keep calendar keys for the register, but only count days when the objective applies.
      *
-     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, closed: bool}>
+     * @return list<array{start:CarbonImmutable,from:CarbonImmutable,end:CarbonImmutable,closed:bool}>
      */
-    public function periods(int $limit = 24): array
+    public function periods(?int $limit = null): array
     {
         $months = self::FREQUENCIES[$this->frequency];
-        $align = fn (CarbonImmutable $day): CarbonImmutable => $day->startOfMonth()->subMonths(($day->month - 1) % $months);
-        $start = $align(CarbonImmutable::parse($this->starts_on));
-        $last = CarbonImmutable::today();
-        if ($this->ends_on?->isBefore($last)) {
-            $last = CarbonImmutable::parse($this->ends_on);
+        $first = $this->starts_on->toImmutable();
+        $start = $first->startOfMonth()->subMonths(($first->month - 1) % $months);
+        $today = CarbonImmutable::today();
+        $until = $this->ends_on?->toImmutable();
+        $last = $until ? $until->min($today) : $today;
+        if ($first->gt($last)) {
+            return [];
         }
         $periods = [];
-        for ($from = $start; $from->lte($last); $from = $from->addMonths($months)) {
-            $end = $from->addMonths($months)->subDay();
-            $periods[] = ['start' => $from, 'end' => $end, 'closed' => $end->isBefore(today())];
+        for ($key = $start; $key->lte($last); $key = $key->addMonths($months)) {
+            $end = $key->addMonths($months)->subDay();
+            if ($until) {
+                $end = $end->min($until);
+            }
+            $periods[] = ['start' => $key, 'from' => $key->max($first), 'end' => $end, 'closed' => $end->lt($today) || $this->status === 'closed'];
         }
 
-        return array_slice($periods, -$limit);
+        return $limit ? array_slice($periods, -$limit) : $periods;
     }
 
-    /**
-     * The value of each period, read from the laboratory's own records when the objective follows one of them.
-     *
-     * @return list<array{start: string, end: string, closed: bool, value: ?float, met: ?bool, note: ?string, id: ?int, detail: ?string}>
-     */
-    public function track(QualityIndicators $indicators, int $limit = 24): array
+    /** @return list<array<string,mixed>> */
+    public function track(QualityIndicators $indicators, ?int $limit = null): array
     {
-        $recorded = $this->measurements->keyBy(fn (QualityObjectiveMeasurement $entry): string => $entry->period_start->toDateString());
-
-        return array_map(function (array $period) use ($recorded, $indicators): array {
-            $entry = $recorded->get($period['start']->toDateString());
-            $read = $this->source === self::MANUAL ? null : $indicators->value($this->source, (int) $this->lab_id, $period['start'], $period['end']);
-            $value = $read === null ? $entry?->value : $read['value'];
-
-            return [
-                'start' => $period['start']->toDateString(), 'end' => $period['end']->toDateString(), 'closed' => $period['closed'],
-                'value' => $value, 'met' => $this->meets($value), 'note' => $entry?->note, 'id' => $entry?->id, 'detail' => $read['detail'] ?? null,
+        $periods = $this->periods($limit);
+        $readings = $this->source === self::MANUAL ? [] : $indicators->series($this->source, $this->lab_id, $periods);
+        $recorded = $this->measurements->where('lab_id', $this->lab_id)->keyBy(fn (QualityObjectiveMeasurement $entry): string => $entry->period_start->toDateString());
+        $corrections = collect($this->events)->where('operation', 'correct')->pluck('revision', 'period_start');
+        $results = [];
+        foreach ($periods as $period) {
+            $start = $period['start']->toDateString();
+            $entry = $recorded->get($start);
+            $reading = $readings[$start] ?? null;
+            $value = $reading === null ? $entry?->value : $reading['value'];
+            $results[] = [
+                'start' => $start, 'from' => $period['from']->toDateString(), 'end' => $period['end']->toDateString(), 'closed' => $period['closed'],
+                'value' => $value, 'met' => $this->meets($value), 'note' => $entry?->note, 'id' => $entry?->id, 'detail' => $reading['detail'] ?? null,
+                'correction_revision' => $corrections->get($start),
+                'distance' => $value === null ? null : round(($value - $this->target) * ($this->direction === 'at_least' ? 1 : -1), 4),
             ];
-        }, $this->periods($limit));
+        }
+
+        return $results;
     }
 
     /** @return HasMany<QualityObjectiveMeasurement, $this> */

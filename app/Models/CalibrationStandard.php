@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\CalibrationStandardFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -38,6 +39,15 @@ class CalibrationStandard extends Model
         return LogOptions::defaults()->logFillable()->logOnlyDirty()->dontLogEmptyChanges()->useLogName('calibration_standards');
     }
 
+    public function revision(): string
+    {
+        $attributes = $this->getRawOriginal();
+        unset($attributes['jobs_count'], $attributes['issues_count']);
+        ksort($attributes);
+
+        return hash('sha256', json_encode($attributes, JSON_THROW_ON_ERROR));
+    }
+
     public function inventoryItem(): BelongsTo
     {
         return $this->belongsTo(InventoryItem::class, 'inventory_item_id');
@@ -50,6 +60,9 @@ class CalibrationStandard extends Model
 
     public function currentCertificate(): HasOne
     {
-        return $this->hasOne(CalibrationStandardCertificate::class)->ofMany(['calibrated_at' => 'max', 'id' => 'max']);
+        return $this->hasOne(CalibrationStandardCertificate::class)->ofMany(
+            ['calibrated_at' => 'max', 'id' => 'max'],
+            fn (Builder $query) => $query->where('decision', '!=', 'cancelled')->where('calibrated_at', '<=', today()->toDateString()),
+        );
     }
 }

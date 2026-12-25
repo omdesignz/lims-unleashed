@@ -7,9 +7,9 @@
     >
       <template #actions>
         <InventoryReportExportButton report-type="low_stock" :filters="filters" />
-        <button type="button" class="ds-button ds-button-primary" :disabled="!recommendedOrders.length" @click="generateOrder">
+        <button v-if="canOrder" type="button" class="ds-button ds-button-primary" :disabled="!recommendedOrders.length"  @click="generateOrder">
           <ShoppingCartIcon class="h-4 w-4" aria-hidden="true" />
-          Criar pedido consolidado
+          Preparar pedido
         </button>
       </template>
     </PageHeader>
@@ -31,7 +31,7 @@
       <div class="w-60">
         <BaseSelect v-model="filters.severity" aria-label="Severidade">
           <option value="">Todos os níveis</option>
-          <option value="critical">Crítico / sem existências</option>
+          <option value="critical">Crítico / sem saldo disponível</option>
           <option value="low">Abaixo do ponto de reposição</option>
         </BaseSelect>
       </div>
@@ -88,14 +88,20 @@
               </td>
               <td class="min-w-56">
                 <dl class="flex justify-between gap-3">
-                  <div><dt class="pl-k pl-faint">Actual</dt><dd class="pl-num mt-1">{{ formatQuantity(item.qty_available) }}</dd></div>
+                  <div><dt class="pl-k pl-faint">Disponível</dt><dd class="pl-num mt-1">{{ withUnit(item.usable, item.unit) }}</dd></div>
                   <div><dt class="pl-k pl-faint">Reposição</dt><dd class="pl-num mt-1">{{ formatQuantity(item.reorder_point) }}</dd></div>
                   <div><dt class="pl-k pl-faint">Falta</dt><dd class="pl-num mt-1 text-[var(--pl-bad)]">{{ formatQuantity(reorderGap(item)) }}</dd></div>
                 </dl>
+                <Link v-if="Number(item.usable) < Number(item.qty_available)" class="ds-link mt-2 block text-xs"
+                  :href="route('vap-inventory.lots.index', { item: item.item_id, warehouse: item.warehouse_id })">
+                  {{ formatQuantity(item.qty_available - item.usable) }} indisponíveis · Ver lotes
+                </Link>
                 <div class="pl-bar mt-3"><i :class="{ 'pl-bar-late': statusTone(item) === 'bad' }" :style="{ width: `${stockPercentage(item)}%` }"></i></div>
               </td>
               <td>
                 <StatusChip :tone="statusTone(item)">{{ statusText(item) }}</StatusChip>
+                <Link v-if="item.order_id" :href="route('vap-inventory.orders.show', item.order_id)" class="ds-link mt-1 block text-xs">Pedido em curso</Link>
+                <span v-else-if="item.pending" class="mt-1 block text-xs">Pedido em curso</span>
                 <span v-if="item.item?.needs_calibration" class="block pt-1 text-xs text-[var(--pl-muted)]">Calibração necessária</span>
               </td>
               <td class="text-right">
@@ -106,7 +112,7 @@
                   <Link :href="route('vap-inventory.items.edit', item.item_id)" class="ds-table-action" :aria-label="`Ajustar ${item.item?.name || 'item'}`">
                     <PencilSquareIcon class="h-4 w-4" aria-hidden="true" />
                   </Link>
-                  <button type="button" class="ds-table-action" :aria-label="`Criar pedido para ${item.item?.name || 'item'}`" @click="createOrderForItem(item)">
+                  <button v-if="item.quantity" type="button" class="ds-table-action" :aria-label="`Criar pedido para ${item.item?.name || 'item'}`" @click="createOrderForItem(item)">
                     <ShoppingCartIcon class="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
@@ -135,24 +141,25 @@
             <h2 id="low-stock-recommendation" class="pl-k">Reposição sugerida</h2>
           </div>
           <dl class="pl-facts">
-            <div class="pl-fact"><dt>Itens sugeridos</dt><dd class="pl-num">{{ recommendedOrders.length }}</dd></div>
-            <div class="pl-fact"><dt>Unidades</dt><dd class="pl-num">{{ formatQuantity(recommendedUnitTotal) }}</dd></div>
-            <div class="pl-fact"><dt>Valor estimado</dt><dd class="pl-num">{{ recommendedValueTotal ? formatMoney(recommendedValueTotal) : 'Sem preços registados' }}</dd></div>
+            <div v-if="canOrder" class="pl-fact"><dt>Linhas sugeridas</dt><dd class="pl-num">{{ recommendedOrders.length }}</dd></div>
+            <div class="pl-fact"><dt>Com pedidos em curso</dt><dd class="pl-num">{{ inventoryRows.filter(item => item.pending).length }}</dd></div>
+            <div class="pl-fact"><dt>Com saldo bloqueado</dt><dd class="pl-num">{{ inventoryRows.filter(item => Number(item.usable) < Number(item.qty_available)).length }}</dd></div>
           </dl>
+          <p class="border-t border-[var(--pl-line)] p-4 text-xs text-[var(--pl-muted)]">Nesta página. A sugestão exclui saldos bloqueados e linhas com pedidos pendentes. Reveja o fornecedor antes de confirmar a compra.</p>
         </section>
 
-        <section class="pl-panel" aria-labelledby="low-stock-priority">
+        <section v-if="canOrder" class="pl-panel" aria-labelledby="low-stock-priority">
           <div class="pl-panel-head">
             <h2 id="low-stock-priority" class="pl-k">Itens prioritários</h2>
           </div>
           <ul v-if="topRecommendedOrders.length">
-            <li v-for="item in topRecommendedOrders" :key="item.id" class="pl-row">
+            <li v-for="item in topRecommendedOrders" :key="item.position_id" class="pl-row">
               <span class="min-w-0">
                 <span class="block truncate font-medium">{{ item.name }}</span>
                 <span class="pl-num block text-xs text-[var(--pl-muted)]">{{ item.code || 'Sem código' }}</span>
-                <span class="block text-xs text-[var(--pl-muted)]">{{ item.supplier?.name || 'Fornecedor por definir' }}<template v-if="item.unit_price"> · {{ formatMoney(item.recommended_qty * item.unit_price) }}</template></span>
+                <span class="block text-xs text-[var(--pl-muted)]">{{ item.warehouse }}</span>
               </span>
-              <span class="pl-num text-xs">+{{ formatQuantity(item.recommended_qty) }}</span>
+              <span class="pl-num text-xs">+{{ withUnit(item.recommended_qty, item.unit) }}</span>
             </li>
           </ul>
           <p v-else class="px-4 py-3 text-sm text-[var(--pl-muted)]">Sem recomendações.</p>
@@ -193,6 +200,7 @@
 </template>
 
 <script setup>
+import { withUnit } from '@/Support/inventory.mjs'
 import { formatQuantity } from '@/Utils/presentation.mjs'
 import { computed, reactive, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
@@ -211,6 +219,8 @@ import {
 } from '@lucide/vue'
 
 const props = defineProps({
+  supply: { type: [Object, Array], default: () => ({}) },
+  canOrder: Boolean,
   inventory: {
     type: Object,
     required: true,
@@ -245,7 +255,9 @@ const filters = reactive({
 })
 
 
-const inventoryRows = computed(() => props.inventory?.data || [])
+const inventoryRows = computed(() => (props.inventory?.data || []).map(row => ({
+  ...row, ...props.supply[row.id], usable: props.supply[row.id]?.usable ?? row.qty_available,
+})))
 
 const summaryCards = computed(() => [
   {
@@ -260,9 +272,9 @@ const summaryCards = computed(() => [
     detail: 'Abaixo do ponto de reposição',
   },
   {
-    label: 'Sem existências',
+    label: 'Sem saldo disponível',
     value: props.stats?.out_of_stock || 0,
-    detail: 'Rutura confirmada',
+    detail: 'Inclui existências bloqueadas',
     bad: true,
   },
   {
@@ -280,7 +292,7 @@ const lede = computed(() => {
     return 'Nenhum item abaixo do ponto de reposição. Não há reposição a preparar neste âmbito.'
   }
 
-  return `${low} ${low === 1 ? 'item está' : 'itens estão'} abaixo do ponto de reposição e ${out} ${out === 1 ? 'está' : 'estão'} sem existências. Priorize as ruturas antes de abrir o pedido de compra.`
+  return `${low} ${low === 1 ? 'item está' : 'itens estão'} abaixo do ponto de reposição e ${out} ${out === 1 ? 'está' : 'estão'} sem saldo disponível. Priorize as ruturas antes de abrir o pedido de compra.`
 })
 
 const activeFilterPills = computed(() => {
@@ -303,31 +315,21 @@ const severityMixTotal = computed(() => (props.charts?.severity_mix?.series || [
 const warehouseExposureChartSeries = computed(() => props.charts?.warehouse_exposure?.series || [])
 const warehouseExposureTotal = computed(() => props.charts?.warehouse_exposure?.labels?.length || 0)
 
-const recommendedOrders = computed(() => inventoryRows.value.map((item) => {
-  const recommendedQuantity = Math.max(
-    Number(item.reorder_point || 0) * 2 - Number(item.qty_available || 0),
-    Number(item.min_stock_level || 0) * 3 - Number(item.qty_available || 0),
-    1,
-  )
-
-  return {
-    id: item.item_id,
-    name: item.item?.name,
-    code: item.item?.code || item.item?.internal_code,
-    current_stock: Number(item.qty_available || 0),
-    recommended_qty: recommendedQuantity,
-    supplier: item.item?.supplier,
-    unit_price: Number(item.unit_price || item.item?.unit_price || item.item?.purchase_price || 0),
-  }
-}))
-
+const recommendedOrders = computed(() => inventoryRows.value.filter(item => item.quantity).map(item => ({
+  position_id: item.id,
+  id: item.item_id,
+  name: item.item?.name,
+  code: item.item?.code || item.item?.internal_code,
+  warehouse_id: item.warehouse_id,
+  warehouse: item.warehouse?.name,
+  unit: item.unit,
+  recommended_qty: item.quantity,
+})))
 const topRecommendedOrders = computed(() => recommendedOrders.value.slice(0, 8))
-const recommendedUnitTotal = computed(() => recommendedOrders.value.reduce((total, item) => total + item.recommended_qty, 0))
-const recommendedValueTotal = computed(() => recommendedOrders.value.reduce((total, item) => total + (item.recommended_qty * item.unit_price), 0))
 
 function statusText(item) {
-  if (Number(item.qty_available) <= 0) return 'Sem existências'
-  if (Number(item.qty_available) <= Number(item.min_stock_level)) return 'Crítico'
+  if (Number(item.usable) <= 0) return Number(item.qty_available) > 0 ? 'Indisponível' : 'Sem existências'
+  if (Number(item.usable) <= Number(item.min_stock_level)) return 'Crítico'
   return 'Baixo'
 }
 
@@ -336,12 +338,12 @@ function statusTone(item) {
 }
 
 function stockPercentage(item) {
-  const maximum = Math.max(Number(item.reorder_point || 0) * 2, Number(item.min_stock_level || 0) * 3, Number(item.qty_available || 0), 1)
-  return Math.min(Math.max((Number(item.qty_available || 0) / maximum) * 100, 0), 100)
+  const maximum = Math.max(Number(item.reorder_point || 0) * 2, Number(item.min_stock_level || 0) * 3, Number(item.usable || 0), 1)
+  return Math.min(Math.max((Number(item.usable || 0) / maximum) * 100, 0), 100)
 }
 
 function reorderGap(item) {
-  return Math.max(Number(item.reorder_point || 0) - Number(item.qty_available || 0), 0)
+  return Math.max(Number(item.reorder_point || 0) - Number(item.usable || 0), 0)
 }
 
 function warehouseName(id) {
@@ -360,14 +362,6 @@ function sortLabel(sortBy) {
   }[sortBy] || 'Severidade'
 }
 
-function formatMoney(value) {
-  return new Intl.NumberFormat('pt-AO', {
-    style: 'currency',
-    currency: 'AOA',
-    maximumFractionDigits: 2,
-  }).format(Number(value || 0))
-}
-
 function clearFilters() {
   Object.assign(filters, {
     warehouse_id: '',
@@ -380,7 +374,7 @@ function clearFilters() {
 function generateOrder() {
   if (!recommendedOrders.value.length) return
   router.visit(route('vap-inventory.orders.create', {
-    items: recommendedOrders.value.map((item) => ({ item_id: item.id, qty: item.recommended_qty })),
+    items: recommendedOrders.value.map((item) => ({ item_id: item.id, warehouse_id: item.warehouse_id, qty: item.recommended_qty })),
   }))
 }
 
@@ -388,7 +382,7 @@ function createOrderForItem(item) {
   router.visit(route('vap-inventory.orders.create', {
     items: [{
       item_id: item.item_id,
-      qty: Math.max(Number(item.reorder_point || 0) * 2 - Number(item.qty_available || 0), 1),
+      warehouse_id: item.warehouse_id, qty: item.quantity,
     }],
   }))
 }

@@ -34,9 +34,13 @@ class QualityRegisterRequest extends FormRequest
     {
         $labId = $access->activeLabId();
         $rules = [
-            'context_lab_id' => [Rule::requiredIf($this->hasHeader('X-Inertia')), 'integer', Rule::in([$labId])],
+            'context_lab_id' => [Rule::requiredIf($this->hasHeader('X-Inertia') || $this->filled('method_study_id') || $this->filled('chart_id') || $this->filled('controls')), 'integer', Rule::in([$labId])],
             'revision' => [Rule::requiredIf(! $this->isMethod('post') && $this->hasHeader('X-Inertia')), 'string', 'size:64'],
         ];
+        if ($this->routeIs('uncertainty-sources.*')) {
+            $rules['budget_revision'] = ['nullable', 'required_with:method_study_id,controls,chart_id', 'string', 'size:64'];
+            $rules['previous_budget_revision'] = ['nullable', 'string', 'size:64'];
+        }
         if ($this->isMethod('delete')) {
             return $rules;
         }
@@ -73,6 +77,15 @@ class QualityRegisterRequest extends FormRequest
 
         return $rules + [
             'title' => ['required', 'string', 'max:255'],
+            'method_study_id' => ['sometimes', 'integer', 'min:1', Rule::prohibitedIf(! $this->isMethod('post'))],
+            'study_revision' => ['required_with:method_study_id', 'string', 'size:64'],
+            'chart_id' => ['sometimes', 'integer', 'min:1', 'prohibits:method_study_id,controls,replicates', Rule::prohibitedIf(! $this->isMethod('post'))],
+            'chart_component' => ['required_with:chart_id', 'in:precision,bias'],
+            'chart_revision' => ['required_with:chart_id', 'string', 'size:64'],
+            'controls' => ['sometimes', 'array', 'list', 'min:2', 'max:30', 'prohibits:method_study_id,replicates', Rule::prohibitedIf(! $this->isMethod('post'))],
+            'controls.*' => ['array:id,revision'],
+            'controls.*.id' => ['required', 'integer', 'distinct', 'min:1'],
+            'controls.*.revision' => ['required', 'string', 'size:64'],
             'source_type' => ['required', 'string', Rule::in(array_keys(UncertaintySource::TYPES))],
             'parameter_id' => ['nullable', 'integer', Rule::exists('parameters', 'id')->withoutTrashed()],
             'inventory_item_id' => ['nullable', 'integer', Rule::exists('i_items', 'id')->where('lab_id', $labId)->withoutTrashed()],
@@ -80,14 +93,16 @@ class QualityRegisterRequest extends FormRequest
             'estimation_method' => ['nullable', 'string', 'max:5000'],
             'control_strategy' => ['nullable', 'string', 'max:5000'],
             'budget_id' => ['nullable', 'integer', Rule::exists('uncertainty_budgets', 'id')->where('lab_id', $labId)->withoutTrashed()],
-            'value' => ['nullable', 'numeric', 'min:0', 'max:1000000000'],
+            'value' => ['nullable', 'numeric', 'min:0', 'max:1000000000', 'decimal:0,12'],
+            'input_unit' => ['nullable', 'string', 'max:30', 'prohibits:chart_id,method_study_id,controls'],
             'is_relative' => ['sometimes', 'boolean'],
             'distribution' => ['nullable', 'required_with:value', Rule::in(array_keys(UncertaintyBudgetCalculation::DISTRIBUTIONS))],
-            'coverage_factor' => ['nullable', 'numeric', 'min:1', 'max:20'],
-            'sensitivity' => ['nullable', 'numeric', 'between:-1000000000,1000000000', 'not_in:0'],
-            'degrees_of_freedom' => ['nullable', 'numeric', 'min:1', 'max:1000000'],
-            'replicates' => ['nullable', 'array', 'max:200'],
-            'replicates.*' => ['numeric'],
+            'coverage_factor' => ['nullable', 'numeric', 'min:1', 'max:20', 'decimal:0,4'],
+            'sensitivity' => ['nullable', 'numeric', 'between:-1000000000,1000000000', 'decimal:0,12', 'not_in:0'],
+            'degrees_of_freedom' => ['nullable', 'numeric', 'min:1', 'max:1000000', 'decimal:0,2'],
+            'replicates' => ['nullable', 'array', 'list', 'min:2', 'max:200', 'prohibits:method_study_id'],
+            'replicates.*' => ['required', 'numeric', 'between:-1000000000,1000000000'],
+            'readings_per_result' => ['nullable', 'required_with:replicates', 'integer', 'min:1', 'max:200'],
             'evidence' => ['nullable', 'string', 'max:255'],
         ];
     }

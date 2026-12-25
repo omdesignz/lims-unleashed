@@ -34,11 +34,17 @@ class IssuePortalRatingInvitation
             }
             $type = $validated['rateable_type'];
             $id = (int) $validated['rateable_id'];
-            $this->access->subject($labId, $type, $id, $recipient, true);
+            if (isset(RatingLaboratoryAccess::SUBJECT_ACCESS[$type])) {
+                abort_unless($operator->can(RatingLaboratoryAccess::SUBJECT_ACCESS[$type]), 403);
+            }
+            $subject = $this->access->subject($labId, $type, $id, $recipient, true);
             $identity = [
                 'lab_id' => $labId, 'rateable_type' => $type, 'rateable_id' => $id,
                 'rater_type' => $recipient->getMorphClass(), 'rater_id' => $recipient->id, 'channel' => 'portal',
             ];
+            if ($type === 'customer_request' && RatingRequest::query()->where($identity)->where('status', 'completed')->exists()) {
+                throw ValidationException::withMessages(['rateable_id' => 'O cliente já avaliou este pedido.']);
+            }
             $existing = RatingRequest::query()->where($identity)->where('status', 'pending')->lockForUpdate()->first();
             if ($existing) {
                 if ((int) $existing->recipient_customer_id === (int) $recipient->customer_id && $existing->expires_at->isFuture()) {
@@ -54,6 +60,7 @@ class IssuePortalRatingInvitation
             $this->notifications->notify([$recipient], 'quality.rating.requested', [
                 'lab_id' => $labId, 'lab_name' => $invitation->lab?->name,
                 'rateable_type' => $type, 'rateable_id' => $id,
+                'document_number' => $this->access->label($type, $subject),
                 'invitation' => $invitation->invitation,
                 'document_url' => route('portal.rating.create', ['invitation' => $invitation->invitation]),
             ]);

@@ -4,7 +4,7 @@ function option(value) {
   }
 
   if (typeof value === "object") {
-    return value;
+    return value.value == null ? null : value;
   }
 
   return { value, label: String(value) };
@@ -81,7 +81,7 @@ export function createProfileParameterFromRecord(parameter = {}) {
     nwp_id: option(parameter.nwp_id),
     category_id: option(parameter.category_id),
     formula_id: option(parameter.formula_id),
-    count: parameter.count !== false,
+    count: parameter.count == null || Boolean(Number(parameter.count)),
     dilutions: normalizeTextCollection(parameter.dilutions),
     extra_data: {
       ...(parameter.extra_data || {}),

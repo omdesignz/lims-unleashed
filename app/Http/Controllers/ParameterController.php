@@ -6,7 +6,8 @@ use App\Http\Requests\ParameterRequest;
 use App\Http\Resources\ParameterResource;
 use App\Models\Formula;
 use App\Models\Parameter;
-use Illuminate\Http\Request;
+use App\Models\Profile;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
@@ -23,15 +24,19 @@ class ParameterController extends Controller
             'record' => ParameterResource::collection(
                 Parameter::query()
                     ->with(['exemption', 'tax_category', 'formula'])
-                    ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                    ->withCount('profiles')
+                    ->when(request()->integer('profile'), fn (Builder $query, int $id): Builder => $query
+                        ->whereHas('profiles', fn (Builder $profiles): Builder => $profiles->whereKey($id)))
+                    ->when(request('filter') === 'unlinked', fn (Builder $query): Builder => $query->doesntHave('profiles'))
+                    ->when(request('filter') === 'inactive', fn (Builder $query): Builder => $query->where('active', false))
+                    ->when(request()->filled('search'), function (Builder $query): void {
+                        $term = '%'.request()->string('search')->trim().'%';
+                        $query->where(fn (Builder $search): Builder => $search->whereLike('name', $term)->orWhereLike('code', $term)
+                            ->orWhereLike('description', $term)
+                            ->orWhereHas('profiles', fn (Builder $profiles): Builder => $profiles->whereLike('profiles.name', $term)->orWhereLike('profiles.code', $term)));
                     })
-                    ->when(request()->input('filter'), function ($query, $filter) {
-                        if ($filter === 'trashed') {
-                            $query->withTrashed();
-                        }
-                    })
-                    ->latest()
+                    ->when(request('filter') === 'trashed', fn (Builder $query): Builder => $query->withTrashed())
+                    ->latest()->latest('id')
                     ->paginate(10)
                     ->withQueryString()
             ),
@@ -53,6 +58,7 @@ class ParameterController extends Controller
                     'name' => trans('gestlab.general.labels.parameters.price'),
                     'value' => 'price',
                 ],
+                ['name' => 'Utilização', 'value' => 'coverage'],
             ],
             'model' => Parameter::MENU_NAME,
             'abilities' => method_exists(Parameter::class, 'getAbilities') ? collect(Parameter::ABILITIES)->map(function ($item) {
@@ -60,7 +66,8 @@ class ParameterController extends Controller
             }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
                 return $item.'_'.Parameter::MENU_NAME;
             }),
-            'query' => request()->only(['search', 'trashed']),
+            'query' => request()->only(['search', 'filter', 'profile']),
+            'context' => request()->integer('profile') ? Profile::query()->whereKey(request()->integer('profile'))->value('name') : null,
             'formulas' => Formula::active()->get(), // Add formulas to props
         ]);
     }
@@ -118,7 +125,7 @@ class ParameterController extends Controller
         // Find the record
         $record = Parameter::query()
             ->with(['exemption', 'tax_category', 'formula'])
-            ->findOrFail($id);
+            ->withCount('profiles')->findOrFail($id);
 
         // Return Inertia View with record data
         return Inertia::render('Parameters/Edit', [
@@ -193,23 +200,6 @@ class ParameterController extends Controller
         ]);
     }
 
-    // public function getParameter() {
-    //     $data = [];
-
-    //     if(request()->has('q')){
-    //         $search = request()->q;
-
-    //         $data = DB::table("parameters")
-    //             ->select('parameters.*')
-    //             ->where('active', 1)
-    //             ->where('name','LIKE',"%$search%")
-    //             ->orWhere('code','LIKE',"%$search%")
-    //             ->get();
-    //     }
-
-    //     return response()->json($data);
-    // }
-
     public function getParameter()
     {
         $data = [];
@@ -233,12 +223,12 @@ class ParameterController extends Controller
                     'parameters.formula_expression',
                     'parameters.calculation_parameters',
                 ])
-                ->where('active', 1)
+                ->where('active', true)->whereNull('parameters.deleted_at')
                 ->where(function ($query) use ($search) {
-                    $query->where('name', 'LIKE', "%$search%")
-                        ->orWhere('code', 'LIKE', "%$search%");
+                    $query->whereLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
                 })
-                ->get();
+                ->orderBy('name')->get();
         }
 
         return response()->json($data);

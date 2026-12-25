@@ -9,11 +9,12 @@ const props = defineProps({
   versions: { type: Array, required: true },
   version: { type: Object, required: true },
   canRead: Boolean,
+  canReport: Boolean,
 })
 const emit = defineEmits(['show'])
 
 const address = computed(() => route('file-manager.content', { file: props.document.id, version: props.version.id }))
-const download = computed(() => route('files.download', { file: props.document.id, ...(props.canRead ? { version: props.version.id } : {}) }))
+const download = computed(() => route('files.download', { file: props.document.id, version: props.version.id }))
 const recent = computed(() => props.versions.slice(0, 4))
 const large = computed(() => props.version.preview === 'text' && props.version.size > 1_000_000)
 const text = ref(null)
@@ -37,6 +38,7 @@ watch(address, async url => {
       <div v-if="recent.length > 1" class="pl-segmented" role="group" aria-label="Revisão mostrada"><button v-for="item in recent" :key="item.id" type="button" :aria-pressed="item.id === version.id" @click="emit('show', item.id)">{{ item.revision_code }}</button></div>
       <p class="text-sm"><strong>{{ version.revision_code }}</strong> <span class="text-[var(--pl-muted)]">{{ standing(version, document.state).text }}</span></p>
       <span class="ml-auto flex gap-1">
+        <a v-if="canReport" :href="route('file-manager.report', { file: document.id, version: version.id })" class="ds-link self-center text-xs">Ficha da {{ version.revision_code }}</a>
         <a v-if="version.preview" :href="address" target="_blank" rel="noopener" class="ds-icon-button" aria-label="Abrir noutro separador"><ExternalLink aria-hidden="true" class="size-4" /></a>
         <a :href="download" class="ds-icon-button" :aria-label="`Descarregar ${version.revision_code}`"><Download aria-hidden="true" class="size-4" /></a>
       </span>

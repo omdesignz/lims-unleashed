@@ -167,7 +167,7 @@ class PortalDocumentBoundaryTest extends TestCase
     public static function invalidCertificateSources(): array
     {
         return collect(['unvalidated', 'unpaid', 'missing_invoice', 'archived_invoice', 'foreign_invoice',
-            'foreign_collection', 'foreign_code', 'foreign_entry', 'archived_entry', 'conflicting_entry', 'foreign_result'])
+            'foreign_collection', 'foreign_code', 'foreign_entry', 'archived_entry', 'conflicting_entry', 'internal_entry', 'foreign_result'])
             ->mapWithKeys(fn (string $case): array => [$case => [$case]])->all();
     }
 
@@ -190,6 +190,7 @@ class PortalDocumentBoundaryTest extends TestCase
             'foreign_code' => $certificate->forceFill(['cl_id' => $foreign->cl_id])->saveQuietly(),
             'foreign_entry' => $entry->forceFill(['customer_id' => $foreign->customer_id])->saveQuietly(),
             'archived_entry' => $entry->deleteQuietly(),
+            'internal_entry' => $entry->forceFill(['sample_type' => 'RAW_MATERIAL', 'client_submitted_info' => ['request_origin' => 'internal']])->saveQuietly(),
             'conflicting_entry' => $entry->forceFill(['lab_id' => $foreign->collection->sampleEntry->lab_id])->saveQuietly(),
             'foreign_result' => $this->foreignResult($certificate, $foreign),
         };

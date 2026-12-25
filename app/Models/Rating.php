@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,6 +16,18 @@ class Rating extends Model
     use HasFactory, SoftDeletes;
 
     public const MENU_NAME = 'ratings';
+
+    public const SATISFIED = 'score_count > 0 and score_total >= 4 * score_count and lowest_score > 2';
+
+    public const PENDING = ['open', 'active', 'waiting', 'accepted', 'escalated'];
+
+    public const STAGES = [
+        'logged' => 'Registada', 'open' => 'Por atribuir', 'active' => 'Em análise',
+        'waiting' => 'Aguarda cliente', 'accepted' => 'Cliente confirmou',
+        'escalated' => 'Com reclamação', 'closed' => 'Encerrada',
+    ];
+
+    protected $attributes = ['workflow_revision' => 0, 'reply_requested' => false, 'follow_up_status' => 'logged'];
 
     /**
      * The attributes that are mass assignable.
@@ -32,7 +45,7 @@ class Rating extends Model
         'channel',
         'criteria',
         'review',
-        'metadata',
+        'metadata', 'reply_requested',
     ];
 
     protected $table = 'ratings';
@@ -42,15 +55,111 @@ class Rating extends Model
     protected $casts = [
         'criteria' => 'array',
         'metadata' => 'array',
+        'reply_requested' => 'boolean', 'score_total' => 'integer', 'score_count' => 'integer', 'lowest_score' => 'integer',
+        'follow_up_events' => 'array', 'workflow_revision' => 'integer',
+        'due_on' => 'date:Y-m-d', 'closed_at' => 'datetime',
     ];
 
     protected static function booted(): void
     {
+        static::creating(function (self $rating): void {
+            $scores = $rating->scores();
+            $rating->score_total = array_sum($scores);
+            $rating->score_count = count($scores);
+            $rating->lowest_score = $scores ? min($scores) : null;
+            if ($rating->channel === 'portal' && ($rating->isLow() || $rating->reply_requested)) {
+                $rating->follow_up_status = 'open';
+                $rating->due_on = ($rating->created_at ?? today())->copy()->addDays(7);
+            }
+        });
         static::updating(function (self $rating): void {
-            if ($rating->isDirty(['lab_id', 'rating_request_id', 'user_id', 'rateable_type', 'rateable_id', 'rater_type', 'rater_id', 'channel', 'criteria', 'review', 'metadata'])) {
+            if ($rating->isDirty(['lab_id', 'rating_request_id', 'user_id', 'rateable_type', 'rateable_id', 'rater_type', 'rater_id', 'channel', 'criteria', 'review', 'metadata', 'reply_requested', 'score_total', 'score_count', 'lowest_score', 'created_at'])) {
                 throw new LogicException('Submitted survey identity and evidence cannot be changed.');
             }
         });
+    }
+
+    /** @return array<int|string, int> */
+    public function scores(): array
+    {
+        return array_filter((array) $this->criteria, fn (mixed $score): bool => is_int($score) && $score >= 1 && $score <= 5);
+    }
+
+    /** @return list<array{id:int|string,name:string,score:int}> */
+    public function breakdown(): array
+    {
+        $names = collect($this->metadata['criteria_snapshot'] ?? [])->pluck('name', 'id');
+
+        return collect($this->scores())->map(fn (int $score, int|string $key): array => [
+            'id' => $key, 'score' => $score, 'name' => $names->get($key) ?: (is_numeric($key) ? 'Critério #'.$key : $key),
+        ])->values()->all();
+    }
+
+    public function isLow(): bool
+    {
+        return $this->lowest_score !== null && $this->lowest_score <= 2;
+    }
+
+    public function average(): ?float
+    {
+        return $this->score_count ? round($this->score_total / $this->score_count, 2) : null;
+    }
+
+    public function reference(): string
+    {
+        return 'SAT-'.str_pad((string) $this->id, 6, '0', STR_PAD_LEFT);
+    }
+
+    public function publicStatus(): string
+    {
+        return $this->follow_up_status === 'open' ? 'active' : $this->follow_up_status;
+    }
+
+    public function revision(bool $public = false): string
+    {
+        $last = $public ? collect($this->follow_up_events)->last(fn (array $event): bool => $event['shared']) : null;
+
+        return hash('sha256', implode('|', [$this->id, $this->lab_id, $public ? $this->publicStatus() : $this->follow_up_status,
+            $public ? ($last['revision'] ?? 0) : $this->workflow_revision]));
+    }
+
+    /** @param array<string,mixed> $context */
+    public function record(User|Warehouse $actor, string $operation, array $context = []): void
+    {
+        $this->workflow_revision++;
+        $this->follow_up_events = [...($this->follow_up_events ?? []), [
+            'operation' => $operation, 'at' => now()->toIso8601String(), 'revision' => $this->workflow_revision,
+            'by' => $actor->name, 'actor_id' => $actor->id, 'customer' => $actor instanceof Warehouse,
+            'from' => $this->getOriginal('follow_up_status'), 'to' => $this->follow_up_status,
+            'due_on' => $this->due_on?->toDateString(),
+            'shared' => in_array($operation, ['reply', 'accept', 'request', 'complaint', 'link', 'close', 'reopen'], true),
+            ...$context,
+        ]];
+        abort_unless($this->save(), 409);
+        activity()->causedBy($actor)->performedOn($this)->withProperties([
+            'reference' => $this->reference(), 'operation' => $operation, 'revision' => $this->workflow_revision,
+            'status' => $this->follow_up_status,
+        ])->log('Actualizou o seguimento de uma avaliação');
+    }
+
+    public function scopeCustomers(Builder $query, int $lab): Builder
+    {
+        return $query->where('lab_id', $lab)->where('channel', 'portal');
+    }
+
+    public function invitation(): BelongsTo
+    {
+        return $this->belongsTo(RatingRequest::class, 'rating_request_id');
+    }
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    public function complaint(): BelongsTo
+    {
+        return $this->belongsTo(Complaint::class);
     }
 
     public function lab(): BelongsTo

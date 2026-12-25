@@ -206,6 +206,25 @@ class LaboratoryNotificationOwnershipTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_internal_work_and_quality_decisions_are_never_sent_to_the_source_site(): void
+    {
+        $this->entry->forceFill([
+            'sample_type' => 'RAW_MATERIAL', 'client_submitted_info' => ['request_origin' => 'internal'],
+        ])->saveQuietly();
+        $recipients = [$this->warehouse, $this->local, $this->peer];
+        foreach (['lab.sample.created', 'lab.sample.status_updated', 'lab.sample.quality_decision'] as $key) {
+            $sent = app(NotificationTemplateService::class)->notify($recipients, $key, [
+                'sample_entry_id' => $this->entry->id, 'decision_label' => 'Em quarentena',
+            ]);
+            $this->assertSame(1, $sent);
+            Notification::assertSentTo($this->local, OperationalNotification::class,
+                fn (OperationalNotification $notice): bool => $notice->payload['key'] === $key
+                    && $notice->shouldSend($this->local, 'database')
+                    && ! $notice->shouldSend($this->warehouse, 'database'));
+        }
+        Notification::assertNotSentTo([$this->peer, $this->warehouse], OperationalNotification::class);
+    }
+
     public function test_client_recipient_must_still_own_the_sample_site(): void
     {
         $otherCustomer = Customer::query()->create(['name' => 'Unrelated notification customer']);

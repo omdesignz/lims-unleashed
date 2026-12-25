@@ -9,13 +9,13 @@
 
     $rows = $lines->map(fn ($group, $type): string => '<tr class="doc-results-group"><td colspan="7">'.e((string) $type).'</td></tr>'
         .$group->map(fn (array $line): string => '<tr>'
-            .'<td>'.e($line['file']->document_number ?: '—').'</td>'
-            .'<td><strong>'.e(pathinfo($line['file']->name, PATHINFO_FILENAME)).'</strong></td>'
+            .'<td>'.e($line['file']->catalogue_document_number ?: '—').'</td>'
+            .'<td><strong>'.e(pathinfo($line['file']->catalogue_name, PATHINFO_FILENAME)).'</strong></td>'
             .'<td>'.e((string) $line['version']->revision_code).'</td>'
             .'<td>'.e($line['version']->effective_at->format('d/m/Y')).'</td>'
             .'<td>'.e($line['version']->approver?->name ?? '—').'</td>'
-            .'<td>'.e($line['file']->owner?->name ?? '—').'</td>'
-            .'<td>'.e($line['file']->requires_periodic_review ? ($line['file']->review_due_at?->format('d/m/Y') ?? '—') : 'Não aplicável').'</td></tr>')->implode(''))->implode('');
+            .'<td>'.e($line['file']->catalogue_owner ?? '—').'</td>'
+            .'<td>'.e(($line['version']->issue['requires_periodic_review'] ?? $line['file']->requires_periodic_review) ? (($line['version']->review_due_at ?? $line['file']->review_due_at)?->format('d/m/Y') ?? '—') : 'Não aplicável').'</td></tr>')->implode(''))->implode('');
 @endphp
 
 @extends('PDFs.partials.controlled-layout')

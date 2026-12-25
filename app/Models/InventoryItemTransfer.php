@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use LogicException;
 
@@ -20,6 +21,9 @@ class InventoryItemTransfer extends Model
      */
     protected $fillable = [
         'lab_id',
+        'batch_id',
+        'destination_batch_id',
+        'received_qty',
         'qty',
         'sent_date',
         'received_date',
@@ -41,6 +45,7 @@ class InventoryItemTransfer extends Model
      */
     protected $casts = [
         'qty' => 'decimal:4',
+        'received_qty' => 'decimal:4',
         'sent_date' => 'date',
         'received_date' => 'date',
         'expected_date' => 'date',
@@ -50,7 +55,10 @@ class InventoryItemTransfer extends Model
     protected static function booted(): void
     {
         static::updating(function (self $transfer): void {
-            if ($transfer->isDirty(['lab_id', 'item_id', 'source_id', 'destination_id', 'qty', 'sent_date'])) {
+            if ($transfer->getRawOriginal('received_date') && $transfer->isDirty(['received_date', 'received_qty', 'destination_batch_id'])) {
+                throw new LogicException('A completed inventory transfer cannot be received again.');
+            }
+            if ($transfer->isDirty(['lab_id', 'item_id', 'source_id', 'destination_id', 'batch_id', 'qty', 'sent_date'])) {
                 throw new LogicException('Issued inventory transfer identity cannot be reassigned.');
             }
         });
@@ -61,6 +69,16 @@ class InventoryItemTransfer extends Model
      *
      * @return Relationship
      */
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(InventoryBatch::class);
+    }
+
+    public function destinationBatch(): BelongsTo
+    {
+        return $this->belongsTo(InventoryBatch::class, 'destination_batch_id');
+    }
+
     public function item()
     {
         return $this->belongsTo(InventoryItem::class, 'item_id');

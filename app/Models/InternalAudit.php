@@ -9,12 +9,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 /** One audit of the programme (ISO/IEC 17025:2017, 8.8): who audits what, when, and what was found. */
 class InternalAudit extends Model implements QualityRecord
 {
     /** @use HasFactory<InternalAuditFactory> */
-    use HasFactory, KeepsQualityHistory;
+    use HasFactory, KeepsQualityHistory {
+        revision as private planRevision;
+    }
 
     public const LOG = 'quality_audits';
 
@@ -35,7 +38,7 @@ class InternalAudit extends Model implements QualityRecord
     public const KINDS = ['internal' => 'Interna', 'witness' => 'Observação de ensaio', 'external' => 'Externa'];
 
     protected $fillable = [
-        'lab_id', 'title', 'kind', 'scope', 'criteria', 'department_id', 'lead_auditor_id', 'auditor_ids', 'external_auditor', 'auditee_id',
+        'lab_id', 'title', 'kind', 'scope', 'criteria', 'objectives', 'agenda', 'department_id', 'lead_auditor_id', 'auditor_ids', 'external_auditor', 'auditee_id',
         'planned_from', 'planned_until', 'status', 'started_at', 'strengths', 'conclusion', 'closed_at', 'closed_by_id', 'created_by_id',
     ];
 
@@ -47,6 +50,49 @@ class InternalAudit extends Model implements QualityRecord
             'lab_id' => 'integer', 'department_id' => 'integer', 'lead_auditor_id' => 'integer', 'auditee_id' => 'integer', 'auditor_ids' => 'array',
             'planned_from' => 'date:Y-m-d', 'planned_until' => 'date:Y-m-d', 'started_at' => 'datetime', 'closed_at' => 'datetime',
         ];
+    }
+
+    /** A report cannot be signed from an older checklist, even if the plan has not changed. */
+    public function revision(): string
+    {
+        $checks = $this->relationLoaded('checks') ? $this->checks : $this->checks()->where('lab_id', $this->lab_id)->get();
+
+        return hash('sha256', $this->planRevision().$checks->map->revision()->implode(''));
+    }
+
+    /** @return list<int> */
+    public function teamIds(): array
+    {
+        return array_values(array_unique(array_map(intval(...), array_filter([$this->lead_auditor_id, ...($this->auditor_ids ?? [])]))));
+    }
+
+    /** The area representative can provide evidence but cannot assess their own work. */
+    public function ensureIndependent(User $actor): void
+    {
+        if ($this->auditee_id === $actor->id) {
+            throw ValidationException::withMessages(['audit' => 'Quem responde pela área não pode avaliar o seu próprio trabalho. Peça a outro auditor que faça a revisão.']);
+        }
+    }
+
+    /**
+     * A reopening retains the last issued conclusion, including for reports issued before revision numbering.
+     * Returning a cancelled plan to the programme does not create a report revision.
+     *
+     * @return list<array{revision:int,conclusion:?string,strengths:?string,closed_at:?string,reopened_at:string,reopened_by:?string,decision:string}>
+     */
+    public function previousReports(): array
+    {
+        return $this->history()->where('event', 'reopened')->with('causer:id,name')->get()
+            ->filter(fn (ISOActivityLog $entry): bool => data_get($entry->attribute_changes, 'old.status') === self::CLOSED
+                && (int) data_get($entry->attribute_changes, 'old.lab_id') === $this->lab_id)
+            ->reverse()->values()->map(fn (ISOActivityLog $entry, int $index): array => [
+                'revision' => $index,
+                'conclusion' => data_get($entry->attribute_changes, 'old.conclusion'),
+                'strengths' => data_get($entry->attribute_changes, 'old.strengths'),
+                'closed_at' => data_get($entry->attribute_changes, 'old.closed_at'),
+                'reopened_at' => $entry->created_at->toIso8601String(),
+                'reopened_by' => $entry->causer?->name, 'decision' => $entry->description,
+            ])->all();
     }
 
     public function reference(): string

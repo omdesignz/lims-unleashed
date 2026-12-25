@@ -5,21 +5,26 @@ namespace App\Http\Requests;
 use App\Models\CalibrationProcedure;
 use App\Models\CalibrationStandard;
 use App\Services\SampleLaboratoryAccess;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-class CalibrationStandardRequest extends FormRequest
+class CalibrationStandardRequest extends QualityRecordRequest
 {
+    protected function permission(): string
+    {
+        return 'manage_calibration_resources';
+    }
+
     public function authorize(): bool
     {
-        return $this->user()->can('manage_calibration_resources');
+        return parent::authorize() && $this->user()->can('view_calibrations')
+            && (! $this->filled('inventory_item_id') || $this->user()->can('view_iequipments'));
     }
 
     /** @return array<string, mixed> */
-    public function rules(): array
+    protected function fields(): array
     {
         $labId = app(SampleLaboratoryAccess::class)->activeLabId();
-        $used = $this->route('standard')?->certificates()->whereHas('jobs')->exists() ?? false;
+        $used = $this->route('standard')?->certificates()->where('decision', '!=', 'cancelled')->exists() ?? false;
 
         return [
             'code' => ['required', 'string', 'max:60', Rule::unique('calibration_standards')->where('lab_id', $labId)->ignore($this->route('standard'))],

@@ -4,6 +4,7 @@ import test from 'node:test'
 import { approvedResultCounts, sampleDate, sampleText, sampleStatusTones, sampleTypeLabels } from '../../resources/js/Utils/samplePresentation.js'
 
 const page = readFileSync(new URL('../../resources/js/Pages/VAPSamples/Show.vue', import.meta.url), 'utf8')
+const review = readFileSync(new URL('../../resources/js/Components/InternalQualityReview.vue', import.meta.url), 'utf8')
 const queue = readFileSync(new URL('../../resources/js/Pages/VAPSamples/Queue.vue', import.meta.url), 'utf8')
 
 test('queue quick view links to full record and shares safe date formatting', () => {
@@ -50,14 +51,17 @@ test('detail follows the Plano dossier template with keyboard accessible tabs', 
 })
 
 test('quality decisions require explicit input and permission, with accessible feedback', () => {
-  assert.match(page, /useForm\(\{ decision: '', notes: '' \}\)/)
-  assert.match(page, /v-if="canEdit"/)
+  assert.match(page, /<InternalQualityReview v-if="isInternalQcSample"/)
+  assert.match(page, /:can-edit="canEdit && workflowSummary.can_decide"/)
   assert.match(page, /hasPermission\('edit_samples'\)/)
-  assert.match(page, /qcDecisionForm.processing \|\| !qcDecisionForm.decision \|\| releaseDecisionBlocked/)
-  assert.match(page, /aria-describedby="sample-qc-decision-help"/)
-  assert.match(page, /role="alert"/)
-  assert.match(page, /role="status"/)
-  assert.match(page, /onSuccess: \(\) => qcDecisionForm.reset\(\)/)
+  assert.match(review, /useForm\(\{ decision: '', notes: '', reference: '', revision: props.releaseGate.revision/)
+  assert.match(review, /v-if="canEdit && releaseGate.can_change"/)
+  assert.match(review, /qcDecisionForm.processing \|\| !qcDecisionForm.decision \|\| releaseDecisionBlocked/)
+  assert.match(review, /aria-describedby="sample-qc-decision-help"/)
+  assert.match(review, /role="alert"/)
+  assert.match(review, /role="status"/)
+  assert.match(review, /onSuccess: \(\) => \{[\s\S]*?qcDecisionForm.resetAndClearErrors\(\)/)
+  assert.match(review, /<ConfirmDialog v-if="confirming"/)
   assert.match(page, /target="_blank" rel="noopener"/)
 })
 

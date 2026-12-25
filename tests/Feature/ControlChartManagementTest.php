@@ -8,6 +8,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\VAPLab;
+use App\Services\ControlChartSignals;
 use App\Support\ControlChartDocument;
 use App\Support\ControlChartEvaluation;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -57,6 +58,18 @@ class ControlChartManagementTest extends TestCase
         }
     }
 
+    private function chartRevision(ControlChart $chart): string
+    {
+        return ControlChartSignals::limitsRevision($chart->fresh());
+    }
+
+    private function revision(ControlChart $chart, ControlChartPoint $point): string
+    {
+        $points = (new ControlChartDocument($chart->fresh()))->points();
+
+        return collect($points)->firstWhere('id', $point->id)['revision'];
+    }
+
     public function test_a_chart_is_created_with_entered_limits_and_opens_on_its_page(): void
     {
         $user = $this->actingAs($this->member(admin: true));
@@ -96,7 +109,7 @@ class ControlChartManagementTest extends TestCase
         $this->post(route('control-charts.store'), ['name' => 'Tipo', 'chart_type' => 'cusum'])->assertSessionHasErrors('chart_type');
 
         $chart = $this->chart();
-        $this->put(route('control-charts.update', $chart), ['name' => 'Outra', 'chart_type' => 'range'])->assertSessionHasErrors('chart_type');
+        $this->put(route('control-charts.update', $chart), ['revision' => $this->chartRevision($chart), 'name' => 'Outra', 'chart_type' => 'range'])->assertSessionHasErrors('chart_type');
         $this->assertSame('mean', $chart->fresh()->chart_type);
     }
 
@@ -123,7 +136,7 @@ class ControlChartManagementTest extends TestCase
             ->where('charts.0.open_actions', 1));
 
         $point = $chart->points()->get()->last();
-        $this->put(route('control-charts.points.update', [$chart, $point]), ['excluded' => false, 'corrective_action' => 'Recalibração do ICP-MS; corrida repetida.'])
+        $this->put(route('control-charts.points.update', [$chart, $point]), ['revision' => $this->revision($chart, $point), 'excluded' => false, 'corrective_action' => 'Recalibração do ICP-MS; corrida repetida.'])
             ->assertSessionHasNoErrors();
 
         $point->refresh();
@@ -156,11 +169,11 @@ class ControlChartManagementTest extends TestCase
         $this->points($chart, [9, 10, 11, 9, 10, 11, 9, 10, 11, 10, 55]);
         $outlier = $chart->points()->get()->last();
 
-        $this->put(route('control-charts.points.update', [$chart, $outlier]), ['excluded' => true])->assertSessionHasErrors('exclusion_reason');
-        $this->put(route('control-charts.points.update', [$chart, $outlier]), ['excluded' => true, 'exclusion_reason' => 'Erro de transcrição.'])
+        $this->put(route('control-charts.points.update', [$chart, $outlier]), ['revision' => $this->revision($chart, $outlier), 'excluded' => true])->assertSessionHasErrors('exclusion_reason');
+        $this->put(route('control-charts.points.update', [$chart, $outlier]), ['revision' => $this->revision($chart, $outlier), 'excluded' => true, 'exclusion_reason' => 'Erro de transcrição.'])
             ->assertSessionHasNoErrors();
 
-        $this->post(route('control-charts.limits', $chart))->assertSessionHasNoErrors();
+        $this->post(route('control-charts.limits', $chart), ['revision' => $this->chartRevision($chart)])->assertSessionHasNoErrors();
 
         $chart->refresh();
         $this->assertSame('computed', $chart->limits_source);
@@ -177,7 +190,7 @@ class ControlChartManagementTest extends TestCase
         $chart = $this->chart(ControlChart::factory()->withoutLimits()->raw());
         $this->points($chart, [9, 10, 11]);
 
-        $this->post(route('control-charts.limits', $chart))->assertSessionHasErrors('limits');
+        $this->post(route('control-charts.limits', $chart), ['revision' => $this->chartRevision($chart)])->assertSessionHasErrors('limits');
         $this->assertNull($chart->fresh()->centre_line);
     }
 
@@ -186,7 +199,7 @@ class ControlChartManagementTest extends TestCase
         $this->actingAs($this->member(admin: true));
         $chart = $this->chart();
 
-        $this->put(route('control-charts.update', $chart), ['status' => 'archived'])->assertSessionHasNoErrors();
+        $this->put(route('control-charts.update', $chart), ['revision' => $this->chartRevision($chart), 'status' => 'archived'])->assertSessionHasNoErrors();
 
         $chart->refresh();
         $this->assertSame('archived', $chart->status);
@@ -300,13 +313,13 @@ class ControlChartManagementTest extends TestCase
         $chart = $this->chart();
         $this->points($chart, [...array_fill(0, 5, 50.0), 9.8, 10.1, 10.0, 10.2, 9.9, 10.1, 9.7, 10.3, 10.0, 9.9]);
 
-        $this->actingAs($user)->post(route('control-charts.limits', $chart), ['since' => now()->subDays(10)->toDateString()])->assertSessionHasNoErrors();
+        $this->actingAs($user)->post(route('control-charts.limits', $chart), ['revision' => $this->chartRevision($chart), 'since' => now()->subDays(10)->toDateString()])->assertSessionHasNoErrors();
 
         $chart->refresh();
         $this->assertEqualsWithDelta(10.0, $chart->centre_line, 1e-6);
         $this->assertSame(10, $chart->limits_point_count);
         $this->assertStringContainsString(now()->subDays(10)->format('d/m/Y'), $chart->limits_basis);
-        $this->actingAs($user)->post(route('control-charts.limits', $chart), ['since' => now()->subDays(3)->toDateString()])->assertSessionHasErrors('limits');
+        $this->actingAs($user)->post(route('control-charts.limits', $chart), ['revision' => $this->chartRevision($chart), 'since' => now()->subDays(3)->toDateString()])->assertSessionHasErrors('limits');
     }
 
     public function test_the_chart_tells_the_precision_the_bias_and_the_uncertainty_of_the_method(): void
@@ -344,10 +357,223 @@ class ControlChartManagementTest extends TestCase
         $point = $chart->points()->get()->last();
 
         $this->actingAs($user)->get(route('vap_non_conformities.create', ['control_point' => $point->id]))->assertInertia(fn (Assert $page) => $page
-            ->where('prefill.title', 'Controlo interno fora de controlo: Chumbo em água')
+            ->where('prefill.title', 'Sinal fora de controlo · Chumbo em água')
             ->where('prefill.test_method', 'ISO 17294-2')
             ->where('prefill.description', fn (string $text): bool => str_contains($text, '12,1 mg/L') && str_contains($text, 'Ponto fora dos limites de acção.')));
 
         $this->actingAs($user)->get(route('vap_non_conformities.create', ['control_point' => ControlChartPoint::factory()->create()->id]))->assertNotFound();
+    }
+
+    public function test_runs_keep_their_shape_and_report_the_reading_in_its_actual_position(): void
+    {
+        $this->actingAs($this->member(['edit_control_charts', 'view_control_charts']));
+        $mean = $this->chart(['name' => 'Ferro']);
+        $range = $this->chart(['chart_type' => 'range', 'centre_line' => 1.0, 'standard_deviation' => null]);
+        $this->points($mean, [10]);
+        $run = fn (mixed $entries) => $this->postJson(route('control-charts.runs.store'), [
+            'measured_at' => today()->subDays(3)->toDateString(), 'entries' => $entries,
+        ]);
+        $valid = ['chart_id' => $mean->id, 'value' => '18,5'];
+        $pair = ['chart_id' => $range->id, 'replicate_a' => '0', 'replicate_b' => '0,5'];
+        $run([$valid, 'broken'])->assertJsonValidationErrors('entries.1');
+        $run([$valid, $pair + ['value' => 1]])->assertJsonValidationErrors('entries.1.value');
+        $run([$valid + ['replicate_a' => 0]])->assertJsonValidationErrors('entries.0.replicate_a');
+        $run([$valid + ['excluded' => true]])->assertJsonValidationErrors('entries.0');
+        $run([$valid, $valid])->assertJsonValidationErrors('entries.1.chart_id');
+        $run([2 => $valid])->assertJsonValidationErrors('entries');
+        $this->assertSame(1, $mean->points()->count());
+        $this->assertSame(0, $range->points()->count());
+
+        $run([$valid, $pair])->assertSessionHasNoErrors()
+            ->assertSessionHas('toast', fn (array $toast): bool => str_contains($toast['message'], 'Ferro'));
+        $this->assertSame(0.0, $range->points()->sole()->replicate_a);
+        $this->assertSame(0.5, $range->points()->sole()->value);
+        $point = $mean->points()->first();
+        $this->assertSame(['action'], $point->first_signal['rules']);
+        $this->assertSame(10, $point->first_signal['limits']['centre']);
+        $this->get(route('control-charts.index', ['need' => 'action', 'search' => 'ferro']))->assertInertia(fn (Assert $page) => $page
+            ->where('filters.need', 'action')->where('charts.0.state', 'in_control')
+            ->where('charts.0.open_actions', 1)->where('charts.0.awaiting_action.0.id', $point->id));
+    }
+
+    public function test_an_old_signal_survives_a_limit_change_and_review_requires_fresh_evidence_and_an_audit(): void
+    {
+        $user = $this->member(['edit_control_charts', 'view_control_charts', 'view_samples']);
+        $this->actingAs($user);
+        $chart = $this->chart(['control_interval_days' => 1, 'name' => 'Carta do laboratório']);
+        $this->points($chart, [15, 10]);
+        $point = $chart->points()->first();
+        $this->assertNull($point->first_signal);
+        $old = $this->revision($chart, $point);
+        $this->assertNull($point->fresh()->first_signal);
+        $this->put(route('control-charts.update', $chart), ['revision' => $this->chartRevision($chart), 'centre_line' => '10', 'standard_deviation' => '5', 'limits_basis' => 'Nova revisão dos limites'])
+            ->assertSessionHasNoErrors();
+        $initial = $point->fresh()->first_signal;
+        $this->assertSame(['action'], $initial['rules']);
+        $this->assertSame(11.5, $initial['limits']['upper_action']);
+        $this->assertSame([$point->id], $initial['window']);
+        $this->get(route('control-charts.show', ['chart' => $chart->id, 'point' => $point->id]))->assertInertia(fn (Assert $page) => $page
+            ->where('selectedPoint', $point->id)->where('points.0.state', 'in_control')
+            ->where('points.0.historical_signal', true)->where('points.0.needs_action', true)
+            ->where('statistics.open_actions', 1)->where('chart.open_actions', 1));
+        $this->get(route('vap_samples.internal_qc'))->assertInertia(fn (Assert $page) => $page
+            ->where('chartOverview.active', 1)->where('chartOverview.open_actions', 1)->where('chartOverview.first.point_id', $point->id));
+
+        $url = route('control-charts.points.update', [$chart, $point]);
+        $action = ['excluded' => false, 'corrective_action' => 'Registo verificado.'];
+        $this->putJson($url, $action + ['revision' => $old])->assertJsonValidationErrors('revision');
+        $new = $this->revision($chart, $point);
+        $this->put($url, $action + ['revision' => $new])->assertSessionHasNoErrors();
+        $this->putJson($url, ['excluded' => false, 'corrective_action' => 'Overwritten', 'revision' => $new])->assertJsonValidationErrors('revision');
+        $this->assertSame($initial, $point->fresh()->first_signal);
+        $this->assertSame($user->id, $point->fresh()->corrective_action_by_id);
+        $revision = $this->revision($chart, $point);
+        $this->putJson($url, ['excluded' => false, 'corrective_action' => null, 'revision' => $revision])->assertJsonValidationErrors('reason');
+        $this->put($url, ['excluded' => true, 'exclusion_reason' => 'Leitura duplicada.', 'revision' => $revision])->assertSessionHasNoErrors();
+        $this->assertSame('Registo verificado.', $point->fresh()->corrective_action);
+        $revision = $this->revision($chart, $point);
+        $this->putJson($url, ['excluded' => false, 'revision' => $revision])->assertJsonValidationErrors('reason');
+        $this->put($url, ['excluded' => false, 'reason' => 'Confirmado no registo original.', 'revision' => $revision])->assertSessionHasNoErrors();
+        $this->get(route('control-charts.show', $chart))->assertInertia(fn (Assert $page) => $page
+            ->where('statistics.open_actions', 0)
+            ->has('pointHistory.'.$point->id, 3)
+            ->where('pointHistory.'.$point->id.'.0.reason', 'Confirmado no registo original.')
+            ->where('pointHistory.'.$point->id.'.0.by', $user->name)
+            ->where('pointHistory.'.$point->id.'.1.before.corrective_action', 'Registo verificado.'));
+        $this->assertDatabaseHas('activity_log', ['subject_id' => $point->id, 'subject_type' => 'control_chart_point', 'event' => 'point_reviewed']);
+        $this->get(route('vap_samples.internal_qc'))->assertInertia(fn (Assert $page) => $page->where('chartOverview.open_actions', 0));
+    }
+
+    public function test_chart_alerts_never_cross_lab_or_hide_behind_a_recent_good_point(): void
+    {
+        $user = $this->member(['view_samples', 'view_control_charts']);
+        $this->actingAs($user);
+        $this->points(ControlChart::factory()->create(), [40]);
+        $this->points($this->chart(['status' => 'archived']), [40]);
+        $chart = $this->chart(['name' => 'Temperatura', 'control_interval_days' => 2]);
+        $this->points($chart, [40, ...array_fill(0, 35, 10)]);
+        $due = $this->chart(['control_interval_days' => 1, 'created_at' => today()->subDays(5)]);
+        $this->chart(['centre_line' => null, 'standard_deviation' => null]);
+        $this->get(route('vap_samples.internal_qc'))->assertInertia(fn (Assert $page) => $page
+            ->where('chartOverview.active', 3)->where('chartOverview.first.chart_id', $chart->id)
+            ->where('chartOverview.open_actions', 1)->where('chartOverview.unset', 1)
+            ->where('chartOverview.overdue', 1)->where('permissions.decide', false));
+        $this->get(route('control-charts.index', ['search' => 'Temperatura']))->assertInertia(fn (Assert $page) => $page
+            ->has('charts', 1)->has('charts.0.points', 30)->has('charts.0.awaiting_action', 1)
+            ->where('charts.0.awaiting_action.0.id', $chart->points()->first()->id));
+        $this->assertNotSame($chart->id, $due->id);
+        $user->revokePermissionTo('view_control_charts');
+        $this->get(route('vap_samples.internal_qc'))->assertInertia(fn (Assert $page) => $page
+            ->where('chartOverview', null)->where('permissions.charts', false));
+    }
+
+    public function test_a_limits_preview_is_bound_to_the_chart_and_the_exact_readings_seen(): void
+    {
+        $this->actingAs($this->member(admin: true));
+        $chart = $this->chart(ControlChart::factory()->withoutLimits()->raw());
+        $this->points($chart, [50, 50, 10, 11, 10, 9, 10, 11, 9, 10, 9, 10, 11, 9, 10, 11, 9, 11, 9, 10, 11, 10]);
+        $chart->points()->update(['measured_at' => today()->startOfDay()]);
+        $revision = data_get($this->get(route('control-charts.show', $chart))->assertOk()->viewData('page'), 'props.chart.limits_revision');
+        $url = route('control-charts.limits', $chart);
+        $edit = route('control-charts.update', $chart);
+        $window = ['last_points' => 20, 'revision' => $revision];
+        $this->postJson($url, [])->assertJsonValidationErrors('revision');
+        $this->postJson($url, $window + ['since' => today()->toDateString()])->assertJsonValidationErrors('last_points');
+        $this->postJson($url, ['last_points' => 5, 'revision' => $revision])->assertJsonValidationErrors('last_points');
+        $this->post($url, $window)->assertSessionHasNoErrors();
+        $this->assertSame(20, $chart->fresh()->limits_point_count);
+        $this->assertSame(10.0, $chart->fresh()->centre_line);
+        $this->postJson($url, $window)->assertJsonValidationErrors('revision');
+        $this->putJson($edit, ['revision' => $revision, 'status' => 'archived'])->assertJsonValidationErrors('revision');
+        $this->assertSame('active', $chart->fresh()->status);
+
+        $revision = $this->chartRevision($chart);
+        $this->post(route('control-charts.points.store', $chart), ['value' => '13,6', 'measured_at' => today()->toDateString()])->assertSessionHasNoErrors();
+        $this->postJson($url, ['revision' => $revision])->assertJsonValidationErrors('revision');
+        $this->assertSame(20, $chart->fresh()->limits_point_count);
+        $this->post($url, ['revision' => $this->chartRevision($chart)])->assertSessionHasNoErrors();
+        $this->assertSame(23, $chart->fresh()->limits_point_count);
+    }
+
+    public function test_zero_centres_and_empty_limits_are_distinct_and_reviews_cannot_change_measurements(): void
+    {
+        $this->actingAs($this->member(admin: true));
+        $chart = $this->chart(ControlChart::factory()->withoutLimits()->raw());
+        $this->points($chart, [-4, 0, 1]);
+        $url = route('control-charts.update', $chart);
+        $this->put($url, ['revision' => $this->chartRevision($chart), 'centre_line' => '0', 'standard_deviation' => 1, 'limits_basis' => 'Referência A'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(0.0, $chart->fresh()->centre_line);
+        $this->assertSame('entered', $chart->fresh()->limits_source);
+        $point = $chart->points()->first();
+        $this->assertSame(['action'], $point->first_signal['rules']);
+        $this->putJson(route('control-charts.points.update', [$chart, $point]), [
+            'revision' => $this->revision($chart, $point), 'excluded' => false, 'value' => 8, 'measured_at' => today()->toDateString(),
+        ])->assertJsonValidationErrors(['value', 'measured_at']);
+        $this->assertSame(-4.0, $point->fresh()->value);
+        $this->putJson($url, ['revision' => $this->chartRevision($chart), 'standard_deviation' => null])->assertJsonValidationErrors('standard_deviation');
+        $this->put($url, ['revision' => $this->chartRevision($chart), 'centre_line' => null])->assertSessionHasNoErrors();
+        $this->assertNull($chart->fresh()->standard_deviation);
+        $this->assertNull($chart->fresh()->limits_source);
+        $this->get(route('control-charts.show', $chart))->assertInertia(fn (Assert $page) => $page
+            ->where('chart.has_limits', false)->where('points.0.needs_action', true)->where('points.0.historical_signal', true));
+    }
+
+    public function test_a_change_to_only_the_deviation_keeps_the_centre_and_basis_in_history(): void
+    {
+        $this->actingAs($this->member(['edit_control_charts', 'view_control_charts']));
+        $chart = $this->chart(['limits_basis' => 'Referência em uso']);
+        $this->put(route('control-charts.update', $chart), [
+            'revision' => $this->chartRevision($chart), 'centre_line' => 10,
+            'standard_deviation' => '0,75', 'limits_basis' => 'Referência em uso',
+        ])->assertSessionHasNoErrors();
+        $this->get(route('control-charts.show', $chart))->assertInertia(fn (Assert $page) => $page
+            ->has('limitHistory', 2)
+            ->where('limitHistory.0.centre_line', 10)
+            ->where('limitHistory.0.standard_deviation', 0.75)
+            ->where('limitHistory.0.basis', 'Referência em uso')
+            ->where('limitHistory.0.source', 'Introduzidos')
+            ->where('limitHistory.1.standard_deviation', 0.5));
+        $this->get(route('control-charts.index'))->assertInertia(fn (Assert $page) => $page->where('permissions.samples', false));
+    }
+
+    public function test_signal_windows_keep_their_included_points_and_original_positions_after_a_backdated_entry(): void
+    {
+        $this->actingAs($this->member(admin: true));
+        $chart = $this->chart();
+        $this->points($chart, [11.1, 33, 10.1]);
+        [$a, $excluded, $b] = $chart->points()->get()->all();
+        $excluded->update(['excluded' => true, 'exclusion_reason' => 'Duplicado.']);
+        $this->post(route('control-charts.points.store', $chart), ['value' => '11,2', 'measured_at' => today()->toDateString()])
+            ->assertSessionHasNoErrors();
+        $point = $chart->points()->get()->last();
+        $this->assertSame(['two_of_three'], $point->first_signal['rules']);
+        $this->assertSame([$a->id, $b->id, $point->id], $point->first_signal['window']);
+        $this->assertSame([1, 3, 4], $point->first_signal['window_sequences']);
+
+        $this->post(route('control-charts.points.store', $chart), ['value' => 10, 'measured_at' => today()->subDays(2)->toDateString()])
+            ->assertSessionHasNoErrors();
+        $this->assertSame($point->first_signal, $point->fresh()->first_signal);
+        $this->get(route('control-charts.show', $chart))->assertInertia(fn (Assert $page) => $page
+            ->where('points.4.sequence', 5)->where('points.4.first_signal.sequence', 4)
+            ->where('points.4.historical_signal', true)->where('points.4.needs_action', true));
+    }
+
+    public function test_deletion_and_unit_changes_cannot_silently_discard_new_measurements(): void
+    {
+        $this->actingAs($this->member(admin: true));
+        $chart = $this->chart(['unit' => 'mg/L']);
+        $delete = route('control-charts.destroy', $chart);
+        $revision = $this->chartRevision($chart);
+        $this->deleteJson($delete)->assertJsonValidationErrors('revision');
+        $this->points($chart, [11]);
+        $this->deleteJson($delete, ['revision' => $revision])->assertJsonValidationErrors('revision');
+        $current = $this->chartRevision($chart);
+        $this->putJson(route('control-charts.update', $chart), ['revision' => $current, 'unit' => 'g/L'])->assertJsonValidationErrors('unit');
+        $this->assertSame('mg/L', $chart->fresh()->unit);
+        $this->assertNull($chart->fresh()->deleted_at);
+        $this->delete($delete, ['revision' => $current])->assertRedirect(route('control-charts.index'));
+        $this->assertSoftDeleted($chart);
+        $this->assertSame(1, $chart->points()->count());
     }
 }

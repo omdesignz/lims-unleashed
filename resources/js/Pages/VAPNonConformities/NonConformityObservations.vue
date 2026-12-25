@@ -3,7 +3,7 @@ import { useForm } from '@inertiajs/vue3'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
 
 const props = defineProps({ record: { type: Object, required: true } })
-const form = useForm({ comments: props.record.comments ?? '' })
+const form = useForm({ comments: props.record.comments ?? '', workflow_revision: props.record.workflow_revision })
 function submit() {
   if (form.processing) return
   form.put(route('vap_non_conformities.update', props.record.id), {
@@ -19,7 +19,7 @@ function submit() {
   <form class="pl-form-section" @submit.prevent="submit">
     <header>
       <h2 class="pl-d3">Dossier encerrado</h2>
-      <p>Dados, acções e anexos estão bloqueados. Apenas as observações podem ser alteradas; para corrigir o dossier, use a reabertura auditada.</p>
+      <p>Dados, acções e anexos estão bloqueados. Apenas as observações podem ser alteradas. Para corrigir o dossier, use a reabertura auditada.</p>
     </header>
     <div class="space-y-4">
       <BaseTextarea id="closed-comments" v-model="form.comments" label="Observações" :rows="5" maxlength="20000" :disabled="form.processing" :aria-invalid="!!form.errors.comments" aria-describedby="comments-errors" />

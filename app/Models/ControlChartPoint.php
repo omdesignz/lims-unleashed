@@ -6,6 +6,7 @@ use Database\Factories\ControlChartPointFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ControlChartPoint extends Model
 {
@@ -42,8 +43,29 @@ class ControlChartPoint extends Model
             'replicate_a' => 'float',
             'replicate_b' => 'float',
             'excluded' => 'boolean',
+            'first_signal' => 'array',
             'corrective_action_at' => 'datetime',
         ];
+    }
+
+    public function fromResult(): bool
+    {
+        return $this->result_id !== null || $this->paired_result_id !== null || $this->sample_entry_id !== null;
+    }
+
+    public function visibleReference(int $labId, bool $canViewSamples): ?string
+    {
+        if ($this->fromResult() && (! $canViewSamples || (int) $this->sampleEntry?->lab_id !== $labId)) {
+            return null;
+        }
+
+        return $this->run_reference;
+    }
+
+    public function deviations(): HasMany
+    {
+        return $this->hasMany(VAPNonConformity::class, 'control_chart_point_id')->withTrashed()
+            ->orderByRaw("case when status = 'closed' then 1 else 0 end")->latest('id');
     }
 
     public function chart(): BelongsTo

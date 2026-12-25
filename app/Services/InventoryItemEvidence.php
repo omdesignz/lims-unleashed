@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\EquipmentControl;
 use App\Models\IntegrationConnector;
 use App\Models\Inventory;
 use App\Models\InventoryBatch;
@@ -32,7 +33,7 @@ class InventoryItemEvidence
             ReagentConsumption::class => 'reagent_id', ReagentConsumptionReversal::class => 'consumption_id',
             InventoryBatch::class => 'inventory_id', InventoryOrderDetail::class => 'item_id',
             InventoryDeliveryDetail::class => 'item_id', InventoryNeedItem::class => 'inventory_item_id', MaintenanceTask::class => 'equipment_id',
-            UncertaintySource::class => 'inventory_item_id', IntegrationConnector::class => 'inventory_item_id',
+            EquipmentControl::class => 'inventory_item_id', UncertaintySource::class => 'inventory_item_id', IntegrationConnector::class => 'inventory_item_id',
             VAPNonConformity::class => 'equipment_id', InventoryItemDocumentMedia::class => 'model_id'] as $class => $field) {
             $query = (new $class)->newQueryWithoutScopes()->where(function (Builder $query) use ($class, $field, $itemId, $graph, $expected): void {
                 if ($class === ReagentConsumptionReversal::class) {

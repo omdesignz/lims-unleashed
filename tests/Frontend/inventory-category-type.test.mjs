@@ -85,6 +85,9 @@ test('catalogue title and path follow the navigation category or explicit kind',
   assert.equal(scopeTitle({ category_id: '1' }), 'Equipamentos')
   assert.equal(scopeTitle({ category_id: 2 }), 'Reagentes e consumíveis')
   assert.equal(scopeTitle({ category_id: 7 }), 'Vidraria')
+  const ownTitle = new Function('props', 'navigationCategoryTitles', 'inventoryTypeTitles', body)
+  assert.equal(ownTitle({ filters: { category_id: 2 }, categories: [{ id: 2, name: 'Padrões' }] },
+    constant('navigationCategoryTitles'), constant('inventoryTypeTitles')), 'Padrões')
   assert.equal(scopeTitle({ inventory_type: 'equipment' }), 'Equipamentos')
   assert.equal(scopeTitle({}), '')
   assert.match(source, /<PageHeader :crumbs="crumbs" :title="listTitle" :lede="lede">/)

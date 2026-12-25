@@ -11,12 +11,16 @@ class WorkflowTask extends Model
 {
     use HasUuids;
 
-    public CONST MENU_NAME = 'workflow_tasks';
+    public const MENU_NAME = 'workflow_tasks';
 
     protected $table = 'workflow_tasks';
 
     protected $fillable = [
         'file_id',
+        'version_id',
+        'review_round',
+        'cancelled_at',
+        'cancellation_reason',
         'type',
         'assigned_to',
         'status',
@@ -25,9 +29,22 @@ class WorkflowTask extends Model
     ];
 
     protected $casts = [
+        'cancelled_at' => 'datetime',
+        'review_round' => 'integer',
+        'assigned_to' => 'integer',
         'due_date' => 'datetime',
         'completed_at' => 'datetime',
     ];
+
+    public function version(): BelongsTo
+    {
+        return $this->belongsTo(VAPFileVersion::class, 'version_id');
+    }
+
+    public function isOpen(): bool
+    {
+        return $this->cancelled_at === null && in_array($this->status, ['pending', 'in_progress'], true);
+    }
 
     public function file(): BelongsTo
     {

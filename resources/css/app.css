@@ -1963,7 +1963,7 @@ select.ds-field {
     position: fixed;
     position-area: block-end;
     position-try-fallbacks: flip-block;
-    position-visibility: anchors-visible;
+    position-visibility: anchor-visible;
     inset: auto;
     width: anchor-size(width);
   }
@@ -3192,6 +3192,8 @@ html { scroll-padding-top: calc(var(--topbar-height) + 16px); }
 .pl-bar > i.pl-bar-late { background: var(--pl-bad); }
 
 /* --- Toast: the layer plane, a strong hairline, a 3px edge in the state colour --- */
+.pl-toast-stack { top: auto; bottom: 1rem; }
+html:has(.pl-nextbar) .pl-toast-stack { bottom: calc(var(--nextbar-height) + 8px); }
 .pl-toast {
   border: 1px solid var(--pl-line-strong);
   border-left: 3px solid var(--c, var(--pl-accent-text));
@@ -3241,6 +3243,18 @@ html { scroll-padding-top: calc(var(--topbar-height) + 16px); }
 .app-tab-count { color: var(--pl-faint); font: 500 var(--type-caption)/1 var(--pl-mono); }
 
 /* --- State cells: segmented counts that filter --- */
+.portal-launch {
+  padding: clamp(20px, 3vw, 36px);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--action) 6%, var(--paper)) url('/images/lims-precision.webp') right 42% / cover no-repeat;
+}
+.portal-launch .ds-button { background: var(--paper); color: var(--ink); border-color: color-mix(in srgb, var(--action) 25%, var(--paper)); }
+.portal-launch .ds-button:hover, .portal-launch .ds-button:first-child { background: var(--action); color: var(--paper); border-color: var(--action); }
+.portal-launch .ds-button:first-child:hover { background: var(--ink); }
+@media (width < 48rem) {
+  .portal-launch { background-image: none; }
+  .portal-launch .ds-button { flex: 1 1 12rem; }
+}
 .portal-guide { border: 1px solid var(--pl-line); }
 .portal-guide summary { background: color-mix(in srgb, var(--pl-accent) 7%, var(--pl-bg)); color: var(--pl-accent-text); }
 .portal-guide summary::-webkit-details-marker { display: none; }
@@ -3860,6 +3874,8 @@ tr:hover .pl-row-go,
      lines at most, so the bar never buries the page above the bottom bar. */
   .pl-nextbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; margin: 24px -16px -48px; padding: 8px 16px; bottom: var(--bottombar-height); }
   .pl-nextbar-label { display: none; }
+  .pl-toast-stack { bottom: var(--bottombar-height); }
+  html:has(.pl-nextbar) .pl-toast-stack { top: var(--topbar-height); bottom: auto; }
   html:has(.pl-nextbar) { scroll-padding-bottom: calc(var(--bottombar-height) + 8rem); }
   .pl-nextbar-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: var(--type-body); line-height: 1.4; }
   @media (max-height: 640px) {

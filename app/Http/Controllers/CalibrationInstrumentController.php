@@ -11,12 +11,14 @@ use App\Models\CalibrationProcedure;
 use App\Models\InventoryItem;
 use App\Services\CalibrationWorkflow;
 use App\Services\SampleLaboratoryAccess;
+use App\Support\EquipmentStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -91,16 +93,22 @@ class CalibrationInstrumentController extends Controller
         abort_unless($request->user()->can('view_calibrations'), 403);
         $search = $request->string('q')->limit(120, '')->toString();
 
-        return response()->json(InventoryItem::query()->where('lab_id', $this->laboratoryAccess->activeLabId())->where('is_reagent', false)
-            ->where(fn (Builder $query) => $query->whereNotNull('eq_cat_id')->orWhereNotNull('next_calibration_date')->orWhereNotNull('last_calibration_date'))
-            ->when($search !== '', fn (Builder $query) => $query->whereAny(['name', 'code'], 'ilike', "%{$search}%"))
-            ->orderBy('name')->limit(30)->get(['id', 'name', 'code']));
+        $inventory = $request->user()->can('view_iequipments');
+        $fields = $inventory ? ['name', 'code', 'internal_code', 'serial_number', 'model', 'brand', 'location'] : ['name', 'code'];
+
+        return response()->json(InventoryItem::forLaboratory($this->laboratoryAccess->activeLabId())->equipment()->where('is_reagent', false)
+            ->whereDoesntHave('equipmentControl', fn (Builder $control) => $control->where('state', 'retired'))
+            ->unless($inventory, fn (Builder $items) => $items->where(fn (Builder $query) => $query
+                ->whereNotNull('eq_cat_id')->orWhereNotNull('next_calibration_date')->orWhereNotNull('last_calibration_date')
+                ->orWhereHas('equipmentControl', fn (Builder $control) => $control->where('calibration_required', true))))
+            ->when($search !== '', fn (Builder $query) => $query->whereAny($fields, 'ilike', "%{$search}%"))
+            ->orderBy('name')->orderBy('id')->limit(30)->get(['id', ...$fields])->map->only(['id', ...$fields]));
     }
 
     public function show(Request $request, CalibrationInstrument $instrument): Response
     {
         $this->authorizeInstrument($request, $instrument, 'view_calibrations');
-        $instrument->load(['customer:id,name', 'inventoryItem:id,name,code', 'procedure:id,code,title']);
+        $instrument->load(['customer:id,name', 'inventoryItem' => fn ($item) => $item->where('lab_id', $instrument->lab_id)->equipment()->with(EquipmentStatus::SUMMARY), 'procedure:id,code,title']);
         $certificates = CalibrationCertificate::query()->where('lab_id', $instrument->lab_id)->where('status', 'issued')
             ->whereHas('job', fn (Builder $query) => $query->where('calibration_instrument_id', $instrument->id))->oldest('issued_at')->oldest('id')->get();
         $dates = DB::table('calibration_instruments')->where('id', $instrument->id)->selectRaw(self::LAST.' as last')->selectRaw(self::NEXT.' as next')->first();
@@ -110,6 +118,7 @@ class CalibrationInstrumentController extends Controller
                 ...self::option($instrument), ...$instrument->only(['accuracy_class', 'tolerance', 'location', 'notes', 'manufacturer', 'model', 'calibration_procedure_id']),
                 'procedure' => $instrument->procedure ? $instrument->procedure->code.' · '.$instrument->procedure->title : null,
                 'last_calibrated_at' => $dates->last, 'next_calibration_at' => $dates->next,
+                'own_equipment' => EquipmentStatus::forCalibration($instrument->inventoryItem, $request->user(), $instrument->lab_id),
             ],
             'jobs' => CalibrationJobResource::collection($instrument->jobs()->with(['instrument', 'customer:id,name', 'technician:id,name', 'currentCertificate'])->latest('received_at')->latest('id')->limit(50)->get())->resolve(),
             // The error found at each point, calibration after calibration: what tells whether the interval is right.
@@ -144,7 +153,17 @@ class CalibrationInstrumentController extends Controller
         if (blank($data['code'] ?? null)) {
             unset($data['code']);
         }
-        $instrument->update($data);
+        DB::transaction(function () use ($instrument, $data): void {
+            $locked = CalibrationInstrument::query()->where('lab_id', $instrument->lab_id)->lockForUpdate()->findOrFail($instrument->id);
+            $locked->fill($data);
+            if ($locked->isDirty('inventory_item_id') && $locked->jobs()->withTrashed()->exists()) {
+                throw ValidationException::withMessages(['inventory_item_id' => 'Um instrumento com ordens registadas não pode mudar de equipamento.']);
+            }
+            if ($locked->inventory_item_id && $locked->customer_id) {
+                throw ValidationException::withMessages(['customer_id' => 'O equipamento do laboratório não pode ser atribuído a um cliente.']);
+            }
+            abort_unless($locked->save(), 409);
+        });
 
         return back()->with('toast', ['title' => 'Instrumento actualizado', 'message' => 'Os certificados já emitidos mantêm os dados de então.']);
     }

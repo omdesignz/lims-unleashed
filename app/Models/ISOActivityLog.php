@@ -16,7 +16,7 @@ use Spatie\Activitylog\Support\ActivityLogger;
 
 class ISOActivityLog extends Activity
 {
-    public const RETAINED_LOGS = [...StaffAccountHistory::RETAINED_LOGS, EnvironmentalCondition::LOG, ResponsibilityMatrixEntry::LOG, UncertaintySource::LOG, UncertaintyBudget::LOG, ProficiencyTest::LOG, InternalAudit::LOG, AuditCheck::LOG, QualityRisk::LOG, QualityObjective::LOG, QualityObjectiveMeasurement::LOG, MethodValidation::LOG, MethodValidationStudy::LOG, QualityCertificateRevision::LOG, 'QualityCertificateLog', 'credit_note_issuance', SaveGeneralSettings::LOG];
+    public const RETAINED_LOGS = [...StaffAccountHistory::RETAINED_LOGS, EnvironmentalCondition::LOG, EnvironmentalPlan::LOG, EnvironmentalDeviation::LOG, CalibrationTraceIssue::LOG, CalibrationStandardCertificate::LOG, ReferenceMaterialCertificate::LOG, InventorySupplierAssessment::LOG, ResponsibilityMatrixEntry::LOG, UncertaintySource::LOG, UncertaintyBudget::LOG, ProficiencyTest::LOG, ProficiencyPlan::LOG, ProficiencyFinding::LOG, InternalAudit::LOG, AuditCheck::LOG, ManagementReview::LOG, ManagementReviewDecision::LOG, QualityRisk::LOG, QualityImprovement::LOG, CompetencePlan::LOG, EquipmentControl::LOG, QualityObjective::LOG, QualityObjectiveMeasurement::LOG, MethodValidation::LOG, MethodValidationStudy::LOG, QualityCertificateRevision::LOG, 'QualityCertificateLog', 'credit_note_issuance', SaveGeneralSettings::LOG];
 
     /** @param array<string, mixed> $before */
     public static function recordQualityChange(

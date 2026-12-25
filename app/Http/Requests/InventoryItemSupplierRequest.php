@@ -2,62 +2,44 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class InventoryItemSupplierRequest extends FormRequest
 {
-     /**
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
     {
-        return true;
+        return ! $this->session()->has('impersonate') && $this->user()?->can($this->isMethod('post') ? 'add_isuppliers' : 'edit_isuppliers');
     }
 
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
-        if ($this->isMethod('post')) {
-            $rules = [
-                'name' => 'required|min:1|unique:i_suppliers,name',
-                'address' => 'required|min:1',
-            ];
-        } else {
-            $rules = [
-                'name' => 'required|min:1|unique:i_suppliers,name,' . request()->isupplier,
-                'address' => 'required|min:1',
-            ];
-        }
+        $id = $this->route('isupplier') ?? $this->route('supplier');
 
-        return $rules;
+        return [
+            'name' => ['required', 'string', 'max:255', Rule::unique('i_suppliers', 'name')->ignore((int) $id)],
+            'address' => ['required', 'string', 'max:3000'],
+            'qualify' => ['sometimes', 'boolean'],
+        ];
     }
 
     /**
      * Get custom attributes for validator errors.
-     *
-     * @return array
      */
-    public function attributes()
+    public function attributes(): array
     {
         return [
             'name' => trans('gestlab.general.labels.isuppliers.name'),
             'address' => trans('gestlab.general.labels.isuppliers.address'),
         ];
-    }
-
-    /**
-     * Configure the validator instance.
-     *
-     * @param  \Illuminate\Validation\Validator  $validator
-     * @return void
-     */
-    public function prepareForValidation()
-    {
-            
     }
 }

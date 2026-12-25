@@ -7,6 +7,7 @@ use App\Models\Inventory;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemTransfer;
 use App\Models\InventoryItemWarehouse;
+use App\Services\InventoryAvailability;
 use App\Services\SampleLaboratoryAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -36,9 +37,10 @@ class VAPInventoryTransferController extends Controller
         ]);
 
         $query = InventoryItemTransfer::query()->where('lab_id', $labId)
-            ->with(['item.category', 'item.unit', 'source', 'destination'])
-            ->when($filters['search'] ?? null, fn ($query, $search) => $query->whereHas('item',
-                fn ($itemQuery) => $itemQuery->where('name', 'ILIKE', '%'.$search.'%')->orWhere('code', 'ILIKE', '%'.$search.'%')))
+            ->with(['item.category', 'item.unit', 'source', 'destination', 'batch:id,batch_number'])
+            ->when($filters['search'] ?? null, fn ($query, $search) => $query->where(fn ($matches) => $matches
+                ->whereHas('item', fn ($itemQuery) => $itemQuery->where('name', 'ILIKE', '%'.$search.'%')->orWhere('code', 'ILIKE', '%'.$search.'%'))
+                ->orWhereHas('batch', fn ($batch) => $batch->where('batch_number', 'ILIKE', '%'.$search.'%'))))
             ->when($filters['status'] ?? null, function ($query, $status): void {
                 if ($status === 'received') {
                     $query->whereNotNull('received_date');
@@ -73,10 +75,13 @@ class VAPInventoryTransferController extends Controller
     {
         $labId = $this->authorizeLab($request, 'add_itransfers');
         $warehouses = InventoryItemWarehouse::query()->where('lab_id', $labId)->with('location')->orderBy('name')->get();
-        $items = InventoryItem::forLaboratory($labId)->active()->orderBy('name')->get();
-        $stockInfo = Inventory::query()->whereIn('warehouse_id', $warehouses->modelKeys())
-            ->get(['item_id', 'warehouse_id', 'qty_available'])
-            ->mapWithKeys(fn (Inventory $stock): array => [$stock->item_id.'_'.$stock->warehouse_id => $stock->qty_available]);
+        $items = InventoryItem::forLaboratory($labId)->active()->with('unit:id,code')->orderBy('name')->get();
+        $products = $items->keyBy('id');
+        $positions = Inventory::forLaboratory($labId)->whereIn('warehouse_id', $warehouses->modelKeys())
+            ->whereIn('item_id', $products->keys())->with(['batches' => fn ($lots) => $lots->where('qty_remaining', '>', 0)])
+            ->get()->map(fn (Inventory $stock) => InventoryAvailability::describe($stock, $products[$stock->item_id]))
+            ->keyBy(fn (Inventory $stock): string => $stock->item_id.'_'.$stock->warehouse_id);
+        $stockInfo = $positions->map(fn (Inventory $stock): string => $stock->usable_quantity);
 
         return Inertia::render('VAPInventory/Transfers/Create', [
             'items' => $items,
@@ -84,6 +89,11 @@ class VAPInventoryTransferController extends Controller
             'defaultSource' => $request->query('source_id'),
             'defaultItem' => $request->query('item_id'),
             'initialStockInfo' => $stockInfo,
+            'defaultBatch' => $request->integer('batch_id') ?: null,
+            'stockLots' => $positions->map(fn (Inventory $stock): array => [
+                ...$stock->only('loose_quantity', 'usable_quantity', 'blocked_quantity', 'issue_block', 'loose_issue_block'),
+                'batches' => $stock->batches,
+            ]),
         ]);
     }
 
@@ -101,16 +111,18 @@ class VAPInventoryTransferController extends Controller
     {
         $labId = $this->authorizeLab($request, 'view_itransfers');
         abort_unless($transfer->lab_id === $labId, 404);
-        $transfer->load(['item.category', 'item.unit', 'source.location', 'destination.location']);
-        $sourceStock = Inventory::query()->where('item_id', $transfer->item_id)->where('warehouse_id', $transfer->source_id)->first();
-        $destinationStock = Inventory::query()->where('item_id', $transfer->item_id)->where('warehouse_id', $transfer->destination_id)->first();
+        $transfer->load(['batch:id,batch_number,root_batch_id,release_state,expiry_date', 'destinationBatch:id,batch_number,release_state,expiry_date', 'item.category', 'item.unit', 'source.location', 'destination.location']);
+        $balances = Inventory::forLaboratory($labId)->where('item_id', $transfer->item_id)
+            ->whereIn('warehouse_id', [$transfer->source_id, $transfer->destination_id])
+            ->select('inventory.*')->selectRaw(InventoryAvailability::usableSql().' as usable_quantity')
+            ->get()->keyBy('warehouse_id');
         $canReceive = $transfer->received_date === null && $transfer->sent_date !== null;
         $canCancel = $transfer->received_date === null;
 
         return Inertia::render('VAPInventory/Transfers/Show', [
             'transfer' => $transfer,
-            'sourceStock' => $sourceStock,
-            'destinationStock' => $destinationStock,
+            'sourceStock' => $balances->get($transfer->source_id),
+            'destinationStock' => $balances->get($transfer->destination_id),
             'canReceive' => $canReceive && $request->user()->can('edit_itransfers'),
             'canCancel' => $canCancel && $request->user()->can('delete_itransfers'),
         ]);
@@ -122,7 +134,7 @@ class VAPInventoryTransferController extends Controller
         abort_unless($transfer->lab_id === $labId, 404);
         $data = $request->validate([
             'actual_qty' => ['required', 'numeric', 'decimal:0,4', 'min:0.0001', 'max:'.$transfer->qty],
-            'received_date' => ['required', 'date', 'after_or_equal:'.$transfer->sent_date?->toDateString()],
+            'received_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:'.$transfer->sent_date?->toDateString()],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
         $this->transfers->receive($labId, $request->user(), $transfer, $data['actual_qty'], $data['received_date'], $data['notes'] ?? null);
@@ -151,8 +163,9 @@ class VAPInventoryTransferController extends Controller
             'transfers.*.item_id' => $rules['item_id'],
             'transfers.*.source_id' => $rules['source_id'],
             'transfers.*.destination_id' => $rules['destination_id'],
+            'transfers.*.batch_id' => $rules['batch_id'],
             'transfers.*.qty' => $rules['qty'],
-            'sent_date' => ['nullable', 'date'],
+            'sent_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'expected_date' => ['nullable', 'date', 'after_or_equal:sent_date'],
         ]);
 
@@ -169,10 +182,11 @@ class VAPInventoryTransferController extends Controller
             'item_id' => ['required', 'integer', Rule::exists('i_items', 'id')->where('lab_id', $labId)->whereNull('deleted_at')],
             'warehouse_id' => ['required', 'integer', Rule::exists('i_warehouses', 'id')->where('lab_id', $labId)->whereNull('deleted_at')],
         ]);
-        $stock = Inventory::query()->where('item_id', $data['item_id'])->where('warehouse_id', $data['warehouse_id'])->first();
+        $stock = Inventory::forLaboratory($labId)->select('inventory.*')->selectRaw(InventoryAvailability::usableSql().' as usable_quantity')
+            ->where('item_id', $data['item_id'])->where('warehouse_id', $data['warehouse_id'])->first();
 
         return response()->json([
-            'available' => $stock?->qty_available ?? 0,
+            'available' => $stock?->usable_quantity ?? 0,
             'item' => InventoryItem::forLaboratory($labId)->findOrFail($data['item_id']),
             'warehouse' => InventoryItemWarehouse::findOrFail($data['warehouse_id']),
         ]);
@@ -184,8 +198,8 @@ class VAPInventoryTransferController extends Controller
         $items = InventoryItem::forLaboratory($labId)->active()->get(['id', 'name', 'code']);
         $warehouses = InventoryItemWarehouse::query()->where('lab_id', $labId)->get(['id', 'name']);
         $stockInfo = Inventory::query()->whereIn('warehouse_id', $warehouses->modelKeys())
-            ->get(['item_id', 'warehouse_id', 'qty_available'])
-            ->mapWithKeys(fn (Inventory $stock): array => [$stock->item_id.'_'.$stock->warehouse_id => $stock->qty_available]);
+            ->select('item_id', 'warehouse_id')->selectRaw(InventoryAvailability::usableSql().' as usable_quantity')->get()
+            ->mapWithKeys(fn (Inventory $stock): array => [$stock->item_id.'_'.$stock->warehouse_id => $stock->usable_quantity]);
 
         return response()->json(['stock_info' => $stockInfo, 'items' => $items, 'warehouses' => $warehouses]);
     }
@@ -195,11 +209,17 @@ class VAPInventoryTransferController extends Controller
         $labId = $this->authorizeLab($request, 'view_itransfers');
         $data = $request->validate(['item_id' => ['required', 'integer', Rule::exists('i_items', 'id')->where('lab_id', $labId)->whereNull('deleted_at')]]);
         $warehouses = InventoryItemWarehouse::query()->where('lab_id', $labId)->with('location')->get();
-        $stock = Inventory::query()->where('item_id', $data['item_id'])
-            ->whereIn('warehouse_id', $warehouses->modelKeys())->pluck('qty_available', 'warehouse_id');
+        $item = InventoryItem::forLaboratory($labId)->findOrFail($data['item_id']);
+        $positions = Inventory::forLaboratory($labId)->where('item_id', $item->id)
+            ->whereIn('warehouse_id', $warehouses->modelKeys())->with(['batches' => fn ($q) => $q->where('qty_remaining', '>', 0)])
+            ->get()->map(fn (Inventory $stock) => InventoryAvailability::describe($stock, $item))->keyBy('warehouse_id');
+        $stock = $positions->pluck('usable_quantity', 'warehouse_id');
 
         return response()->json([
             'item_id' => $data['item_id'],
+            'lots' => $positions->map(fn (Inventory $stock): array => [
+                ...$stock->only('loose_quantity', 'usable_quantity', 'blocked_quantity', 'issue_block', 'loose_issue_block'), 'batches' => $stock->batches,
+            ]),
             'stocks' => $warehouses->mapWithKeys(fn (InventoryItemWarehouse $warehouse): array => [$warehouse->id => $stock[$warehouse->id] ?? 0]),
             'warehouses' => $warehouses,
         ]);
@@ -219,8 +239,9 @@ class VAPInventoryTransferController extends Controller
             'item_id' => ['required', 'integer', Rule::exists('i_items', 'id')->where('lab_id', $labId)->whereNull('deleted_at')],
             'source_id' => ['required', 'integer', Rule::exists('i_warehouses', 'id')->where('lab_id', $labId)->whereNull('deleted_at')],
             'destination_id' => ['required', 'integer', 'different:source_id', Rule::exists('i_warehouses', 'id')->where('lab_id', $labId)->whereNull('deleted_at')],
+            'batch_id' => ['nullable', 'integer', 'min:1'],
             'qty' => ['required', 'numeric', 'decimal:0,4', 'min:0.0001'],
-            'sent_date' => ['nullable', 'date'],
+            'sent_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'expected_date' => ['nullable', 'date', 'after_or_equal:sent_date'],
             'obs' => ['nullable', 'string', 'max:1000'],
         ];

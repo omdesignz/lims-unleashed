@@ -35,6 +35,8 @@ class ProficiencyTestResource extends JsonResource
             'deadline_date' => $this->deadlineDate()?->toDateString(),
             'deadline_state' => $this->deadlineState(),
             'days_until_deadline' => $this->deadlineDate() ? now()->startOfDay()->diffInDays($this->deadlineDate()->copy()->startOfDay(), false) : null,
+            'owner_id' => $this->owner_id,
+            'owner' => $this->owner?->name,
             'scope' => $this->scope,
             'outcome' => $this->outcome,
             'z_score' => $this->z_score,

@@ -3,9 +3,14 @@
 namespace App\Services;
 
 use App\Models\AuditCheck;
+use App\Models\CalibrationStandardCertificate;
+use App\Models\CalibrationTraceIssue;
+use App\Models\CompetencePlan;
 use App\Models\CreditNote;
 use App\Models\CreditNoteItem;
 use App\Models\EnvironmentalCondition;
+use App\Models\EnvironmentalDeviation;
+use App\Models\EnvironmentalPlan;
 use App\Models\ExportCertificate;
 use App\Models\ExportCertificateItem;
 use App\Models\ImportCertificate;
@@ -13,12 +18,15 @@ use App\Models\ImportCertificateItem;
 use App\Models\InternalAudit;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemWarehouse;
+use App\Models\InventorySupplierAssessment;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\InvoiceReceipt;
 use App\Models\MethodValidation;
 use App\Models\MethodValidationStudy;
 use App\Models\Occurrence;
+use App\Models\ProficiencyFinding;
+use App\Models\ProficiencyPlan;
 use App\Models\ProficiencyTest;
 use App\Models\Proposal;
 use App\Models\QualityCertificate;
@@ -41,7 +49,7 @@ class ProposalActivityAccess
     public static function constrain(Builder $query, string $table = 'activity_log'): Builder
     {
         self::constrainStaffAccounts($query, $table);
-        self::constrainMemberships($query, $table);
+        self::constrainMemberships($query, $table, rawActivity: true);
         self::constrainOccurrences($query, $table);
         self::constrainFinancialDocuments($query, $table);
         self::constrainInventoryWarehouses($query, $table);
@@ -63,7 +71,7 @@ class ProposalActivityAccess
         });
     }
 
-    public static function constrainMemberships(Builder $query, string $table = 'activity_log'): Builder
+    public static function constrainMemberships(Builder $query, string $table = 'activity_log', bool $rawActivity = false): Builder
     {
         $labId = (int) request()->attributes->get('proposal_laboratory_id', 0);
         $operator = app(LaboratoryWorkflowOwnership::class)->eligibleUsers($labId)->find(request()->user('web')?->id);
@@ -72,8 +80,16 @@ class ProposalActivityAccess
         $access = [
             'laboratory_membership' => ['view_users'],
             'personnel_qualifications' => ['view_users'],
+            CompetencePlan::LOG => ['view_users'],
             EnvironmentalCondition::LOG => ['view_temperatures'],
+            EnvironmentalPlan::LOG => ['view_temperatures'],
+            InventorySupplierAssessment::LOG => ['view_isuppliers'],
+            CalibrationStandardCertificate::LOG => ['view_calibrations'],
+            CalibrationTraceIssue::LOG => ['view_calibrations'],
+            EnvironmentalDeviation::LOG => ['view_temperatures'],
             ProficiencyTest::LOG => ['view_proficiency_tests'],
+            ProficiencyPlan::LOG => ['view_proficiency_tests'],
+            ProficiencyFinding::LOG => ['view_proficiency_tests'],
             ResponsibilityMatrixEntry::LOG => ResponsibilityMatrixEntry::READ,
             UncertaintySource::LOG => UncertaintySource::READ,
             UncertaintyBudget::LOG => UncertaintyBudget::READ,
@@ -86,6 +102,10 @@ class ProposalActivityAccess
             MethodValidationStudy::LOG => MethodValidation::READ,
         ];
         $visible = $local ? array_keys(array_filter($access, fn (array $permissions) => $operator->canAny($permissions))) : [];
+
+        if ($rawActivity && in_array(MethodValidation::LOG, $visible, true)) {
+            MethodValidationHistory::constrainRaw($query, $table, $operator);
+        }
 
         return $query->where(function (Builder $visibility) use ($table, $labId, $visible, $access): void {
             $visibility->whereNull("{$table}.log_name")->orWhereNotIn("{$table}.log_name", array_keys($access));

@@ -52,6 +52,7 @@ class InventoryItemCreationValidation
         }
 
         return $rules + [
+            'consumption_mode' => ['sometimes', 'required', 'string', Rule::in(['stock', 'consumable', 'reagent', 'reference'])],
             'metrological_uncertainty_value' => ['nullable', 'numeric', 'decimal:0,4', 'min:0', 'max:99999999.9999'],
             'metrological_uncertainty_unit' => ['nullable', 'string', 'max:50'],
             'documents' => ['nullable', 'array', 'list', 'max:20'],

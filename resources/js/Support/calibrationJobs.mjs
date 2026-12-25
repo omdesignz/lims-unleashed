@@ -222,12 +222,31 @@ export function dueState(next, daysUntil, format) {
   return { tone: days <= 60 ? 'wait' : 'neutral', label: `Até ${format(next)}` }
 }
 
-/** The values of the instrument form, for a new instrument or one already registered. */
+/** Only replace identifiers that still came from the previous equipment selection. */
+export function equipmentPrefill(form, item, previous = null) {
+  const values = { inventory_item_id: item?.id ?? null }
+  if (form.id) return values
+  const before = instrumentFromEquipment(previous)
+  const after = instrumentFromEquipment(item)
+  for (const key of ['name', 'manufacturer', 'model', 'serial_number', 'location', 'interval_months']) {
+    if (!form[key] || form[key] === before[key]) values[key] = after[key]
+  }
+  return values
+}
+
+export function instrumentFromEquipment(item) {
+  if (!item) return instrumentValues()
+  return instrumentValues({
+    inventory_item_id: item.id, name: item.name, manufacturer: item.brand, model: item.model,
+    serial_number: item.serial_number, location: item.location, interval_months: '',
+  })
+}
+
 export function instrumentValues(instrument = {}) {
   const tolerance = instrument.tolerance ?? {}
   return {
     id: null, customer_id: null, inventory_item_id: null, calibration_procedure_id: null, code: '', name: '', discipline: 'mass', manufacturer: '', model: '', serial_number: '',
-    customer_tag: '', location: '', unit: '', accuracy_class: '', interval_months: 12, status: 'active', notes: '',
+    customer_tag: '', location: '', unit: '', accuracy_class: '', interval_months: instrument.interval_months === null ? '' : 12, status: 'active', notes: '',
     ...Object.fromEntries(Object.entries(instrument).filter(([key, value]) => value !== null && ['id', 'customer_id', 'inventory_item_id', 'calibration_procedure_id', 'code', 'name', 'discipline', 'manufacturer', 'model', 'serial_number', 'customer_tag', 'location', 'unit', 'accuracy_class', 'interval_months', 'status', 'notes'].includes(key))),
     range_min: written(instrument.range_min), range_max: written(instrument.range_max), resolution: written(instrument.resolution),
     tolerance: { absolute: written(tolerance.absolute), percent_reading: written(tolerance.percent_reading), percent_span: written(tolerance.percent_span) },

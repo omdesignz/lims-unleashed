@@ -7,13 +7,13 @@
     <section class="pl-form-section">
       <header>
         <h2 class="pl-d3">Informação básica</h2>
-        <p>Nome, categoria, unidade e estado que governam o item.</p>
+        <p>{{ isEquipment ? 'Registe cada instrumento separadamente para conservar o seu histórico de utilização.' : 'Nome, categoria, unidade e estado do item.' }}</p>
       </header>
 
       <div class="pl-form-grid">
         <div class="ds-field-group pl-span-2">
           <label class="ds-field-label" for="inventory-item-name">Nome do item <span class="ds-field-required">*</span></label>
-          <BaseInput id="inventory-item-name" v-model="form.name" type="text" class="ds-field" :aria-invalid="Boolean(errorFor('name'))" placeholder="Nome descritivo do item" />
+          <BaseInput id="inventory-item-name" v-model="form.name" type="text" class="ds-field" :aria-invalid="Boolean(errorFor('name'))" :placeholder="isEquipment ? 'Ex. Balança analítica' : 'Nome descritivo do item'" />
           <p v-if="errorFor('name')" class="ds-field-error" role="alert">{{ errorFor('name') }}</p>
         </div>
 
@@ -21,6 +21,7 @@
           <label class="ds-field-label">Categoria <span class="ds-field-required">*</span></label>
           <input v-if="identityLocks.category" id="inventory-item-category" :value="selectedCategory?.label || 'Sem categoria'" readonly class="ds-field" aria-label="Categoria" aria-describedby="inventory-category-lock" />
           <Combobox v-else v-model="selectedCategory" :has-error="Boolean(errorFor('category_id'))" :options="categoryOptions" placeholder="Escolher categoria" />
+          <p v-if="isEquipment && !categories.length" class="pl-banner pl-banner-warn text-sm">É necessária uma categoria de equipamento para concluir o registo.</p>
           <p v-if="identityLocks.category" id="inventory-category-lock" class="text-xs text-[var(--pl-muted)]">Categoria fixa: integra a sequência emitida.</p>
           <p v-if="errorFor('category_id')" class="ds-field-error" role="alert">{{ errorFor('category_id') }}</p>
         </div>
@@ -31,6 +32,22 @@
           <Combobox v-else v-model="selectedUnit" :has-error="Boolean(errorFor('unit_id'))" :options="unitOptions" placeholder="Escolher unidade" />
           <p v-if="identityLocks.unit" id="inventory-unit-lock" class="text-xs text-[var(--pl-muted)]">Unidade fixa: o item tem existências registadas, incluindo histórico arquivado.</p>
           <p v-if="errorFor('unit_id')" class="ds-field-error" role="alert">{{ errorFor('unit_id') }}</p>
+        </div>
+
+        <div v-if="!isEquipment && selectedCategory" class="ds-field-group">
+          <BaseSelect v-model="form.consumption_mode" label="Utilização do material" required
+            :disabled="identityLocks.consumption_mode || form.processing" :error="errorFor('consumption_mode')"
+            :hint="identityLocks.consumption_mode
+              ? 'Utilização protegida pelo histórico de lotes e consumos ou pela categoria arquivada.'
+              : form.consumption_mode === 'reference' ? 'Cada recepção exige lote, verificação do certificado e libertação. Identifique o saldo inicial por lote antes de o utilizar.'
+              : form.consumption_mode === 'reagent' ? 'Cada entrega exige validade confirmada antes da utilização.'
+              : form.consumption_mode === 'consumable' ? 'Registe saídas por lote e, se necessário, por equipamento.'
+              : 'Permite recepção, transferência e ajuste. Para lançar consumos, escolha consumível ou reagente.'">
+            <option value="stock">Apenas existências</option>
+            <option value="consumable">Consumível</option>
+            <option value="reagent">Reagente</option>
+            <option value="reference">Material de referência</option>
+          </BaseSelect>
         </div>
 
         <div v-if="isEquipment" class="ds-field-group">
@@ -54,12 +71,12 @@
           <p v-if="errorFor('department_id')" class="ds-field-error" role="alert">{{ errorFor('department_id') }}</p>
         </div>
 
-        <div class="ds-field-group">
+        <div v-if="isEquipment || form.eq_cat_id || errorFor('eq_cat_id')" class="ds-field-group">
           <Combobox v-model="selectedEquipmentCategory" title-label="Classe de equipamento" :has-error="Boolean(errorFor('eq_cat_id'))" :options="equipmentCategoryOptions" placeholder="Se aplicável" />
           <p v-if="errorFor('eq_cat_id')" class="ds-field-error" role="alert">{{ errorFor('eq_cat_id') }}</p>
         </div>
 
-        <div class="ds-field-group">
+        <div v-if="!isEquipment || form.packaging_type_id || errorFor('packaging_type_id')" class="ds-field-group">
           <Combobox v-model="selectedPackagingCategory" title-label="Tipo de embalagem" :has-error="Boolean(errorFor('packaging_type_id'))" :options="packagingCategoryOptions" placeholder="Se aplicável" />
           <p v-if="errorFor('packaging_type_id')" class="ds-field-error" role="alert">{{ errorFor('packaging_type_id') }}</p>
         </div>
@@ -85,7 +102,7 @@
     <section class="pl-form-section">
       <header>
         <h2 class="pl-d3">Identificação física</h2>
-        <p>Códigos, fabricante, modelo, série e lote.</p>
+        <p>{{ isEquipment ? 'Use o código interno e o número de série para distinguir instrumentos do mesmo modelo.' : 'Códigos, fabricante, modelo, série e lote.' }}</p>
       </header>
 
       <div class="pl-form-grid">
@@ -155,8 +172,8 @@
 
     <section class="pl-form-section">
       <header>
-        <h2 class="pl-d3">Compras e conservação</h2>
-        <p>Fornecedor, custos, critérios de aceitação e reposição.</p>
+        <h2 class="pl-d3">{{ isEquipment ? 'Recepção e aceitação' : 'Compras e conservação' }}</h2>
+        <p>{{ isEquipment ? 'Os critérios de aceitação ficam disponíveis ao preparar o plano de controlo.' : 'Fornecedor, custos, critérios de aceitação e reposição.' }}</p>
       </header>
 
       <div class="pl-form-grid">
@@ -179,7 +196,7 @@
           <BaseInput id="inventory-last-price" v-model="form.last_purchase_price" type="number" min="0" step="0.01" class="ds-field" :aria-invalid="Boolean(errorFor('last_purchase_price'))" />
           <p v-if="errorFor('last_purchase_price')" class="ds-field-error" role="alert">{{ errorFor('last_purchase_price') }}</p>
         </div>
-        <div class="ds-field-group">
+        <div v-if="!isEquipment || Number(form.reorder_qty) || errorFor('reorder_qty')" class="ds-field-group">
           <label class="ds-field-label" for="inventory-reorder-qty">Quantidade de reposição</label>
           <BaseInput id="inventory-reorder-qty" v-model="form.reorder_qty" type="number" min="0" step="0.01" class="ds-field" :aria-invalid="Boolean(errorFor('reorder_qty'))" />
           <p v-if="errorFor('reorder_qty')" class="ds-field-error" role="alert">{{ errorFor('reorder_qty') }}</p>
@@ -192,7 +209,7 @@
               <span class="block text-xs text-[var(--pl-muted)]">Ficha ou evidência técnica disponível.</span>
             </span>
           </label>
-          <label class="flex items-start gap-3">
+          <label v-if="!isEquipment || form.refrigerated || errorFor('refrigerated')" class="flex items-start gap-3">
             <CheckboxInput v-model="form.refrigerated" type="checkbox" class="ds-checkbox mt-1" />
             <span>
               <span class="block text-sm font-medium">Conservação refrigerada</span>
@@ -210,8 +227,9 @@
       </header>
 
       <div class="pl-form-grid">
-        <DateTimePicker v-model="form.last_calibration_date" label="Última calibração" :error="errorFor('last_calibration_date')" />
-        <DateTimePicker v-model="form.next_calibration_date" label="Próxima calibração" :error="errorFor('next_calibration_date')" />
+        <p v-if="identityLocks.calibration" class="pl-span-2 text-sm pl-muted">As datas provêm da última intervenção. Registe a nova calibração na ficha do equipamento para as actualizar.</p>
+        <DateTimePicker v-if="!identityLocks.calibration" v-model="form.last_calibration_date" label="Última calibração" :error="errorFor('last_calibration_date')" />
+        <DateTimePicker v-if="!identityLocks.calibration" v-model="form.next_calibration_date" label="Próxima calibração" :error="errorFor('next_calibration_date')" />
         <DateTimePicker v-model="form.metrology_review_due_at" label="Próxima revisão metrológica" :error="errorFor('metrology_review_due_at')" />
         <div class="ds-field-group pl-span-2">
           <label class="ds-field-label" for="inventory-metrology-notes">Notas metrológicas</label>
@@ -224,7 +242,7 @@
     <section v-if="isReagent" class="pl-form-section">
       <header>
         <h2 class="pl-d3">Validade e embalagem</h2>
-        <p>Janela de utilização e dimensões logísticas do reagente.</p>
+        <p>A validade do item limita todos os lotes. Se variar por entrega, indique-a na recepção de cada lote. O saldo inicial de novos reagentes sem validade fica indisponível até identificar o lote.</p>
       </header>
 
       <div class="pl-form-grid">
@@ -246,7 +264,8 @@
     <section class="pl-form-section">
       <header>
         <h2 class="pl-d3">Existências por armazém</h2>
-        <p>{{ mode === 'edit' ? 'Saldos do laboratório activo. Ajustes e transferências ficam no registo de movimentos.' : 'Defina o saldo inicial, o mínimo e o ponto de reposição em cada localização.' }}</p>
+        <p v-if="isEquipment && mode === 'create'">Opcional. A localização do equipamento pode ser indicada nos dados básicos.</p>
+        <p v-else>{{ mode === 'edit' ? 'Saldos do laboratório activo. Ajustes e transferências ficam no registo de movimentos.' : 'Escolha um armazém para indicar o saldo inicial e os limites de reposição. Pode deixar a linha vazia até à primeira recepção.' }}</p>
         <div>
           <button v-if="mode === 'create'" type="button" class="ds-button ds-button-secondary" @click="emit('add-warehouse')">
             <PlusIcon class="h-4 w-4" aria-hidden="true" />
@@ -256,6 +275,7 @@
         </div>
       </header>
 
+      <p v-if="errorFor('warehouses')" class="ds-field-error" role="alert">{{ errorFor('warehouses') }}</p>
       <div v-if="form.warehouses.length" class="grid content-start gap-4">
         <article v-for="(warehouse, index) in form.warehouses" :key="warehouse.row_key || index" class="pl-panel">
           <div class="pl-panel-head">
@@ -284,15 +304,18 @@
             </div>
             <div class="ds-field-group">
               <label class="ds-field-label" :for="'warehouse-min-' + index">Existência mínima</label>
-              <BaseInput :id="'warehouse-min-' + index" v-model="warehouse.min_stock_level" type="number" min="0" step="0.0001" class="ds-field" />
+              <BaseInput :id="'warehouse-min-' + index" v-model="warehouse.min_stock_level" type="number" min="0" step="0.0001" class="ds-field" :aria-invalid="Boolean(warehouseErrors[index]?.min_stock_level)" />
+              <p v-if="warehouseErrors[index]?.min_stock_level" class="ds-field-error" role="alert">{{ warehouseErrors[index].min_stock_level }}</p>
             </div>
             <div class="ds-field-group">
               <label class="ds-field-label" :for="'warehouse-reorder-' + index">Ponto de reposição</label>
-              <BaseInput :id="'warehouse-reorder-' + index" v-model="warehouse.reorder_point" type="number" min="0" step="0.0001" class="ds-field" />
+              <BaseInput :id="'warehouse-reorder-' + index" v-model="warehouse.reorder_point" type="number" min="0" step="0.0001" class="ds-field" :aria-invalid="Boolean(warehouseErrors[index]?.reorder_point)" />
+              <p v-if="warehouseErrors[index]?.reorder_point" class="ds-field-error" role="alert">{{ warehouseErrors[index].reorder_point }}</p>
             </div>
           </div>
           <dl v-else class="pl-facts">
-            <div class="pl-fact"><dt>Disponível</dt><dd class="pl-num">{{ warehouse.qty_available }}</dd></div>
+            <div class="pl-fact"><dt>Saldo físico</dt><dd class="pl-num">{{ warehouse.qty_available }}</dd></div>
+            <div class="pl-fact"><dt>Disponível</dt><dd class="pl-num">{{ warehouse.usable_quantity }}</dd></div>
             <div class="pl-fact"><dt>Mínimo</dt><dd class="pl-num">{{ warehouse.min_stock_level }}</dd></div>
             <div class="pl-fact"><dt>Ponto de reposição</dt><dd class="pl-num">{{ warehouse.reorder_point }}</dd></div>
           </dl>
@@ -460,7 +483,7 @@ const props = defineProps({
     default: () => [],
   },
   warehouseInfo: {
-    type: Object,
+    type: [Object, Array],
     default: () => ({}),
   },
   warehouseErrors: {
@@ -522,6 +545,10 @@ const nextStepText = computed(() => {
     return `Falta preencher: ${missingFields.value.join(', ')}.`
   }
 
+  if (props.isEquipment) return props.mode === 'edit'
+    ? 'Uma alteração dos dados técnicos pode exigir nova verificação antes do uso.'
+    : 'A ficha abre em recepção técnica. O equipamento só fica disponível depois da verificação e da autorização.'
+
   const documents = documentItems.value.length
     ? ` · ${countLabel(documentItems.value.length, 'documento', 'documentos')}`
     : ''
@@ -530,7 +557,10 @@ const nextStepText = computed(() => {
     return `Guardar os dados técnicos${documents}. As existências ajustam-se no dossier do item, com registo de movimento.`
   }
 
-  return `${selectedCategory.value?.label || 'Item'}: ${countLabel(props.form.warehouses.length, 'armazém', 'armazéns')} com ${props.totalStock} em existências iniciais${documents}. Confirme os saldos antes de criar.`
+  if (Object.keys(props.warehouseErrors).length) return 'Corrija os dados assinalados nas existências por armazém.'
+  const selected = props.form.warehouses.filter(row => row.id).length
+  if (!selected) return props.totalStock ? 'Escolha o armazém das existências iniciais.' : 'Pode registar o item agora e dar entrada das existências na primeira recepção.'
+  return `${countLabel(selected, 'armazém', 'armazéns')} com ${props.totalStock} em existências iniciais${documents}. Confirme os saldos antes de criar.`
 })
 
 const technicalFields = [

@@ -10,6 +10,7 @@ use App\Models\InventoryNeed;
 use App\Models\InventoryNeedItem;
 use App\Models\InventoryOrder;
 use App\Models\InventoryOrderDetail;
+use App\Models\InventorySupplierAssessment;
 use App\Models\InventoryUnit;
 use App\Models\Permission;
 use App\Models\User;
@@ -304,5 +305,27 @@ class InventoryNeedWorkflowIntegrityTest extends TestCase
     private function conversion(InventoryItemSupplier $supplier): array
     {
         return ['supplier_id' => $supplier->id, 'date' => today()->toDateString()];
+    }
+
+    public function test_conversion_uses_the_current_laboratory_scope_and_freezes_the_decision(): void
+    {
+        [$user, $need, $supplier] = $this->fixture('approved');
+        $url = route('vap-inventory.needs.convert-to-order', $need);
+        $values = [
+            'inventory_item_supplier_id' => $supplier->id, 'lab_id' => $need->lab_id, 'assessed_by_user_id' => $user->id,
+            'phase' => 'decided', 'status' => 'approved', 'approved_supplier' => true, 'risk_level' => 'medium',
+            'assessment_date' => today(), 'next_review_at' => today()->addMonth(),
+        ];
+        InventorySupplierAssessment::factory()->create($values + ['supply_scopes' => ['calibration']]);
+        InventorySupplierAssessment::factory()->create([...$values, 'lab_id' => VAPLab::factory()->create()->id, 'supply_scopes' => ['supply']]);
+        $this->post($url, $this->conversion($supplier))->assertSessionHasErrors('supplier_id');
+        $this->assertSame('approved', $need->refresh()->status);
+        $this->assertNull($need->inventory_order_id);
+        Notification::assertNothingSent();
+        $decision = InventorySupplierAssessment::factory()->create($values + ['supply_scopes' => ['supply']]);
+        $this->post($url, $this->conversion($supplier))->assertRedirect()->assertSessionHasNoErrors();
+        $order = InventoryOrder::findOrFail($need->refresh()->inventory_order_id);
+        $this->assertSame($decision->id, $order->supplier_decision['assessment']['id']);
+        $this->assertSame('supply', $order->supplier_decision['scope']);
     }
 }

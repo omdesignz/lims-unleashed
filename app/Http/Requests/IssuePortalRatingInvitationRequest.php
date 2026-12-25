@@ -10,7 +10,7 @@ class IssuePortalRatingInvitationRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('add_ratings') ?? false;
+        return ! $this->session()->has('impersonate') && $this->user()?->can('add_ratings');
     }
 
     /** @return array<string, array<int, mixed>> */

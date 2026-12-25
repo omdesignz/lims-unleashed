@@ -293,7 +293,11 @@ class PortalServiceInvitationTest extends TestCase
             $customerId = Customer::create(['name' => 'Other customer'])->id;
         }
         if ($condition !== 'new laboratory') {
-            VAPSampleEntry::factory()->create(['lab_id' => $this->lab->id, 'warehouse_id' => $siteId, 'customer_id' => $customerId]);
+            $sample = ['lab_id' => $this->lab->id, 'warehouse_id' => $siteId, 'customer_id' => $customerId];
+            if ($condition === 'internal control') {
+                $sample += ['sample_type' => 'MATERIA_PRIMA', 'client_submitted_info' => ['request_origin' => 'internal']];
+            }
+            VAPSampleEntry::factory()->create($sample);
         }
         if ($condition === 'deleted laboratory') {
             $this->lab->delete();
@@ -308,7 +312,7 @@ class PortalServiceInvitationTest extends TestCase
 
     public static function unestablishedDestinations(): array
     {
-        return [['foreign site'], ['foreign customer'], ['deleted laboratory'], ['new laboratory']];
+        return [['foreign site'], ['foreign customer'], ['deleted laboratory'], ['new laboratory'], ['internal control']];
     }
 
     public function test_revoked_consumed_invitation_does_not_establish_destination(): void

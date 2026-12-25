@@ -97,6 +97,7 @@ const changes = computed(() => diffResult.value.flatMap((change, index, all) => 
         <div class="rv-code"><b class="pl-num">{{ version.revision_code }}</b><StatusChip v-if="standing(version, state).label" :tone="standing(version, state).tone">{{ standing(version, state).label }}</StatusChip></div>
         <div class="min-w-0">
           <p class="wrap-anywhere">{{ version.change_reason || 'Sem motivo registado' }}</p>
+          <p v-if="version.approval_reason" class="wrap-anywhere"><strong>Decisão</strong> · {{ version.approval_reason }}</p>
           <p class="rv-meta">{{ version.creator || 'Pessoa removida' }}, {{ formatDate(version.created_at) }}<template v-if="version.approved_at"> · Aprovada por {{ version.approver || 'pessoa removida' }} a {{ formatDate(version.approved_at) }}</template> · {{ formatSize(version.size) }}</p>
         </div>
         <div class="rv-actions">

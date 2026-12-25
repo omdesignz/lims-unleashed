@@ -1,6 +1,20 @@
 <?php
 
+use App\Models\AuditCheck;
+use App\Models\CalibrationStandardCertificate;
+use App\Models\CompetencePlan;
+use App\Models\Complaint;
+use App\Models\EnvironmentalDeviation;
+use App\Models\EquipmentControl;
 use App\Models\InventoryItem;
+use App\Models\InventorySupplierAssessment;
+use App\Models\ManagementReviewDecision;
+use App\Models\ProficiencyFinding;
+use App\Models\ProficiencyTest;
+use App\Models\QualityImprovement;
+use App\Models\QualityObjective;
+use App\Models\QualityRisk;
+use App\Models\ReferenceMaterialCertificate;
 use App\Models\VAPNonConformity;
 use App\Services\InventoryItemDocumentPathGenerator;
 use App\Services\NonConformityEvidencePathGenerator;
@@ -95,6 +109,20 @@ return [
      * Here you can specify which path generator should be used for the given class.
      */
     'custom_path_generators' => [
+        AuditCheck::class => NonConformityEvidencePathGenerator::class,
+        ManagementReviewDecision::class => NonConformityEvidencePathGenerator::class,
+        Complaint::class => NonConformityEvidencePathGenerator::class,
+        EquipmentControl::class => NonConformityEvidencePathGenerator::class,
+        InventorySupplierAssessment::class => NonConformityEvidencePathGenerator::class,
+        ReferenceMaterialCertificate::class => NonConformityEvidencePathGenerator::class,
+        CalibrationStandardCertificate::class => NonConformityEvidencePathGenerator::class,
+        EnvironmentalDeviation::class => NonConformityEvidencePathGenerator::class,
+        ProficiencyTest::class => NonConformityEvidencePathGenerator::class,
+        ProficiencyFinding::class => NonConformityEvidencePathGenerator::class,
+        CompetencePlan::class => NonConformityEvidencePathGenerator::class,
+        QualityImprovement::class => NonConformityEvidencePathGenerator::class,
+        QualityObjective::class => NonConformityEvidencePathGenerator::class,
+        QualityRisk::class => NonConformityEvidencePathGenerator::class,
         InventoryItem::class => InventoryItemDocumentPathGenerator::class,
         VAPNonConformity::class => NonConformityEvidencePathGenerator::class,
         // Model::class => PathGenerator::class

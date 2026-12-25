@@ -140,6 +140,10 @@ class LaboratoryDataExportQuery
                 'results.verified_value',
                 'results.approved_value',
                 'results.uncertainty_value',
+                'results.uncertainty_coverage_factor',
+                'results.uncertainty_budget_id',
+                'results.uncertainty_snapshot->reference as budget_reference',
+                'results.uncertainty_snapshot->version as budget_version',
                 'results.inserted_date',
                 'results.verified_date',
                 'results.approved_date',
@@ -282,6 +286,8 @@ class LaboratoryDataExportQuery
         $stage = $filters['stage'] ?? 'all';
 
         $query
+            ->when($filters['budget_id'] ?? null, fn (Builder $query, $id) => $query->where('results.uncertainty_budget_id', $id))
+            ->when($filters['budget_version'] ?? null, fn (Builder $query, $version) => $query->where('results.uncertainty_snapshot->version', (string) $version))
             ->when($stage === 'inserted', fn (Builder $query) => $query->whereNull('results.verified_date'))
             ->when($stage === 'verified', fn (Builder $query) => $query->whereNotNull('results.verified_date')->whereNull('results.approved_date'))
             ->when($stage === 'approved', fn (Builder $query) => $query->whereNotNull('results.approved_date'))
@@ -298,6 +304,7 @@ class LaboratoryDataExportQuery
                         ->orWhere('customers.name', 'like', $like)
                         ->orWhere('results.product_label', 'like', $like)
                         ->orWhere('results.parameter_label', 'like', $like)
+                        ->orWhere('results.uncertainty_snapshot->reference', 'ilike', $like)
                         ->orWhere('results.inserted_value', 'like', $like)
                         ->orWhere('results.verified_value', 'like', $like)
                         ->orWhere('results.approved_value', 'like', $like);

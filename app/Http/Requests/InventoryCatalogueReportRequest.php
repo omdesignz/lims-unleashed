@@ -27,7 +27,7 @@ class InventoryCatalogueReportRequest extends FormRequest
     {
         $reportRules = match ($this->route()->getName()) {
             'vap-inventory.items.calibration.schedule' => [
-                'status' => ['nullable', Rule::in(['overdue', 'due_soon', 'upcoming'])],
+                'status' => ['nullable', Rule::in(['overdue', 'due_soon', 'upcoming', 'pending'])],
                 'type_id' => ['nullable', 'integer', 'min:1'],
                 'sort_by' => ['nullable', Rule::in(['next_calibration_date', 'last_calibration_date', 'name'])],
             ],

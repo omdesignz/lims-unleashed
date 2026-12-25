@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\InventoryItem;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\EquipmentMetrologyGate;
+use App\Support\EquipmentStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,25 +24,32 @@ class ResultEquipmentOptionsController extends Controller
         $search = trim((string) ($validated['q'] ?? ''));
 
         $equipment = InventoryItem::forLaboratory($access->activeLabId())
-            ->equipment()
+            ->equipment()->with(EquipmentStatus::SUMMARY)
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $pattern = '%'.addcslashes($search, '%_\\').'%';
                 $query->where(fn (Builder $matches) => $matches
-                    ->whereLike('name', $pattern)->orWhereLike('internal_code', $pattern)->orWhereLike('code', $pattern));
+                    ->whereLike('name', $pattern)->orWhereLike('internal_code', $pattern)->orWhereLike('code', $pattern)->orWhereLike('serial_number', $pattern));
             })
             ->orderBy('name')
             ->limit(25)
             ->get();
 
-        return response()->json($equipment->map(fn (InventoryItem $item): array => [
-            'value' => $item->id,
-            'label' => trim(($item->internal_code ?: $item->code ?: '').' '.$item->name),
-            'name' => $item->name,
-            'code' => $item->internal_code ?: $item->code,
-            'ready' => $item->is_metrologically_ready,
-            'metrology_status' => $item->metrology_status,
-            'metrology_label' => EquipmentMetrologyGate::STATUS_LABELS[$item->metrology_status] ?? $item->metrology_status,
-            'next_calibration_date' => $item->next_calibration_date?->toDateString(),
-        ])->values());
+        return response()->json($equipment->map(function (InventoryItem $item): array {
+            $state = EquipmentStatus::summary($item);
+
+            return [
+                'value' => $item->id,
+                'label' => trim(($item->internal_code ?: $item->code ?: '').' '.$item->name),
+                'name' => $item->name,
+                'code' => $item->internal_code ?: $item->code,
+                'ready' => $state['ready'],
+                'verification_due_on' => $state['due_on'],
+                'metrology_status' => $item->metrology_status,
+                'metrology_label' => $state['ready'] || $state['key'] === 'calibration' && ! $item->equipmentControl
+                    ? EquipmentMetrologyGate::STATUS_LABELS[$item->metrology_status] ?? $item->metrology_status
+                    : $state['calibration_issue'] ?? $state['label'],
+                'next_calibration_date' => $item->next_calibration_date?->toDateString(),
+            ];
+        })->values())->header('Cache-Control', 'private, no-store');
     }
 }

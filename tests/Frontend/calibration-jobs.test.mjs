@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  blankRun, changeSince, composePieces, describePieces, dueState, figuresIn, formatMeasure, formatRange, formatTolerance, instrumentValues, jobJourney, nominalOf, piecesOf, samePiece, sheetOf,
+  blankRun, changeSince, composePieces, describePieces, dueState, equipmentPrefill, figuresIn, formatMeasure, formatRange, formatTolerance, instrumentFromEquipment, instrumentValues, jobJourney, nominalOf, piecesOf, samePiece, sheetOf,
 } from '../../resources/js/Support/calibrationJobs.mjs'
 
 const balance = { unit: 'g', range_min: 0, range_max: 200, resolution: 0.0001 }
@@ -82,4 +82,42 @@ test('the instrument form starts with the values of the record, never with stray
   assert.equal(values.serial_number, '')
   assert.ok(!('customer' in values))
   assert.equal(instrumentValues().status, 'active')
+})
+
+test('starting an internal order carries inventory identity and leaves the calibration interval to the lab', () => {
+  const values = instrumentFromEquipment({ id: 8, name: 'Balança', brand: 'Métrica', model: 'X-400', serial_number: '0012', location: 'Sala 1', code: 'BA-51' })
+  assert.equal(values.inventory_item_id, 8)
+  assert.equal(values.id, null)
+  assert.equal(values.code, '')
+  assert.equal(values.name, 'Balança')
+  assert.equal(values.manufacturer, 'Métrica')
+  assert.equal(values.serial_number, '0012')
+  assert.equal(values.location, 'Sala 1')
+  assert.equal(values.model, 'X-400')
+  assert.equal(values.interval_months, '')
+  assert.equal(instrumentValues({ interval_months: null }).interval_months, '')
+  assert.equal(instrumentValues({ interval_months: 6 }).interval_months, 6)
+})
+
+test('a change of inventory selection replaces the prior identity and preserves manual entries', () => {
+  const a = { id: 2, name: 'Instrumento A', serial_number: 'T-12', model: 'X-400', location: 'Sala de ensaio' }
+  const b = { id: 3, name: 'Instrumento B', serial_number: 'T-13', model: 'X-500' }
+  const record = instrumentValues()
+  Object.assign(record, equipmentPrefill(record, a))
+  assert.equal(record.name, a.name)
+  assert.equal(record.interval_months, '')
+  record.location = 'Sala de referência'
+  record.interval_months = '6'
+  Object.assign(record, equipmentPrefill(record, b, a))
+  assert.equal(record.inventory_item_id, b.id)
+  assert.equal(record.name, b.name)
+  assert.equal(record.serial_number, b.serial_number)
+  assert.equal(record.model, b.model)
+  assert.equal(record.location, 'Sala de referência')
+  assert.equal(record.interval_months, '6')
+  assert.deepEqual(equipmentPrefill({ ...record, id: 18 }, b), { inventory_item_id: b.id })
+  Object.assign(record, equipmentPrefill(record, null, b))
+  assert.equal(record.inventory_item_id, null)
+  assert.equal(record.serial_number, '')
+  assert.equal(record.location, 'Sala de referência')
 })

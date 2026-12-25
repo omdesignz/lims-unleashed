@@ -5,7 +5,7 @@ import axios from 'axios'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
-import { Archive, BookOpenCheck, CalendarClock, CircleCheck, Download, EllipsisVertical, FileDown, FilePen, Folder, FolderInput, FolderPlus, Lock, Pencil, RotateCcw, ScanEye, Search, Share2, Trash2, Upload, Users } from '@lucide/vue'
+import { Archive, BookOpenCheck, CalendarClock, CircleCheck, Download, EllipsisVertical, FileDown, FilePen, Folder, FolderInput, FolderPlus, Lock, Pencil, RotateCcw, ScanEye, Search, Send, Stamp, Share2, Trash2, Upload, Users } from '@lucide/vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StateCells from '@/Components/plano/StateCells.vue'
@@ -15,13 +15,16 @@ import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import Pagination from '@/Components/pagination.vue'
 import DocumentAction from './partials/DocumentAction.vue'
 import FolderTree from './partials/FolderTree.vue'
+import DocumentDraft from '@/Components/DocumentDraft.vue'
 import UploadPanel from './partials/UploadPanel.vue'
-import { extensionOf, numberOf, pathOf, reviewDue, states, titleOf } from '@/Support/documents.mjs'
+import { extensionOf, numberOf, pathOf, reviewDue, revisionGuard, states, titleOf } from '@/Support/documents.mjs'
 import { counted, formatDate } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 
 const props = defineProps({
+  labId: { type: Number, required: true },
+  readOnly: Boolean,
   filters: { type: Object, required: true },
   folder: { type: Object, default: null },
   folders: { type: Array, required: true },
@@ -53,9 +56,11 @@ onBeforeUnmount(() => screen.removeEventListener('change', fit))
 const views = [['folders', 'Pastas'], ['register', 'Lista mestra'], ['archived', 'Fora de uso']]
 const cells = computed(() => [
   { key: 'unread', label: 'Por ler', value: props.counts.unread, icon: BookOpenCheck },
-  { key: 'mine', label: 'Pedem a sua revisão', value: props.counts.mine, icon: ScanEye },
+  { key: 'mine', label: 'Para eu rever', value: props.counts.mine, icon: ScanEye },
+  { key: 'approval', label: 'Para eu aprovar', value: props.counts.approval, icon: Stamp },
   { key: 'draft', label: 'Rascunhos', value: props.counts.draft, icon: FilePen },
   { key: 'in_review', label: 'Em revisão', value: props.counts.in_review, icon: Share2 },
+  { key: 'distribution', label: 'Leituras pendentes', value: props.counts.distribution, icon: Send },
   { key: 'review_due', label: 'A rever em 30 dias', value: props.counts.review_due, icon: CalendarClock, tone: props.counts.review_due ? 'bad' : undefined },
   { key: 'effective', label: 'Em vigor', value: props.counts.effective, icon: CircleCheck },
 ])
@@ -68,9 +73,10 @@ const trail = computed(() => {
   for (let folder = props.folder; folder; folder = props.folders.find(item => item.id === folder.parent_id)) path.unshift({ title: folder.name, url: route('file-manager', { folder: folder.id }) })
   return [{ title: 'Documentos', url: route('file-manager') }, ...path]
 })
-const canWriteHere = computed(() => !props.folder || ['write', 'admin'].includes(props.folder.level))
-const writable = record => ['write', 'admin'].includes(record.level)
+const canWriteHere = computed(() => !props.readOnly && (!props.folder || ['write', 'admin'].includes(props.folder.level)))
+const writable = record => !props.readOnly && ['write', 'admin'].includes(record.level)
 
+const drafting = ref(false)
 const uploading = ref(null)
 const creating = ref(false)
 const newFolder = useForm({ name: '' })
@@ -83,12 +89,13 @@ const request = useForm({})
 function confirm() {
   if (request.processing) return
   const { kind, record } = confirming.value
+  request.transform(() => record.version_id ? revisionGuard(record) : {})
   const done = { preserveScroll: true, onSuccess: () => { confirming.value = null } }
   if (kind === 'destroy') request.delete(route('files.destroy', record.id), done)
   else request.post(route('files.archive', record.id), done)
 }
 const ask = (kind, record, type = 'file') => { request.clearErrors(); confirming.value = { kind, record: { ...record, type } } }
-const restore = record => request.post(route('files.restore', record.id), { preserveScroll: true })
+const restore = record => request.transform(() => record.version_id ? revisionGuard(record) : {}).post(route('files.restore', record.id), { preserveScroll: true })
 const question = computed(() => {
   const { kind, record } = confirming.value ?? {}
   if (!record) return {}
@@ -126,7 +133,7 @@ async function moveAll(records, parent_id) {
   router.reload()
 }
 async function archiveAll() {
-  await forEachChosen('A arquivar…', selected.value.filter(writable), record => axios.post(route('files.archive', record.id)))
+  await forEachChosen('A arquivar…', selected.value.filter(writable), record => axios.post(route('files.archive', record.id), record.version_id ? revisionGuard(record) : {}))
   if (!problems.value.length) chosen.value = []
   archivingMany.value = false
   router.reload()
@@ -136,8 +143,8 @@ async function downloadAll() {
   const zip = new JSZip()
   const names = new Set()
   await forEachChosen('A preparar…', selected.value, async record => {
-    const { data } = await axios.get(route('files.download', record.id), { responseType: 'blob' })
-    let name = record.name
+    const { data } = await axios.get(route('files.download', { file: record.id, version: record.in_force?.id ?? record.version_id }), { responseType: 'blob' })
+    let name = record.in_force?.name ?? record.name
     for (let copy = 2; names.has(name); copy++) name = `${titleOf(record.name)} (${copy}).${extensionOf(record.name).toLowerCase()}`
     names.add(name)
     zip.file(name, data)
@@ -152,6 +159,7 @@ function carry(event, row) {
   event.dataTransfer.setData('text/plain', carried.value.map(record => record.name).join('\n'))
 }
 function dropOn({ event, folder }) {
+  if (props.readOnly) return
   receiving.value = false
   if (event.dataTransfer.files.length) uploading.value = { folder, files: [...event.dataTransfer.files].map(file => ({ file })) }
   else if (carried.value.length) moveAll(carried.value, folder)
@@ -164,12 +172,13 @@ const stateOf = row => (reviewDue(row.review_due_at, -1) === 'late' && row.state
 
 <template>
   <div class="pl-page space-y-6" data-template="queue">
-    <PageHeader title="Gestor documental" :trail="trail" lede="O documento certo, na revisão certa: quem o escreve, quem o aprova e quem já o leu." data-testid="document-manager-overview">
+    <PageHeader title="Gestor documental" :trail="trail" lede="Revisões em vigor, pareceres e leituras da equipa." data-testid="document-manager-overview">
       <template #actions>
         <a :href="route('file-manager.pdf')" class="ds-button ds-button-secondary"><FileDown aria-hidden="true" class="size-4" /> Lista mestra</a>
         <template v-if="canWriteHere && filters.view !== 'archived'">
           <button type="button" class="ds-button ds-button-secondary" @click="creating = true"><FolderPlus aria-hidden="true" class="size-4" /> Nova pasta</button>
-          <button type="button" class="ds-button ds-button-primary" data-testid="upload-files-button" @click="uploading = { folder: folder?.id ?? null, files: [] }"><Upload aria-hidden="true" class="size-4" /> Carregar</button>
+          <button type="button" class="ds-button ds-button-secondary" data-testid="upload-files-button" @click="uploading = { folder: folder?.id ?? null, files: [] }"><Upload aria-hidden="true" class="size-4" /> Carregar</button>
+          <button type="button" class="ds-button ds-button-primary" @click="drafting = true"><FilePen aria-hidden="true" class="size-4" /> Redigir</button>
         </template>
       </template>
     </PageHeader>
@@ -225,6 +234,7 @@ const stateOf = row => (reviewDue(row.review_due_at, -1) === 'late' && row.state
               <div class="lib-title">
                 <Link :href="route('file-manager.show', row.id)" class="lib-link">{{ titleOf(row.name) }}</Link>
                 <p>{{ [numberOf(row), row.document_type, everywhere ? pathOf(folders, row.parent_id) : row.category].filter(Boolean).join(' · ') }}</p>
+                <p v-if="row.deletion_hold">{{ row.deletion_hold }}</p>
                 <p v-if="row.unread" class="text-[var(--pl-accent-text)]">Por ler: {{ row.in_force?.revision_code }}</p>
               </div>
               <p class="lib-revision"><template v-if="row.in_force"><b class="pl-num">{{ row.in_force.revision_code }}</b><small>desde {{ formatDate(row.in_force.effective_at) }}</small></template><small v-else>Nenhuma em vigor</small></p>
@@ -232,15 +242,15 @@ const stateOf = row => (reviewDue(row.review_due_at, -1) === 'late' && row.state
               <p class="lib-owner">{{ row.owner }}</p>
               <Menu as="div" class="relative"><MenuButton class="ds-icon-button" :aria-label="`Acções para ${titleOf(row.name)}`"><EllipsisVertical aria-hidden="true" class="size-4" /></MenuButton>
                 <MenuItems class="ds-floating-panel absolute right-0 z-30 mt-1 w-52 focus:outline-none">
-                  <MenuItem v-slot="{ active }"><a class="pl-menu-item" :data-active="active" :href="route('files.download', { file: row.id, ...(row.in_force && row.level !== 'consult' ? { version: row.in_force.id } : {}) })"><Download aria-hidden="true" /> Descarregar {{ row.in_force?.revision_code ?? row.revision }}</a></MenuItem>
+                  <MenuItem v-slot="{ active }"><a class="pl-menu-item" :data-active="active" :href="route('files.download', { file: row.id, version: row.in_force?.id ?? row.version_id })"><Download aria-hidden="true" /> Descarregar {{ row.in_force?.revision_code ?? row.revision }}</a></MenuItem>
                   <template v-if="writable(row) && !row.archived">
-                    <MenuItem v-slot="{ active }"><button type="button" class="pl-menu-item" :data-active="active" @click="act('revise', row)"><Upload aria-hidden="true" /> Nova revisão</button></MenuItem>
-                    <MenuItem v-slot="{ active }"><button type="button" class="pl-menu-item" :data-active="active" @click="act('rename', row)"><Pencil aria-hidden="true" /> Mudar o nome</button></MenuItem>
+                    <MenuItem v-if="['draft', 'effective'].includes(row.state)" v-slot="{ active }"><button type="button" class="pl-menu-item" :data-active="active" @click="act('revise', row)"><Upload aria-hidden="true" /> Nova revisão</button></MenuItem>
+                    <MenuItem v-if="row.state === 'draft'" v-slot="{ active }"><button type="button" class="pl-menu-item" :data-active="active" @click="act('rename', row)"><Pencil aria-hidden="true" /> Mudar o nome</button></MenuItem>
                     <MenuItem v-slot="{ active }"><button type="button" class="pl-menu-item" :data-active="active" @click="act('move', row)"><FolderInput aria-hidden="true" /> Mover</button></MenuItem>
-                    <MenuItem v-slot="{ active }"><button type="button" class="pl-menu-item" :data-active="active" @click="ask('archive', row)"><Archive aria-hidden="true" /> Arquivar</button></MenuItem>
+                    <MenuItem v-if="!['approved', 'in_review'].includes(row.state) && (row.level === 'admin' || !row.requires_review || !row.in_force)" v-slot="{ active }"><button type="button" class="pl-menu-item" :data-active="active" @click="ask('archive', row)"><Archive aria-hidden="true" /> Arquivar</button></MenuItem>
                   </template>
-                  <MenuItem v-if="row.archived && writable(row)" v-slot="{ active }"><button type="button" class="pl-menu-item" :data-active="active" @click="restore(row)"><RotateCcw aria-hidden="true" /> Repor</button></MenuItem>
-                  <MenuItem v-if="row.archived && row.level === 'admin'" v-slot="{ active }"><button type="button" class="pl-menu-item pl-menu-item-danger" :data-active="active" @click="ask('destroy', row)"><Trash2 aria-hidden="true" /> Eliminar</button></MenuItem>
+                  <MenuItem v-if="row.archived && writable(row) && row.can_restore" v-slot="{ active }"><button type="button" class="pl-menu-item" :data-active="active" @click="restore(row)"><RotateCcw aria-hidden="true" /> Repor</button></MenuItem>
+                  <MenuItem v-if="!readOnly && row.archived && row.level === 'admin' && !row.deletion_hold" v-slot="{ active }"><button type="button" class="pl-menu-item pl-menu-item-danger" :data-active="active" @click="ask('destroy', row)"><Trash2 aria-hidden="true" /> Eliminar</button></MenuItem>
                 </MenuItems>
               </Menu>
             </li>
@@ -255,7 +265,8 @@ const stateOf = row => (reviewDue(row.review_due_at, -1) === 'late' && row.state
       </div>
     </div>
 
-    <UploadPanel v-if="uploading" :folder="uploading.folder" :files="uploading.files" :folders="folders" :types="types" :categories="categories" @changed="router.reload()" @closed="uploading = null" />
+    <DocumentDraft v-if="drafting" :lab-id="labId" :folder="folder?.id" :folders="folders" :types="types" :categories="categories" @closed="drafting = false" />
+    <UploadPanel v-if="uploading" :lab-id="labId" :folder="uploading.folder" :files="uploading.files" :folders="folders" :types="types" :categories="categories" @changed="router.reload()" @closed="uploading = null" />
     <FormPanel v-if="creating" :form="newFolder" title="Nova pasta" save="Criar" :general="['parent_id']" @submit="createFolder" @closed="creating = false; newFolder.reset(); newFolder.clearErrors()">
       <BaseInput v-model="newFolder.name" label="Nome" required maxlength="255" :error="newFolder.errors.name" />
       <p class="text-sm text-[var(--pl-muted)]">Fica em {{ folder ? pathOf(folders, folder.id) : 'Biblioteca' }}.<template v-if="folder"> Quem trabalha nesta pasta terá o mesmo acesso à nova.</template></p>
@@ -268,6 +279,10 @@ const stateOf = row => (reviewDue(row.review_due_at, -1) === 'late' && row.state
 </template>
 
 <style scoped>
+@media (max-width: 640px) {
+  :deep(.pl-page-actions) { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :deep(.pl-page-actions .ds-button) { width: 100%; }
+}
 .lib { display: grid; gap: 24px 32px; }
 .lib-tree > summary { cursor: pointer; padding: 8px 0; font-size: var(--type-body); font-weight: 600; }
 .lib-main { display: grid; min-width: 0; align-content: start; gap: 20px; }

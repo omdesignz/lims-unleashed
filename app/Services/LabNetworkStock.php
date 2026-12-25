@@ -58,14 +58,14 @@ class LabNetworkStock
             'lab.name as lab_name', 'warehouse.name as warehouse_name', 'unit.code as unit', 'stock.status', 'stock.reorder_point', 'stock.updated_at'];
         $consistent = 'COALESCE(batches.quantity, 0) <= stock.qty_available';
         $unbatched = (clone $base)->select($columns)
-            ->selectRaw("CONCAT(stock.id, '-free') as id, item.lot, item.reagent_expiry_date as expiry_date, (CASE WHEN $consistent THEN stock.qty_available - COALESCE(batches.quantity, 0) ELSE stock.qty_available END)::numeric(18,4) as physical_quantity, COALESCE(outgoing.quantity, 0)::numeric(18,4) as outgoing_quantity, ($consistent) as balance_consistent")
+            ->selectRaw("CONCAT(stock.id, '-free') as id, item.lot, item.reagent_expiry_date as expiry_date, (item.consumption_mode = 'reference' OR (item.consumption_mode = 'reagent' AND item.reagent_expiry_date IS NULL)) as lot_blocked, (CASE WHEN $consistent THEN stock.qty_available - COALESCE(batches.quantity, 0) ELSE stock.qty_available END)::numeric(18,4) as physical_quantity, COALESCE(outgoing.quantity, 0)::numeric(18,4) as outgoing_quantity, ($consistent) as balance_consistent")
             ->whereRaw("(stock.qty_available > COALESCE(batches.quantity, 0) OR COALESCE(batches.quantity, 0) = 0 OR COALESCE(outgoing.quantity, 0) > 0 OR NOT ($consistent))");
         $batched = (clone $base)->join('i_inventory_batches as batch', function (JoinClause $join): void {
             $join->on('batch.inventory_id', '=', 'stock.id')->on('batch.lab_id', '=', 'stock.lab_id');
         })->where('batch.qty_remaining', '>', 0)->whereRaw($consistent)->select($columns)
-            ->selectRaw("CONCAT(stock.id, '-batch-', batch.id) as id, batch.batch_number as lot, LEAST(batch.expiry_date, item.reagent_expiry_date) as expiry_date, batch.qty_remaining as physical_quantity, 0::numeric(18,4) as outgoing_quantity, ($consistent) as balance_consistent");
+            ->selectRaw("CONCAT(stock.id, '-batch-', batch.id) as id, batch.batch_number as lot, LEAST(batch.expiry_date, item.reagent_expiry_date) as expiry_date, (batch.release_state <> 'released' OR batch.received_date > ? OR (item.consumption_mode = 'reference' AND NOT batch.is_reference_material) OR (item.consumption_mode = 'reagent' AND item.reagent_expiry_date IS NULL AND batch.expiry_date IS NULL)) as lot_blocked, batch.qty_remaining as physical_quantity, 0::numeric(18,4) as outgoing_quantity, ($consistent) as balance_consistent", [today()->toDateString()]);
         $parts = DB::query()->fromSub($unbatched->unionAll($batched), 'parts')->select('parts.*')
-            ->selectRaw("CASE WHEN NOT balance_consistent THEN 'inconsistent' WHEN expiry_date < ? THEN 'expired' WHEN status = 'COMMITED' THEN 'reserved' WHEN status IN ('AVAILABLE', 'ON_HAND', 'RECEIVED') THEN 'available' ELSE 'blocked' END as availability_state", [now()->toDateString()]);
+            ->selectRaw("CASE WHEN NOT balance_consistent THEN 'inconsistent' WHEN expiry_date < ? THEN 'expired' WHEN lot_blocked THEN 'blocked' WHEN status = 'COMMITED' THEN 'reserved' WHEN status IN ('AVAILABLE', 'ON_HAND', 'RECEIVED') THEN 'available' ELSE 'blocked' END as availability_state", [now()->toDateString()]);
 
         return DB::query()->fromSub($parts, 'availability')->select('availability.*')
             ->selectRaw("CASE WHEN availability_state = 'available' THEN physical_quantity ELSE 0::numeric(18,4) END as available_quantity")

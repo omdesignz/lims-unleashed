@@ -6,18 +6,26 @@
           v-if="canExport && localFilters.archive_state !== 'archived'"
           type="button"
           class="ds-button ds-button-quiet"
+          aria-label="Exportar XLSX"
           @click="exportItems"
         >
           <ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" />
-          Exportar XLSX
+          <span><span :class="{ 'max-sm:sr-only': equipmentList }">Exportar </span>XLSX</span>
         </button>
-        <Link v-if="canAdjust" :href="route('vap-inventory.count.create')" class="ds-button ds-button-secondary">
+        <Link v-if="equipmentList" :href="route('vap-inventory.items.calibration.schedule')" class="ds-button ds-button-secondary">
+          <CalendarDays class="h-4 w-4" aria-hidden="true" />
+          Agenda de calibração
+        </Link>
+        <Link v-else-if="canAdjust" :href="route('vap-inventory.count.create')" class="ds-button ds-button-secondary">
           <ClipboardCheckIcon class="h-4 w-4" aria-hidden="true" />
           Contar
         </Link>
+        <Link v-if="!equipmentList && hasPermission('view_inventory')" :href="route('vap-inventory.lots.index')" class="ds-button ds-button-secondary">
+          Lotes e validade
+        </Link>
         <Link v-if="canCreate" :href="createItemUrl" class="ds-button ds-button-primary">
           <PlusIcon class="h-4 w-4" aria-hidden="true" />
-          Adicionar item
+          {{ equipmentList ? 'Registar equipamento' : 'Adicionar item' }}
         </Link>
       </template>
     </PageHeader>
@@ -33,20 +41,31 @@
           type="search"
           data-bare
           class="pl-filter-input"
+          :class="{ 'max-sm:basis-0! max-sm:min-w-0!': equipmentList }"
           maxlength="100"
-          placeholder="nome, código, código de barras, série, lote ou marca"
+          :placeholder="equipmentList ? 'Nome, série ou local' : 'Nome, código, código de barras, série, lote ou marca'"
         />
-        <div class="pl-segmented" role="radiogroup" aria-label="Classe de item">
-          <button v-for="option in classes" :key="option.value" type="button" role="radio" :aria-checked="localFilters.inventory_type === option.value" @click="localFilters.inventory_type = option.value">{{ option.label }}</button>
+        <button v-if="equipmentList" class="ds-chip min-h-10 sm:hidden!" type="button" aria-controls="inventory-filters inventory-classes" :aria-expanded="mobileFilters" @click="mobileFilters = !mobileFilters">
+          <SlidersHorizontal class="size-4" aria-hidden="true" /> Filtros <span v-if="filterCount" class="pl-num">{{ filterCount }}</span>
+        </button>
+        <div id="inventory-classes" class="pl-segmented" :class="{ 'max-sm:hidden!': collapsed }" role="radiogroup" aria-label="Classe de item">
+          <button v-for="option in classes" :key="option.value" type="button" role="radio" :aria-checked="localFilters.inventory_type === option.value" @click="selectClass(option.value)">{{ option.label }}</button>
         </div>
       </form>
 
-      <div class="pl-filter border-x-0 border-t-0" role="group" aria-label="Filtrar catálogo">
+      <div id="inventory-filters" class="pl-filter border-x-0 border-t-0" :class="{ 'max-sm:hidden!': collapsed }" role="group" aria-label="Filtrar catálogo">
+        <BaseSelect v-if="equipmentList" v-model="localFilters.equipment_filter" class="w-52" aria-label="Controlo do equipamento">
+          <option value="">Todos os equipamentos</option>
+          <option value="mine">A meu cargo</option>
+          <option value="unassigned">Sem responsável</option>
+          <option value="critical">Críticos</option>
+          <option value="impact">Impacto por avaliar</option>
+        </BaseSelect>
         <BaseSelect v-model="localFilters.category_id" class="w-48" aria-label="Categoria">
           <option value="">Todas as categorias</option>
-          <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+          <option v-for="category in visibleCategories" :key="category.id" :value="category.id">{{ category.name }}</option>
         </BaseSelect>
-        <BaseSelect v-model="localFilters.warehouse_id" class="w-48" aria-label="Armazém">
+        <BaseSelect v-if="warehouses.length" v-model="localFilters.warehouse_id" class="w-48" aria-label="Armazém">
           <option value="">Todos os armazéns</option>
           <option v-for="warehouse in warehouses" :key="warehouse.id" :value="warehouse.id">{{ warehouse.name }}</option>
         </BaseSelect>
@@ -71,8 +90,8 @@
       <DataTable v-if="itemRows.length">
         <thead>
           <tr>
-            <th scope="col">Item</th>
-            <th scope="col">Existências</th>
+            <th scope="col">{{ equipmentList ? 'Equipamento' : 'Item' }}</th>
+            <th scope="col">{{ equipmentList ? 'Responsável' : 'Existências' }}</th>
             <th scope="col">Local</th>
             <th scope="col">Prazo</th>
             <th scope="col">Estado</th>
@@ -88,24 +107,31 @@
                   <Link v-if="!item.is_archived" :href="route('vap-inventory.items.show', item.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ item.name }}</Link>
                   <span v-else class="font-medium">{{ item.name }}</span>
                   <span class="block text-xs text-[var(--pl-muted)]">
-                    <span class="pl-num [overflow-wrap:anywhere]">{{ item.code || item.internal_code || 'Sem código' }}</span><template v-if="item.category"> · {{ item.category.name }}</template>
+                    <span class="pl-num [overflow-wrap:anywhere]">{{ item.equipment ? item.internal_code || item.code || 'Sem código' : item.code || item.internal_code || 'Sem código' }}</span><template v-if="item.category"> · {{ item.category.name }}</template>
                   </span>
+                  <span v-if="item.equipment?.serial_number" class="pl-num block text-xs pl-muted wrap-anywhere">Série {{ item.equipment.serial_number }}</span>
                 </div>
               </div>
             </td>
             <td>
-              <div class="grid w-full max-w-56 gap-1.5">
+              <div v-if="equipmentList && item.equipment" class="grid gap-1">
+                <span>{{ item.equipment.owner || 'Por atribuir' }}</span>
+                <span v-if="item.equipment.critical" class="text-xs pl-muted">Equipamento crítico</span>
+              </div>
+              <div v-else class="grid w-full max-w-56 gap-1.5">
                 <span class="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span class="pl-num font-medium" :class="{ 'text-[var(--pl-bad)]': tracksStock(item) && item.stock.status === 'out_of_stock' }">{{ withUnit(item.stock.available, item.unit) }}</span>
                   <span v-if="item.meter" class="pl-num text-xs text-[var(--pl-muted)]">repor a {{ formatQuantity(item.stock.reorder) }}</span>
                 </span>
                 <span v-if="item.meter" class="pl-level" :data-level="stockStatuses[item.stock.status].level" aria-hidden="true"><i :style="{ width: `${item.meter.fill}%` }" /><b :style="{ left: `${item.meter.mark}%` }" /></span>
+                <span v-if="item.blocked > 0" class="text-xs text-[var(--pl-muted)]">{{ withUnit(item.blocked, item.unit) }} indisponíveis</span>
                 <span v-if="tracksStock(item) && stockLasts(item.days_left) && item.stock.available > 0" class="text-xs" :class="item.days_left <= 14 ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ stockLasts(item.days_left) }}</span>
               </div>
             </td>
             <td>
-              <template v-if="item.positions.length">{{ item.positions[0].warehouse.name }}<span v-if="item.positions.length > 1" class="block text-xs text-[var(--pl-muted)]">e mais {{ counted(item.positions.length - 1, 'armazém', 'armazéns') }}</span></template>
-              <span v-else class="text-[var(--pl-faint)]">Sem armazém</span>
+              <span v-if="equipmentList && item.equipment?.location">{{ item.equipment.location }}</span>
+              <template v-else-if="item.positions.length">{{ item.positions[0].warehouse.name }}<span v-if="item.positions.length > 1" class="block text-xs text-[var(--pl-muted)]">e mais {{ counted(item.positions.length - 1, 'armazém', 'armazéns') }}</span></template>
+              <span v-else class="text-[var(--pl-faint)]">{{ equipmentList ? 'Sem localização' : 'Sem armazém' }}</span>
             </td>
             <td>
               <template v-if="item.deadline">
@@ -148,7 +174,7 @@
       <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
         <span class="pl-k">{{ emptyState.title }}</span>
         <p class="text-sm text-[var(--pl-muted)]">{{ emptyState.text }}</p>
-        <Link v-if="canCreate && localFilters.archive_state !== 'archived'" :href="createItemUrl" class="ds-button ds-button-primary mt-2">Adicionar item</Link>
+        <Link v-if="canCreate && localFilters.archive_state !== 'archived'" :href="createItemUrl" class="ds-button ds-button-primary mt-2">{{ equipmentList ? 'Registar equipamento' : 'Adicionar item' }}</Link>
       </div>
 
       <Pagination
@@ -195,11 +221,13 @@ import { Link, router } from '@inertiajs/vue3'
 import debounce from 'lodash-es/debounce.js'
 import {
   Archive as ArchiveIcon,
+  CalendarDays,
   Download as ArrowDownTrayIcon,
   ClipboardCheck as ClipboardCheckIcon,
   SquarePen as PencilSquareIcon,
   Plus as PlusIcon,
   Search,
+  SlidersHorizontal,
   X as XMarkIcon,
 } from '@lucide/vue'
 import BaseInput from '@/Components/base/BaseInput.vue'
@@ -213,7 +241,8 @@ import StatusChip from '@/Components/plano/StatusChip.vue'
 import AdjustStockModal from '@/Components/vap-inventory/AdjustStockModal.vue'
 import { usePermission } from '@/Composables/usePermissions'
 import { useRecordArchive } from '@/Composables/useRecordArchive'
-import { deadline, itemStatus, itemStock, metrologyStatuses, stockLasts, stockMeter, stockStatuses, withUnit } from '@/Support/inventory.mjs'
+import { equipmentTone, nextEquipmentDeadline } from '@/Support/equipment.mjs'
+import { deadline, itemStatus, itemStock, itemStockBadge, metrologyStatuses, stockLasts, stockMeter, stockStatuses, withUnit } from '@/Support/inventory.mjs'
 import { counted, daysUntil, formatDate, formatQuantity } from '@/Utils/presentation.mjs'
 
 /**
@@ -225,6 +254,7 @@ import { counted, daysUntil, formatDate, formatQuantity } from '@/Utils/presenta
 const { hasPermission } = usePermission()
 
 const props = defineProps({
+  today: { type: String, required: true },
   canCreate: { type: Boolean, default: false },
   canExport: { type: Boolean, default: false },
   canAdjust: { type: Boolean, default: false },
@@ -266,6 +296,8 @@ const localFilters = reactive({
   archive_state: props.filters.archive_state || 'active',
   inventory_type: props.filters.inventory_type || '',
   attention: props.filters.attention || '',
+  equipment_filter: props.filters.equipment_filter || '',
+  supplier_id: props.filters.supplier_id || '',
   search: props.filters.search || '',
   category_id: props.filters.category_id || '',
   type_id: props.filters.type_id || '',
@@ -289,20 +321,31 @@ const archive = useRecordArchive({
   },
 })
 
+const equipmentList = computed(() => props.filters.inventory_type === 'equipment')
+const mobileFilters = ref(false)
+const collapsed = computed(() => equipmentList.value && !mobileFilters.value)
+const filterCount = computed(() => [localFilters.equipment_filter, localFilters.category_id, localFilters.type_id, localFilters.supplier_id,
+  localFilters.warehouse_id, localFilters.status_id, localFilters.archive_state === 'archived'].filter(Boolean).length)
+const visibleCategories = computed(() => props.categories.filter(category => !localFilters.inventory_type || category.inventory_type === localFilters.inventory_type))
 const tracksStock = item => item.category?.inventory_type !== 'equipment'
 const deadlineInk = { bad: 'text-[var(--pl-bad)]', wait: 'text-[var(--pl-warn)]', run: 'text-[var(--pl-muted)]', ok: 'text-[var(--pl-muted)]' }
 
 /** The date that limits the item: the first expiry among its lots, or the next calibration. */
 function itemDeadline(item) {
+  if (item.equipment) {
+    const next = nextEquipmentDeadline(item, props.filters.attention)
+    return next && { ...next, ...deadline(daysUntil(next.date, props.today), { late: 'em atraso', notice: 30 }) }
+  }
   const expiry = [item.reagent_expiry_date, ...item.positions.map(position => position.next_expiry)].filter(Boolean).sort()[0]
-  if (expiry) return { kind: 'Validade', date: expiry, ...deadline(daysUntil(expiry), { late: 'passou', today: 'termina hoje' }) }
-  if (item.next_calibration_date) return { kind: 'Calibração', date: item.next_calibration_date, ...deadline(daysUntil(item.next_calibration_date), { late: 'em atraso', notice: 30 }) }
+  if (expiry) return { kind: 'Validade', date: expiry, ...deadline(daysUntil(expiry, props.today), { late: 'passou', today: 'termina hoje' }) }
+  if (item.next_calibration_date) return { kind: 'Calibração', date: item.next_calibration_date, ...deadline(daysUntil(item.next_calibration_date, props.today), { late: 'em atraso', notice: 30 }) }
   return null
 }
 
 const itemRows = computed(() => (props.items?.data ?? []).map((row) => {
   const item = { ...row, positions: row.positions ?? [] }
   item.stock = itemStock(item.positions)
+  item.blocked = item.positions.reduce((sum, position) => sum + Number(position.blocked_quantity ?? 0), 0)
   item.meter = tracksStock(item) ? stockMeter(item.stock) : null
   item.deadline = itemDeadline(item)
   return item
@@ -311,10 +354,13 @@ const itemRows = computed(() => (props.items?.data ?? []).map((row) => {
 /** What stands in the way of using the item; a sound item says only that it is active. */
 function stateChips(item) {
   const chips = []
+  if (item.equipment) chips.push({ label: item.equipment.label, tone: equipmentTone(item.equipment) })
+  if (item.equipment?.impact_required) chips.push({ label: 'Impacto por avaliar', tone: 'bad' })
   const status = itemStatus(item.status)
-  if (tracksStock(item) && item.stock.status !== 'in_stock') chips.push(stockStatuses[item.stock.status])
-  if (item.deadline?.kind === 'Validade' && daysUntil(item.deadline.date) < 0) chips.push({ label: 'Fora de validade', tone: 'bad' })
-  if (['hold', 'incomplete', 'review_due'].includes(item.metrology_status)) chips.push(metrologyStatuses[item.metrology_status])
+  if (tracksStock(item) && item.stock.status !== 'in_stock') chips.push(itemStockBadge(item.stock))
+  if (item.deadline?.kind === 'Validade' && daysUntil(item.deadline.date, props.today) < 0) chips.push({ label: 'Fora de validade', tone: 'bad' })
+  if (item.equipment?.calibration_disposition === 'pending') chips.push({ label: 'Calibração por decidir', tone: 'wait' })
+  else if (!['retired', 'calibration'].includes(item.equipment?.key) && !['rejected', 'voided'].includes(item.equipment?.calibration_disposition) && ['hold', 'incomplete', 'review_due'].includes(item.metrology_status)) chips.push(metrologyStatuses[item.metrology_status])
   if (item.status && (status.tone !== 'ok' || !chips.length)) chips.push(status)
   return chips
 }
@@ -333,6 +379,13 @@ const labelUrl = computed(() => {
   return route('vap_labels.labels.index', { records: equipment ? 'equipment' : 'reagent', pick: chosen.value.map(item => item.id).join(',') })
 })
 
+function selectClass(value) {
+  mobileFilters.value = false
+  localFilters.inventory_type = value
+  localFilters.attention = ''
+  localFilters.category_id = ''
+  localFilters.equipment_filter = ''
+}
 const classes = [{ value: '', label: 'Tudo' }, { value: 'material', label: 'Materiais' }, { value: 'equipment', label: 'Equipamentos' }]
 const attentionCells = computed(() => {
   const counts = props.stats?.attention ?? {}
@@ -341,24 +394,21 @@ const attentionCells = computed(() => {
   return [
     { key: '', label: 'Todos', value: inClass ?? 0 },
     ...(localFilters.inventory_type === 'equipment' ? [] : [cell('reorder', 'A repor'), cell('out', 'Sem existências'), cell('expiring', 'Vence em 60 dias'), cell('expired', 'Fora de validade')]),
-    cell('calibration', 'Calibração em 30 dias'),
+    cell('calibration', equipmentList.value ? 'Calibração' : 'Calibração em 30 dias'),
+    ...(equipmentList.value ? [cell('verification', 'A verificar'), cell('review', 'Por autorizar'), ...('maintenance' in counts ? [cell('maintenance', 'Intervenções')] : []), cell('service', 'Suspensos'), cell('retired', 'Retirados')] : []),
   ]
 })
 
-/** The navigation's category entries (1 and 2) keep their menu names; other categories use their own. */
+/** Earlier links used fixed identifiers. A matching catalogue entry always supplies its own name. */
 const navigationCategoryTitles = { 1: 'Equipamentos', 2: 'Reagentes e consumíveis' }
 const inventoryTypeTitles = { equipment: 'Equipamentos', material: 'Materiais e reagentes' }
 
 const scopeTitle = computed(() => {
   const categoryId = Number(props.filters.category_id || 0)
 
-  if (navigationCategoryTitles[categoryId]) {
-    return navigationCategoryTitles[categoryId]
-  }
-
   const category = props.categories.find(row => Number(row.id) === categoryId)
 
-  return category?.name || inventoryTypeTitles[props.filters.inventory_type] || ''
+  return category?.name || inventoryTypeTitles[props.filters.inventory_type] || navigationCategoryTitles[categoryId] || ''
 })
 
 const listTitle = computed(() => scopeTitle.value || 'Itens de inventário')
@@ -369,26 +419,34 @@ const crumbs = computed(() => (scopeTitle.value
 
 const lede = computed(() => {
   const stats = props.stats ?? {}
+  if (equipmentList.value) return 'Consulte a aptidão para uso, as intervenções em curso e as calibrações e verificações dos próximos 30 dias.'
   return `${counted(stats.material_count ?? 0, 'material', 'materiais')} e ${counted(stats.equipment_count ?? 0, 'equipamento', 'equipamentos')} no catálogo. Escolha vários para pedir reposição ou imprimir etiquetas.`
 })
 
 const emptyState = computed(() => {
   if (localFilters.archive_state === 'archived') return { title: 'Nenhum item arquivado', text: 'Ajuste os filtros ou consulte os itens activos. Os registos arquivados permanecem preservados.' }
+  if (hasNarrowingFilters.value) return { title: 'Sem correspondências', text: 'Experimente outra pesquisa ou limpe os filtros.' }
   const clear = {
     reorder: 'Todos os materiais estão acima do ponto de reposição.',
     out: 'Todos os materiais têm existências.',
     expiring: 'Nenhum reagente ou lote vence nos próximos 60 dias.',
     expired: 'Nenhum reagente ou lote fora de validade.',
     calibration: 'Nenhuma calibração em atraso ou nos próximos 30 dias.',
+    verification: 'Sem verificações pendentes ou previstas nos próximos 30 dias.',
+    review: 'Não há autorizações pendentes.',
+    maintenance: 'Sem intervenções em atraso ou previstas nos próximos 30 dias.',
+    service: 'Não há equipamentos suspensos ou em manutenção.',
+    retired: 'Não há equipamentos retirados de serviço.',
   }[localFilters.attention]
   if (clear) return { title: 'Nada a tratar', text: clear }
+  if (equipmentList.value) return { title: 'Ainda não há equipamentos', text: 'Registe o equipamento para definir o plano de controlo e verificar a aptidão para uso.' }
   return hasActiveFilters.value
     ? { title: 'Nenhum item neste filtro', text: 'Altere a pesquisa ou os filtros.' }
     : { title: 'Ainda não há itens', text: 'Adicione o primeiro item com existências, validade e rastreabilidade.' }
 })
 
-const hasActiveFilters = computed(() => Boolean(localFilters.search || localFilters.category_id || localFilters.type_id
-  || localFilters.status_id || localFilters.warehouse_id || localFilters.inventory_type || localFilters.attention || localFilters.archive_state === 'archived'))
+const hasNarrowingFilters = computed(() => Boolean(localFilters.search || filterCount.value))
+const hasActiveFilters = computed(() => hasNarrowingFilters.value || !!localFilters.attention)
 
 function requestArchive(item, operation) {
   if (archive.processing.value || showDeleteModal.value || !['delete', 'restore'].includes(operation)
@@ -425,7 +483,7 @@ function refreshArchive() {
 }
 
 const clearFilters = () => {
-  Object.assign(localFilters, { archive_state: 'active', inventory_type: '', attention: '', search: '', category_id: '', type_id: '', status_id: '', warehouse_id: '' })
+  Object.assign(localFilters, { archive_state: 'active', attention: '', equipment_filter: '', supplier_id: '', search: '', category_id: '', type_id: '', status_id: '', warehouse_id: '' })
 }
 
 const applyFilters = debounce(() => {

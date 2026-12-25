@@ -41,12 +41,19 @@ class InventoryOperationalReportResource extends JsonResource
         $data['user'] = $this->user ? ['id' => $this->user->id, 'name' => $this->user->name] : null;
         if ($this->resource instanceof InventoryTransaction) {
             return $data + $this->resource->only(['item_id', 'warehouse_id', 'created_at', 'qty', 'notes', 'reason']) + [
+                'batch' => $request->user()->can('view_inventory') && $this->resource->relationLoaded('batch')
+                    ? $this->batch?->only('id', 'batch_number') : null,
+                'unit' => $item?->relationLoaded('unit') ? $item->unit?->code : null,
                 'is_addition' => $this->is_addition,
                 'is_deduction' => $this->is_deduction,
                 'type' => $this->type ? ['id' => $this->type->id, 'name' => $this->type->name, 'code' => $this->type->code] : null,
             ];
         }
 
-        return $data + $this->resource->only(['reagent_id', 'reagent_name', 'warehouse_id', 'date', 'quantity_used', 'used_by', 'remarks']);
+        return $data + $this->resource->only(['reagent_id', 'reagent_name', 'warehouse_id', 'date', 'quantity_used', 'used_by', 'remarks']) + [
+            'unit' => $item?->unit?->code,
+            'batch' => $request->user()->can('view_inventory') ? $this->batch?->only('id', 'batch_number') : null,
+            'equipment' => $request->user()->can('view_iequipments') ? $this->equipment?->only('id', 'name') : null,
+        ];
     }
 }

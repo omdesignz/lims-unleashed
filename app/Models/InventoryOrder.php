@@ -24,7 +24,7 @@ class InventoryOrder extends Model
     protected $fillable = [
         'lab_id',
         'date',
-        'supplier_id',
+        'supplier_id', 'supplier_decision',
         'user_id',
         'order_year',
         'seq',
@@ -53,7 +53,7 @@ class InventoryOrder extends Model
     protected $casts = [
         'status' => InventoryOrderTrackingStatus::class,
         'total_amount' => 'decimal:4',
-        'receipt_history' => 'array',
+        'supplier_decision' => 'array', 'receipt_history' => 'array',
     ];
 
     public function sequence(): array

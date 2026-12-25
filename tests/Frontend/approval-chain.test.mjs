@@ -71,7 +71,8 @@ test('a two-step laboratory verifies and closes a non-conformity in one step', (
   assert.match(lifecycle, /verify: verificationCloses\.value \? 'Verificar e encerrar' : 'Verificar resolução'/)
   assert.match(lifecycle, /verificationCloses\.value \? 'Resolução → Verificação e encerramento' : 'Resolução → Verificação → Encerramento'/)
   assert.match(lifecycle, /if \(entry\.action === 'verify'\) return entry\.to === 'closed' \? 'Verificar e encerrar' : 'Verificar resolução'/)
-  assert.match(nonConformityPage, /<NonConformityLifecycle ref="lifecycle" :record="nonConformity" :can="can" :closure-steps="closureSteps" \/>/)
+  assert.match(lifecycle, /if \(summary\.value\.failed\) return 'Devolver a tratamento'/)
+  assert.match(nonConformityPage, /<NonConformityLifecycle ref="lifecycle" :plan="plan" :quality-source="qualitySource" :record="nonConformity" :can="can" :closure-steps="closureSteps" \/>/)
 })
 
 test('with two approvals a need is reviewed first and a different person approves it', () => {

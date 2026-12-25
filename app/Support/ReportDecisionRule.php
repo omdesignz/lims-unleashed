@@ -108,7 +108,7 @@ class ReportDecisionRule
         if (! is_scalar($value)) {
             return null;
         }
-        $text = str_replace([' ', "\u{00A0}"], '', trim((string) $value));
+        $text = str_replace([' ', "\u{00A0}", '−'], ['', '', '-'], trim((string) $value));
         if (str_contains($text, ',') && ! str_contains($text, '.')) {
             $text = str_replace(',', '.', $text);
         }

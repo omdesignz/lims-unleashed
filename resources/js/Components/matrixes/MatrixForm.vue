@@ -1,23 +1,23 @@
 <script setup>
 import ToggleField from "@/Components/base/ToggleField.vue";
 import Combobox from "@/Components/combobox.vue";
-import { createEmptyMatrixProfile } from "@/Components/matrixes/matrixFormData";
+import { createMatrixProfileFromRecord } from "@/Components/matrixes/matrixFormData";
+import { parameterCoverage } from "@/Support/analysisRequest.mjs";
 import { loadSelectOptions, optionMappers } from "@/Utils/selectOptions";
 import {
   Banknote as BanknotesIcon,
-  Building2 as BuildingOffice2Icon,
-  BadgeCheck as CheckBadgeIcon,
   ClipboardList as ClipboardDocumentListIcon,
-  TriangleAlert as ExclamationTriangleIcon,
   IdCard as IdentificationIcon,
-  Plus as PlusIcon,
-  Trash2 as TrashIcon,
 } from "@lucide/vue";
 import { computed, watch } from "vue";
 
 const props = defineProps({
   form: { type: Object, required: true },
 });
+
+const selectedProfiles = computed(() => props.form.profiles.map(row => row.profile_id).filter(Boolean));
+const departmentId = computed(() => selectedProfiles.value.find(item => item.department_id)?.department_id);
+const coverage = computed(() => parameterCoverage(selectedProfiles.value));
 
 const totalPrice = computed(() => props.form.profiles.reduce((total, profile) => {
   return total + Number(profile.profile_id?.parameters_price ?? profile.profile_id?.price ?? profile.price ?? 0);
@@ -53,7 +53,7 @@ const governanceIssues = computed(() => {
     issues.push(`Perfis repetidos: ${duplicateProfileLabels.value.join(", ")}.`);
   }
 
-  if (departmentNames.value.length > 1) {
+  if (new Set(selectedProfiles.value.map(item => item.department_id).filter(Boolean)).size > 1) {
     issues.push(`Departamentos misturados: ${departmentNames.value.join(", ")}.`);
   }
 
@@ -93,6 +93,7 @@ function profileOption(item) {
   return {
     ...item,
     value: item.id,
+    optionDetail: item.parameters?.map(parameter => parameter.name).join(" · "),
     label: [item.code, item.name].filter(Boolean).join(" - ") || `Perfil #${item.id}`,
     price: Number(item.parameters_price ?? item.price ?? 0),
     parameters_price: Number(item.parameters_price ?? item.price ?? 0),
@@ -102,7 +103,9 @@ function profileOption(item) {
 }
 
 function loadProfiles(query, setOptions) {
-  return loadSelectOptions("/profiles/getProfile", query, setOptions, profileOption);
+  return loadSelectOptions("/profiles/getProfile", query, setOptions, profileOption, {
+    for_matrix: 1, department_id: departmentId.value,
+  });
 }
 
 function loadExemptions(query, setOptions) {
@@ -118,18 +121,10 @@ function loadTaxTypes(query, setOptions) {
   );
 }
 
-function addProfile() {
-  props.form.profiles.push(createEmptyMatrixProfile());
-}
-
-function removeProfile(index) {
-  props.form.profiles.splice(index, 1);
-}
-
-function selectProfile(profile, selectedProfile) {
-  profile.profile_id = selectedProfile;
-  profile.profile = selectedProfile?.label || "";
-  profile.price = Number(selectedProfile?.parameters_price ?? selectedProfile?.price ?? 0);
+function setProfiles(selected) {
+  props.form.profiles = selected.map(profile_id => createMatrixProfileFromRecord({ profile_id }));
+  const keys = Object.keys(props.form.errors).filter(key => key.startsWith("profiles"));
+  if (keys.length) props.form.clearErrors(...keys);
 }
 
 function selectTaxType(taxType) {
@@ -154,7 +149,7 @@ function formatCurrency(value) {
         <div>
           <p class="ds-kicker">Identidade e catálogo</p>
           <h2 class="ds-heading mt-1 text-base">Matriz de serviço</h2>
-          <p class="ds-copy mt-1 text-sm">Defina a matriz comercial usada para agrupar perfis compativeis no registo de produtos e amostras.</p>
+          <p class="ds-copy mt-1 text-sm">Defina a matriz comercial usada para agrupar perfis compatíveis no registo de produtos e amostras.</p>
         </div>
       </div>
 
@@ -171,7 +166,7 @@ function formatCurrency(value) {
         </div>
         <div class="ds-field-group lg:col-span-2">
           <label for="matrix-description" class="ds-field-label">Descrição operacional</label>
-          <textarea id="matrix-description" v-model="form.description" class="ds-field min-h-28 resize-y" :aria-invalid="Boolean(form.errors.description)" placeholder="Tipo de amostra, aplicação ou restricoes de utilização" />
+          <textarea id="matrix-description" v-model="form.description" rows="2" class="ds-field resize-y" :aria-invalid="Boolean(form.errors.description)" placeholder="Tipo de amostra, aplicação ou restrições de utilização" />
           <p v-if="form.errors.description" class="ds-field-error">{{ form.errors.description }}</p>
         </div>
       </div>
@@ -192,25 +187,58 @@ function formatCurrency(value) {
       </dl>
     </section>
 
+    <section class="space-y-4 px-5 py-5 sm:px-6">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="ds-heading flex gap-2 text-base"><ClipboardDocumentListIcon class="size-5" aria-hidden="true" />Perfis da matriz</h2>
+          <p class="ds-copy mt-1 text-sm">O primeiro perfil define o departamento. A pesquisa mostra os perfis compatíveis com parâmetros activos.</p>
+        </div>
+        <span v-if="departmentNames.length" class="ds-chip">{{ departmentNames.join(' · ') }}</span>
+      </div>
+      <Combobox :key="departmentId || 'all'" multiple :preview-count="3" :model-value="selectedProfiles" :load-options="loadProfiles"
+        title-label="Seleccionar perfis" placeholder="Pesquisar por nome, código ou parâmetro"
+        no-results-label="Sem outros perfis compatíveis" :has-error="Boolean(form.errors.profiles)" @update:model-value="setProfiles" />
+      <p v-if="form.errors.profiles" class="ds-field-error" role="alert">{{ form.errors.profiles }}</p>
+      <p v-for="issue in governanceIssues" :key="issue" class="text-sm" :class="form.profiles.length ? 'ds-field-error' : 'pl-muted'">{{ issue }}</p>
+      <div v-if="form.profiles.length" class="space-y-2 border-l-2 border-[var(--pl-accent)] pl-4" aria-live="polite">
+        <p class="text-sm font-bold">{{ selectedProfiles.length }} {{ selectedProfiles.length === 1 ? 'perfil' : 'perfis' }} · {{ coverage.parameters.length }} {{ coverage.parameters.length === 1 ? 'parâmetro' : 'parâmetros distintos' }}</p>
+        <p class="ds-copy text-sm wrap-anywhere">{{ coverage.parameters.map(item => item.name).join(' · ') }}</p>
+        <p v-if="coverage.overlap" class="pl-muted text-xs">Há parâmetros comuns a vários perfis. A cobertura conta cada parâmetro uma vez e o preço soma os perfis seleccionados.</p>
+      </div>
+      <ul class="divide-y divide-[var(--pl-line)]">
+        <li v-for="(row, index) in form.profiles" :key="row.profile_id?.value ?? index" class="flex items-start justify-between gap-3 py-3 text-sm">
+          <div class="min-w-0 wrap-anywhere">
+            <strong>{{ row.profile_id?.label }}</strong>
+            <p class="pl-muted mt-1">{{ [row.profile_id?.category_name, row.profile_id?.parameters?.map(parameter => parameter.name).join(', ')].filter(Boolean).join(' · ') }}</p>
+            <p v-if="form.errors[`profiles.${index}.profile_id`]" class="ds-field-error">{{ form.errors[`profiles.${index}.profile_id`] }}</p>
+          </div>
+          <span class="pl-num shrink-0 font-semibold">{{ formatCurrency(row.price) }}</span>
+        </li>
+      </ul>
+      <button v-if="form.profiles.length && commercialVariance !== 0" type="button" class="ds-button ds-button-secondary" @click="form.fixed_price = totalPrice">
+        Usar {{ formatCurrency(totalPrice) }} como preço fixo
+      </button>
+    </section>
+
     <section class="px-5 py-5 sm:px-6">
       <div class="mb-5 flex items-start gap-3">
         <BanknotesIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
         <div>
           <p class="ds-kicker">Fiscalidade</p>
-          <h2 class="ds-heading mt-1 text-base">Imposto e isencao</h2>
+          <h2 class="ds-heading mt-1 text-base">Imposto e isenção</h2>
           <p class="ds-copy mt-1 text-sm">Mantenha a regra fiscal explícita para propostas, cotações e facturação.</p>
         </div>
       </div>
 
       <div class="overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] divide-y divide-[var(--ds-border)]">
         <ToggleField v-model="form.charge_tax" id="matrix-charge-tax" label="Aplicar imposto" description="Usa uma categoria fiscal e a respectiva percentagem na comercialização desta matriz." />
-        <ToggleField v-model="form.withhold_tax" id="matrix-withhold-tax" label="Sujeito a retencao" description="Indica que a matriz participa no cálculo de retencao aplicavel ao documento comercial." />
+        <ToggleField v-model="form.withhold_tax" id="matrix-withhold-tax" label="Sujeito a retenção" description="Indica que a matriz participa no cálculo de retenção aplicável ao documento comercial." />
       </div>
 
       <div class="mt-5 grid gap-5 lg:grid-cols-2">
         <div v-if="form.charge_tax" class="ds-field-group">
-          <label class="ds-field-label">Categoria fiscal <span class="ds-field-required">*</span></label>
-          <Combobox :model-value="form.tax_id" :load-options="loadTaxTypes" :has-error="Boolean(form.errors.tax_id)" placeholder="Seleccione o imposto" @update:model-value="selectTaxType" />
+          <label for="matrix-tax" class="ds-field-label">Categoria fiscal <span class="ds-field-required">*</span></label>
+          <Combobox id="matrix-tax" :model-value="form.tax_id" :load-options="loadTaxTypes" :has-error="Boolean(form.errors.tax_id)" placeholder="Seleccione o imposto" @update:model-value="selectTaxType" />
           <p v-if="form.errors.tax_id" class="ds-field-error">{{ form.errors.tax_id }}</p>
         </div>
         <div v-if="form.charge_tax" class="ds-field-group">
@@ -218,84 +246,12 @@ function formatCurrency(value) {
           <BaseInput id="matrix-tax-percentage" :value="form.tax_percentage" type="text" class="ds-field" readonly />
         </div>
         <div v-else class="ds-field-group lg:col-span-2">
-          <label class="ds-field-label">Motivo de isencao <span class="ds-field-required">*</span></label>
-          <Combobox v-model="form.exemption_id" :load-options="loadExemptions" :has-error="Boolean(form.errors.exemption_id)" placeholder="Seleccione a isencao" />
+          <label for="matrix-exemption" class="ds-field-label">Motivo de isenção <span class="ds-field-required">*</span></label>
+          <Combobox id="matrix-exemption" v-model="form.exemption_id" :load-options="loadExemptions" :has-error="Boolean(form.errors.exemption_id)" placeholder="Seleccione a isenção" />
           <p v-if="form.errors.exemption_id" class="ds-field-error">{{ form.errors.exemption_id }}</p>
         </div>
       </div>
     </section>
 
-    <section class="px-5 py-5 sm:px-6">
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div class="flex items-start gap-3">
-          <ClipboardDocumentListIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))] dark:text-cyan-200" />
-          <div>
-            <p class="ds-kicker">Âmbito analítico</p>
-            <h2 class="ds-heading mt-1 text-base">Perfis da matriz</h2>
-            <p class="ds-copy mt-1 text-sm">Agrupe apenas perfis do mesmo departamento e com cobertura analítica activa.</p>
-          </div>
-        </div>
-        <button type="button" class="ds-button ds-button-secondary" @click="addProfile">
-          <PlusIcon class="h-4 w-4" />
-          Adicionar perfil
-        </button>
-      </div>
-
-      <div class="mt-5 flex flex-wrap gap-2">
-        <span class="ds-chip">{{ form.profiles.length }} perfil(is)</span>
-        <span class="ds-chip">{{ departmentNames.length || 0 }} departamento(s)</span>
-        <span :class="['ds-chip', governanceIssues.length ? 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20' : 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-400/20']">
-          {{ governanceIssues.length ? `${governanceIssues.length} ponto(s) a rever` : "Âmbito coerente" }}
-        </span>
-      </div>
-
-      <div v-if="governanceIssues.length" class="mt-4 rounded-lg bg-amber-50 p-4 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-400/20">
-        <div class="flex items-start gap-3">
-          <ExclamationTriangleIcon class="mt-1 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-200" />
-          <div>
-            <p class="text-sm font-bold text-amber-900 dark:text-amber-100">Rever antes de guardar</p>
-            <ul class="mt-1 grid gap-1 text-sm font-semibold text-amber-800 dark:text-amber-200">
-              <li v-for="issue in governanceIssues" :key="issue">{{ issue }}</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-      <p v-if="form.errors.profiles" class="ds-field-error mt-3">{{ form.errors.profiles }}</p>
-
-      <div v-if="form.profiles.length" class="mt-5 divide-y divide-[var(--ds-border)] border-y border-[var(--ds-border)]">
-        <article v-for="(profile, index) in form.profiles" :key="index" class="py-5">
-          <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_11rem_auto] lg:items-start">
-            <div class="ds-field-group">
-              <label class="ds-field-label">Perfil {{ index + 1 }} <span class="ds-field-required">*</span></label>
-              <Combobox :model-value="profile.profile_id" :load-options="loadProfiles" :has-error="Boolean(form.errors[`profiles.${index}.profile_id`])" placeholder="Pesquisar por código ou nome" @update:model-value="selectProfile(profile, $event)" />
-              <p v-if="form.errors[`profiles.${index}.profile_id`]" class="ds-field-error">{{ form.errors[`profiles.${index}.profile_id`] }}</p>
-              <div v-if="profile.profile_id" class="mt-2 flex flex-wrap gap-2">
-                <span v-if="profile.profile_id.category_name" class="ds-chip">{{ profile.profile_id.category_name }}</span>
-                <span v-if="profile.profile_id.department_name" class="ds-chip"><BuildingOffice2Icon class="h-3.5 w-3.5" /> {{ profile.profile_id.department_name }}</span>
-                <span class="ds-chip">{{ profile.profile_id.active_parameter_count || 0 }}/{{ profile.profile_id.total_parameter_count || 0 }} parâmetros activos</span>
-              </div>
-            </div>
-            <div>
-              <p class="ds-field-label">Valor do perfil</p>
-              <p class="mt-2 text-sm font-bold text-[var(--ds-text)]">{{ formatCurrency(profile.profile_id?.parameters_price ?? profile.profile_id?.price ?? profile.price) }}</p>
-            </div>
-            <button type="button" class="ds-table-action ds-table-action-danger lg:mt-5" title="Remover perfil" @click="removeProfile(index)">
-              <TrashIcon class="h-4 w-4" />
-              <span class="sr-only">Remover perfil</span>
-            </button>
-          </div>
-        </article>
-      </div>
-
-      <div v-else class="mt-5 rounded-lg border border-dashed border-[var(--ds-border-strong)] px-5 py-10 text-center">
-        <CheckBadgeIcon class="mx-auto h-8 w-8 text-[var(--ds-text-soft)]" />
-        <p class="mt-3 text-sm font-bold text-[var(--ds-text)]">Nenhum perfil adicionado</p>
-        <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">A matriz precisa de pelo menos um perfil analítico controlado.</p>
-        <button type="button" class="ds-button ds-button-secondary mt-4" @click="addProfile">
-          <PlusIcon class="h-4 w-4" />
-          Adicionar primeiro perfil
-        </button>
-      </div>
-    </section>
   </div>
 </template>

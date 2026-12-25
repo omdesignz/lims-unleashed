@@ -1,15 +1,17 @@
 <script setup>
-import { computed, watch } from 'vue'
-import { Head, Link, useForm } from '@inertiajs/vue3'
+import { computed } from 'vue'
+import { Head, Link } from '@inertiajs/vue3'
 import { TabGroup, TabList, Tab, TabPanels, TabPanel } from '@headlessui/vue'
 import { ArrowRight as ArrowRightIcon, FileDown as DocumentArrowDownIcon } from '@lucide/vue'
+import InternalQualityReview from '@/Components/InternalQualityReview.vue'
+import { disciplines, gateTones, plans, purposes } from '@/Support/internalQualityControl.mjs'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import { usePermission } from '@/Composables/usePermissions'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import Journey from '@/Components/plano/Journey.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
-import { approvedResultCounts, finalDecisionLabels, sampleDate, sampleStatusLabels, sampleStatusTones, sampleText, sampleTypeLabels } from '@/Utils/samplePresentation'
+import { approvedResultCounts, sampleDate, sampleStatusLabels, sampleStatusTones, sampleText, sampleTypeLabels } from '@/Utils/samplePresentation'
 
 defineOptions({ layout: Layout })
 const props = defineProps({
@@ -24,13 +26,11 @@ const canEdit = computed(() => hasPermission('edit_samples'))
 const canDiscard = computed(() => hasPermission('delete_samples') && ['COMPLETADO', 'CANCELADO'].includes(props.sample.status) && !props.sample.discards?.length)
 const dossierReference = computed(() => props.workflowSummary.linked_lab_code || props.sample.collection_product?.code || '')
 const releaseGate = computed(() => props.workflowSummary.quality_control_release || {})
-const latestDecision = computed(() => releaseGate.value.current_decision)
 const resultCounts = computed(() => approvedResultCounts(props.analyses))
 const isInternalQcSample = computed(() => props.sample.client_submitted_info?.request_origin === 'internal'
   && ['MATERIA_PRIMA', 'RAW_MATERIAL'].includes(props.sample.sample_type))
-const qcDecisionForm = useForm({ decision: '', notes: '' })
-const releaseDecisionBlocked = computed(() => qcDecisionForm.decision === 'released' && !releaseGate.value.can_release)
-const gateTone = computed(() => ({ ready_for_release: 'ok', requires_review: 'wait', awaiting_approval: 'run' }[releaseGate.value.status] || 'neutral'))
+const gateTone = computed(() => gateTones[releaseGate.value.status] || 'neutral')
+const canOpenAnalysis = computed(() => hasPermission('edit_analysis') && hasPermission(['add_results', 'insert_results', 'verify_results', 'approve_results']))
 const statusTone = computed(() => sampleStatusTones[props.sample.status] || 'neutral')
 
 // The journey from the sample's own evidence: reception, the slowest analysis stage, the certificate.
@@ -72,9 +72,9 @@ const contextFields = computed(() => {
     ['Condição de recepção', { accepted: 'Aceite', restricted: 'Aceite com restrições', rejected: 'Rejeitada' }[info.conditioning_status]],
     ...(isInternalQcSample.value ? [
       ['Plano de controlo', info.quality_control_path?.name],
-      ['Disciplina', { microbiology: 'Microbiologia', chemistry: 'Química / físico-química', microbiology_and_chemistry: 'Microbiologia + química' }[info.analysis_discipline]],
-      ['Objectivo do controlo', { raw_material_release: 'Libertação de matéria-prima', supplier_qualification: 'Qualificação de fornecedor', process_validation: 'Validação de processo', stability_follow_up: 'Acompanhamento de estabilidade', investigation: 'Investigação interna', other: 'Outro' }[info.quality_control_purpose]],
-      ['Orientação inicial', { hold_until_release: 'Reter até libertação', release_if_compliant: 'Libertar se conforme', investigate_before_release: 'Investigar antes de libertar', trend_only: 'Apenas tendência' }[info.qc_decision]],
+      ['Disciplina', disciplines[info.analysis_discipline]],
+      ['Objectivo do controlo', purposes[info.quality_control_purpose]],
+      ['Orientação inicial', plans[info.qc_decision]],
     ] : []),
   ]
 })
@@ -84,15 +84,6 @@ const retentionFields = computed(() => [
   ['Retenção até', sampleDate(props.sample.retention_due_at)], ['Descarte previsto', sampleDate(props.sample.discard_scheduled_at)],
   ['Início da análise', sampleDate(props.sample.analysis_start_date, true)], ['Conclusão da análise', sampleDate(props.sample.analysis_end_date, true)],
 ])
-watch(() => props.sample.id, () => qcDecisionForm.resetAndClearErrors())
-
-function submitQcDecision() {
-  if (!canEdit.value || !qcDecisionForm.decision || qcDecisionForm.processing || releaseDecisionBlocked.value) return
-  qcDecisionForm.patch(route('vap_samples.samples.internal-quality-control-decision', { sampleEntry: props.sample.id }), {
-    preserveScroll: true,
-    onSuccess: () => qcDecisionForm.reset(),
-  })
-}
 </script>
 
 <template>
@@ -110,6 +101,7 @@ function submitQcDecision() {
       <template #lede>{{ sample.customer?.name || 'Cliente por associar' }} — {{ sample.name }}. {{ sample.lab?.name || 'Laboratório por associar' }} · recepção {{ sampleDate(sample.received_at) }}.</template>
       <template #actions>
         <a :href="route('vap_samples.samples.pdf', sample.id)" class="ds-button ds-button-quiet" target="_blank" rel="noopener"><span>PDF da entrada</span><DocumentArrowDownIcon aria-hidden="true" /><span class="sr-only"> (abre noutra janela)</span></a>
+        <Link v-if="isInternalQcSample" :href="route('vap_samples.internal_qc', { sample: sample.id, stage: 'all' })" class="ds-button ds-button-quiet">Fila de CQ</Link>
         <Link v-if="canEdit" :href="route('vap_samples.index', { edit: sample.id })" class="ds-button ds-button-quiet">Corrigir registo</Link>
         <Link v-if="canDiscard" :href="route('vap_samples.index', { discard: sample.id })" class="ds-button ds-button-quiet">Registar descarte</Link>
       </template>
@@ -159,20 +151,9 @@ function submitQcDecision() {
           </TabPanels>
         </TabGroup>
 
-        <section v-if="isInternalQcSample" class="pl-panel mt-6" aria-labelledby="qc-title">
-          <div class="pl-panel-head"><h2 id="qc-title" class="pl-k">Decisão de qualidade · controlo interno</h2><StatusChip :tone="gateTone">{{ releaseGate.label || 'Aguardar avaliação' }}</StatusChip></div>
-          <p class="px-4 pt-4 text-sm text-[var(--pl-muted)]">{{ releaseGate.message || 'Valide os resultados antes de registar a decisão operacional.' }}</p>
-          <dl class="pl-facts pl-facts-2 mt-3 border-y border-[var(--pl-line)]"><div class="pl-fact"><dt>Resultados aprovados</dt><dd class="pl-num">{{ releaseGate.totals?.approved || 0 }} / {{ releaseGate.totals?.results || 0 }}</dd></div><div class="pl-fact"><dt>Com incerteza</dt><dd class="pl-num">{{ releaseGate.totals?.with_uncertainty || 0 }}</dd></div><div class="pl-fact"><dt>Contra-análises</dt><dd class="pl-num">{{ releaseGate.totals?.counter_analysis_requested || 0 }}</dd></div><div class="pl-fact"><dt>Lote / fornecedor</dt><dd>{{ sampleText(sample.client_submitted_info?.lot) }} · {{ sampleText(sample.client_submitted_info?.supplier_name) }}</dd></div></dl>
-          <div v-if="latestDecision" class="grid gap-1 border-b border-[var(--pl-line)] p-4"><h3 class="pl-k">Última decisão · {{ finalDecisionLabels[latestDecision.decision] || latestDecision.decision }}</h3><p class="text-sm">{{ latestDecision.notes || 'Sem notas adicionais.' }}</p><p class="pl-k pl-faint">{{ latestDecision.decided_by_name || 'Operador' }} · {{ sampleDate(latestDecision.decided_at, true) }}</p></div>
-          <form v-if="canEdit" class="grid gap-4 p-4" :aria-busy="qcDecisionForm.processing" @submit.prevent="submitQcDecision">
-            <BaseSelect id="sample-qc-decision" v-model="qcDecisionForm.decision" label="Decisão final" placeholder="Seleccionar decisão" required :options="Object.entries(finalDecisionLabels).map(([value, label]) => ({ value, label }))" aria-describedby="sample-qc-decision-help" />
-            <p id="sample-qc-decision-help" :class="qcDecisionForm.errors.decision || releaseDecisionBlocked ? 'ds-field-error' : 'ds-field-hint'" :role="qcDecisionForm.errors.decision ? 'alert' : undefined">{{ qcDecisionForm.errors.decision || (releaseDecisionBlocked ? 'A libertação exige resultados aprovados e ausência de revisão pendente.' : 'A decisão fica associada ao seu utilizador no histórico da amostra.') }}</p>
-            <div class="ds-field-group"><label for="sample-qc-notes" class="ds-field-label">Notas da decisão</label><textarea id="sample-qc-notes" v-model="qcDecisionForm.notes" class="ds-field" rows="3" maxlength="2000" :aria-invalid="Boolean(qcDecisionForm.errors.notes)" :aria-describedby="qcDecisionForm.errors.notes ? 'sample-qc-notes-error' : undefined" placeholder="Fundamente a decisão e indique as acções necessárias."></textarea></div>
-            <p v-if="qcDecisionForm.errors.notes" id="sample-qc-notes-error" class="ds-field-error" role="alert">{{ qcDecisionForm.errors.notes }}</p>
-            <div class="flex items-center justify-end gap-4"><p v-if="qcDecisionForm.recentlySuccessful" class="pl-k text-[var(--pl-ok)]" role="status">Decisão registada.</p><button type="submit" class="ds-button ds-button-primary" :disabled="qcDecisionForm.processing || !qcDecisionForm.decision || releaseDecisionBlocked">{{ qcDecisionForm.processing ? 'A registar…' : 'Guardar decisão' }}</button></div>
-          </form>
-          <p v-else class="p-4 text-sm text-[var(--pl-muted)]">Consulta apenas. É necessária permissão de edição para registar uma decisão.</p>
-        </section>
+        <InternalQualityReview v-if="isInternalQcSample" :key="sample.id" class="mt-6"
+          :sample="sample" :release-gate="releaseGate" :analyses="analyses" :can-edit="canEdit && workflowSummary.can_decide"
+          :can-open-analysis="canOpenAnalysis" :can-open-counters="hasPermission('view_counter_analysis')" />
       </div>
 
       <aside class="grid content-start gap-6" aria-label="Contexto e documentos">

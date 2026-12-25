@@ -68,7 +68,8 @@
             <td class="!whitespace-normal">
               {{ order.supplier?.name || 'Sem fornecedor' }}
               <span class="block text-xs text-[var(--pl-muted)]">
-                <template v-if="order.supplier?.latest_assessment">{{ supplierStatusLabel(order.supplier.latest_assessment.status) }} · {{ supplierRiskLabel(order.supplier.latest_assessment.risk_level) }}</template>
+                <template v-if="order.supplier?.qualification?.blocked.supply">Contratação bloqueada</template>
+                <template v-else-if="order.supplier?.latest_assessment">{{ supplierStatusLabel(order.supplier.latest_assessment.status) }} · {{ supplierRiskLabel(order.supplier.latest_assessment.risk_level) }}</template>
                 <template v-else>Sem avaliação</template>
               </span>
               <StatusChip v-if="order.reception_non_conformity_summary?.open_count" class="mt-1" :tone="receptionSeverityTone(order.reception_non_conformity_summary.latest_severity)">

@@ -8,6 +8,7 @@ use App\Models\Inventory;
 use App\Models\InventoryBatch;
 use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryTransaction;
+use App\Services\InventoryAvailability;
 use App\Services\InventoryCatalogueRead;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\InventoryQuantity;
@@ -82,7 +83,8 @@ class InventoryCountController extends Controller
         $loose = RecordInventoryCount::loose($position);
         $lines = $batches->map(fn (InventoryBatch $batch): array => [...$common,
             'key' => "{$position->id}-{$batch->id}", 'batch_id' => $batch->id, 'batch' => $batch->batch_number,
-            'expiry_date' => $batch->expiry_date?->toDateString(), 'expected' => $batch->qty_remaining]);
+            'expiry_date' => InventoryAvailability::expiry($item, $batch), 'state' => $batch->release_state,
+            'issue_block' => InventoryAvailability::block($item, $position, $batch), 'expected' => $batch->qty_remaining]);
         if ($batches->isEmpty() || InventoryQuantity::compare($loose, '0') !== 0) {
             $lines->push([...$common, 'key' => (string) $position->id, 'batch_id' => null, 'batch' => null,
                 'expiry_date' => $batches->isEmpty() ? $item->reagent_expiry_date?->toDateString() : null, 'expected' => $loose]);

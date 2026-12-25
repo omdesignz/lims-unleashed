@@ -1,166 +1,219 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import LinkedImprovements from '@/Components/LinkedImprovements.vue'
+import { computed, ref } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
-import { Mail, TriangleAlert } from '@lucide/vue'
-import BaseTextarea from '@/Components/base/BaseTextarea.vue'
-import Combobox from '@/Components/combobox.vue'
+import { ArrowUpRight, CheckCheck, Download, LockKeyhole, Mail, MessageSquareText, Plus } from '@lucide/vue'
+import ComplaintFiles from '@/Components/customer-requests/ComplaintFiles.vue'
 import Journey from '@/Components/plano/Journey.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
+import ReviewDecisions from '@/Components/ReviewDecisions.vue'
 import { usePermission } from '@/Composables/usePermissions'
 import Layout from '@/Shared/Layouts/Layout.vue'
-import { complaintJourney, complaintSeverities, complaintStages, confidentiality, describeComplaintEntry, isUnanswered, nextMove } from '@/Support/complaints.mjs'
-import { stageOf, stages } from '@/Support/nonConformity.mjs'
+import { complaintCategories, complaintEvents, complaintJourney, complaintNext, complaintOutcomes, complaintSeverities, confidentiality } from '@/Support/complaints.mjs'
 import { counted, formatDate } from '@/Utils/presentation.mjs'
+import ComplaintHistory from './ComplaintHistory.vue'
+import ComplaintLinks from './ComplaintLinks.vue'
+import ComplaintTreatment from './ComplaintTreatment.vue'
 
 defineOptions({ layout: Layout })
 
 const props = defineProps({
-  complaint: { type: Object, required: true },
-  // The agent it came from, when a person did not type it in.
-  agent: { type: String, default: null },
-  revision: { type: String, required: true },
-  history: { type: Array, default: () => [] },
-  nonConformities: { type: Array, default: () => [] },
-  team: { type: Array, default: () => [] },
+  linkedImprovements: { type: Array, default: () => [] },
+  feedback: { type: Object, default: null },
+  complaint: { type: Object, required: true }, agent: { type: String, default: null },
+  history: { type: Array, required: true }, events: { type: Array, required: true }, today: { type: String, required: true },
+  revision: { type: String, required: true }, operatorId: { type: Number, required: true },
+  canWork: Boolean, canOpenCase: Boolean, canInvestigate: Boolean, canReview: Boolean,
+  team: { type: Array, default: () => [] }, thread: { type: Object, default: null },
+  links: { type: Array, required: true }, dependencies: { type: Object, required: true },
+  nonConformities: { type: Array, default: () => [] }, reviewDecisions: { type: Array, default: () => [] },
 })
-
 const { hasPermission } = usePermission()
-const canEdit = computed(() => hasPermission('edit_occurrences'))
-const people = computed(() => props.team.map(({ id, name }) => ({ value: id, label: name })))
-const initial = () => ({
-  status: props.complaint.status,
-  assigned_to_id: props.complaint.assigned_to_id,
-  root_cause: props.complaint.root_cause ?? '',
-  corrective_action: props.complaint.corrective_action ?? '',
-  follow_up_notes: props.complaint.follow_up_notes ?? '',
-  revision: props.revision,
+const panel = ref(null)
+const source = ref(null)
+const expanded = ref(false)
+const item = computed(() => props.complaint)
+const disconnected = computed(() => item.value.from_portal && !props.thread)
+const next = computed(() => complaintNext(item.value, props.dependencies, disconnected.value))
+const returned = computed(() => {
+  const last = props.events.find(row => ['return', 'propose', 'approve', 'reopen', 'dispute'].includes(row.operation))
+  return last?.operation === 'return' ? last : null
 })
-
-const form = useForm(initial())
-const owner = ref(null)
-const selectOwner = () => { owner.value = props.complaint.assigned_to_id ? { value: props.complaint.assigned_to_id, label: props.complaint.owner ?? 'Responsável anterior' } : null }
-selectOwner()
-watch(owner, option => { form.assigned_to_id = option?.value ?? null })
-
-const state = computed(() => complaintStages[props.complaint.status])
-const move = computed(() => nextMove(props.complaint, form))
-const unsaved = computed(() => ['assigned_to_id', 'root_cause', 'corrective_action', 'follow_up_notes'].some(field => (form[field] ?? '') !== (initial()[field] ?? '')))
-const steps = computed(() => complaintJourney(props.complaint, props.history, value => formatDate(value, true)))
-const entries = computed(() => props.history.map(describeComplaintEntry))
-
-function save(status = props.complaint.status) {
-  if (form.processing) return
-  form.clearErrors()
-  form.transform(data => ({ ...data, status })).put(route('complaints.update', props.complaint.id), {
-    preserveScroll: true,
-    onSuccess: () => {
-      form.defaults(initial())
-      form.reset()
-      selectOwner()
-    },
-    onHttpException: () => { form.setError('request', 'Não foi possível guardar. Actualize a página e verifique a autorização.'); return false },
-    onNetworkError: () => { form.setError('request', 'Falha de ligação. O que escreveu foi mantido; tente novamente.'); return false },
-  })
-}
-
+const closed = computed(() => item.value.status === 'closed')
+const resolved = computed(() => item.value.status === 'resolved')
+const active = computed(() => item.value.status === 'in_review' && !item.value.in_approval)
+const editable = computed(() => props.canWork && !closed.value && !item.value.in_approval)
+const canClose = computed(() => props.canWork && resolved.value && !disconnected.value && props.dependencies.ready &&
+  (!item.value.from_portal || item.value.feedback === 'accepted' || item.value.last_follow_up_at))
+const primary = computed(() => {
+  if (!props.canWork || !next.value.action) return null
+  if (next.value.action === 'approve' && !props.canReview) return null
+  if (next.value.action === 'draft' && !props.canInvestigate) return { action: 'assign', label: 'Reatribuir investigação' }
+  return {
+    action: next.value.action,
+    label: ({ draft: item.value.investigation ? 'Continuar investigação' : 'Investigar', approve: 'Rever resposta', follow_up: 'Registar seguimento',
+      reopen: 'Reabrir reclamação', links: 'Ver trabalho associado', resume: 'Retomar investigação' })[next.value.action] || next.value.title,
+  }
+})
+const timeline = computed(() => complaintJourney(item.value, props.history, value => formatDate(value, true)))
+const request = computed(() => props.events.find(row => row.operation === 'received'))
+const service = computed(() => props.thread?.subject || (request.value?.origin_reference && { reference: request.value.origin_reference }))
+const messages = computed(() => props.thread?.messages || [])
+const visible = computed(() => expanded.value ? messages.value : messages.value.slice(-4))
+const unread = computed(() => visible.value.filter(row => row.unread).map(row => row.id))
+const receipt = useForm({})
 const facts = computed(() => [
-  ['Cliente', props.complaint.customer],
-  ['Armazém', props.complaint.warehouse],
-  ['Quem reclamou', props.complaint.reported_by_name],
-  ['Recebida', formatDate(props.complaint.received_at, true)],
-  ['Registada por', props.agent && `Agente ${props.agent}`],
-  [isUnanswered(props.complaint) ? 'À espera' : 'Respondida em', counted(props.complaint.age_days, 'dia')],
-  ['Acesso', confidentiality[props.complaint.confidentiality_level]],
+  ['Cliente', item.value.customer], ['Local', item.value.warehouse], ['Quem reclamou', item.value.reported_by_name],
+  ['E-mail de contacto', item.value.reported_by_email], ['Telefone', props.thread?.contact],
+  ['Recebida', formatDate(item.value.received_at, true)],
+  ['Registada por', props.agent && 'Agente ' + props.agent],
+  ['Acesso', confidentiality[item.value.confidentiality_level]], ['Tipo', complaintCategories[item.value.category]],
+  ['Tipo indicado pelo cliente', item.value.from_portal && request.value?.submitted_category !== item.value.category && complaintCategories[request.value?.submitted_category]],
+  ['Responsável', item.value.owner || 'Por atribuir'], ['Revisão', item.value.reviewer],
+  ['Responder até', item.value.response_due_on && formatDate(item.value.response_due_on)],
+  ['Seguimento', item.value.follow_up_on && formatDate(item.value.follow_up_on)],
 ].filter(([, value]) => value))
-
-const answerLink = computed(() => props.complaint.reported_by_email
-  ? `mailto:${encodeURIComponent(props.complaint.reported_by_email)}?subject=${encodeURIComponent(`Reclamação ${props.complaint.reference}: ${props.complaint.title}`)}`
-  : null)
+const email = computed(() => item.value.reported_by_email
+  ? 'mailto:' + encodeURIComponent(item.value.reported_by_email) + '?subject=' + encodeURIComponent(item.value.reference + ' · ' + item.value.title) : null)
+function work(key, record = null) {
+  if (key === 'links') return document.getElementById('complaint-links')?.scrollIntoView({ block: 'center' })
+  source.value = record
+  panel.value = key
+}
+function read() {
+  receipt.transform(() => ({ operation: 'read', revision: props.revision, seen: unread.value.slice(-100) }))
+    .post(route('complaints.work', item.value.id), { preserveScroll: true })
+}
 </script>
 
 <template>
-  <div class="pl-page space-y-6" data-template="dossier">
+  <div class="pl-page space-y-5 wrap-anywhere" data-template="dossier">
     <Head :title="complaint.reference" />
     <PageHeader :trail="[{ title: 'Reclamações', url: route('complaints.index') }, { title: complaint.reference }]" :title="complaint.title">
       <template #badges>
-        <StatusChip :tone="state?.tone">{{ state?.label }}</StatusChip>
+        <StatusChip :tone="dependencies.outdated || complaint.overdue ? 'bad' : closed ? 'done' : resolved ? 'ok' : 'run'">{{ dependencies.outdated ? 'Rever encerramento' : complaint.stage }}</StatusChip>
         <StatusChip :tone="complaintSeverities[complaint.severity]?.tone">{{ complaintSeverities[complaint.severity]?.label }}</StatusChip>
       </template>
+      <template #lede>
+        {{ complaint.reference }} · {{ complaint.from_portal ? 'Portal do cliente' : 'Registo interno' }} · {{ complaint.customer || complaint.reported_by_name }}
+        <template v-if="complaint.reopen_count"> · {{ counted(complaint.reopen_count, 'reabertura') }}</template>
+      </template>
       <template #actions>
-        <a v-if="answerLink" :href="answerLink" class="ds-button ds-button-secondary"><Mail aria-hidden="true" /> Escrever ao cliente</a>
-        <Link v-if="hasPermission('add_occurrences')" :href="route('vap_non_conformities.create', { complaint: complaint.id })" class="ds-button ds-button-secondary"><TriangleAlert aria-hidden="true" /> Abrir não conformidade</Link>
+        <a v-if="email && !complaint.from_portal" :href="email" class="ds-button ds-button-secondary"><Mail aria-hidden="true" /> Escrever ao cliente</a>
+        <a :href="route('complaints.pdf', complaint.id)" class="ds-button ds-button-secondary"><Download aria-hidden="true" />Dossier PDF</a>
       </template>
     </PageHeader>
 
-    <Journey :steps="steps" label="Percurso da reclamação" />
-
-    <p v-if="complaint.is_late" role="status" class="pl-banner pl-banner-bad text-sm"><span>A recepção está por confirmar há {{ counted(complaint.age_days, 'dia') }}. O cliente ainda não sabe que o laboratório tomou conta do caso.</span></p>
-
+    <Journey :steps="timeline" label="Percurso da reclamação" />
+    <p v-if="disconnected" class="pl-banner pl-banner-bad text-sm" role="status">
+      O portal de origem está indisponível. Confirme se o local ainda pertence ao cliente e se a conta está verificada. As notas e evidências internas mantêm-se acessíveis.
+    </p>
+    <p v-if="complaint.overdue" class="pl-banner pl-banner-bad text-sm" role="status">
+      {{ complaint.is_late ? 'Recepção por confirmar há mais de dois dias.' : (resolved ? 'Seguimento em atraso desde ' : 'Prazo de resposta ultrapassado em ') + formatDate(complaint.deadline) + '.' }}
+    </p>
     <div class="pl-dossier-grid">
-      <div class="min-w-0 space-y-6">
-        <section class="pl-panel" aria-labelledby="complaint-text">
-          <div class="pl-panel-head"><h2 id="complaint-text" class="font-semibold">O que o cliente disse</h2></div>
-          <p class="max-w-prose whitespace-pre-wrap p-4 leading-7 sm:p-6">{{ complaint.description }}</p>
+      <div class="min-w-0 space-y-5">
+        <section class="pl-panel min-w-0" aria-labelledby="complaint-text">
+          <div class="pl-panel-head">
+            <h2 id="complaint-text" class="font-semibold">O que o cliente comunicou</h2>
+            <Link v-if="thread?.url" :href="thread.url" class="ds-link text-xs">{{ thread.reference }} <ArrowUpRight class="inline size-3.5" aria-hidden="true" /></Link>
+            <span v-else-if="request?.ticket_reference" class="pl-muted text-xs">{{ request.ticket_reference }}</span>
+          </div>
+          <div class="grid min-w-0 gap-4 p-4 text-sm sm:p-5">
+            <Link v-if="feedback" :href="feedback.url" class="ds-link inline-flex items-center gap-2">Avaliação de origem · {{ feedback.reference }} <ArrowUpRight class="size-4" aria-hidden="true" /></Link>
+            <p v-if="(complaint.subject_reference && complaint.subject_reference !== feedback?.reference) || service" class="pl-acc flex flex-wrap items-center gap-2 font-semibold">
+              <Link v-if="service?.id && hasPermission('view_customer_requests')" :href="route('customerrequests.conversation', service.id)" class="ds-link">{{ service.reference }}</Link>
+              <span v-else-if="service">{{ service.reference }}</span>
+              {{ complaint.subject_reference !== feedback?.reference ? complaint.subject_reference : '' }}
+            </p>
+            <p class="max-w-prose whitespace-pre-wrap text-base leading-7">{{ complaint.description }}</p>
+            <p v-if="complaint.expected_outcome" class="whitespace-pre-line leading-6"><strong>Solução pretendida</strong> · {{ complaint.expected_outcome }}</p>
+            <ComplaintFiles :files="request?.files" />
+          </div>
         </section>
 
-        <form class="pl-panel" aria-labelledby="complaint-treatment" :aria-busy="form.processing" @submit.prevent="save()">
-          <div class="pl-panel-head"><h2 id="complaint-treatment" class="font-semibold">Tratamento</h2></div>
-          <fieldset class="grid min-w-0 gap-6 p-4 sm:p-6" :disabled="!canEdit || complaint.status === 'closed'">
-            <legend class="sr-only">Causa, resposta e responsável</legend>
-            <p v-if="form.errors.request || form.errors.revision" role="alert" class="ds-alert ds-alert-danger">{{ form.errors.request || form.errors.revision }}</p>
-            <div class="ds-field-group max-w-md">
-              <Combobox v-model="owner" title-label="Responsável" :options="people" :disable-input="!canEdit || complaint.status === 'closed'" :has-error="Boolean(form.errors.assigned_to_id)" placeholder="Pesquisar no laboratório" />
-              <p v-if="form.errors.assigned_to_id" class="ds-field-error" role="alert">{{ form.errors.assigned_to_id }}</p>
+        <section v-if="thread || (!complaint.from_portal && active && canWork)" class="pl-panel min-w-0" aria-labelledby="complaint-thread">
+          <header class="pl-panel-head">
+            <h2 id="complaint-thread" class="inline-flex items-center gap-2 font-semibold"><MessageSquareText class="size-4" aria-hidden="true" />{{ thread ? 'Conversa no portal' : 'Contacto com o cliente' }}</h2>
+            <button v-if="canWork && unread.length" type="button" class="ds-link inline-flex items-center gap-1 text-xs" :disabled="receipt.processing" @click="read"><CheckCheck aria-hidden="true" class="size-4" />Marcar como lidas ({{ unread.length }})</button>
+          </header>
+          <div class="grid min-w-0 gap-4 p-4 text-sm sm:p-5">
+            <p v-if="receipt.hasErrors" role="alert" class="ds-field-error">{{ Object.values(receipt.errors)[0] }}</p>
+            <button v-if="messages.length > 4" type="button" class="ds-link justify-self-start text-xs" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Só as últimas quatro mensagens' : 'Ver todas as mensagens (' + messages.length + ')' }}</button>
+            <ol v-if="messages.length" class="grid min-w-0 gap-4">
+              <li v-for="row in visible" :key="row.id" class="min-w-0 border-l-2 pl-4" :class="row.from_lab ? 'border-[var(--pl-line)]' : 'border-[var(--pl-accent)]'">
+                <div class="flex flex-wrap items-baseline gap-2">
+                  <strong>{{ complaintEvents[row.kind] || (row.from_lab ? 'Laboratório' : 'Cliente') }}</strong>
+                  <span class="pl-muted text-xs">{{ formatDate(row.created_at, true) }}</span>
+                  <span v-if="row.unread" class="pl-acc text-xs font-semibold">Por ler</span>
+                </div>
+                <p class="mt-1 whitespace-pre-line leading-6">{{ row.body }}</p>
+                <ComplaintFiles :files="row.files" />
+              </li>
+            </ol>
+            <p v-else class="pl-muted">{{ thread ? 'A confirmação da recepção aparece aqui e na conta do cliente.' : 'Registe aqui as comunicações feitas por telefone, e-mail ou presencialmente.' }}</p>
+            <div v-if="canWork && active" class="flex flex-wrap gap-2">
+              <button type="button" class="ds-button ds-button-secondary" @click="work('message')">{{ thread ? 'Enviar mensagem' : 'Registar contacto' }}</button>
+              <button v-if="!complaint.awaiting_customer" type="button" class="ds-button ds-button-ghost" @click="work('ask')">Pedir informação</button>
             </div>
-            <BaseTextarea v-model="form.root_cause" label="Porque aconteceu" hint="A causa apurada, não a descrição do problema." :error="form.errors.root_cause" :rows="4" maxlength="10000" />
-            <BaseTextarea v-model="form.corrective_action" label="O que foi feito" hint="A resposta dada ao cliente e o que muda para não se repetir." :error="form.errors.corrective_action" :rows="4" maxlength="10000" />
-            <BaseTextarea v-model="form.follow_up_notes" label="Notas internas" :error="form.errors.follow_up_notes" :rows="3" maxlength="10000" />
-            <div v-if="canEdit && complaint.status !== 'closed'"><button type="submit" class="ds-button ds-button-secondary" :disabled="form.processing || !unsaved">Guardar sem avançar</button></div>
-          </fieldset>
-        </form>
+          </div>
+        </section>
+
+        <section v-if="complaint.status !== 'open' || complaint.root_cause" class="pl-panel min-w-0" aria-labelledby="complaint-investigation">
+          <div class="pl-panel-head">
+            <h2 id="complaint-investigation" class="inline-flex items-center gap-2 font-semibold"><LockKeyhole class="size-4" aria-hidden="true" /> Investigação interna</h2>
+            <button v-if="canWork && active && canInvestigate && complaint.response_due_on && !complaint.awaiting_customer" type="button" class="ds-link text-sm" @click="work('draft')">{{ complaint.investigation ? 'Editar rascunho' : 'Registar investigação' }}</button>
+          </div>
+          <div class="grid min-w-0 gap-4 p-4 text-sm sm:p-5">
+            <div v-if="returned" class="border-l-2 border-[var(--pl-accent)] pl-4">
+              <h3 class="font-semibold">Resposta devolvida por {{ returned.by }} · {{ formatDate(returned.at, true) }}</h3>
+              <p class="mt-1 whitespace-pre-line leading-6">{{ returned.reason }}</p>
+              <ComplaintFiles :files="returned.files" />
+            </div>
+            <p v-if="!complaint.investigation && !complaint.root_cause" class="pl-muted">Documente as verificações, a causa e o que foi feito. Os registos internos ficam disponíveis apenas para a equipa.</p>
+            <div v-if="complaint.investigation"><h3 class="pl-k">Factos e verificações</h3><p class="mt-1 whitespace-pre-line leading-6">{{ complaint.investigation }}</p></div>
+            <p v-if="complaint.outcome" class="font-semibold">{{ complaintOutcomes[complaint.outcome] }}</p>
+            <div v-if="complaint.root_cause"><h3 class="pl-k">Causa ou fundamento</h3><p class="mt-1 whitespace-pre-line leading-6">{{ complaint.root_cause }}</p></div>
+            <div v-if="complaint.corrective_action"><h3 class="pl-k">Medidas e justificação</h3><p class="mt-1 whitespace-pre-line leading-6">{{ complaint.corrective_action }}</p></div>
+            <div v-if="complaint.response" class="min-w-0 border-t border-[var(--pl-line)] pt-4">
+              <h3 class="font-semibold">{{ resolved || closed ? 'Resposta comunicada' : 'Proposta de resposta · Não publicada' }}</h3>
+              <p class="mt-2 whitespace-pre-wrap leading-6">{{ complaint.response }}</p>
+              <p v-if="complaint.proposed_at" class="pl-muted mt-2 text-xs">Proposta por {{ complaint.proposer }} · {{ formatDate(complaint.proposed_at, true) }}</p>
+              <p v-if="complaint.reviewer" class="pl-muted mt-1 text-xs">{{ complaint.resolved_at ? 'Revista por' : 'Aguarda revisão de' }} {{ complaint.reviewer }}</p>
+            </div>
+            <p v-if="complaint.follow_up_notes" class="whitespace-pre-line leading-6"><strong>Seguimento</strong> · {{ complaint.follow_up_notes }}</p>
+          </div>
+        </section>
+
+        <ComplaintHistory :events="events" :history="history" />
       </div>
-
-      <aside class="min-w-0 space-y-6">
-        <section class="pl-panel" aria-labelledby="complaint-facts">
-          <div class="pl-panel-head"><h2 id="complaint-facts" class="font-semibold">Dados</h2></div>
-          <dl class="pl-facts">
-            <div v-for="[label, value] in facts" :key="label" class="pl-fact"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
-            <div v-if="complaint.reported_by_email" class="pl-fact"><dt>E-mail</dt><dd class="break-all">{{ complaint.reported_by_email }}</dd></div>
-          </dl>
+      <aside class="min-w-0 space-y-5">
+        <section class="pl-panel min-w-0" aria-labelledby="complaint-facts">
+          <div class="pl-panel-head">
+            <h2 id="complaint-facts" class="font-semibold">Responsável e prazos</h2>
+            <button v-if="canWork && active && (!disconnected || complaint.response_due_on)" type="button" class="ds-link text-sm" @click="work('assign')">Alterar</button>
+          </div>
+          <dl class="pl-facts"><div v-for="[label, value] in facts" :key="label" class="pl-fact"><dt>{{ label }}</dt><dd class="wrap-anywhere">{{ value }}</dd></div></dl>
         </section>
-
-        <section v-if="nonConformities.length" class="pl-panel" aria-labelledby="complaint-nc">
-          <div class="pl-panel-head"><h2 id="complaint-nc" class="font-semibold">Não conformidades ligadas</h2></div>
-          <ul>
-            <li v-for="record in nonConformities" :key="record.id" class="grid gap-1 border-b border-[var(--pl-line)] px-4 py-3 text-sm last:border-b-0">
-              <Link :href="route('vap_non_conformities.show', record.id)" class="font-medium hover:text-[var(--pl-accent-text)]">{{ record.title }}</Link>
-              <span class="flex items-center justify-between gap-3 text-xs text-[var(--pl-muted)]"><span class="pl-num">{{ record.nc_number }}</span><StatusChip :tone="stages[stageOf(record)]?.tone">{{ stages[stageOf(record)]?.label }}</StatusChip></span>
-            </li>
-          </ul>
-        </section>
-
-        <section class="pl-panel" aria-labelledby="complaint-history">
-          <div class="pl-panel-head"><h2 id="complaint-history" class="font-semibold">Histórico</h2></div>
-          <ol v-if="entries.length" class="pl-history">
-            <li v-for="entry in entries" :key="entry.id" :data-tone="entry.tone">
-              <h3>{{ entry.title }}</h3>
-              <p class="text-xs text-[var(--pl-muted)]">{{ entry.actor || 'Sistema' }} · <time class="pl-num" :datetime="entry.at">{{ formatDate(entry.at, true) }}</time></p>
-              <p v-if="entry.detail" class="mt-1 text-sm">{{ entry.detail }}</p>
-            </li>
-          </ol>
-          <p v-else class="p-4 text-sm text-[var(--pl-muted)]">Sem alterações registadas.</p>
-        </section>
+        <ComplaintLinks :complaint="complaint" :editable="editable" :can-open="canOpenCase" :links="links" :dependencies="dependencies" :suggestions="nonConformities" @work="work" />
+        <LinkedImprovements :items="linkedImprovements" source-type="complaint" :source-id="complaint.id" />
+        <ReviewDecisions :decisions="reviewDecisions" source-type="complaint" :source-id="complaint.id" />
       </aside>
     </div>
 
-    <NextStepBar v-if="canEdit" :label="move ? 'Próximo passo' : 'Concluída'">
-      {{ move ? move.text : 'Esta reclamação está encerrada. Reabra-a se o cliente voltar a contactar.' }}
+    <NextStepBar v-if="canWork" :label="next.title">
+      {{ next.detail }}
       <template #actions>
-        <button v-if="!isUnanswered(complaint)" type="button" class="ds-button ds-button-secondary" :disabled="form.processing" @click="save('in_review')">Reabrir</button>
-        <button v-if="move" type="button" class="ds-button ds-button-primary" :disabled="form.processing || move.missing.length > 0" @click="save(move.to)">{{ form.processing ? 'A guardar…' : move.action }}</button>
+        <button v-if="editable && !resolved" type="button" class="ds-button ds-button-ghost" @click="work('note')"><Plus aria-hidden="true" />Nota interna</button>
+        <button v-if="complaint.in_approval" type="button" class="ds-button ds-button-secondary" @click="work('return')">{{ canReview ? 'Devolver' : 'Retirar proposta' }}</button>
+        <button v-if="resolved && !disconnected" type="button" class="ds-button ds-button-ghost" @click="work('reopen')">Reabrir</button>
+        <button v-if="canClose && next.action !== 'close'" type="button" class="ds-button ds-button-secondary" @click="work('close')">Encerrar</button>
+        <button v-if="primary" type="button" class="ds-button ds-button-primary" @click="work(primary.action)">{{ primary.label }}</button>
       </template>
     </NextStepBar>
+    <ComplaintTreatment v-if="panel" :key="panel" :complaint="complaint" :operation="panel" :today="today" :operator-id="operatorId" :team="team" :disconnected="disconnected" :seen="unread" :revision="revision"
+      :links="links" :dependencies="dependencies" :source="source" @closed="panel = null" />
   </div>
 </template>

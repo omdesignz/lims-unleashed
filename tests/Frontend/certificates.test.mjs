@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { deliveryStates, failing, historyText, limitsText, openRequirements, trendOf, unusual, verificationState } from '../../resources/js/Support/certificates.mjs'
+import { uncertaintyText, deliveryStates, failing, historyText, limitsText, openRequirements, trendOf, unusual, verificationState } from '../../resources/js/Support/certificates.mjs'
 
 const read = path => readFileSync(new URL(`../../resources/js/${path}`, import.meta.url), 'utf8')
 
@@ -43,4 +43,16 @@ test('both public pages share one layout and the validator sees what stands out 
   for (const page of ['QualityCertificate', 'CalibrationCertificate']) assert.match(read(`Pages/Public/${page}.vue`), /<VerificationPage/)
   const modal = read('Pages/QualityCertificates/validation-modal.vue')
   assert.ok(modal.indexOf('Veja antes de assinar') < modal.indexOf('DocumentValidationSignature title'))
+})
+
+test('certificate review and signing show the stored edition and full coverage factor with each result', () => {
+  const result = { uncertainty: '0.50', uncertainty_reference: 'OI-0211', uncertainty_version: 3, coverage_factor: '2.0254' }
+  assert.deepEqual(uncertaintyText(result), { amount: '± 0.50', detail: 'OI-0211 · v3 · k = 2,0254' })
+  assert.equal(uncertaintyText({ ...result, value: '10,1' }).amount, '± 0,50')
+  assert.deepEqual(uncertaintyText({ ...result, uncertainty: null }), { amount: '', detail: '' })
+  assert.deepEqual(uncertaintyText({ uncertainty: 0, coverage_factor: '2.00' }), { amount: '± 0', detail: 'k = 2' })
+  assert.deepEqual(uncertaintyText({ uncertainty: '± 0,1' }), { amount: '± 0,1', detail: '' })
+  for (const screen of ['Components/certificates/CertificateResults.vue', 'Pages/QualityCertificates/validation-modal.vue']) {
+    assert.match(read(screen), /<CertificateResultValue :result="result"/)
+  }
 })

@@ -1,4 +1,7 @@
 <script setup>
+import ResultUncertaintyOffer from "@/Components/results/ResultUncertaintyOffer.vue";
+import { isOutsideReference, readingNumber } from "@/Support/resultLimits";
+import { replacementIssue, uncertaintyFields } from "@/Support/uncertainty.mjs";
 import { computed, ref, watch } from "vue";
 import {
   Calculator as CalculatorIcon,
@@ -6,7 +9,6 @@ import {
   Check as CheckIcon,
   TriangleAlert as ExclamationTriangleIcon,
   Info as InformationCircleIcon,
-  Scale as ScaleIcon,
   Variable as VariableIcon,
   X as XMarkIcon,
 } from "@lucide/vue";
@@ -34,7 +36,7 @@ const calculationResult = ref(null);
 const calculationError = ref("");
 const manualOverride = ref(false);
 const manualValue = ref("");
-const uncertaintyValue = ref("");
+const uncertainty = ref(uncertaintyFields());
 const minimumReference = ref("");
 const maximumReference = ref("");
 const notes = ref("");
@@ -79,6 +81,7 @@ const nextParameter = computed(() => {
 });
 
 const canApply = computed(() => {
+  if (replacementIssue(selectedParameter.value, uncertainty.value)) return false;
   if (manualOverride.value) {
     return String(manualValue.value).trim() !== "";
   }
@@ -91,31 +94,10 @@ const canApply = computed(() => {
 });
 
 const referenceStatus = computed(() => {
-  if (calculationResult.value === null) {
-    return null;
-  }
-
-  const value = Number.parseFloat(calculationResult.value);
-  const minimum = minimumReference.value === ""
+  const value = manualOverride.value ? manualValue.value : calculationResult.value;
+  return readingNumber(value) === null
     ? null
-    : Number.parseFloat(minimumReference.value);
-  const maximum = maximumReference.value === ""
-    ? null
-    : Number.parseFloat(maximumReference.value);
-
-  if (Number.isNaN(value)) {
-    return false;
-  }
-
-  if (minimum !== null && value < minimum) {
-    return false;
-  }
-
-  if (maximum !== null && value > maximum) {
-    return false;
-  }
-
-  return true;
+    : !isOutsideReference(value, minimumReference.value, maximumReference.value);
 });
 
 watch(
@@ -129,9 +111,9 @@ watch(
         return;
       }
 
-      uncertaintyValues.value[code] = parameter.uncertainty_value || null;
-      minimumReferences.value[code] = parameter.min_ref_value || null;
-      maximumReferences.value[code] = parameter.max_ref_value || null;
+      uncertaintyValues.value[code] = uncertaintyFields(parameter);
+      minimumReferences.value[code] = parameter.min_ref_value ?? null;
+      maximumReferences.value[code] = parameter.max_ref_value ?? null;
       notesValues.value[code] =
         parameter.insertion_notes ||
         parameter.verification_notes ||
@@ -184,13 +166,13 @@ function initializeSelectedParameter() {
   calculationInputs.value = nextInputs;
 
   calculationResult.value = results.value[parameterCode] ?? null;
-  uncertaintyValue.value = uncertaintyValues.value[parameterCode] || "";
-  minimumReference.value = minimumReferences.value[parameterCode] || "";
-  maximumReference.value = maximumReferences.value[parameterCode] || "";
+  uncertainty.value = { ...uncertaintyValues.value[parameterCode] };
+  minimumReference.value = minimumReferences.value[parameterCode] ?? "";
+  maximumReference.value = maximumReferences.value[parameterCode] ?? "";
   notes.value = notesValues.value[parameterCode] || "";
   manualOverride.value = Boolean(overrides.value[parameterCode]);
   manualValue.value = manualOverride.value
-    ? results.value[parameterCode] || ""
+    ? results.value[parameterCode] ?? ""
     : "";
   calculationError.value = "";
 
@@ -201,7 +183,7 @@ function initializeSelectedParameter() {
 
 function toggleManualOverride() {
   if (manualOverride.value) {
-    manualValue.value = results.value[selectedParameterCode.value] || "";
+    manualValue.value = results.value[selectedParameterCode.value] ?? "";
     return;
   }
 
@@ -228,8 +210,9 @@ async function calculateParameter() {
   try {
     const variables = Object.fromEntries(
       requiredVariables.value.map((variable) => {
-        const value = Number.parseFloat(calculationInputs.value[variable]);
-        return [variable, Number.isNaN(value) ? 0 : value];
+        const value = readingNumber(calculationInputs.value[variable]);
+        if (value === null) throw new Error("Variável inválida");
+        return [variable, value];
       }),
     );
     const mathContext = {
@@ -258,8 +241,8 @@ async function calculateParameter() {
       throw new Error("Resultado de cálculo inválido");
     }
 
-    const decimalPlaces = selectedParameter.value.formula.decimal_places || 2;
-    calculationResult.value = Number.parseFloat(numericValue).toFixed(decimalPlaces);
+    const decimalPlaces = selectedParameter.value.formula.decimal_places ?? 2;
+    calculationResult.value = numericValue.toFixed(decimalPlaces);
   } catch {
     calculationError.value =
       "Não foi possível executar a fórmula. Reveja as variáveis de entrada.";
@@ -302,18 +285,19 @@ function applyCalculation() {
     }
   });
 
-  uncertaintyValues.value[parameterCode] = uncertaintyValue.value || null;
-  minimumReferences.value[parameterCode] = minimumReference.value || null;
-  maximumReferences.value[parameterCode] = maximumReference.value || null;
+  uncertaintyValues.value[parameterCode] = { ...uncertainty.value };
+  minimumReferences.value[parameterCode] = minimumReference.value === "" ? null : minimumReference.value;
+  maximumReferences.value[parameterCode] = maximumReference.value === "" ? null : maximumReference.value;
   notesValues.value[parameterCode] = notes.value || null;
   overrides.value[parameterCode] = manualOverride.value;
 
   emit("calculatedResults", {
     results: {
       [parameterCode]: finalValue,
-      [parameterCode + "_uncertainty_value"]: uncertaintyValue.value || null,
-      [parameterCode + "_min_ref_value"]: minimumReference.value || null,
-      [parameterCode + "_max_ref_value"]: maximumReference.value || null,
+      [parameterCode + "_uncertainty_value"]: uncertainty.value.uncertainty_value,
+      [parameterCode + "_uncertainty_fields"]: { ...uncertainty.value },
+      [parameterCode + "_min_ref_value"]: minimumReference.value === "" ? null : minimumReference.value,
+      [parameterCode + "_max_ref_value"]: maximumReference.value === "" ? null : maximumReference.value,
       [parameterCode + "_insertion_notes"]: notes.value || null,
       ...Object.fromEntries(
         Object.entries(calculationInputs.value).filter(([, value]) => value !== ""),
@@ -345,7 +329,7 @@ function resetFields(clearSelection = true) {
   calculationError.value = "";
   manualOverride.value = false;
   manualValue.value = "";
-  uncertaintyValue.value = "";
+  uncertainty.value = uncertaintyFields();
   minimumReference.value = "";
   maximumReference.value = "";
   notes.value = "";
@@ -450,19 +434,13 @@ function selectNextParameter() {
           <h2 class="ds-heading mt-2 text-base">Incerteza, limites e observações</h2>
         </div>
         <div class="grid gap-4 p-5 sm:grid-cols-2">
-          <div class="ds-field-group">
-            <label class="ds-field-label" for="calculation-uncertainty">Incerteza</label>
-            <div class="relative mt-2">
-              <ScaleIcon class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-soft)]" />
-              <BaseInput
-                id="calculation-uncertainty"
-                v-model="uncertaintyValue"
-                class="ds-field pl-10"
-                inputmode="decimal"
-                placeholder="Ex.: 0.1"
-              />
-            </div>
-          </div>
+          <ResultUncertaintyOffer
+            id="calculation-uncertainty"
+            :result="selectedParameter"
+            :draft="uncertainty"
+            :value="manualOverride ? manualValue : calculationResult"
+            @change="Object.assign(uncertainty, $event)"
+          />
           <div class="ds-field-group">
             <label class="ds-field-label" for="calculation-minimum">Referência mínima</label>
             <BaseInput
@@ -530,7 +508,7 @@ function selectNextParameter() {
               </span>
             </p>
             <div class="mt-4 flex flex-wrap justify-center gap-2">
-              <span v-if="uncertaintyValue" class="ds-chip">± {{ uncertaintyValue }}</span>
+              <span v-if="uncertainty.uncertainty_value != null" class="ds-chip">± {{ uncertainty.uncertainty_value }}</span>
               <span
                 v-if="referenceStatus !== null"
                 class="ds-chip"

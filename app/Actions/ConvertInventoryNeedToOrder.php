@@ -10,8 +10,8 @@ use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryNeed;
 use App\Models\InventoryOrder;
 use App\Models\InventoryOrderDetail;
-use App\Models\InventorySupplierAssessment;
 use App\Services\LaboratoryWorkflowMutationAccess;
+use App\Services\SupplierQualification;
 use App\Support\InventoryQuantity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -31,13 +31,7 @@ class ConvertInventoryNeedToOrder
                 throw ValidationException::withMessages(['need' => 'A necessidade não está aprovada ou já foi convertida num pedido. Actualize a página.']);
             }
             $supplier = InventoryItemSupplier::query()->lockForUpdate()->findOrFail($data['supplier_id']);
-            $assessment = InventorySupplierAssessment::query()->where('lab_id', $labId)
-                ->where('inventory_item_supplier_id', $supplier->id)->latest('assessment_date')->latest('id')
-                ->lockForUpdate()->first();
-            if ($assessment && (in_array($assessment->status, ['rejected', 'suspended'], true)
-                || ($assessment->risk_level === 'critical' && ! $assessment->approved_supplier))) {
-                throw ValidationException::withMessages(['supplier_id' => 'Este fornecedor está bloqueado pela avaliação mais recente e não pode ser usado nesta aquisição.']);
-            }
+            $decision = app(SupplierQualification::class)->commitment($labId, $supplier, 'supply');
             $items = $need->items()->orderBy('id')->lockForUpdate()->get();
             if ($items->isEmpty()) {
                 throw ValidationException::withMessages(['items' => 'A necessidade não tem itens aprovados.']);
@@ -59,7 +53,7 @@ class ConvertInventoryNeedToOrder
 
             $order = new InventoryOrder([
                 'lab_id' => $labId, 'date' => $data['date'], 'user_id' => $userId,
-                'supplier_id' => $supplier->id, 'order_year' => now()->format('Y'),
+                'supplier_id' => $supplier->id, 'supplier_decision' => $decision, 'order_year' => now()->format('Y'),
                 'reference' => $data['reference'] ?? null,
                 'obs' => trim(($data['obs'] ?? '')."\nOrigem: necessidade {$need->reference}"),
                 'status' => InventoryOrderTrackingStatus::PENDING,

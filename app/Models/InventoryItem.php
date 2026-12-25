@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use App\Enums\InventoryCategoryType;
+use App\Support\EquipmentStatus;
 use App\Traits\HasScopedSequence;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use LogicException;
 use Spatie\MediaLibrary\HasMedia;
@@ -73,11 +75,14 @@ class InventoryItem extends Model implements HasMedia
         'acceptance_criteria',
         'metrology_notes',
         'is_reagent',
+        'consumption_mode',
         'last_purchase_price',
         'standard_cost',
     ];
 
     protected $table = 'i_items';
+
+    protected $hidden = ['equipmentControl'];
 
     protected $dates = ['created_at', 'updated_at', 'deleted_at'];
 
@@ -223,24 +228,60 @@ class InventoryItem extends Model implements HasMedia
         return $this->hasMany(ReagentConsumption::class, 'reagent_id');
     }
 
+    public function equipmentControl(): HasOne
+    {
+        return $this->hasOne(EquipmentControl::class, 'inventory_item_id');
+    }
+
     public function scopeEquipment(Builder $query): Builder
     {
         return $query->whereHas('category', fn (Builder $category): Builder => $category->withTrashed()
             ->where('inventory_type', InventoryCategoryType::EQUIPMENT->value));
     }
 
-    public function scopeReagents($query)
+    public function scopeReagents(Builder $query): Builder
     {
-        return $query->whereHas('category', function ($q) {
-            $q->whereRaw('LOWER(name) LIKE ?', ['%reagentes%']);
-        });
+        return $query->whereHas('category')->where(fn (Builder $items) => $items
+            ->where('consumption_mode', 'reagent')
+            ->orWhere(fn (Builder $legacy) => $legacy->whereNull('consumption_mode')
+                ->whereHas('category', fn (Builder $category) => $category->whereLike('name', '%reagentes%'))));
     }
 
-    public function scopeConsumables($query)
+    public function scopeConsumables(Builder $query): Builder
     {
-        return $query->whereHas('category', function ($q) {
-            $q->where('name', 'like', '%consumíveis%');
-        });
+        return $query->whereHas('category', fn (Builder $category) => $category->where('inventory_type', InventoryCategoryType::MATERIAL->value))
+            ->where(fn (Builder $items) => $items->whereIn('consumption_mode', ['consumable', 'reference'])
+                ->orWhere(fn (Builder $legacy) => $legacy->whereNull('consumption_mode')
+                    ->whereHas('category', fn (Builder $category) => $category->consumables())));
+    }
+
+    public function isConsumable(): bool
+    {
+        return $this->category && ! $this->category->trashed() && $this->category->inventory_type === InventoryCategoryType::MATERIAL
+            && (in_array($this->consumption_mode, ['consumable', 'reference'], true) || ($this->consumption_mode === null && $this->category->isConsumablesCategory()));
+    }
+
+    public function canIdentifyReference(): bool
+    {
+        return $this->category?->inventory_type === InventoryCategoryType::MATERIAL
+            && $this->unit_id && ($this->is_reagent || $this->isConsumable());
+    }
+
+    public function materialUse(): string
+    {
+        return $this->consumption_mode ?? ($this->is_reagent ? 'reagent' : ($this->isConsumable() ? 'consumable' : 'stock'));
+    }
+
+    public function materialUseLocked(): bool
+    {
+        return $this->reagentConsumptions()->exists() || ($this->materialUse() !== 'stock'
+            && $this->inventory()->withTrashed()->whereHas('batches')->exists());
+    }
+
+    public function scopeForConsumption(Builder $query, User $operator): Builder
+    {
+        return $query->where(fn (Builder $eligible) => $eligible->reagents()
+            ->when($operator->can('view_iitems'), fn (Builder $choices) => $choices->orWhere(fn (Builder $items) => $items->consumables())));
     }
 
     public function getTotalStockAttribute()
@@ -248,9 +289,10 @@ class InventoryItem extends Model implements HasMedia
         return $this->inventory()->sum('qty_available');
     }
 
-    public function getIsReagentAttribute()
+    public function getIsReagentAttribute(): bool
     {
-        return $this->category && stripos($this->category->name, 'reagentes') !== false;
+        return $this->category && $this->category->inventory_type !== InventoryCategoryType::EQUIPMENT && ($this->consumption_mode === 'reagent'
+            || ($this->consumption_mode === null && stripos($this->category->name, 'reagentes') !== false));
     }
 
     public function getIsExpiredAttribute()
@@ -259,7 +301,7 @@ class InventoryItem extends Model implements HasMedia
             return false;
         }
 
-        return now()->gt($this->reagent_expiry_date);
+        return $this->reagent_expiry_date->lt(today());
     }
 
     /** Whole calendar days until the reagent expires; negative once expired. */
@@ -278,7 +320,7 @@ class InventoryItem extends Model implements HasMedia
             return false;
         }
 
-        return now()->gt($this->next_calibration_date);
+        return today()->gt($this->next_calibration_date);
     }
 
     public function getCalibrationStatusAttribute()
@@ -287,7 +329,7 @@ class InventoryItem extends Model implements HasMedia
             return 'not_required';
         }
 
-        $daysRemaining = now()->diffInDays($this->next_calibration_date, false);
+        $daysRemaining = today()->diffInDays($this->next_calibration_date, false);
 
         if ($daysRemaining < 0) {
             return 'overdue';
@@ -309,6 +351,10 @@ class InventoryItem extends Model implements HasMedia
 
     public function getMetrologyStatusAttribute(): string
     {
+        if ($this->last_calibration_date && $this->next_calibration_date?->lte($this->last_calibration_date)) {
+            return 'hold';
+        }
+
         if (! $this->requires_metrology_control) {
             return 'not_required';
         }
@@ -322,15 +368,15 @@ class InventoryItem extends Model implements HasMedia
         }
 
         if (
-            ($this->next_calibration_date && now()->gt($this->next_calibration_date))
-            || ($this->metrology_review_due_at && now()->gt($this->metrology_review_due_at))
+            ($this->next_calibration_date && today()->gt($this->next_calibration_date))
+            || ($this->metrology_review_due_at && today()->gt($this->metrology_review_due_at))
         ) {
             return 'hold';
         }
 
         if (
-            ($this->next_calibration_date && now()->diffInDays($this->next_calibration_date, false) <= 30)
-            || ($this->metrology_review_due_at && now()->diffInDays($this->metrology_review_due_at, false) <= 30)
+            ($this->next_calibration_date && today()->diffInDays($this->next_calibration_date, false) <= 30)
+            || ($this->metrology_review_due_at && today()->diffInDays($this->metrology_review_due_at, false) <= 30)
         ) {
             return 'review_due';
         }
@@ -340,7 +386,7 @@ class InventoryItem extends Model implements HasMedia
 
     public function getIsMetrologicallyReadyAttribute(): bool
     {
-        return in_array($this->metrology_status, ['not_required', 'validated', 'review_due'], true);
+        return EquipmentStatus::summary($this)['ready'];
     }
 
     public function eq_cat()

@@ -50,7 +50,7 @@ watch(search, value => { clearTimeout(timer); timer = setTimeout(() => visit({ s
 
 const rows = computed(() => props.jobs.data ?? [])
 const picked = ref([])
-const printable = computed(() => rows.value.filter(job => job.certificate))
+const printable = computed(() => rows.value.filter(job => job.certificate && !job.certificate.held))
 const toggle = id => { picked.value = picked.value.includes(id) ? picked.value.filter(item => item !== id) : [...picked.value, id] }
 const labelling = ref(false)
 </script>
@@ -84,7 +84,7 @@ const labelling = ref(false)
     <LaneBoard v-if="view === 'board'" :lanes="lanes" label="Calibrações por etapa" empty="Nenhum instrumento nesta etapa." @more="visit({ stage: $event.key })">
       <template #default="{ record: job, lane }">
         <RecordTicket :href="route('calibration.jobs.show', job.id)" :title="job.instrument" :reference="job.number" :tone="job.is_overdue ? 'bad' : undefined">
-          <template #badge><StatusChip v-if="lane.key === 'issued' && job.conformity" :tone="conformities[job.conformity].tone">{{ conformities[job.conformity].label }}</StatusChip><StatusChip v-else-if="job.amending" tone="wait">Correcção</StatusChip></template>
+          <template #badge><StatusChip v-if="job.certificate?.held" tone="bad">Rastreabilidade suspensa</StatusChip><StatusChip v-else-if="lane.key === 'issued' && job.conformity" :tone="conformities[job.conformity].tone">{{ conformities[job.conformity].label }}</StatusChip><StatusChip v-else-if="job.amending" tone="wait">Correcção</StatusChip></template>
           {{ job.customer || 'Equipamento próprio' }}<template v-if="job.serial_number"> · {{ job.serial_number }}</template>
           <template #meta>
             <span>{{ job.technician || 'Sem técnico' }}</span>
@@ -112,8 +112,8 @@ const labelling = ref(false)
             <td>{{ job.customer || 'Equipamento próprio' }}</td>
             <td><StatusChip :tone="jobStages[job.status].tone">{{ jobStages[job.status].label }}</StatusChip></td>
             <td class="pl-num" :class="{ 'font-medium text-[var(--pl-bad)]': job.is_overdue }">{{ job.due_at ? formatDate(job.due_at) : '—' }}</td>
-            <td><template v-if="job.certificate"><a :href="route('calibration.certificates.pdf', job.certificate.id)" class="pl-num hover:text-[var(--pl-accent-text)]">{{ job.certificate.number }}</a><span v-if="job.conformity" class="mt-1 block"><StatusChip :tone="conformities[job.conformity].tone">{{ conformities[job.conformity].label }}</StatusChip></span></template><template v-else>—</template></td>
-            <td><CheckboxInput v-if="job.certificate" :checked="picked.includes(job.id)" :aria-label="`Imprimir etiqueta de ${job.number}`" @change="toggle(job.id)" /></td>
+            <td><template v-if="job.certificate?.held"><span class="pl-num block">{{ job.certificate.number }}</span><StatusChip tone="bad">Rastreabilidade suspensa</StatusChip></template><template v-else-if="job.certificate"><a :href="route('calibration.certificates.pdf', job.certificate.id)" class="pl-num hover:text-[var(--pl-accent-text)]">{{ job.certificate.number }}</a><span v-if="job.conformity" class="mt-1 block"><StatusChip :tone="conformities[job.conformity].tone">{{ conformities[job.conformity].label }}</StatusChip></span></template><template v-else>—</template></td>
+            <td><CheckboxInput v-if="job.certificate && !job.certificate.held" :checked="picked.includes(job.id)" :aria-label="`Imprimir etiqueta de ${job.number}`" @change="toggle(job.id)" /></td>
           </tr>
         </tbody>
       </DataTable>

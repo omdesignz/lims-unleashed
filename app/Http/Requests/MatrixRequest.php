@@ -8,7 +8,7 @@ use App\Models\TaxType;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
+use Illuminate\Validation\ValidationException;
 
 class MatrixRequest extends FormRequest
 {
@@ -27,31 +27,25 @@ class MatrixRequest extends FormRequest
                 'required',
                 'string',
                 'min:1',
-                Rule::unique('matrixes', 'code')->ignore($this->route('matrix')),
+                'max:255',
+                Rule::unique('matrixes', 'code')->ignore((int) $this->route('matrix')),
             ],
             'description' => ['nullable', 'string'],
-            'price' => ['nullable', 'numeric', 'min:0'],
             'fixed_price' => ['required', 'numeric', 'min:0'],
-            'tax_percentage' => ['required', 'numeric', 'min:0'],
             'charge_tax' => ['required', 'boolean'],
             'withhold_tax' => ['required', 'boolean'],
             'exemption_id' => [
-                Rule::requiredIf(fn (): bool => ! $this->boolean('charge_tax')),
-                'nullable',
+                'bail', Rule::requiredIf(fn (): bool => ! $this->boolean('charge_tax')),
+                'nullable', 'integer',
                 Rule::exists('tax_exemptions', 'id')->whereNull('deleted_at'),
             ],
-            'exemption_code' => ['nullable', 'string'],
             'tax_id' => [
-                Rule::requiredIf(fn (): bool => $this->boolean('charge_tax')),
-                'nullable',
+                'bail', Rule::requiredIf(fn (): bool => $this->boolean('charge_tax')),
+                'nullable', 'integer',
                 Rule::exists('tax_types', 'id')->whereNull('deleted_at'),
             ],
-            'profiles' => ['required', 'array', 'min:1'],
-            'profiles.*.profile_id' => [
-                'required',
-                Rule::exists('profiles', 'id')->whereNull('deleted_at'),
-            ],
-            'profiles.*.profile' => ['nullable', 'string'],
+            'profiles' => ['required', 'array', 'list', 'min:1'],
+            'profiles.*.profile_id' => ['bail', 'required', 'integer', 'min:1'],
         ];
     }
 
@@ -81,124 +75,66 @@ class MatrixRequest extends FormRequest
         ];
     }
 
-    public function prepareForValidation(): void
+    protected function prepareForValidation(): void
     {
         $chargeTax = $this->boolean('charge_tax');
-        $taxType = $this->input('tax_id');
-        $exemption = $this->input('exemption_id');
         $profiles = $this->input('profiles');
-        $taxId = $chargeTax ? $this->optionValue($taxType) : null;
-        $exemptionId = $chargeTax ? null : $this->optionValue($exemption);
-        $profileRows = is_array($profiles)
-            ? collect($profiles)->map(function (mixed $item): mixed {
-                if (! is_array($item)) {
-                    return $item;
-                }
-
-                return ['profile_id' => $this->optionValue(data_get($item, 'profile_id'))];
-            })
-            : collect();
-        $profileIds = $profileRows
-            ->pluck('profile_id')
-            ->filter(fn (mixed $profileId): bool => is_numeric($profileId))
-            ->map(fn (mixed $profileId): int => (int) $profileId)
-            ->unique()
-            ->values();
-        $catalogProfiles = Profile::query()
-            ->with('parameters')
-            ->whereIn('id', $profileIds)
-            ->get()
-            ->keyBy('id');
-        $catalogTaxType = $taxId ? TaxType::query()->find($taxId) : null;
-        $catalogExemption = $exemptionId ? TaxExemption::query()->find($exemptionId) : null;
-
         $this->merge([
             'charge_tax' => $chargeTax,
             'withhold_tax' => $this->boolean('withhold_tax'),
-            'price' => (float) $catalogProfiles->sum->price_based_on_parameters,
-            'exemption_id' => $exemptionId,
-            'exemption_code' => $catalogExemption?->code,
-            'tax_id' => $taxId,
-            'tax_percentage' => (float) ($catalogTaxType?->percent ?? 0),
-            'profiles' => is_array($profiles) ? $profileRows->map(function (mixed $item) use ($catalogProfiles): mixed {
-                if (! is_array($item)) {
-                    return $item;
-                }
-
-                $profileId = data_get($item, 'profile_id');
-
-                return [
-                    'profile_id' => $profileId,
-                    'profile' => $catalogProfiles->get((int) $profileId)?->name,
-                ];
-            })->all() : $profiles,
+            'tax_id' => $chargeTax ? $this->optionValue($this->input('tax_id')) : null,
+            'exemption_id' => $chargeTax ? null : $this->optionValue($this->input('exemption_id')),
+            'profiles' => is_array($profiles) ? array_map(fn (mixed $item): array => [
+                'profile_id' => $this->optionValue(data_get($item, 'profile_id')),
+            ], $profiles) : $profiles,
         ]);
     }
 
     private function optionValue(mixed $option): mixed
     {
-        if (is_array($option) || is_object($option)) {
-            return data_get($option, 'value');
-        }
-
-        return $option === '' ? null : $option;
+        return is_array($option) ? ($option['value'] ?? null) : $option;
     }
 
-    public function after(): array
+    /** @return array{attributes:array<string,mixed>,profiles:array<int,array{profile:string}>} */
+    public function configuration(): array
     {
+        $ids = collect($this->validated('profiles'))->pluck('profile_id')->map(fn (mixed $id): int => (int) $id);
+        if ($ids->duplicates()->isNotEmpty()) {
+            throw ValidationException::withMessages(['profiles' => 'A matriz não pode repetir o mesmo perfil.']);
+        }
+
+        $profiles = Profile::query()->with(['type.department:id', 'parameters:id,active,price'])
+            ->whereKey($ids)->orderBy('id')->sharedLock()->get();
+        if ($profiles->count() !== $ids->count()) {
+            throw ValidationException::withMessages(['profiles' => 'Um dos perfis já não está disponível. Reveja a selecção.']);
+        }
+        $incomplete = $profiles->reject(fn (Profile $profile): bool => $profile->parameters->contains('active', true));
+        if ($incomplete->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'profiles' => 'Escolha perfis com parâmetros activos. Verifique '.$incomplete->pluck('name')->join(', ', ' e ').'.',
+            ]);
+        }
+        if ($profiles->contains(fn (Profile $profile): bool => ! $profile->type?->department)) {
+            throw ValidationException::withMessages(['profiles' => 'Cada perfil deve ter uma categoria analítica com departamento definido.']);
+        }
+        if ($profiles->pluck('type.department.id')->unique()->count() !== 1) {
+            throw ValidationException::withMessages(['profiles' => 'A matriz deve reunir perfis do mesmo departamento.']);
+        }
+
+        $attributes = $this->safe()->except(['profiles']);
+        $attributes['price'] = $profiles->sum->price_based_on_parameters;
+        $tax = $attributes['charge_tax'] ? TaxType::query()->sharedLock()->find($attributes['tax_id']) : null;
+        $exemption = $attributes['charge_tax'] ? null : TaxExemption::query()->sharedLock()->find($attributes['exemption_id']);
+        if (! $tax && ! $exemption) {
+            $key = $attributes['charge_tax'] ? 'tax_id' : 'exemption_id';
+            throw ValidationException::withMessages([$key => 'A opção fiscal já não está disponível. Seleccione outra.']);
+        }
+        $attributes['exemption_code'] = $exemption?->code;
+        $attributes['tax_percentage'] = (float) ($tax?->percent ?? 0);
+
         return [
-            function (Validator $validator): void {
-                $profileIds = collect($this->input('profiles', []))
-                    ->pluck('profile_id')
-                    ->filter()
-                    ->map(fn ($id) => (int) $id)
-                    ->values();
-
-                if ($profileIds->duplicates()->isNotEmpty()) {
-                    $validator->errors()->add('profiles', 'A matriz não pode repetir o mesmo perfil.');
-                }
-
-                if ($profileIds->isEmpty()) {
-                    return;
-                }
-
-                $profiles = Profile::query()
-                    ->with(['type:id,department_id,name', 'parameters:id,active'])
-                    ->whereIn('id', $profileIds)
-                    ->get();
-
-                $profilesWithoutActiveParameters = $profiles
-                    ->filter(fn (Profile $profile) => $profile->parameters->where('active', true)->isEmpty())
-                    ->pluck('name');
-
-                if ($profilesWithoutActiveParameters->isNotEmpty()) {
-                    $validator->errors()->add(
-                        'profiles',
-                        'Todos os perfis da matriz devem possuir parâmetros activos configurados. Inválidos: '.$profilesWithoutActiveParameters->implode(', ')
-                    );
-                }
-
-                $departmentIds = $profiles
-                    ->pluck('type.department_id')
-                    ->filter()
-                    ->map(fn ($id) => (int) $id)
-                    ->unique()
-                    ->values();
-
-                if ($departmentIds->count() > 1) {
-                    $validator->errors()->add(
-                        'profiles',
-                        'A matriz deve reunir perfis do mesmo departamento para manter o âmbito analítico controlado.'
-                    );
-                }
-
-                if ($profiles->contains(fn (Profile $profile) => ! $profile->type?->department_id)) {
-                    $validator->errors()->add(
-                        'profiles',
-                        'Todos os perfis da matriz devem estar ligados a uma categoria analítica com departamento definido.'
-                    );
-                }
-            },
+            'attributes' => $attributes,
+            'profiles' => $profiles->mapWithKeys(fn (Profile $profile): array => [$profile->id => ['profile' => $profile->name]])->all(),
         ];
     }
 }

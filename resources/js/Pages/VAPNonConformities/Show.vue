@@ -1,4 +1,14 @@
 <script setup>
+import CalibrationTraceLinks from '@/Components/CalibrationTraceLinks.vue'
+import EnvironmentalLinks from '@/Components/EnvironmentalLinks.vue'
+import ProficiencyLinks from '@/Components/ProficiencyLinks.vue'
+import LinkedEquipment from '@/Components/LinkedEquipment.vue'
+import LinkedDocuments from '@/Components/LinkedDocuments.vue'
+import LinkedTraining from '@/Components/LinkedTraining.vue'
+import LinkedComplaints from '@/Components/LinkedComplaints.vue'
+import LinkedObjectives from '@/Components/LinkedObjectives.vue'
+import LinkedRisks from '@/Components/LinkedRisks.vue'
+import ReviewDecisions from '@/Components/ReviewDecisions.vue'
 import { computed, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import { Archive, Check, CopyPlus, Download, FileSpreadsheet, Paperclip, RotateCcw, SquarePen } from '@lucide/vue'
@@ -9,12 +19,28 @@ import PageHeader from '@/Components/plano/PageHeader.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import { useFileDownload } from '@/Composables/useFileDownload'
 import { useRecordArchive } from '@/Composables/useRecordArchive'
+import CorrectiveActionPlan from './CorrectiveActionPlan.vue'
+import NonConformityWork from './NonConformityWork.vue'
+import QualityControlSource from './QualityControlSource.vue'
 import NonConformityLifecycle from '@/Pages/VAPNonConformities/NonConformityLifecycle.vue'
 import NonConformityTriage from '@/Pages/VAPNonConformities/NonConformityTriage.vue'
-import { categories, isOpen, journeyOf, readiness, recurrenceLabels, severities, stageOf, stages } from '@/Support/nonConformity.mjs'
+import { answers, findingTone } from '@/Support/audits.mjs'
+import { categories, dismissStepMessage, isOpen, journeyOf, nextIntervention, readiness, recurrenceLabels, severities, stageOf, stages } from '@/Support/nonConformity.mjs'
 import { counted, formatDate, laboratoryInstant, timeFromNow } from '@/Utils/presentation.mjs'
 
 const props = defineProps({
+  qualityDocuments: { type: Object, default: null },
+  inventoryLots: { type: Array, default: () => [] },
+  supplierQualification: { type: Object, default: null },
+  traceability: { type: Object, default: null },
+  environmental: { type: Object, default: null },
+  proficiency: { type: Object, default: null },
+  equipment: { type: Object, default: null },
+  competence: { type: Object, default: null },
+  linkedComplaints: { type: Array, default: () => [] },
+  linkedObjectives: { type: Array, default: () => [] },
+  linkedRisks: { type: Array, default: () => [] },
+  reviewDecisions: { type: Array, default: () => [] },
   can: { type: Object, default: () => ({}) },
   // The laboratory's sign-off for non-conformities: with 2, verification closes the dossier.
   closureSteps: { type: Number, default: 3 },
@@ -22,12 +48,23 @@ const props = defineProps({
   // The agent it came from, when a person did not type it in.
   agent: { type: String, default: null },
   related: { type: Array, default: () => [] },
+  plan: { type: Object, required: true },
+  auditFindings: { type: Array, default: () => [] },
+  qualitySource: { type: Object, default: null },
+  workerIds: { type: Array, default: () => [] },
+  selectedAction: Number,
   team: { type: Array, default: () => [] },
 })
 
 const downloads = useFileDownload()
 const lifecycle = ref(null)
 const triaging = ref(false)
+const task = ref(null)
+const workers = computed(() => props.team.filter(member => props.workerIds.includes(member.id)))
+function startWork(operation, item = null) {
+  dismissStepMessage(props.nonConformity.id)
+  task.value = { operation, item }
+}
 const showDeleteModal = ref(false)
 const archive = useRecordArchive({
   destroyUrl: ids => route('vap_non_conformities.destroy', ids[0]),
@@ -39,17 +76,18 @@ const stage = computed(() => stages[stageOf(props.nonConformity)])
 const severity = computed(() => severities[props.nonConformity.severity])
 const journey = computed(() => journeyOf(props.nonConformity, props.closureSteps === 2, value => formatDate(value)))
 const overdue = computed(() => isOpen(props.nonConformity) && props.nonConformity.due_date && laboratoryInstant(props.nonConformity.due_date) < new Date())
-const actions = computed(() => props.nonConformity.actions ?? [])
 const attachments = computed(() => props.nonConformity.media_attachments ?? [])
-const checklist = computed(() => readiness(props.nonConformity))
+const checklist = computed(() => props.plan.tracked ? props.plan.checks : readiness(props.nonConformity))
 const missing = computed(() => checklist.value.filter(item => !item.done))
 const owner = computed(() => props.nonConformity.assigned_to_user?.name ?? props.nonConformity.assigned_to)
 
 const narratives = computed(() => [
   { label: 'O que aconteceu', value: props.nonConformity.description },
+  { label: 'Contenção imediata', value: props.nonConformity.containment, empty: props.plan.tracked ? 'Por documentar.' : null },
+  { label: 'Avaliação do impacto', value: props.nonConformity.impact_assessment, empty: props.plan.tracked ? 'Por avaliar.' : null },
   { label: 'Causa raiz', value: props.nonConformity.root_cause, empty: 'Por determinar.' },
-  { label: 'Acções correctivas', value: props.nonConformity.corrective_actions, empty: actions.value.length ? 'Descritas no plano de acções.' : 'Por definir.' },
-  { label: 'Prevenção da repetição', value: props.nonConformity.preventive_actions, empty: 'Por definir.' },
+  { label: 'Resumo das acções', value: props.nonConformity.corrective_actions },
+  { label: 'Prevenção da repetição', value: props.nonConformity.preventive_actions },
   { label: 'Observações', value: props.nonConformity.comments },
 ].filter(item => item.value || item.empty))
 
@@ -73,10 +111,30 @@ const next = computed(() => {
   if (record.deleted_at) return null
   const action = lifecycle.value?.choices?.find(choice => choice !== 'reopen')
   if (isOpen(record)) {
+    if (props.plan.tracked) {
+      if (!props.plan.ready) return nextIntervention(record, props.plan, props.can.edit)
+      return { text: 'A investigação e o plano estão completos. Documente o resultado para iniciar a verificação de eficácia.', action }
+    }
     if (!owner.value || !record.due_date) return { text: 'Falta um responsável e um prazo para este desvio começar a ser tratado.', triage: props.can.edit }
     const gaps = missing.value.filter(item => item.key !== 'owner').map(item => item.label.toLowerCase())
     return { text: gaps.length ? `Antes de registar a resolução, complete: ${gaps.join(', ')}.` : 'O dossier está completo. Registe a resolução com a evidência do resultado.', edit: gaps.length > 0 && props.can.edit, action }
   }
+  if (props.traceability?.blocked && ['resolved', 'verified'].includes(stageOf(record))) {
+    return { text: 'Confirme o tratamento dos problemas de rastreabilidade antes de verificar a eficácia.', action: props.plan.tracked && action === 'verify' ? action : null }
+  }
+  if (props.environmental?.blocked && ['resolved', 'verified'].includes(stageOf(record))) {
+    return { text: 'Confirme a recuperação dos pontos ambientais associados antes de verificar a eficácia.', action: props.plan.tracked && action === 'verify' ? action : null }
+  }
+  if (props.equipment?.blocked && ['resolved','verified'].includes(stageOf(record))) {
+    return { text: 'Há equipamento por avaliar. Consulte as intervenções associadas antes de confirmar a eficácia.', action: props.plan.tracked && action === 'verify' ? action : null }
+  }
+  if (props.competence?.blocked && ['resolved', 'verified'].includes(stageOf(record))) {
+    return { text: 'Há formação pendente. Consulte os planos associados antes de confirmar a eficácia.', action: props.plan.tracked && action === 'verify' ? action : null }
+  }
+  if (props.qualityDocuments?.blocked && ['resolved', 'verified'].includes(stageOf(record))) {
+    return { text: 'Há pedidos de revisão documental por responder. Consulte os documentos associados antes de confirmar a eficácia.', action: props.plan.tracked && action === 'verify' ? action : null }
+  }
+  if (stageOf(record) === 'resolved' && props.plan.tracked) return { text: 'Confronte a evidência com cada critério. Uma acção ineficaz devolve o dossier a tratamento.', action }
   if (stageOf(record) === 'resolved') return { text: props.closureSteps === 2 ? 'Verifique a eficácia da resolução para encerrar o dossier.' : 'Verifique se a resolução eliminou a causa.', action }
   if (stageOf(record) === 'verified') return { text: 'A eficácia está confirmada. Falta encerrar o dossier.', action }
   return null
@@ -112,9 +170,9 @@ function deleteNc() {
       <template #actions>
         <button type="button" class="ds-button ds-button-ghost" :disabled="downloads.processing.value" @click="downloads.download(route('vap_non_conformities.export.details.pdf', nonConformity.id))"><Download aria-hidden="true" /> PDF</button>
         <button type="button" class="ds-button ds-button-ghost" :disabled="downloads.processing.value" @click="downloads.download(route('vap_non_conformities.export.details.excel', nonConformity.id))"><FileSpreadsheet aria-hidden="true" /> Excel</button>
-        <button v-if="can.archive && !nonConformity.deleted_at" type="button" class="ds-button ds-button-ghost" @click="openDeleteModal"><Archive aria-hidden="true" /> Arquivar</button>
+        <button v-if="can.archive && !qualityDocuments?.blocked && !equipment?.blocked && !competence?.blocked && !nonConformity.deleted_at && ((!qualitySource && !inventoryLots.length && !supplierQualification && !traceability && !environmental && !proficiency && !auditFindings.length && !linkedComplaints.length && !linkedObjectives.length) || nonConformity.status === 'closed')" type="button" class="ds-button ds-button-ghost" @click="openDeleteModal"><Archive aria-hidden="true" /> Arquivar</button>
         <button v-if="can.restore && nonConformity.deleted_at" type="button" class="ds-button ds-button-secondary" :disabled="archive.processing.value" @click="archive.submit('restore', [nonConformity.id])"><RotateCcw aria-hidden="true" /> Restaurar</button>
-        <Link v-if="can.edit && !nonConformity.deleted_at" :href="route('vap_non_conformities.edit', nonConformity.id)" class="ds-button ds-button-secondary"><SquarePen aria-hidden="true" /> {{ nonConformity.status === 'closed' ? 'Observações' : 'Editar dossier' }}</Link>
+        <Link v-if="can.edit && !nonConformity.deleted_at && !(plan.tracked && nonConformity.status === 'resolved')" :href="route('vap_non_conformities.edit', nonConformity.id)" class="ds-button ds-button-secondary"><SquarePen aria-hidden="true" /> {{ nonConformity.status === 'closed' ? 'Observações' : 'Editar dossier' }}</Link>
       </template>
     </PageHeader>
 
@@ -127,8 +185,56 @@ function deleteNc() {
 
     <div class="pl-dossier-grid">
       <div class="grid min-w-0 gap-6">
+        <LinkedDocuments :panel="qualityDocuments" />
+        <section v-if="inventoryLots.length" class="pl-panel">
+          <div class="pl-panel-head"><h2 class="pl-k">Lotes de inventário</h2></div>
+          <Link v-for="lot in inventoryLots" :key="lot.id" class="pl-row flex-wrap" :href="route('vap-inventory.lots.show', lot.id)">
+            <span class="min-w-0 break-words"><span class="ds-link">{{ lot.batch_number }}</span> · {{ lot.item.name }}<span class="block text-xs text-[var(--pl-muted)]">{{ lot.warehouse.name }} · {{ lot.qty_remaining }} {{ lot.item.unit }}</span></span>
+            <StatusChip :tone="lot.release_state === 'held' ? 'wait' : 'neutral'">{{ { held: 'Quarentena', released: 'Libertado', withdrawn: 'Retirado' }[lot.release_state] }}</StatusChip>
+          </Link>
+          <p v-if="inventoryLots.some(lot => lot.release_state === 'held')" class="px-4 pb-4 text-sm text-[var(--pl-muted)]">O encerramento da investigação mantém a quarentena até à decisão sobre o lote.</p>
+        </section>
+        <div v-if="supplierQualification" class="pl-panel space-y-2 p-4 text-sm">
+          <h3 class="font-semibold">Desempenho do fornecedor</h3>
+          <div v-if="supplierQualification.url" class="flex flex-wrap gap-3">
+            <Link :href="supplierQualification.url" class="ds-link">{{ [supplierQualification.name, supplierQualification.reference].filter(Boolean).join(' · ') }}</Link>
+            <Link v-if="supplierQualification.origin" :href="supplierQualification.origin.url" class="ds-link">{{ supplierQualification.origin.name }}</Link>
+          </div>
+          <p v-if="supplierQualification.reason" class="whitespace-pre-line">{{ supplierQualification.reason }}</p>
+          <p v-if="supplierQualification.critical" class="font-medium text-amber-700 dark:text-amber-300">Novas encomendas e intervenções externas estão bloqueadas até verificar a eficácia das medidas.</p>
+          <p v-else>O seguimento deste desvio fica registado na ficha do fornecedor.</p>
+        </div>
+        <CalibrationTraceLinks v-if="traceability" v-bind="traceability" />
+        <EnvironmentalLinks v-if="environmental" v-bind="environmental" />
+        <ProficiencyLinks v-if="proficiency" v-bind="proficiency" />
+        <LinkedEquipment :panel="equipment" />
+        <LinkedTraining :panel="competence" />
+        <LinkedComplaints :items="linkedComplaints.filter(row => !row.action_id)" />
+        <LinkedObjectives :items="linkedObjectives.filter(row => !row.action_id)" />
+        <LinkedRisks :items="linkedRisks.filter(row => row.source_type === 'non_conformity')" source-type="non_conformity" :source-id="nonConformity.deleted_at ? null : nonConformity.id" />
+        <ReviewDecisions :decisions="reviewDecisions.filter(row => row.source_type === 'non_conformity')" source-type="non_conformity" :source-id="nonConformity.deleted_at ? null : nonConformity.id" />
+        <section v-if="auditFindings.length" class="pl-panel" aria-labelledby="audit-origin">
+          <div class="pl-panel-head"><h2 id="audit-origin" class="font-semibold">Constatações de auditoria</h2><span class="pl-num">{{ auditFindings.length }}</span></div>
+          <ul class="divide-y divide-[var(--pl-line)]">
+            <li v-for="finding in auditFindings" :key="finding.reference" class="grid gap-2 p-4 text-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <Link :href="finding.url" class="ds-link wrap-anywhere">{{ finding.reference }} · {{ finding.audit }}</Link>
+                <StatusChip :tone="findingTone(finding.follow_up)">{{ finding.cancelled ? 'Cancelada' : finding.follow_up.label }}</StatusChip>
+              </div>
+              <p class="text-xs text-[var(--pl-muted)]">{{ answers[finding.verdict]?.label }} <template v-if="finding.clause">· Cláusula {{ finding.clause }}</template></p>
+              <p class="whitespace-pre-line wrap-anywhere">{{ finding.evidence }}</p>
+              <a v-for="file in finding.files" :key="file.id" :href="file.url" class="ds-link justify-self-start wrap-anywhere">{{ file.name }}</a>
+              <p v-if="finding.follow_up.owner" class="text-xs text-[var(--pl-muted)]">Seguimento por {{ finding.follow_up.owner }} · {{ formatDate(finding.follow_up.due_on) }}</p>
+              <Link v-if="!finding.cancelled && finding.follow_up.stage === 'review'" :href="finding.url" class="ds-button ds-button-secondary justify-self-start">Rever na auditoria</Link>
+            </li>
+          </ul>
+        </section>
+        <QualityControlSource v-if="qualitySource" :source="qualitySource" :verified="!!nonConformity.verified_at" />
         <section class="pl-panel" aria-labelledby="nc-investigation">
-          <div class="pl-panel-head"><h2 id="nc-investigation" class="font-semibold">Investigação</h2></div>
+          <div class="pl-panel-head flex-wrap">
+            <h2 id="nc-investigation" class="font-semibold">Investigação</h2>
+            <button v-if="can.edit && !nonConformity.deleted_at && isOpen(nonConformity)" type="button" class="ds-button ds-button-secondary" @click="startWork('investigate')">{{ nonConformity.containment ? 'Actualizar investigação' : 'Investigar desvio' }}</button>
+          </div>
           <dl>
             <div v-for="item in narratives" :key="item.label" class="pl-prose-row">
               <dt>{{ item.label }}</dt>
@@ -137,29 +243,9 @@ function deleteNc() {
           </dl>
         </section>
 
-        <section class="pl-panel" aria-labelledby="nc-actions">
-          <div class="pl-panel-head">
-            <h2 id="nc-actions" class="font-semibold">Plano de acções</h2>
-            <span class="text-sm text-[var(--pl-muted)]">{{ actions.length ? counted(actions.length, 'acção', 'acções') : 'Sem acções' }}</span>
-          </div>
-          <DataTable v-if="actions.length">
-            <thead><tr><th scope="col">Correcção imediata</th><th scope="col">Acção correctiva</th><th scope="col">Prazo</th></tr></thead>
-            <tbody>
-              <tr v-for="action in actions" :key="action.id" :data-archived="action.deleted_at ? '' : undefined">
-                <td class="!whitespace-pre-line align-top">{{ action.correction || '—' }}</td>
-                <td class="!whitespace-pre-line align-top">{{ action.corrective_action || '—' }}</td>
-                <td class="align-top">
-                  {{ action.due_at ? formatDate(action.due_at) : 'Sem prazo' }}
-                  <StatusChip v-if="action.deleted_at" class="mt-1">Retirada do plano</StatusChip>
-                  <span v-else-if="action.due_at" class="block text-xs text-[var(--pl-muted)]">{{ timeFromNow(action.due_at) }}</span>
-                </td>
-              </tr>
-            </tbody>
-          </DataTable>
-          <p v-else class="p-4 text-sm text-[var(--pl-muted)]">Ainda não há acções com prazo próprio. Acrescente-as ao editar o dossier.</p>
-        </section>
+        <CorrectiveActionPlan :record="nonConformity" :linked-complaints="linkedComplaints" :linked-objectives="linkedObjectives" :linked-risks="linkedRisks.filter(row => row.source_type === 'corrective_action')" :decisions="reviewDecisions.filter(row => row.source_type === 'corrective_action')" :plan="plan" :selected="selectedAction" :can-edit="can.edit" @work="startWork" />
 
-        <NonConformityLifecycle ref="lifecycle" :record="nonConformity" :can="can" :closure-steps="closureSteps" />
+        <NonConformityLifecycle ref="lifecycle" :plan="plan" :quality-source="qualitySource" :record="nonConformity" :can="can" :closure-steps="closureSteps" />
       </div>
 
       <aside class="grid min-w-0 gap-6">
@@ -217,17 +303,20 @@ function deleteNc() {
       </aside>
     </div>
 
-    <NextStepBar v-if="next && (next.triage || next.edit || next.action)">
+    <NextStepBar v-if="next && (next.triage || next.work || next.edit || next.action)">
       {{ next.text }}
       <template #actions>
         <button v-if="next.triage" type="button" class="ds-button ds-button-primary" @click="triaging = true">Atribuir</button>
+        <button v-else-if="next.work" type="button" class="ds-button ds-button-primary" @click="startWork(next.work, next.item)">{{ next.label }}</button>
         <template v-else>
-          <button v-if="next.action" type="button" class="ds-button" :class="next.edit ? 'ds-button-secondary' : 'ds-button-primary'" @click="lifecycle.choose(next.action)">{{ lifecycle?.labels[next.action] }}</button>
+          <button v-if="next.action" type="button" class="ds-button" :class="next.edit ? 'ds-button-secondary' : 'ds-button-primary'" @click="lifecycle.choose(next.action)">{{ plan.tracked && next.action === 'verify' ? 'Avaliar eficácia' : lifecycle?.labels[next.action] }}</button>
           <Link v-if="next.edit" :href="route('vap_non_conformities.edit', nonConformity.id)" class="ds-button ds-button-primary">Completar dossier</Link>
         </template>
       </template>
     </NextStepBar>
 
+    <NonConformityWork v-if="task" :record="nonConformity" :workers="workers" :operation="task.operation"
+      :chart-response="qualitySource?.kind === 'control_point' ? qualitySource.snapshot?.response : null" :action="task.item" @close="task = null" />
     <NonConformityTriage v-if="triaging" :record="nonConformity" :team="team" @closed="triaging = false" />
     <ConfirmDialog
       v-if="showDeleteModal"

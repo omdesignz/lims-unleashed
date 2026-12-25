@@ -24,7 +24,7 @@ class InventoryCatalogueLookup
         $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
 
         return $this->access->constrain(InventoryItem::forLaboratory($labId), $user, 'view')
-            ->select(['id', 'name', 'code', 'internal_code', 'category_id', 'unit_id', 'is_reagent'])
+            ->select(['id', 'name', 'code', 'internal_code', 'category_id', 'unit_id', 'is_reagent', 'consumption_mode'])
             ->with(['category' => fn (BelongsTo $category) => $category->withTrashed()->select(['id', 'inventory_type', 'name'])])
             ->when($type, fn (Builder $query) => $query->whereHas('category', fn (Builder $category) => $category->withTrashed()->where('inventory_type', $type->value)))
             ->where(fn (Builder $query) => $query->whereLike('name', $pattern)->orWhereLike('code', $pattern)->orWhereLike('internal_code', $pattern))

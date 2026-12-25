@@ -8,7 +8,9 @@ use App\Services\IssuedAnalyticalScope;
 use App\Services\LaboratoryApprovalChain;
 use App\Services\LaboratoryResultStageIntegrity;
 use App\Services\LaboratoryWorkflowOwnership;
+use App\Services\ResultUncertainty;
 use App\Services\SampleLaboratoryAccess;
+use App\Support\ResultReading;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
@@ -87,6 +89,9 @@ class ResultRequest extends FormRequest
                 'results.*.approved_value' => 'nullable',
                 'results.*.approval_notes' => 'nullable',
                 'results.*.uncertainty_value' => 'nullable',
+                'results.*.uncertainty_budget_id' => ['nullable', 'integer', 'min:1', 'required_with:results.*.uncertainty_revision'],
+                'results.*.uncertainty_revision' => ['nullable', 'string', 'size:64', 'required_with:results.*.uncertainty_budget_id'],
+                'results.*.uncertainty_manual_reason' => ['nullable', 'string', 'min:5', 'max:2000', 'prohibits:results.*.uncertainty_budget_id'],
                 'results.*.method_deviation' => 'nullable|string|max:2000',
                 'results.*.count' => 'boolean',
                 'results.*.status' => 'boolean',
@@ -159,6 +164,9 @@ class ResultRequest extends FormRequest
                 'results.*.approved_value' => 'nullable',
                 'results.*.approval_notes' => 'nullable',
                 'results.*.uncertainty_value' => 'nullable',
+                'results.*.uncertainty_budget_id' => ['nullable', 'integer', 'min:1', 'required_with:results.*.uncertainty_revision'],
+                'results.*.uncertainty_revision' => ['nullable', 'string', 'size:64', 'required_with:results.*.uncertainty_budget_id'],
+                'results.*.uncertainty_manual_reason' => ['nullable', 'string', 'min:5', 'max:2000', 'prohibits:results.*.uncertainty_budget_id'],
                 'results.*.method_deviation' => 'nullable|string|max:2000',
                 'results.*.count' => 'boolean',
                 'results.*.status' => 'boolean',
@@ -316,7 +324,8 @@ class ResultRequest extends FormRequest
                     ->with([
                         $workflowRelation,
                         'collection.collection.sampleEntry',
-                        'results:id,sample_id,parameter_id,profile_id,code_id,resultable_type,resultable_id,inserted_value,inserted_date,verified_value,verified_date',
+                        'collection.collection.product.matrix',
+                        'results:id,sample_id,parameter_id,profile_id,code_id,resultable_type,resultable_id,inserted_value,inserted_date,verified_value,verified_date,approved_value,approved_date,uncertainty_value,uncertainty_coverage_factor,uncertainty_budget_id,uncertainty_snapshot',
                     ])
                     ->find($sampleId)
                 : null;
@@ -419,12 +428,16 @@ class ResultRequest extends FormRequest
                         );
                     }
                 }
-                $results->each(function (array $row, int $index) use ($validator, $action, $sample): void {
+                $results->each(function (array $row, int $index) use ($validator, $action, $sample, $expectedParameters, $collectionProduct): void {
                     $result = $action === 'analyze'
                         ? $sample->results->firstWhere('parameter_id', (int) data_get($row, 'parameter_id'))
                         : $sample->results->firstWhere('id', (int) data_get($row, 'result_id'));
                     try {
                         app(LaboratoryResultStageIntegrity::class)->ensure($result ?? new Result, $action, $row, $index, app(LaboratoryApprovalChain::class)->active());
+                        if ($parameter = $expectedParameters->firstWhere('id', (int) ($row['parameter_id'] ?? 0))) {
+                            app(ResultUncertainty::class)->resolve(app(SampleLaboratoryAccess::class)->activeLabId(),
+                                $parameter, $collectionProduct, $result ?? new Result, $row, $action, $index);
+                        }
                     } catch (ValidationException $exception) {
                         foreach ($exception->errors() as $field => $messages) {
                             foreach ($messages as $message) {
@@ -474,11 +487,11 @@ class ResultRequest extends FormRequest
                     return;
                 }
 
-                if (($min !== null || $max !== null) && ! is_numeric($value)) {
+                if (($min !== null || $max !== null) && ResultReading::number($value) === null) {
                     $validator->errors()->add("results.$index.$valueKey", 'Os resultados com limites de referência devem ser numéricos.');
                 }
 
-                if (in_array($action, ['verify', 'approve'], true) && is_numeric($value) && blank(data_get($result, 'uncertainty_value'))) {
+                if (in_array($action, ['verify', 'approve'], true) && ResultReading::number($value) !== null && blank(data_get($result, 'uncertainty_value')) && ! isset($result['uncertainty_budget_id'])) {
                     $validator->errors()->add("results.$index.uncertainty_value", 'A incerteza de medição é obrigatória para resultados numéricos verificados ou aprovados.');
                 }
 

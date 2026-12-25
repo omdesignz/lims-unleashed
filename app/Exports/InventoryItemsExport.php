@@ -2,22 +2,40 @@
 
 namespace App\Exports;
 
+use App\Enums\InventoryCategoryType;
 use App\Models\InventoryItem;
+use App\Services\InventoryCatalogueRead;
+use App\Support\EquipmentStatus;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 
-class InventoryItemsExport implements FromCollection, WithHeadings, WithMapping
+class InventoryItemsExport extends StringValueBinder implements FromCollection, WithCustomValueBinder, WithHeadings, WithMapping
 {
-    /** @param list<string> $inventoryTypes */
+    /**
+     * @param  list<string>  $inventoryTypes
+     * @param  array<string,mixed>  $filters
+     */
     public function __construct(
         private readonly int $labId,
         private readonly array $inventoryTypes,
         private readonly ?string $startDate = null,
         private readonly ?string $endDate = null,
         private readonly ?int $categoryId = null,
-    ) {}
+        private readonly array $filters = [],
+        private readonly bool $withMaintenance = false,
+        private readonly ?int $actorId = null,
+    ) {
+        $this->setNumericConversion(false)->setNullConversion(false);
+    }
+
+    private function includesEquipment(): bool
+    {
+        return in_array(InventoryCategoryType::EQUIPMENT->value, $this->inventoryTypes, true);
+    }
 
     /**
      * Define the collection of data to be exported.
@@ -27,16 +45,19 @@ class InventoryItemsExport implements FromCollection, WithHeadings, WithMapping
         $query = InventoryItem::forLaboratory($this->labId)
             ->whereHas('category', fn ($category) => $category->withTrashed()->whereIn('inventory_type', $this->inventoryTypes));
 
-        // Apply a date filter if a start and end date are provided.
-        if ($this->startDate && $this->endDate) {
-            $query->whereBetween('created_at', [$this->startDate, $this->endDate]);
-        }
-
+        $filters = $this->filters;
         if ($this->categoryId !== null) {
-            $query->where('category_id', $this->categoryId);
+            $filters['category_id'] = $this->categoryId;
+        }
+        app(InventoryCatalogueRead::class)->filterItems($query, $this->labId, $filters, $this->withMaintenance && $this->includesEquipment(), $this->actorId);
+
+        if ($this->startDate && $this->endDate) {
+            $query->whereDate('created_at', '>=', $this->startDate)->whereDate('created_at', '<=', $this->endDate);
+        }
+        if ($this->includesEquipment()) {
+            $query->with([EquipmentStatus::SUMMARY, 'equipmentControl.owner:id,name']);
         }
 
-        // Eager load relationships to avoid N+1 query issues.
         $query->with([
             'status',
             'packagingType',
@@ -47,7 +68,7 @@ class InventoryItemsExport implements FromCollection, WithHeadings, WithMapping
             'user',
         ]);
 
-        return $query->get();
+        return $query->orderBy('name')->orderBy('id')->get();
     }
 
     /**
@@ -97,45 +118,40 @@ class InventoryItemsExport implements FromCollection, WithHeadings, WithMapping
             trans('gestlab.general.labels.iitems.user_id'),
             trans('gestlab.general.labels.iitems.created_at'),
             trans('gestlab.general.labels.iitems.updated_at'),
-            // 'Brand',
-            // 'Location',
-            // 'Model',
-            // 'Software',
-            // 'Firmware',
-            // 'Internal Code',
-            // 'Range',
-            // 'Precision',
-            // 'Resolution',
-            // 'Description',
-            // 'Observations',
-            // 'Code',
-            // 'Barcode',
-            // 'Reorder Qty',
-            // 'Packed Weight',
-            // 'Packed Weight Unit',
-            // 'Packed Height',
-            // 'Packed Height Unit',
-            // 'Packed Width',
-            // 'Packed Width Unit',
-            // 'Packed Depth',
-            // 'Packed Depth Unit',
-            // 'Refrigerated',
-            // 'Status',
-            // 'Has Safety Documentation',
-            // 'Packaging Type',
-            // 'Category',
-            // 'Unit',
-            // 'Type',
-            // 'Lot',
-            // 'Supplier',
-            // 'Serial Number',
-            // 'Last Calibration Date',
-            // 'Next Calibration Date',
-            // 'Reagent Open Date',
-            // 'Reagent Expiry Date',
-            // 'User',
-            // 'Created At',
-            // 'Updated At',
+            ...$this->equipmentHeadings(),
+        ];
+    }
+
+    /** @return list<string> */
+    private function equipmentHeadings(): array
+    {
+        return $this->includesEquipment() ? [
+            'Estado de utilização', 'Uso autorizado', 'Responsável pelo equipamento', 'Crítico', 'Impacto por avaliar',
+            'Decisão de calibração', 'Revisão metrológica', 'Última verificação conforme', 'Próxima verificação',
+            ...($this->withMaintenance ? ['Próxima intervenção'] : []),
+        ] : [];
+    }
+
+    /** @return list<string|null> */
+    private function equipmentValues(InventoryItem $row): array
+    {
+        if ($row->category?->inventory_type !== InventoryCategoryType::EQUIPMENT) {
+            return array_fill(0, count($this->equipmentHeadings()), null);
+        }
+        $status = EquipmentStatus::summary($row);
+        $control = $row->equipmentControl;
+
+        return [
+            $status['label'], $status['ready'] ? 'Sim' : 'Não', $control?->owner?->name,
+            $control ? ($status['critical'] ? 'Sim' : 'Não') : null,
+            $control?->impact_required ? 'Sim' : 'Não',
+            match ($control?->calibration_disposition) {
+                'approved' => 'Aprovada', 'pending' => 'Por decidir', 'rejected' => 'Reprovada', 'voided' => 'Certificado anulado',
+                default => $control?->calibration_required ? 'Por documentar' : null,
+            },
+            $row->metrology_review_due_at?->toDateString(),
+            $control?->verified_on?->toDateString(), $status['due_on'],
+            ...($this->withMaintenance ? [$row->next_service_date] : []),
         ];
     }
 
@@ -182,12 +198,13 @@ class InventoryItemsExport implements FromCollection, WithHeadings, WithMapping
             $row->supplier->name ?? null,
             $row->serial_number,
             $row->last_calibration_date,
-            $row->next_calibration_date,
+            $row->category?->inventory_type === InventoryCategoryType::EQUIPMENT && EquipmentStatus::pendingCalibration($row) ? null : $row->next_calibration_date,
             $row->reagent_open_date,
             $row->reagent_expiry_date,
             $row->user->name ?? null,
             $row->created_at,
             $row->updated_at,
+            ...$this->equipmentValues($row),
         ];
     }
 }

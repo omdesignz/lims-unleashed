@@ -7,11 +7,11 @@ namespace App\Http\Controllers;
 use App\Actions\PrepareSampleEntryPayload;
 use App\Actions\UpdateSampleEntry;
 use App\Exports\VAPSampleEntriesTemplateExport;
+use App\Http\Requests\VAP\ReceivePortalSamplesRequest;
 use App\Http\Requests\VAP\StoreSampleEntryRequest;
 use App\Http\Requests\VAP\UpdateInternalQualityControlDecisionRequest;
 use App\Http\Resources\SampleIntakeResource;
 use App\Imports\VAPSampleEntriesImport;
-use App\Models\Analysis;
 use App\Models\ControlChart;
 use App\Models\Customer;
 use App\Models\CustomerRequest;
@@ -24,11 +24,18 @@ use App\Models\Proposal;
 use App\Models\QualityCertificate;
 use App\Models\User;
 use App\Models\VAPLab;
+use App\Models\VAPNonConformity;
 use App\Models\VAPSampleDiscard;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
-use App\Services\IssuedScopeCompleteness;
+use App\Services\CalibrationQualityLinks;
+use App\Services\EnvironmentalImpacts;
+use App\Services\ProficiencyImpacts;
+use App\Services\InternalQualityControlQueue;
+use App\Services\InternalQualityControlReview;
 use App\Services\LaboratoryWorkflowMutationAccess;
+use App\Services\PortalSampleIntake;
+use App\Services\ReagentQualityControl;
 use App\Services\SampleLaboratoryAccess;
 use App\Settings\GeneralSettings;
 use App\Support\LaboratoryWorkflowNotifier;
@@ -44,6 +51,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -67,7 +75,8 @@ class VAPSampleEntryController extends Controller
         private readonly PrepareSampleEntryPayload $preparePayload,
         private readonly SampleEntryValidation $sampleEntryValidation,
         private readonly LaboratoryWorkflowMutationAccess $mutationAccess,
-        private readonly IssuedScopeCompleteness $scopeCompleteness,
+        private readonly InternalQualityControlReview $qualityReview,
+        private readonly InternalQualityControlQueue $qualityQueue,
         private readonly SampleEntryCollectionFlowService $collectionFlow,
         private readonly LaboratoryWorkflowNotifier $workflowNotifier,
         private readonly PersonnelQualificationGate $qualificationGate,
@@ -128,6 +137,21 @@ class VAPSampleEntryController extends Controller
     public function index(Request $request): Response
     {
         $labId = $this->laboratoryAccess->activeLabId();
+        $portalQuery = $request->validate([
+            'portal_search' => ['nullable', 'string', 'max:255'],
+            'portal_stage' => ['nullable', 'in:review,correction,receipt'],
+            'portal_page' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $departmentsForIntake = $request->user()->authorizedDepartmentsFor('sample_intake_validation', $labId);
+        $qcPlan = null;
+        if ($request->filled('repeat_qc') || $request->input('intake') === 'internal_qc') {
+            abort_unless($request->user()->can('add_samples') && ! $request->session()->has('impersonate'), 403);
+            $request->validate(['repeat_qc' => ['nullable', 'integer', 'min:1', 'prohibits:edit,proposal_id,discard']]);
+            $qcPlan = $request->filled('repeat_qc')
+                ? $this->repeatQualityPlan($this->laboratoryAccess->samples()->internalRawMaterialQualityControl()->findOrFail($request->integer('repeat_qc')), $departmentsForIntake)
+                : ['source' => null];
+        }
+
         $editingSample = $request->integer('edit')
             ? $this->laboratoryAccess->samples()->with(['customer', 'lab', 'department', 'warehouse'])->findOrFail($request->integer('edit'))
             : null;
@@ -208,11 +232,12 @@ class VAPSampleEntryController extends Controller
 
         return Inertia::render('VAPSamples/Index', [
             'title' => 'Gestão de Amostras',
-            'intakeDepartments' => $request->user()->authorizedDepartmentsFor('sample_intake_validation', $labId),
-            'flash' => $request->session()->only(['message', 'type', 'sample_id', 'discard_id']),
+            'intakeDepartments' => $departmentsForIntake,
+            'flash' => $request->session()->only(['message', 'type', 'sample_id', 'discard_id', 'internal_qc_id']),
             'stats' => $this->intakeCounts(),
             'internalQualityControlPath' => $this->buildInternalQualityControlPath(),
             'entryWorkflowDefaults' => [
+                'internal_qc' => $qcPlan,
                 'collection_type' => $request->string('collection_type')->value() === 'programmed' ? 'programmed' : 'direct',
                 'open_form' => (bool) $proposalPrefill && $request->boolean('start', true),
                 'proposal' => $proposalPrefill,
@@ -223,7 +248,10 @@ class VAPSampleEntryController extends Controller
             'recentDiscards' => $recentDiscards,
             'customers' => Customer::select('id', 'name', 'code')->orderBy('name')->get(),
             'acceptedProposals' => $proposals,
-            'portalAnalysisRequests' => $this->pendingPortalAnalysisRequests($profiles->pluck('name', 'id')),
+            'portalQuery' => $portalQuery,
+            'portalAnalysisRequests' => fn () => $request->user()->can('add_samples')
+                ? $this->pendingPortalAnalysisRequests($profiles->pluck('name', 'id'), $portalQuery)
+                : null,
             'products' => Product::query()
                 ->with(['matrix:id,description', 'matrix.profiles:id'])
                 ->orderBy('name')
@@ -243,6 +271,45 @@ class VAPSampleEntryController extends Controller
         ]);
     }
 
+    /**
+     * Only carry the previous plan forward if its matrix, profiles and issued parameter
+     * definitions are still available to the operator. Never reuse lot-specific evidence.
+     *
+     * @param  list<int|null>  $departments
+     * @return array<string, mixed>
+     */
+    private function repeatQualityPlan(VAPSampleEntry $source, array $departments): array
+    {
+        $info = $source->client_submitted_info ?? [];
+        $department = (int) $source->department_id;
+        $canUseDepartment = $department && (in_array(null, $departments, true) || in_array($department, $departments, true))
+            && Department::query()->whereKey($department)->exists();
+        $profiles = collect($info['resolved_profile_ids'] ?? [])->map(fn (mixed $id): int => (int) $id)->values()->all();
+        $productId = (int) ($info['product_id'] ?? 0);
+        $scope = $canUseDepartment && $productId && $profiles
+            ? $this->preparePayload->analyticalScopeSnapshot($productId, $profiles, $department)
+            : [];
+        $sameScope = ! empty($scope['required_parameters']) && collect($scope['resolved_profiles'])->every(fn (array $profile): bool => $profile['parameter_count'] > 0)
+            && (int) $scope['matrix_id'] === (int) ($info['matrix_id'] ?? 0)
+            && $scope['resolved_profile_ids'] === $profiles && $scope['required_parameters'] == ($info['required_parameters'] ?? []);
+        $customer = Customer::query()->whereKey($source->customer_id)->value('id');
+        $site = $customer ? Warehouse::query()->where('customer_id', $customer)->whereKey($source->warehouse_id)->value('id') : null;
+
+        return [
+            'source' => $source->code ?: '#'.$source->id,
+            'customer_id' => $customer,
+            'warehouse_id' => $site,
+            'department_id' => $canUseDepartment ? $department : null,
+            'scope_changed' => ! $sameScope,
+            'plan' => [
+                ...Arr::only($info, ['analysis_discipline', 'material_category', 'quality_control_purpose', 'supplier_name', 'qc_decision']),
+                'product_id' => $sameScope ? $productId : null,
+                'matrix_id' => $sameScope ? $scope['matrix_id'] : null,
+                'requested_profile_ids' => $sameScope ? $profiles : [],
+            ],
+        ];
+    }
+
     public function show(VAPSampleEntry $sampleEntry)
     {
         $sampleEntry->load([
@@ -260,11 +327,9 @@ class VAPSampleEntryController extends Controller
             'discards.discardedBy',
         ]);
 
-        $linkedSampleIds = $this->linkedSampleIdsFor($sampleEntry);
-        $analyses = $this->buildLinkedAnalysisSummaries($linkedSampleIds);
+        ['linkedSampleIds' => $linkedSampleIds, 'analyses' => $analyses, 'gate' => $qualityControlRelease] = $this->qualityReview->inspect($sampleEntry, auth()->user());
 
         $qualityCertificate = $sampleEntry->collectionProduct?->quality_certificate;
-        $qualityControlRelease = $this->buildQualityControlReleaseGate($sampleEntry, $analyses);
         $analysisQueueCategory = $this->resolveSampleEntryAnalysisQueueCategory($analyses);
         $workflowLinks = [
             'collection_workflow_url' => $this->collectionProductWorkflowUrl($sampleEntry),
@@ -280,14 +345,14 @@ class VAPSampleEntryController extends Controller
             // A sample of a control material is a quality control sample: its approved results feed these charts.
             'qualityControl' => $controlMaterial ? [
                 'material' => $controlMaterial->name,
-                'charts' => ControlChart::query()
+                'charts' => (auth()->user()->hasRole('admin') || auth()->user()->can('view_'.ControlChart::MENU_NAME)) ? ControlChart::query()
                     ->where('lab_id', $sampleEntry->lab_id)
                     ->where('control_product_id', $controlMaterial->id)
                     ->where('status', 'active')
                     ->orderBy('name')
                     ->get(['id', 'name'])
                     ->map(fn (ControlChart $chart): array => ['name' => $chart->name, 'url' => route('control-charts.show', $chart)])
-                    ->all(),
+                    ->all() : [],
             ] : null,
             'sample' => [
                 'id' => $sampleEntry->id,
@@ -355,85 +420,12 @@ class VAPSampleEntryController extends Controller
                 'counter_analysis_count' => $analyses->filter(fn ($analysis) => (bool) $analysis['counter_analysis_id'])->count(),
                 'quality_certificate_ready' => (bool) $qualityCertificate,
                 'quality_control_release' => $qualityControlRelease,
+                'can_decide' => auth()->user()->can('edit_samples') && ! session()->has('impersonate'),
                 'analysis_queue_category' => $analysisQueueCategory,
                 'next_action' => $this->buildSampleEntryNextAction($analysisQueueCategory, $qualityCertificate, $analyses),
                 'links' => $workflowLinks,
             ],
         ]);
-    }
-
-    /**
-     * @return Collection<int, int>
-     */
-    private function linkedSampleIdsFor(VAPSampleEntry $sampleEntry): Collection
-    {
-        return $sampleEntry->collectionProduct?->samples()->pluck('samples.id') ?? collect();
-    }
-
-    /**
-     * @param  Collection<int, int>  $linkedSampleIds
-     * @return Collection<int, array<string, mixed>>
-     */
-    private function buildLinkedAnalysisSummaries(Collection $linkedSampleIds): Collection
-    {
-        return Analysis::query()
-            ->with(['profile:id,name', 'department:id,name', 'type:id,name', 'sample.results.counter_analysis', 'sample.results.parameter:id,code,name'])
-            ->when(
-                $linkedSampleIds->isNotEmpty(),
-                fn ($query) => $query->whereIn('sample_id', $linkedSampleIds->all()),
-                fn ($query) => $query->whereRaw('1 = 0')
-            )
-            ->orderBy('id')
-            ->get()
-            ->map(function (Analysis $analysis) {
-                $results = collect($analysis->sample?->results ?? []);
-                $result = $results->sortByDesc('id')->first();
-                $totalResults = $results->count();
-                $insertedCount = $results->whereNotNull('inserted_date')->count();
-                $verifiedCount = $results->whereNotNull('verified_date')->count();
-                $approvedCount = $results->whereNotNull('approved_date')->count();
-                $counterAnalysisItems = $results
-                    ->filter(fn ($item) => (bool) $item->requested_counter_analysis
-                        || ($item->counter_analysis && ! $item->counter_analysis->status))
-                    ->map(fn ($item) => [
-                        'result_id' => $item->id,
-                        'parameter' => $item->parameter?->code ?? $item->parameter?->name,
-                        'status' => $item->counter_analysis ? 'opened' : 'requested',
-                        'counter_analysis_id' => $item->counter_analysis?->id,
-                        'counter_analysis_url' => $item->counter_analysis ? route('counteranalysis.edit', $item->counter_analysis->id) : null,
-                    ])
-                    ->values();
-                $counterAnalysis = $counterAnalysisItems->firstWhere('counter_analysis_id');
-
-                return [
-                    'id' => $analysis->id,
-                    'sample_id' => $analysis->sample_id,
-                    'profile' => $analysis->profile?->name,
-                    'department' => $analysis->department?->name,
-                    'type' => $analysis->type?->name,
-                    'status' => $analysis->end_date ? 'Arquivada' : 'Activa',
-                    'entry_date' => optional($analysis->entry_date)?->format('Y-m-d'),
-                    'analysis_url' => route('analysis.edit', $analysis),
-                    'result_id' => $result?->id,
-                    'workflow_stage' => $this->resolveAnalysisResultStage($totalResults, $insertedCount, $verifiedCount, $approvedCount),
-                    'results_summary' => [
-                        'total' => $totalResults,
-                        'inserted' => $insertedCount,
-                        'verified' => $verifiedCount,
-                        'approved' => $approvedCount,
-                        'pending_insertion' => max($totalResults - $insertedCount, 0),
-                        'pending_verification' => max($insertedCount - $verifiedCount, 0),
-                        'pending_approval' => max($verifiedCount - $approvedCount, 0),
-                        'with_uncertainty' => $results->whereNotNull('uncertainty_value')->count(),
-                        'without_uncertainty' => $results->whereNull('uncertainty_value')->count(),
-                        'counter_analysis_requested' => $counterAnalysisItems->count(),
-                    ],
-                    'counter_analysis_items' => $counterAnalysisItems,
-                    'counter_analysis_id' => data_get($counterAnalysis, 'counter_analysis_id'),
-                    'counter_analysis_url' => data_get($counterAnalysis, 'counter_analysis_url'),
-                ];
-            })
-            ->values();
     }
 
     /**
@@ -499,121 +491,59 @@ class VAPSampleEntryController extends Controller
         ];
     }
 
-    private function resolveAnalysisResultStage(int $totalResults, int $insertedCount, int $verifiedCount, int $approvedCount): string
-    {
-        if ($totalResults === 0) {
-            return 'pending_results';
-        }
-
-        if ($insertedCount < $totalResults) {
-            return 'insertion';
-        }
-
-        if ($verifiedCount < $totalResults) {
-            return 'verification';
-        }
-
-        if ($approvedCount < $totalResults) {
-            return 'approval';
-        }
-
-        return 'approved';
-    }
-
-    private function isInternalQualityControlSample(VAPSampleEntry $sampleEntry): bool
-    {
-        $clientInfo = $sampleEntry->client_submitted_info ?? [];
-
-        return data_get($clientInfo, 'request_origin') === 'internal'
-            && in_array(strtoupper((string) $sampleEntry->sample_type), ['MATERIA_PRIMA', 'RAW_MATERIAL'], true);
-    }
-
-    /**
-     * @param  Collection<int, array<string, mixed>>  $analyses
-     * @return array<string, mixed>
-     */
-    private function buildQualityControlReleaseGate(VAPSampleEntry $sampleEntry, Collection $analyses): array
-    {
-        $clientInfo = $sampleEntry->client_submitted_info ?? [];
-
-        if (! $this->isInternalQualityControlSample($sampleEntry)) {
-            return [
-                'applies' => false,
-                'status' => 'not_applicable',
-                'label' => 'Não aplicável',
-                'message' => 'Esta entrada não é um procedimento interno de CQ de matéria-prima.',
-                'current_decision' => null,
-                'history' => [],
-            ];
-        }
-
-        $totalResults = $analyses->sum(fn (array $analysis) => (int) data_get($analysis, 'results_summary.total', 0));
-        $approvedResults = $analyses->sum(fn (array $analysis) => (int) data_get($analysis, 'results_summary.approved', 0));
-        $insertedResults = $analyses->sum(fn (array $analysis) => (int) data_get($analysis, 'results_summary.inserted', 0));
-        $verifiedResults = $analyses->sum(fn (array $analysis) => (int) data_get($analysis, 'results_summary.verified', 0));
-        $counterAnalysisCount = $analyses->sum(fn (array $analysis) => (int) data_get($analysis, 'results_summary.counter_analysis_requested', 0));
-        $uncertaintyCount = $analyses->sum(fn (array $analysis) => (int) data_get($analysis, 'results_summary.with_uncertainty', 0));
-        $decision = data_get($clientInfo, 'qc_decision', 'hold_until_release');
-        $currentDecision = data_get($clientInfo, 'qc_release');
-        $decisionHistory = collect(data_get($clientInfo, 'qc_release_history', []))
-            ->filter(fn ($item) => is_array($item))
-            ->values()
-            ->all();
-
-        if ($analyses->isEmpty() || $totalResults === 0) {
-            $status = 'pending_results';
-            $label = 'Aguardar resultados';
-            $message = 'A matéria-prima continua retida até existirem resultados ligados às análises criadas.';
-        } elseif ($approvedResults < $totalResults || ! $this->scopeCompleteness->forSampleEntry((int) $sampleEntry->lab_id, $sampleEntry, DB::transactionLevel() > 0)) {
-            $status = 'awaiting_approval';
-            $label = 'Aguardar verificação/aprovação';
-            $message = 'A libertação exige o âmbito emitido completo, todas as análises concluídas e todos os resultados verificados e aprovados.';
-        } elseif ($decision === 'investigate_before_release' || $counterAnalysisCount > 0) {
-            $status = 'requires_review';
-            $label = 'Revisão técnica necessária';
-            $message = 'Existem indicações de investigação ou contra-análise antes da decisão final de libertação.';
-        } else {
-            $status = 'ready_for_release';
-            $label = 'Pronto para decisão de libertação';
-            $message = $decision === 'release_if_compliant'
-                ? 'Todos os resultados estão aprovados; a matéria-prima pode ser liberada se estiver conforme.'
-                : 'Todos os resultados estão aprovados; a equipa pode registar a decisão final de libertação.';
-        }
-
-        return [
-            'applies' => true,
-            'status' => $status,
-            'label' => $label,
-            'message' => $message,
-            'decision' => $decision,
-            'can_release' => $status === 'ready_for_release',
-            'requires_full_approval' => true,
-            'current_decision' => $currentDecision,
-            'history' => $decisionHistory,
-            'totals' => [
-                'analyses' => $analyses->count(),
-                'results' => $totalResults,
-                'inserted' => $insertedResults,
-                'verified' => $verifiedResults,
-                'approved' => $approvedResults,
-                'with_uncertainty' => $uncertaintyCount,
-                'counter_analysis_requested' => $counterAnalysisCount,
-            ],
-        ];
-    }
-
     /**
      * Store a newly created sample entry
      */
     public function store(StoreSampleEntryRequest $request): RedirectResponse
     {
-        $samples = $this->registerSamples(collect([$request->validated()]), 'sample');
+        $sample = $this->registerSamples(collect([$request->validated()]), 'sample')->sole();
 
         return back()->with([
             'message' => 'A amostra foi registada com sucesso.',
             'type' => 'success',
-            'sample_id' => $samples->sole()->id,
+            'sample_id' => $sample->id,
+            'internal_qc_id' => $this->qualityReview->appliesTo($sample) ? $sample->id : null,
         ]);
+    }
+
+    public function receive(ReceivePortalSamplesRequest $request, int $id, PortalSampleIntake $intake): RedirectResponse
+    {
+        [$samples, $ticket] = DB::transaction(function () use ($request, $id, $intake): array {
+            $lab = $this->laboratoryAccess->activeLabId();
+            $operator = $this->mutationAccess->operator($request->user()->id, $lab, 'add_samples');
+            $ticket = $intake->find($lab, $id, true);
+            $delivery = $intake->receipt($ticket, $operator, $request->validated());
+
+            $samples = $this->registerSamples($delivery['payloads'], 'rows', $ticket, $delivery['snapshot']);
+            if (! $intake->review($ticket, null)['approved']) {
+                throw ValidationException::withMessages([
+                    'revision' => 'O catálogo mudou durante o registo. Reveja o pedido antes de receber as amostras.',
+                ]);
+            }
+
+            return [$samples, $ticket];
+        });
+
+        if ($request->has('codes')) {
+            $rows = $request->validated('rows');
+            Inertia::flash('delivery', [
+                'id' => $ticket->id, 'reference' => $ticket->reference,
+                'progress' => $ticket->intakeProgress(),
+                'samples' => $samples->map(fn (VAPSampleEntry $entry, int $index): array => [
+                    'code' => $entry->code, 'name' => $entry->name,
+                    'position' => (int) $rows[$index] + 1,
+                ])->values()->all(),
+            ]);
+
+            return to_route('vap_samples.scan');
+        }
+
+        Inertia::flash('intake', [
+            'id' => $id,
+            'title' => 'Recepção registada', 'message' => 'Amostras registadas neste pedido: '.$samples->count().'.',
+        ]);
+
+        return to_route('vap_samples.review', $id);
     }
 
     public function bulkStore(Request $request): RedirectResponse
@@ -664,6 +594,7 @@ class VAPSampleEntryController extends Controller
         return redirect()->back()->with([
             'message' => 'A amostra foi actualizada com sucesso.',
             'sample_id' => $sampleEntry->id,
+            'internal_qc_id' => $this->qualityReview->appliesTo($sampleEntry) ? $sampleEntry->id : null,
             'type' => 'success',
         ]);
     }
@@ -718,24 +649,25 @@ class VAPSampleEntryController extends Controller
 
     /**
      * @param  Collection<int, array<string, mixed>>  $payloads
+     * @param  array<string, mixed>|null  $snapshot
      * @return Collection<int, VAPSampleEntry>
      */
-    private function registerSamples(Collection $payloads, string $errorField): Collection
+    private function registerSamples(Collection $payloads, string $errorField, ?CustomerRequest $approved = null, ?array $snapshot = null): Collection
     {
         $this->ensureUniqueBatchCodes($payloads, $errorField);
         $lab = $this->laboratoryAccess->activeLabId();
 
         try {
-            return DB::transaction(function () use ($payloads, $lab): Collection {
+            return DB::transaction(function () use ($payloads, $lab, $approved, $snapshot): Collection {
                 $operator = $this->mutationAccess->operator((int) auth()->id(), $lab, 'add_samples');
 
-                return $payloads->map(function (array $payload) use ($operator, $lab): VAPSampleEntry {
+                return $payloads->map(function (array $payload) use ($operator, $lab, $approved, $snapshot): VAPSampleEntry {
                     $this->qualificationGate->ensure($operator, 'sample_intake_validation', $payload['department_id'] ?? null, $lab);
-                    $portalRequest = $this->resolvePortalRequest($payload);
+                    $portalRequest = $approved ?? $this->resolvePortalRequest($payload);
                     $proposal = isset($payload['proposal_id'])
                         ? Proposal::query()->where('lab_id', $lab)->lockForUpdate()->findOrFail($payload['proposal_id'])
                         : null;
-                    $payload = $this->preparePayload->execute($payload, $portalRequest, proposal: $proposal);
+                    $payload = $this->preparePayload->execute($payload, $portalRequest, proposal: $proposal, approvedSnapshot: $snapshot);
 
                     $sample = VAPSampleEntry::query()->create([
                         ...$payload,
@@ -779,21 +711,38 @@ class VAPSampleEntryController extends Controller
 
     public function destroy(VAPSampleEntry $sampleEntry): RedirectResponse
     {
-        abort_if(! auth()->user()->can('delete_samples'), 403, '');
+        abort_if(request()->session()->has('impersonate') || ! auth()->user()->can('delete_samples'), 403);
+        DB::transaction(function () use ($sampleEntry): void {
+            $labId = $this->laboratoryAccess->activeLabId();
+            $this->mutationAccess->operator(auth()->id(), $labId, 'delete_samples');
+            $sample = $this->laboratoryAccess->samples()->lockForUpdate()->findOrFail($sampleEntry->id);
+            if (ReagentQualityControl::forEntry($sample)->contains('pending', true)) {
+                throw ValidationException::withMessages(['sample' => 'Conclua a avaliação dos reagentes antes de arquivar a amostra de CQ.']);
+            }
+            if (CalibrationQualityLinks::forLot($sample)->contains(CalibrationQualityLinks::pending(...))) {
+                throw ValidationException::withMessages(['sample' => 'Conclua a avaliação de rastreabilidade antes de arquivar a amostra de CQ.']);
+            }
+            if (EnvironmentalImpacts::forLot($sample)->contains(EnvironmentalImpacts::pending(...))) {
+                throw ValidationException::withMessages(['sample' => 'Avalie os desvios ambientais associados antes de arquivar a amostra de CQ.']);
+            }
+            if (ProficiencyImpacts::forLot($sample)->contains(ProficiencyImpacts::pending(...))) {
+                throw ValidationException::withMessages(['sample' => 'Conclua o seguimento do ensaio de proficiência antes de arquivar a amostra de CQ.']);
+            }
+            if (VAPNonConformity::query()->where('lab_id', $labId)->where('qc_sample_entry_id', $sample->id)
+                ->where('status', '<>', 'closed')->exists()) {
+                throw ValidationException::withMessages(['sample' => 'Encerre as não conformidades associadas antes de arquivar a amostra de CQ.']);
+            }
 
-        $clientInfo = $sampleEntry->client_submitted_info ?? [];
-        $clientInfo['archived_by'] = [
-            'user_id' => auth()->id(),
-            'user_name' => auth()->user()?->name,
-            'archived_at' => now()->toIso8601String(),
-            'reason' => request()->string('reason')->trim()->toString() ?: 'manual_archive',
-        ];
-
-        $sampleEntry->forceFill([
-            'client_submitted_info' => $clientInfo,
-        ])->save();
-
-        $sampleEntry->delete();
+            $clientInfo = $sample->client_submitted_info ?? [];
+            $clientInfo['archived_by'] = [
+                'user_id' => auth()->id(),
+                'user_name' => auth()->user()?->name,
+                'archived_at' => now()->toIso8601String(),
+                'reason' => request()->string('reason')->trim()->toString() ?: 'manual_archive',
+            ];
+            $sample->forceFill(['client_submitted_info' => $clientInfo])->saveOrFail();
+            $sample->deleteOrFail();
+        }, 3);
 
         return redirect()->route('vap_samples.index')->with([
             'message' => 'A entrada de amostra foi arquivada com rastreabilidade.',
@@ -810,23 +759,31 @@ class VAPSampleEntryController extends Controller
             $this->mutationAccess->operator((int) $request->user()->id, $labId, 'edit_samples');
             $sampleEntry = VAPSampleEntry::query()->where('lab_id', $labId)
                 ->lockForUpdate()->findOrFail($sampleEntry->id);
-            if (! $this->isInternalQualityControlSample($sampleEntry)) {
+            if (! $this->qualityReview->appliesTo($sampleEntry)) {
                 throw ValidationException::withMessages([
                     'decision' => 'A decisão de CQ interno só pode ser registada em amostras internas de matéria-prima.',
                 ]);
             }
 
             $validated = $request->validated();
-            $analyses = $this->buildLinkedAnalysisSummaries($this->linkedSampleIdsFor($sampleEntry));
-            $releaseGate = $this->buildQualityControlReleaseGate($sampleEntry, $analyses);
-
-            if ($validated['decision'] === 'released' && ! ($releaseGate['can_release'] ?? false)) {
+            ['gate' => $releaseGate, 'snapshot' => $snapshot] = $this->qualityReview->inspect($sampleEntry);
+            if (! hash_equals($releaseGate['revision'], $validated['revision'])) {
                 throw ValidationException::withMessages([
-                    'decision' => 'A libertação só pode ser registada quando todos os resultados estiverem aprovados e sem revisão técnica pendente.',
+                    'revision' => 'A amostra, os resultados ou a decisão mudaram. Actualize e reveja a evidência antes de confirmar.',
                 ]);
             }
 
+            $previous = data_get($releaseGate, 'current_decision.decision');
+            $review = $validated['decision'] === 'review_completed';
+            if (! in_array($validated['decision'], $releaseGate['allowed_decisions'], true)) {
+                throw ValidationException::withMessages(['decision' => $releaseGate['message']]);
+            }
+
             $decisionRecord = [
+                'previous_decision' => $previous,
+                'evidence' => $releaseGate['evidence'],
+                'reference' => $review ? $validated['reference'] : null,
+                'lot' => data_get($sampleEntry->client_submitted_info, 'lot'),
                 'decision' => $validated['decision'],
                 'label' => $this->finalQualityControlDecisionLabel($validated['decision']),
                 'notes' => $validated['notes'] ?? null,
@@ -844,7 +801,10 @@ class VAPSampleEntryController extends Controller
                 ->values()
                 ->all();
 
-            $clientInfo['qc_release'] = $decisionRecord;
+            if (! $review) {
+                $clientInfo['qc_release'] = $decisionRecord;
+                $sampleEntry->qc_recheck_required_at = null;
+            }
             $clientInfo['qc_release_history'] = $history;
 
             if (! $sampleEntry->forceFill(['client_submitted_info' => $clientInfo])->save()) {
@@ -852,14 +812,19 @@ class VAPSampleEntryController extends Controller
             }
 
             $audit = activity('internal_quality_control')->by($request->user())->performedOn($sampleEntry)
-                ->event('decision_recorded')->withProperties($decisionRecord)
-                ->log('Registou uma decisão de controlo interno.');
+                ->event($review ? 'review_completed' : 'decision_recorded')
+                ->withProperties([...$decisionRecord, 'snapshot' => $snapshot])
+                ->log($review ? 'Documentou a revisão técnica de controlo interno.' : 'Registou uma decisão de controlo interno.');
             if (! $audit?->exists) {
                 throw new \LogicException('A auditoria da decisão de CQ não foi guardada.');
             }
 
             return [$sampleEntry, $decisionRecord];
         }, 3);
+
+        if ($decisionRecord['decision'] === 'review_completed') {
+            return back()->with(['message' => 'Revisão registada. A libertação continua a exigir uma decisão.', 'type' => 'success']);
+        }
 
         $this->sendSampleTrackingNotifications(
             $sampleEntry->fresh(['collectionProduct.code', 'warehouse', 'receivedBy']),
@@ -868,7 +833,7 @@ class VAPSampleEntryController extends Controller
         );
 
         return redirect()->back()->with([
-            'message' => 'A decisão de controlo interno foi registada com rastreabilidade.',
+            'message' => ($sampleEntry->code ?: $sampleEntry->name).' · '.$decisionRecord['label'].'. Decisão registada.',
             'type' => 'success',
         ]);
     }
@@ -876,12 +841,9 @@ class VAPSampleEntryController extends Controller
     private function finalQualityControlDecisionLabel(string $decision): string
     {
         return match ($decision) {
-            'released' => 'Liberada para uso',
-            'rejected' => 'Rejeitada',
-            'quarantined' => 'Em quarentena',
-            'investigation_required' => 'Investigação requerida',
-            'trend_recorded' => 'Registada para tendência',
-            default => 'Decisão registada',
+            'review_completed' => 'Revisão técnica concluída',
+            'review_due' => 'Reavaliação pendente',
+            default => InternalQualityControlReview::DECISIONS[$decision] ?? 'Decisão registada',
         };
     }
 
@@ -1095,13 +1057,7 @@ class VAPSampleEntryController extends Controller
      */
     private function applyQualityControlReleaseFilter(Builder $query, string $qcRelease): Builder
     {
-        return match ($qcRelease) {
-            'pending' => $query->where(function (Builder $nested) {
-                $nested->whereNull('client_submitted_info->qc_release->decision')
-                    ->orWhere('client_submitted_info->qc_release->decision', '');
-            }),
-            default => $query->where('client_submitted_info->qc_release->decision', $qcRelease),
-        };
+        return $this->qualityQueue->filter($query, $qcRelease);
     }
 
     /**
@@ -1111,9 +1067,8 @@ class VAPSampleEntryController extends Controller
     {
         $clientInfo = $sample->client_submitted_info ?? [];
         $qualityControlPath = data_get($clientInfo, 'quality_control_path', []);
-        $finalDecision = data_get($clientInfo, 'qc_release.decision');
-        $isInternalQualityControl = data_get($clientInfo, 'request_origin') === 'internal'
-            && in_array(strtoupper((string) $sample->sample_type), ['MATERIA_PRIMA', 'RAW_MATERIAL'], true);
+        $finalDecision = $sample->qualityControlDecision();
+        $isInternalQualityControl = $this->qualityReview->appliesTo($sample);
 
         return [
             'is_internal_qc' => $isInternalQualityControl,
@@ -1143,30 +1098,8 @@ class VAPSampleEntryController extends Controller
         $baseQuery = (clone $sampleQuery)->internalRawMaterialQualityControl();
 
         return [
-            'total' => (clone $baseQuery)->count(),
-            'in_progress' => (clone $baseQuery)->where('status', 'EN_PROGRESO')->count(),
-            'completed' => (clone $baseQuery)->where('status', 'COMPLETADO')->count(),
-            'waiting_release' => (clone $baseQuery)->where('client_submitted_info->qc_decision', 'hold_until_release')->count(),
-            'pending_release_decision' => (clone $baseQuery)->whereNull('client_submitted_info->qc_release->decision')->count(),
-            'released' => (clone $baseQuery)->where('client_submitted_info->qc_release->decision', 'released')->count(),
-            'quarantined' => (clone $baseQuery)->where('client_submitted_info->qc_release->decision', 'quarantined')->count(),
-            'rejected' => (clone $baseQuery)->where('client_submitted_info->qc_release->decision', 'rejected')->count(),
-            'investigation_required' => (clone $baseQuery)->where('client_submitted_info->qc_release->decision', 'investigation_required')->count(),
-            'linked_to_normal_flow' => (clone $baseQuery)->whereNotNull('collection_product_id')->count(),
-            'by_discipline' => [
-                'microbiology' => (clone $baseQuery)->where('client_submitted_info->analysis_discipline', 'microbiology')->count(),
-                'chemistry' => (clone $baseQuery)->where('client_submitted_info->analysis_discipline', 'chemistry')->count(),
-                'microbiology_and_chemistry' => (clone $baseQuery)->where('client_submitted_info->analysis_discipline', 'microbiology_and_chemistry')->count(),
-            ],
-            'by_release_decision' => [
-                'pending' => (clone $baseQuery)->whereNull('client_submitted_info->qc_release->decision')->count(),
-                'released' => (clone $baseQuery)->where('client_submitted_info->qc_release->decision', 'released')->count(),
-                'quarantined' => (clone $baseQuery)->where('client_submitted_info->qc_release->decision', 'quarantined')->count(),
-                'rejected' => (clone $baseQuery)->where('client_submitted_info->qc_release->decision', 'rejected')->count(),
-                'investigation_required' => (clone $baseQuery)->where('client_submitted_info->qc_release->decision', 'investigation_required')->count(),
-                'trend_recorded' => (clone $baseQuery)->where('client_submitted_info->qc_release->decision', 'trend_recorded')->count(),
-            ],
-            'samples' => (clone $baseQuery)
+            ...$this->qualityQueue->totals($sampleQuery),
+            'samples' => (clone $baseQuery)->with(['customer:id,name', 'department:id,name'])
                 ->latest('received_at')
                 ->limit(6)
                 ->get()
@@ -1254,7 +1187,7 @@ class VAPSampleEntryController extends Controller
                     data_get($sample->client_submitted_info, 'analysis_discipline', 'N/A'),
                     data_get($sample->client_submitted_info, 'quality_control_purpose', 'N/A'),
                     data_get($sample->client_submitted_info, 'qc_decision', 'N/A'),
-                    ($finalDecision = data_get($sample->client_submitted_info, 'qc_release.decision'))
+                    ($finalDecision = $sample->qualityControlDecision())
                         ? $this->finalQualityControlDecisionLabel((string) $finalDecision)
                         : 'N/A',
                     data_get($sample->client_submitted_info, 'qc_release.decided_at', 'N/A'),
@@ -1446,74 +1379,48 @@ class VAPSampleEntryController extends Controller
         ]);
     }
 
-    /** @param Collection<int, string> $profiles */
-    private function pendingPortalAnalysisRequests(Collection $profiles): Collection
+    /**
+     * @param  Collection<int, string>  $profiles
+     * @param  array{portal_search?:?string,portal_stage?:?string,portal_page?:int}  $filters
+     */
+    private function pendingPortalAnalysisRequests(Collection $profiles, array $filters): LengthAwarePaginator
     {
         return CustomerRequest::query()
             ->forLaboratory($this->laboratoryAccess->activeLabId())
-            ->with(['customer:id,name', 'warehouse:id,address'])
-            ->where('request_type', 'analysis_request')
-            ->where(function ($query) {
-                $query->whereIn('status', ['pending', 'in_progress'])
-                    ->orWhere(function ($fallback) {
-                        $fallback->whereNull('status')->where('answered', false);
-                    });
-            })
-            ->latest('submitted_at')
-            ->limit(100)
-            ->get()
-            ->map(function (CustomerRequest $request) use ($profiles) {
-                $details = collect($request->extra_data ?? []);
-                $sampleRows = collect($details->get('samples', []))
-                    ->map(function ($sample, int $index) {
-                        return [
-                            'batch_index' => $sample['batch_index'] ?? $index,
-                            'sample_name' => $sample['sample_name'] ?? null,
-                            'product_name' => $sample['product_name'] ?? null,
-                            'matrix' => $sample['matrix'] ?? null,
-                            'lot' => $sample['lot'] ?? null,
-                            'packaging' => $sample['packaging'] ?? null,
-                            'quantity' => $sample['quantity'] ?? null,
-                            'notes' => $sample['notes'] ?? null,
-                        ];
-                    })
-                    ->values();
-                $validatedBatchIndexes = collect($details->get('validated_batch_indexes', []))
-                    ->filter(fn ($index) => is_numeric($index))
-                    ->map(fn ($index) => (int) $index)
-                    ->values();
-                $remainingSampleRows = $sampleRows
-                    ->reject(fn (array $sample) => $validatedBatchIndexes->contains((int) ($sample['batch_index'] ?? -1)))
-                    ->values();
-                $requestedProfileNames = collect($details->get('requested_profiles', []))
-                    ->map(fn ($profileId) => $profiles->get($profileId, 'Perfil #'.$profileId))
-                    ->values()
-                    ->all();
+            ->with(['customer:id,name', 'warehouse:id,name,address,customer_id,email_verified_at'])
+            ->awaitingIntake($filters['portal_stage'] ?? null)
+            ->matchingRequest($filters['portal_search'] ?? null)
+            ->latest('submitted_at')->latest('id')
+            ->paginate(4, pageName: 'portal_page')
+            ->appends($filters)
+            ->through(function (CustomerRequest $request) use ($profiles): array {
+                $details = collect($request->extra_data);
+                $remaining = collect($request->intakeRows())->where('received', false);
+                $canReview = $request->customer && $request->warehouse?->email_verified_at
+                    && $request->customer_id === $request->warehouse->customer_id;
+                $requiresReview = $request->requiresIntakeReview();
 
                 return [
-                    'id' => $request->id,
-                    'reference' => $request->reference,
-                    'title' => $request->title,
-                    'status' => $request->portal_status,
-                    'description' => $request->description,
-                    'customer_id' => $request->customer_id,
+                    ...$request->only(['id', 'reference', 'title', 'customer_id', 'warehouse_id']),
                     'customer' => $request->customer?->name,
-                    'warehouse_id' => $request->warehouse_id,
-                    'warehouse' => $request->warehouse?->address,
-                    'preferred_date' => optional($request->preferred_date)?->format('Y-m-d'),
-                    'details' => $details,
-                    'product_id' => data_get($details, 'product_id'),
-                    'matrix_id' => data_get($details, 'matrix_id'),
-                    'packaging_id' => data_get($details, 'packaging_id'),
-                    'sample_rows' => $sampleRows,
-                    'remaining_sample_rows' => $remainingSampleRows,
-                    'remaining_sample_count' => $remainingSampleRows->count(),
-                    'next_sample_row' => $remainingSampleRows->first(),
-                    'requested_profile_names' => $requestedProfileNames,
-                    'submitted_at' => optional($request->submitted_at)?->toIso8601String(),
+                    'warehouse' => $request->warehouse?->name ?: $request->warehouse?->address,
+                    'preferred_date' => $request->preferred_date?->format('Y-m-d'),
+                    'product' => data_get($details, 'intake_approval.scope.product_name') ?? $details->get('product_name'),
+                    'can_review' => $canReview,
+                    'requires_review' => $requiresReview,
+                    'awaiting_correction' => $request->pendingCorrection() !== null,
+                    'approved_at' => data_get($details, 'intake_approval.approved_at'),
+                    'remaining_sample_count' => $remaining->count(),
+                    'requested_profile_names' => collect($details->get('requested_profiles', []))
+                        ->map(fn ($id) => $profiles->get($id, 'Perfil #'.$id))->values(),
+                    ...($requiresReview ? [] : [
+                        'description' => $request->description,
+                        'details' => $details->only(['sample_name', 'product_name', 'product_id', 'matrix', 'matrix_id', 'lot',
+                            'packaging', 'packaging_id', 'quantity', 'notes', 'requested_profiles']),
+                        'next_sample_row' => $remaining->first(),
+                    ]),
                 ];
-            })
-            ->values();
+            });
     }
 
     /**
@@ -1878,7 +1785,18 @@ class VAPSampleEntryController extends Controller
             throw ValidationException::withMessages([$field => 'Seleccione um pedido activo do cliente e local indicados.']);
         }
 
+        $details = collect($portalRequest->extra_data);
+        if ($portalRequest->requiresIntakeReview()) {
+            throw ValidationException::withMessages([$field => 'Abra a revisão do pedido para aprovar e receber as amostras.']);
+        }
+
         $batchIndex = data_get($validated, 'client_submitted_info.batch_sample_index');
+        if ($batchIndex === null && filled($details->get('samples'))) {
+            throw ValidationException::withMessages(['client_submitted_info.batch_sample_index' => 'Seleccione uma linha do pedido em lote.']);
+        }
+        if ($batchIndex === null && ($details->get('validated_sample_entry_id') || filled($details->get('validated_sample_entry_ids')))) {
+            throw ValidationException::withMessages([$field => 'Esta amostra já foi registada.']);
+        }
         $usedIndexes = collect(data_get($portalRequest->extra_data, 'validated_batch_indexes', []))
             ->filter(fn (mixed $index): bool => filter_var($index, FILTER_VALIDATE_INT) !== false)
             ->map(fn (mixed $index): int => (int) $index);
@@ -1898,7 +1816,7 @@ class VAPSampleEntryController extends Controller
             return;
         }
 
-        $portalRequest->forceFill([
+        abort_unless($portalRequest->forceFill([
             'status' => 'in_progress',
             'answered' => false,
             'extra_data' => collect($portalRequest->extra_data ?? [])
@@ -1929,7 +1847,7 @@ class VAPSampleEntryController extends Controller
                     }
                 )
                 ->all(),
-        ])->save();
+        ])->save(), 409);
     }
 
     private function sendSampleTrackingNotifications(VAPSampleEntry $sample, string $action, array $context = []): void

@@ -2,143 +2,194 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\RecordObjectiveProgress;
+use App\Http\Requests\ObjectiveFollowUpRequest;
 use App\Http\Requests\QualityObjectiveRequest;
+use App\Http\Requests\QualityRecordRequest;
 use App\Models\QualityObjective;
-use App\Models\QualityObjectiveMeasurement;
-use App\Services\LaboratoryWorkflowOwnership;
+use App\Services\ImprovementRegister;
+use App\Services\ManagementReviewDecisions;
+use App\Services\NonConformityEvidence;
+use App\Services\ObjectiveConnections;
+use App\Services\ObjectiveRegister;
+use App\Services\RiskConnections;
+use App\Services\RiskRegister;
 use App\Services\SampleLaboratoryAccess;
+use App\Services\SatisfactionRegister;
+use App\Support\PdfResponse;
 use App\Support\QualityIndicators;
-use App\Support\QualityRecords;
+use App\Support\QualityObjectiveNotifier;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use PDF;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class QualityObjectiveController extends Controller
 {
     public function __construct(
         private readonly SampleLaboratoryAccess $access,
-        private readonly LaboratoryWorkflowOwnership $ownership,
-        private readonly QualityRecords $records,
-        private readonly QualityIndicators $indicators,
+        private readonly ObjectiveRegister $register,
+        private readonly RecordObjectiveProgress $progress,
+        private readonly QualityObjectiveNotifier $notifier,
+        private readonly RiskRegister $risks,
+        private readonly ManagementReviewDecisions $decisions,
     ) {}
 
     public function index(Request $request): Response
     {
-        abort_unless($request->user()->canAny(QualityObjective::READ), 403);
-        $labId = $this->access->activeLabId();
-        $canManage = $this->canManage($request);
+        $reader = $request->user();
+        abort_unless($reader->canAny(QualityObjective::READ), 403);
+        $lab = $this->access->activeLabId();
+        $manage = $this->canManage($request);
+        $filters = $request->validate(['queue' => ['nullable', Rule::in(ObjectiveRegister::QUEUES)], 'q' => ['nullable', 'string', 'max:150']]);
+        $rows = $this->register->rows($reader, $lab);
+        $canWork = ! $request->session()->has('impersonate');
+        $visible = $this->register->filter($rows, $filters['queue'] ?? 'all', $filters['q'] ?? null);
+        $active = $rows->where('status', 'active');
 
         return Inertia::render('QMS/Objectives', [
-            'canManage' => $canManage, 'labId' => $labId, 'today' => today()->toDateString(),
-            'objectives' => QualityObjective::query()->where('lab_id', $labId)->with(['owner:id,name', 'measurements'])->orderBy('status')->orderBy('title')->orderBy('id')->get()
-                ->map(fn (QualityObjective $objective): array => [...$this->card($objective), 'track' => $objective->track($this->indicators, 12)]),
+            'canManage' => $manage, 'labId' => $lab, 'today' => today()->toDateString(),
+            'objectives' => $visible->map(function (array $row) use ($canWork): array {
+                if (! $canWork) {
+                    $row['next_reading'] = null;
+                }
+                $row['track'] = array_slice($row['track'], -12);
+
+                return $row;
+            })->values(),
+            'filters' => $filters,
+            'counts' => collect(ObjectiveRegister::QUEUES)->mapWithKeys(fn (string $key): array => [$key => $this->register->filter($rows, $key)->count()]),
+            'summary' => [
+                'active' => $active->count(), 'measured' => $active->whereNotNull('last')->count(),
+                'met' => $active->where('last.met', true)->count(), 'missing' => $rows->sum('missing'),
+                'pending' => $rows->sum('pending'), 'verify' => $rows->sum('verify'),
+                'in_use' => $active->pluck('source')->unique()->values(),
+            ],
+            'startWith' => $manage && in_array($request->query('indicator'), SatisfactionRegister::INDICATORS, true) ? $request->query('indicator') : null,
             'indicators' => $this->catalogue(),
-            ...($canManage ? ['people' => $this->ownership->eligibleUsers($labId)->orderBy('name')->get(['id', 'name'])] : []),
+            ...($manage ? ['people' => fn () => $this->register->people($lab)->values()] : []),
         ]);
     }
 
     public function show(Request $request, int $objective): Response
     {
-        abort_unless($request->user()->canAny(QualityObjective::READ), 403);
-        $objective = QualityObjective::query()->where('lab_id', $this->access->activeLabId())->with(['owner:id,name', 'measurements'])->findOrFail($objective);
-        $canManage = $this->canManage($request);
+        $reader = $request->user();
+        abort_unless($reader->canAny(QualityObjective::READ), 403);
+        $lab = $this->access->activeLabId();
+        $item = $this->register->query($lab)->findOrFail($objective);
+        $row = $this->register->one($reader, $item);
+        $row['can_view_ratings'] = $reader->can('view_ratings') && in_array($item->source, SatisfactionRegister::INDICATORS, true);
+        $row['can_view_deadlines'] = QualityIndicators::canViewDeadlines($reader, $item->source);
+        $manage = $this->canManage($request);
 
         return Inertia::render('QMS/Objective', [
-            'canManage' => $canManage,
-            'objective' => [...$this->card($objective), ...$objective->only(['lab_id', 'plan', 'conclusion']), 'revision' => $objective->revision()],
-            'track' => $objective->track($this->indicators, 36),
-            'indicators' => $this->catalogue(),
-            'history' => $objective->recentHistory(),
-            ...($canManage ? ['people' => $this->ownership->eligibleUsers($objective->lab_id)->orderBy('name')->get(['id', 'name'])] : []),
+            'canManage' => $manage, 'canWork' => ! $request->session()->has('impersonate'),
+            'canLink' => $manage && $reader->can('view_occurrences'),
+            'canOpenCase' => $manage && $reader->can('view_occurrences') && $reader->can('add_occurrences'),
+            'objective' => Arr::except($row, ['track', 'next_reading']), 'track' => $row['track'],
+            'period' => $request->query('period') && is_string($request->query('period')) ? $request->query('period') : null,
+            'today' => today()->toDateString(), 'indicators' => $this->catalogue(), 'history' => fn () => $item->recentHistory(),
+            'linkedImprovements' => fn () => app(ImprovementRegister::class)->related($reader, $lab, 'quality_objective', [$item->id]),
+            'linkedRisks' => fn () => $this->risks->related($reader, $lab, 'quality_objective', [$item->id]),
+            'reviewDecisions' => fn () => $this->decisions->forSource($reader, $lab, 'quality_objective', [$item->id], includeProposals: true),
+            ...($manage ? [
+                'people' => fn () => $this->register->people($lab)->values(),
+                'sourceChoices' => Inertia::optional(function () use ($request, $reader, $lab): array {
+                    $params = $request->validate(['origin' => ['required', Rule::in(ObjectiveConnections::TYPES)], 'term' => ['nullable', 'string', 'max:150']]);
+
+                    return app(RiskConnections::class)->search($reader, $lab, $params['origin'], $params['term'] ?? null);
+                }),
+            ] : []),
         ]);
+    }
+
+    public function deadlines(Request $request, QualityIndicators $indicators, int $objective, string $start): JsonResponse
+    {
+        $reader = $request->user();
+        abort_unless($reader->canAny(QualityObjective::READ), 403);
+        $lab = $this->access->activeLabId();
+        $item = QualityObjective::query()->where('lab_id', $lab)->findOrFail($objective);
+        $period = collect($item->periods())->first(fn (array $period): bool => $period['start']->toDateString() === $start);
+        abort_unless($period, 404);
+
+        return response()->json($indicators->deadlines($reader, $item->source, $lab, $period))->header('Cache-Control', 'private, no-store');
     }
 
     public function store(QualityObjectiveRequest $request): RedirectResponse
     {
-        $objective = $this->records->create($request, QualityObjective::class, [...$this->settled($request->values()), 'created_by_id' => $request->user()->id], 'Definiu o objectivo');
+        $objective = $this->progress->create($request);
+        rescue(fn () => $this->notifier->send($objective, 'created'));
 
         return to_route('quality-objectives.show', $objective)->with('success', 'Objectivo definido.');
     }
 
     public function update(QualityObjectiveRequest $request, int $objective): RedirectResponse
     {
-        $this->records->change($request, QualityObjective::class, $objective, 'updated', 'Alterou o objectivo', function (QualityObjective $objective) use ($request): void {
-            $values = $this->settled($request->values());
-            // The periods already measured would stop meaning what they meant.
-            if ($objective->measurements()->exists() && ($values['frequency'] !== $objective->frequency || $values['source'] !== $objective->source)) {
-                throw ValidationException::withMessages(['frequency' => 'Já há períodos registados. Encerre este objectivo e abra outro para medir de outra forma.']);
-            }
-            $objective->fill($values);
-        });
-
-        return back()->with('success', 'Objectivo guardado.');
+        return $this->change($request, $objective, 'updated', 'Objectivo guardado.');
     }
 
-    /** Records one period, or explains it when the figure comes from the laboratory's own records. */
     public function measure(QualityObjectiveRequest $request, int $objective): RedirectResponse
     {
-        DB::transaction(function () use ($request, $objective): void {
-            $objective = QualityObjective::query()->where('lab_id', $this->access->activeLabId())->with('measurements')->lockForUpdate()->findOrFail($objective);
-            if ($request->validated('revision') !== $objective->revision()) {
-                throw ValidationException::withMessages(['revision' => 'O objectivo mudou entretanto. Reabra a versão actual antes de continuar.']);
-            }
-            $start = $request->validated('period_start');
-            if (! collect($objective->periods(1000))->contains(fn (array $period): bool => $period['start']->toDateString() === $start)) {
-                throw ValidationException::withMessages(['period_start' => 'Escolha um período deste objectivo.']);
-            }
-            $manual = $objective->source === QualityObjective::MANUAL;
-            $values = ['value' => $manual ? $request->validated('value') : null, 'note' => $request->validated('note'), 'recorded_by_id' => $request->user()->id];
-            if ($values['value'] === null && blank($values['note'])) {
-                throw ValidationException::withMessages($manual ? ['value' => 'Indique o valor do período.'] : ['note' => 'Escreva o que explica o período.']);
-            }
-            $entry = $objective->measurements->first(fn (QualityObjectiveMeasurement $entry): bool => $entry->period_start->toDateString() === $start);
-            if ($entry === null) {
-                $this->records->create($request, QualityObjectiveMeasurement::class, [...$values, 'objective_id' => $objective->id, 'period_start' => $start], 'Registou um período do objectivo');
-            } else {
-                $this->records->amend($request, $entry, 'updated', 'Corrigiu um período do objectivo', fn (QualityObjectiveMeasurement $entry) => $entry->fill($values));
-            }
-        });
+        return $this->change($request, $objective, 'measure', 'Período guardado.');
+    }
 
-        return back()->with('success', 'Período guardado.');
+    public function followUp(ObjectiveFollowUpRequest $request, int $objective): RedirectResponse
+    {
+        return $this->change($request, $objective, $request->validated('operation'), 'Seguimento do desvio actualizado.');
     }
 
     public function close(QualityObjectiveRequest $request, int $objective): RedirectResponse
     {
-        $this->records->change($request, QualityObjective::class, $objective, 'closed', 'Encerrou o objectivo', function (QualityObjective $objective) use ($request): void {
-            $objective->fill(['status' => 'closed', 'conclusion' => $request->validated('conclusion'), 'ends_on' => $objective->ends_on?->isBefore(today()) ? $objective->ends_on : today()]);
-        });
+        return $this->change($request, $objective, 'close', 'Objectivo encerrado.');
+    }
 
-        return back()->with('success', 'Objectivo encerrado.');
+    public function reopen(QualityObjectiveRequest $request, int $objective): RedirectResponse
+    {
+        return $this->change($request, $objective, 'reopen', 'Objectivo reaberto.');
+    }
+
+    private function change(QualityRecordRequest $request, int $objective, string $operation, string $success): RedirectResponse
+    {
+        $record = $this->progress->execute($request, $objective, $operation);
+        rescue(fn () => $this->notifier->send($record, $operation));
+
+        return back()->with('success', $success);
     }
 
     public function destroy(QualityObjectiveRequest $request, int $objective): RedirectResponse
     {
-        $this->records->archive($request, QualityObjective::class, $objective, 'Arquivou o objectivo');
+        $this->progress->archive($request, $objective);
 
         return to_route('quality-objectives.index')->with('success', 'Objectivo arquivado.');
     }
 
-    /**
-     * An indicator brings its own unit.
-     *
-     * @param  array<string, mixed>  $values
-     * @return array<string, mixed>
-     */
-    private function settled(array $values): array
+    public function download(Request $request, NonConformityEvidence $files, int $objective, int $media): StreamedResponse
     {
-        return $values['source'] === QualityObjective::MANUAL ? $values : [...$values, 'unit' => QualityIndicators::CATALOGUE[$values['source']][1] ?: null];
+        abort_unless($request->user()->canAny(QualityObjective::READ), 403);
+        $record = QualityObjective::query()->where('lab_id', $this->access->activeLabId())->findOrFail($objective);
+        $manifest = collect($record->events)->flatMap(fn (array $event): array => $event['files'] ?? []);
+
+        return $files->download($record, $manifest, $media);
     }
 
-    /** @return array<string, mixed> */
-    private function card(QualityObjective $objective): array
+    public function report(Request $request, int $objective): HttpResponse
     {
-        return [
-            ...$objective->only(['id', 'title', 'source', 'unit', 'direction', 'target', 'frequency', 'owner_id', 'status']), 'owner' => $objective->owner?->name,
-            'starts_on' => $objective->starts_on->toDateString(), 'ends_on' => $objective->ends_on?->toDateString(),
-        ];
+        $reader = $request->user();
+        abort_unless($reader->canAny(QualityObjective::READ), 403);
+        $lab = $this->access->activeLabId();
+        $item = $this->register->query($lab)->findOrFail($objective);
+
+        return PdfResponse::download(PDF::loadView('PDFs.quality-objective', [
+            'row' => $this->register->one($reader, $item),
+            'risks' => $this->risks->related($reader, $lab, 'quality_objective', [$objective]),
+            'decisions' => $this->decisions->forSource($reader, $lab, 'quality_objective', [$objective]),
+        ]), $item->reference().'-'.now()->format('Ymd-His').'.pdf')->header('Cache-Control', 'private, no-store');
     }
 
     /** @return list<array{key: string, label: string, unit: string, direction: string, detail: string}> */

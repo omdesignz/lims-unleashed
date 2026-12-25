@@ -1,6 +1,21 @@
 import { formatDate, formatQuantity } from '../Utils/presentation.mjs'
+import { readingNumber } from './resultLimits.js'
 
 const filled = value => value !== null && value !== undefined && String(value).trim() !== ''
+
+/** The verifier and the person signing see the figures stored with this result. */
+export function uncertaintyText(result) {
+  if (!filled(result.uncertainty)) return { amount: '', detail: '' }
+  const raw = String(result.uncertainty).trim()
+  const numeric = result.uncertainty_reference && String(result.value).includes(',') ? raw.replace('.', ',') : raw
+  const factor = readingNumber(result.coverage_factor)
+  const detail = [
+    result.uncertainty_reference,
+    result.uncertainty_reference && result.uncertainty_version && 'v' + result.uncertainty_version,
+    factor > 0 && 'k = ' + String(factor).replace('.', ','),
+  ].filter(Boolean).join(' · ')
+  return { amount: readingNumber(raw) === null ? raw : '± ' + numeric, detail }
+}
 
 export function limitsText({ minimum, maximum }) {
   if (filled(minimum) && filled(maximum)) return `${minimum} a ${maximum}`

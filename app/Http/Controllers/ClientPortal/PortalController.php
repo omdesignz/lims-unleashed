@@ -4,6 +4,7 @@ namespace App\Http\Controllers\ClientPortal;
 
 use App\Actions\SubmitPortalServiceRequest;
 use App\Exports\CollectionParametersSheetExport;
+use App\Http\Requests\ComplaintWorkRequest;
 use App\Http\Requests\Portal\StorePortalCustomerRequest;
 use App\Http\Resources\CollectionProductResource;
 use App\Http\Resources\CustomerRequestCategoryResource;
@@ -15,21 +16,21 @@ use App\Models\ContractGuide;
 use App\Models\CreditNote;
 use App\Models\CustomerRequest;
 use App\Models\CustomerRequestCategory;
+use App\Models\CustomerRequestMessage;
 use App\Models\FAQ;
 use App\Models\FAQCategory;
 use App\Models\Invoice;
-use App\Models\Matrix;
-use App\Models\PackagingCategory;
 use App\Models\Passkey;
 use App\Models\PortalServiceInvitation;
-use App\Models\Product;
-use App\Models\Profile;
 use App\Models\Quote;
 use App\Models\Receipt;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\AnalysisCatalogue;
+use App\Services\ComplaintConversation;
 use App\Services\PortalDocumentAccess;
 use App\Services\PortalServiceDestinations;
+use App\Services\RatingLaboratoryAccess;
 use App\Services\SharedDocumentDeliveryAccess;
 use App\Settings\GeneralSettings;
 use App\Support\PdfResponse;
@@ -40,11 +41,14 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Jenssegers\Agent\Agent;
@@ -95,7 +99,7 @@ class PortalController extends Controller
     {
         $warehouse = $this->portalWarehouse();
 
-        return CustomerRequest::query()->where('warehouse_id', $warehouse->id)->where('customer_id', $warehouse->customer_id);
+        return CustomerRequest::query()->forPortal($warehouse);
     }
 
     /** @return array{total: int, open: int, completed: int, analysis: int, collections: int, statuses: array<string, int>} */
@@ -145,25 +149,32 @@ class PortalController extends Controller
     {
         $filters = request()->validate([
             'search' => ['nullable', 'string', 'max:255'],
-            'status_filter' => ['nullable', 'string', 'in:open,pending,in_progress,completed,cancelled'],
+            'status_filter' => ['nullable', 'string', 'in:open,unread,reply,pending,in_progress,completed,cancelled'],
             'request_type' => ['nullable', 'string', 'max:100'],
         ]);
         $query = $this->portalRequests()->with('category', 'customer', 'warehouse', 'lab:id,name');
         if (filled($filters['search'] ?? null)) {
             $pattern = '%'.addcslashes($filters['search'], '%_\\').'%';
             $query->where(fn (Builder $search): Builder => $search->whereLike('title', $pattern)
-                ->orWhereLike('description', $pattern)->orWhereLike('reference', $pattern));
+                ->orWhereLike('description', $pattern)->orWhereLike('reference', $pattern)
+                ->orWhereHas('complaint', fn (Builder $items) => $items->whereLike('reference', $pattern)
+                    ->whereColumn('complaints.lab_id', 'customer_requests.lab_id')->whereColumn('complaints.warehouse_id', 'customer_requests.warehouse_id')
+                    ->whereColumn('complaints.customer_id', 'customer_requests.customer_id')));
         }
-        if (($filters['status_filter'] ?? null) === 'open') {
+        if (($filters['status_filter'] ?? null) === 'unread') {
+            $query->withUnreadMessages(true);
+        } elseif (($filters['status_filter'] ?? null) === 'reply') {
+            $query->awaitingComplaintReply();
+        } elseif (($filters['status_filter'] ?? null) === 'open') {
             $query->whereRaw(CustomerRequest::PORTAL_STATUS_SQL." IN ('pending', 'in_progress')");
         } elseif (filled($filters['status_filter'] ?? null)) {
             $query->whereRaw(CustomerRequest::PORTAL_STATUS_SQL.' = ?', [$filters['status_filter']]);
         }
-        if (filled($filters['request_type'] ?? null)) {
+        if (($filters['status_filter'] ?? null) !== 'reply' && filled($filters['request_type'] ?? null)) {
             $query->where('request_type', $filters['request_type']);
         }
 
-        return $query->latest()->orderByDesc('id');
+        return $query->latest('updated_at')->orderByDesc('id');
     }
 
     private function portalRequestCategories()
@@ -175,6 +186,10 @@ class PortalController extends Controller
 
     private function portalCollectionBaseQuery(): Builder
     {
+        $site = $this->portalWarehouse();
+        $released = $this->documents->releasedCertificates($site)->select('quality_certificates.id');
+        $available = static fn (Builder|HasOne $query): Builder|HasOne => $query->whereIn('quality_certificates.id', $released);
+
         return CollectionProduct::query()
             ->with([
                 'product',
@@ -188,9 +203,10 @@ class PortalController extends Controller
                 'packaging',
                 'vehicle',
                 'collection.collectionable',
-                'quality_certificate',
+                'quality_certificate' => $available,
             ])
-            ->where('warehouse_id', $this->portalWarehouse()->id)
+            ->where('warehouse_id', $site->id)
+            ->where('customer_id', $site->customer_id)
             ->when(request()->input('search'), function ($query, $search) {
                 $query->where(function ($nested) use ($search) {
                     $nested->where('lot', 'like', "%{$search}%")
@@ -199,15 +215,15 @@ class PortalController extends Controller
                         ->orWhereRelation('product', 'name', 'like', "%{$search}%");
                 });
             })
-            ->when(request()->input('status_filter'), function ($query, $status) {
+            ->when(request()->input('status_filter'), function ($query, $status) use ($available) {
                 if ($status === 'certificate_ready') {
-                    $query->whereHas('quality_certificate');
+                    $query->whereHas('quality_certificate', $available);
 
                     return;
                 }
 
                 if ($status === 'analysis_pending') {
-                    $query->whereDoesntHave('quality_certificate')
+                    $query->whereDoesntHave('quality_certificate', $available)
                         ->where(function ($nested) {
                             $nested->whereRelation('collection.collectionable', 'placed_analysis', true)
                                 ->orWhereHas('code.pending_analysis');
@@ -277,7 +293,7 @@ class PortalController extends Controller
     {
         $warehouse = $this->portalWarehouse();
         $recentRequests = $this->portalRequests()->with('category', 'customer', 'warehouse', 'lab:id,name')
-            ->latest()->orderByDesc('id')->limit(5)->get();
+            ->withInbox(true)->orderByDesc('unread_messages')->latest('updated_at')->orderByDesc('id')->limit(5)->get();
         $requests = $this->requestSummary($this->portalRequests());
         $invoices = $this->documents->query(Invoice::class, $warehouse);
         $overdue = (clone $invoices)->paymentStatus('unpaid')->where('due_date', '<', today()->toDateString())->sum('amount_due');
@@ -285,7 +301,7 @@ class PortalController extends Controller
             'overdue' => 'AOA '.number_format($overdue, 2),
             'qualitycertificates' => $this->documents->releasedCertificates($warehouse)->count(),
             'contractguides' => $this->documents->query(ContractGuide::class, $warehouse)->count(),
-            'collections' => CollectionProduct::where('warehouse_id', $warehouse->id)->count(),
+            'collections' => CollectionProduct::where('warehouse_id', $warehouse->id)->where('customer_id', $warehouse->customer_id)->count(),
             'invoices' => $invoices->count(),
             'creditnotes' => $this->documents->query(CreditNote::class, $warehouse)->count(),
             'receipts' => $this->documents->query(Receipt::class, $warehouse)->count(),
@@ -305,8 +321,39 @@ class PortalController extends Controller
                 'asset_visibility' => $this->buildPortalAssetChart($stats),
             ],
             'services' => CustomerRequest::PORTAL_SERVICES,
+            'laboratories' => app(PortalServiceDestinations::class)->availableTo($warehouse),
+            'invitation_count' => PortalServiceInvitation::query()->availableTo($warehouse)->whereNull('analysis_preset')->count(),
+            'prepared_requests' => $this->preparedRequests($warehouse),
             'recentRequests' => CustomerRequestResource::collection($recentRequests),
+            'feedback' => function () use ($warehouse): ?array {
+                if (session()->has('impersonate') || ! $warehouse->email_verified_at || ! $warehouse->customer) {
+                    return null;
+                }
+                $access = app(RatingLaboratoryAccess::class);
+                $responses = $access->responses($warehouse);
+                $submitted = session('submitted_rating_id');
+                $last = $submitted ? $responses->clone()->find($submitted) : null;
+
+                return [
+                    'pending' => $access->pendingInvitations($warehouse->id)->count(),
+                    'waiting' => $responses->where('follow_up_status', 'waiting')->count(),
+                    'receipt' => $last ? ['reference' => $last->reference(), 'url' => route('portal.ratings.show', $last)] : null,
+                ];
+            },
+            'complaints_to_answer' => $this->portalRequests()->awaitingComplaintReply()->count(),
         ]);
+    }
+
+    /** @return list<array{id:int, lab_name:string, product_name:string, expires_at:string}> */
+    private function preparedRequests(Warehouse $warehouse): array
+    {
+        return PortalServiceInvitation::query()->availableTo($warehouse)->whereNotNull('analysis_preset')
+            ->with('lab:id,name')->orderBy('expires_at')->get()
+            ->map(fn (PortalServiceInvitation $invite): array => [
+                'id' => $invite->id, 'lab_name' => $invite->lab->name,
+                'product_name' => $invite->analysis_preset['product_name'],
+                'expires_at' => $invite->expires_at->toIso8601String(),
+            ])->all();
     }
 
     public function faqs(Request $request): Response
@@ -321,7 +368,9 @@ class PortalController extends Controller
             ->orderBy('name')->get(['id as value', 'name as label']);
 
         if (filled($filters['search'] ?? null)) {
-            $questions->whereLike('description', '%'.addcslashes($filters['search'], '%_\\').'%');
+            $pattern = '%'.addcslashes($filters['search'], '%_\\').'%';
+            $questions->where(fn (Builder $query): Builder => $query->whereLike('description', $pattern)
+                ->orWhereHas('answers', fn (Builder $answers): Builder => $answers->whereLike('description', $pattern)));
         }
         if (filled($filters['category'] ?? null)) {
             $questions->where('category_id', $filters['category']);
@@ -344,49 +393,73 @@ class PortalController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function requests(Request $request): Response
+    public function requests(Request $request, ComplaintConversation $conversation): Response
     {
         $warehouse = $this->portalWarehouse();
         $query = $this->filteredRequests();
         $input = $request->validate([
             'service' => ['nullable', 'string', Rule::in(array_column(CustomerRequest::PORTAL_SERVICES, 'type'))],
             'title' => ['nullable', 'string', 'max:255'],
+            'lab' => ['nullable', 'integer', 'min:1'],
+            'reference' => ['nullable', 'string', 'max:255'],
+            'repeat' => ['nullable', 'integer', 'min:1', 'prohibits:prepared'],
+            'prepared' => ['nullable', 'integer', 'min:1'],
+            'about' => ['nullable', 'integer', 'min:1', 'prohibits:prepared,repeat,revise'],
+            'revise' => ['nullable', 'integer', 'min:1', 'prohibits:prepared,repeat'],
         ]);
+        $prepared = null;
+        $repeat = null;
+        $correction = null;
+        $about = null;
+        if (isset($input['about'])) {
+            $about = CustomerRequest::query()->complaintOrigins($warehouse)->findOrFail($input['about']);
+            $input = ['service' => 'complaint', 'lab' => $about->lab_id, 'title' => $about->title];
+        } elseif (isset($input['revise'])) {
+            $record = $this->portalRequests()->contactable()->with('lab:id,name')->findOrFail($input['revise']);
+            abort_unless($record->canReviseAnalysis() && ! $request->session()->has('impersonate'), 404);
+            $correction = $record->correctionDraft();
+            $input = ['service' => 'analysis_request', 'lab' => $record->lab_id, 'title' => $record->title];
+        } elseif (isset($input['prepared'])) {
+            $prepared = PortalServiceInvitation::query()->availableTo($warehouse)->whereNotNull('analysis_preset')
+                ->findOrFail($input['prepared']);
+            $input = ['service' => 'analysis_request'];
+        } elseif (isset($input['repeat'])) {
+            $repeat = $this->portalRequests()->where('request_type', 'analysis_request')->contactable()->findOrFail($input['repeat']);
+            $input = ['service' => 'analysis_request', 'lab' => $repeat->lab_id];
+        }
         $service = collect(CustomerRequest::PORTAL_SERVICES)->firstWhere('type', $input['service'] ?? $request->input('request_type'));
         $filters = $request->only(['search', 'status_filter', 'request_type']);
         $summary = $this->requestSummary(clone $query);
-        $requests = $query->paginate(6, total: $summary['total'])->appends($filters);
+        $requests = $query->withInbox(true)->paginate(6, total: $summary['total'])->appends($filters);
 
         return Inertia::render('ClientPortal/Requests/Index', [
+            'complaintUploads' => ComplaintWorkRequest::uploadLimits(),
             'status_counts' => $summary['statuses'],
             'established_laboratories' => app(PortalServiceDestinations::class)->availableTo($warehouse),
+            'prepared_requests' => $this->preparedRequests($warehouse),
             'invitations' => PortalServiceInvitation::query()->availableTo($warehouse)
                 ->with('lab:id,name')->orderBy('expires_at')->get()->map(fn ($invitation): array => [
-                    'token' => $invitation->token, 'lab_name' => $invitation->lab->name,
+                    'token' => $invitation->token, 'lab_id' => $invitation->lab_id, 'lab_name' => $invitation->lab->name,
+                    'product_name' => $invitation->analysis_preset['product_name'] ?? null,
                     'expires_at' => $invitation->expires_at->toIso8601String(),
                 ]),
             'warehouse' => WarehouseResource::make($warehouse),
             'request_categories' => $this->portalRequestCategories(),
             'service_catalog' => CustomerRequest::PORTAL_SERVICES,
-            'analysis_profiles' => Profile::query()->orderBy('name')->orderBy('id')->toBase()->get(['id', 'name', 'category_id']),
-            'products' => Product::query()
-                ->with('matrix:id,description')
-                ->orderBy('name')
-                ->get(['id', 'name', 'matrix_id'])
-                ->map(fn (Product $product) => [
-                    'id' => $product->id,
-                    'name' => $product->name,
-                    'matrix_id' => $product->matrix_id,
-                    'matrix' => $product->matrix?->description,
-                ]),
-            'matrixes' => Matrix::query()->orderBy('description')->get(['id', 'description']),
-            'packaging_categories' => PackagingCategory::query()->orderBy('name')->get(['id', 'name', 'description']),
+            ...app(AnalysisCatalogue::class)->options(),
             'record' => CustomerRequestResource::collection($requests),
             'query' => $filters + ['page' => $requests->currentPage()],
             'prefill' => [
                 'request_type' => $service['type'] ?? null,
-                'open_form' => $request->boolean('new'),
+                'correction' => $correction ? collect($correction)->except('details')->all() : null,
+                'about' => $about ? $conversation->origins(collect([$about]))[0] : null,
+                'open_form' => $about !== null || $correction !== null || $prepared !== null || $repeat !== null || $request->boolean('new'),
+                'invitation' => $prepared?->token,
+                'repeat_reference' => $repeat?->reference,
+                'details' => $correction['details'] ?? $prepared?->analysis_preset ?? $repeat?->reusableAnalysisDetails() ?? [],
                 'title' => $input['title'] ?? $service['title'] ?? null,
+                'lab' => isset($input['lab']) ? (int) $input['lab'] : null,
+                'reference' => $input['reference'] ?? null,
             ],
         ]);
     }
@@ -395,6 +468,7 @@ class PortalController extends Controller
     {
         return Inertia::render('ClientPortal/Services/Index', [
             'services' => CustomerRequest::PORTAL_SERVICES,
+            'laboratories' => app(PortalServiceDestinations::class)->availableTo($this->portalWarehouse()),
             'warehouse' => WarehouseResource::make($this->portalWarehouse()),
         ]);
     }
@@ -816,51 +890,16 @@ class PortalController extends Controller
     public function storerequest(StorePortalCustomerRequest $request, SubmitPortalServiceRequest $submit)
     {
         $validated = $request->validated();
-        $validated['details'] = $this->normalizePortalRequestDetails($validated['request_type'], $validated['details'] ?? []);
         $validated['category_id'] = $this->resolvePortalCategoryId($validated['request_type'], $validated['category_id'] ?? null);
-        $submit->execute((int) $this->portalWarehouse()->id, $validated);
+        $record = $submit->execute((int) $this->portalWarehouse()->id, $validated);
 
-        return back()->with('toast', ['title' => 'Notificação', 'message' => 'Pedido enviado com êxito.']);
-    }
-
-    private function normalizePortalRequestDetails(string $requestType, array $details): array
-    {
-        if ($requestType !== 'analysis_request') {
-            return $details;
+        if ($record->isComplaint()) {
+            return to_route('portal.requests.conversation', $record->id)
+                ->with('toast', ['title' => $record->wasRecentlyCreated ? 'Reclamação recebida' : 'Reclamação já registada', 'message' => $record->complaint->reference().' · Acompanhe aqui a investigação e a resposta.']);
         }
 
-        $samples = collect($details['samples'] ?? [])
-            ->map(function ($sample, int $index) {
-                return [
-                    'batch_index' => $index,
-                    'sample_name' => trim((string) ($sample['sample_name'] ?? '')),
-                    'product_name' => trim((string) ($sample['product_name'] ?? '')),
-                    'product_id' => isset($sample['product_id']) ? (int) $sample['product_id'] : null,
-                    'matrix' => trim((string) ($sample['matrix'] ?? '')),
-                    'matrix_id' => isset($sample['matrix_id']) ? (int) $sample['matrix_id'] : null,
-                    'lot' => trim((string) ($sample['lot'] ?? '')),
-                    'packaging' => trim((string) ($sample['packaging'] ?? '')),
-                    'packaging_id' => isset($sample['packaging_id']) ? (int) $sample['packaging_id'] : null,
-                    'quantity' => $sample['quantity'] ?? null,
-                    'notes' => trim((string) ($sample['notes'] ?? '')),
-                ];
-            })
-            ->filter(function (array $sample) {
-                return filled($sample['sample_name'])
-                    || filled($sample['product_name'])
-                    || filled($sample['matrix'])
-                    || filled($sample['lot']);
-            })
-            ->values();
-
-        $details['samples'] = $samples->all();
-        $details['sample_count'] = $samples->count();
-        $details['requested_profiles'] = collect($details['requested_profiles'] ?? [])->filter()->map(fn ($id) => (int) $id)->values()->all();
-        $details['product_id'] = isset($details['product_id']) ? (int) $details['product_id'] : null;
-        $details['matrix_id'] = isset($details['matrix_id']) ? (int) $details['matrix_id'] : null;
-        $details['packaging_id'] = isset($details['packaging_id']) ? (int) $details['packaging_id'] : null;
-
-        return $details;
+        return to_route('portal.requests.conversation', $record->id)
+            ->with('toast', ['title' => 'Pedido enviado', 'message' => $record->reference.' · Acompanhe aqui a resposta do laboratório.']);
     }
 
     public function exportRequests(): StreamedResponse
@@ -984,32 +1023,54 @@ class PortalController extends Controller
         ]);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function markAsDone(int $id)
+    public function markAsDone(Request $request, int $id): RedirectResponse
     {
-        DB::transaction(function () use ($id): void {
+        $request->validate(['end_delivery_after' => ['nullable', 'integer', 'min:1']]);
+        $confirmedCount = $request->filled('end_delivery_after') ? $request->integer('end_delivery_after') : null;
+
+        DB::transaction(function () use ($id, $confirmedCount): void {
             $recipient = $this->portalWarehouse();
             $record = CustomerRequest::query()->where('warehouse_id', $recipient->id)
                 ->where('customer_id', $recipient->customer_id)->lockForUpdate()->findOrFail($id);
-            if ($record->status !== 'completed') {
-                abort_unless($record->update(['answered' => true, 'status' => 'completed', 'resolved_at' => now()]), 409);
+            if ($record->isComplaint()) {
+                throw ValidationException::withMessages(['delivery' => 'Acompanhe e responda à reclamação na conversa com o laboratório.']);
             }
+            if ($record->status === 'completed') {
+                return;
+            }
+
+            $progress = $record->intakeProgress();
+            if ($progress && ! $progress['can_complete']) {
+                throw ValidationException::withMessages(['delivery' => 'Aguarde a recepção das amostras ou cancele o pedido se já não pretende entregá-las.']);
+            }
+            $partial = $progress && $progress['received'] > 0 && $progress['received'] < $progress['total'];
+            if ($confirmedCount !== ($partial ? $progress['received'] : null)) {
+                throw ValidationException::withMessages(['delivery' => 'Consulte a recepção actualizada antes de confirmar o fim da entrega.']);
+            }
+            if ($partial) {
+                $message = new CustomerRequestMessage([
+                    'body' => "O cliente encerrou a entrega parcial. O laboratório recebeu {$progress['received']} de {$progress['total']} amostras. As restantes não serão entregues.",
+                ]);
+                abort_unless($record->messages()->save($message), 409);
+            }
+            abort_unless($record->update(['answered' => true, 'status' => 'completed', 'resolved_at' => now()]), 409);
         }, 3);
 
         return back()->with('toast', ['title' => 'Notificação', 'message' => 'Registo actualizado com êxito']);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroyrequest(int $id)
+    public function destroyrequest(int $id): RedirectResponse
     {
         DB::transaction(function () use ($id): void {
             $recipient = $this->portalWarehouse();
             $record = CustomerRequest::query()->where('warehouse_id', $recipient->id)
                 ->where('customer_id', $recipient->customer_id)->lockForUpdate()->findOrFail($id);
+            if ($record->isComplaint()) {
+                throw ValidationException::withMessages(['delivery' => 'Acompanhe e responda à reclamação na conversa com o laboratório.']);
+            }
+            if (! ($record->intakeProgress()['can_cancel'] ?? true)) {
+                throw ValidationException::withMessages(['delivery' => 'O laboratório já recebeu amostras. Consulte o pedido para acompanhar a entrega.']);
+            }
             abort_unless($record->update(['status' => 'cancelled']), 409);
             abort_unless($record->delete(), 409);
         }, 3);

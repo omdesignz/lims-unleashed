@@ -9,7 +9,6 @@ import {
   FlaskConical as BeakerIcon,
   BadgeCheck as CheckBadgeIcon,
   Clock as ClockIcon,
-  FileDown as DocumentArrowDownIcon,
   Search as MagnifyingGlassIcon,
   Plus as PlusIcon,
   Truck as TruckIcon,
@@ -81,7 +80,7 @@ function collectionTypeLabel(type) {
     <PageHeader title="Colheitas e análises" lede="Acompanhe recolha, entrada, execução analítica e disponibilidade do certificado.">
       <template #actions>
         <a :href="exportUrl" class="ds-button ds-button-secondary"><ArrowDownTrayIcon class="h-4 w-4" />Exportar folha</a>
-        <Link :href="route('portal.requests.index', { new: 1, request_type: 'collection_request' })" class="ds-button ds-button-primary"><PlusIcon class="h-4 w-4" />Solicitar colheita</Link>
+        <Link :href="route('portal.requests.index', { new: 1, service: 'collection_request' })" class="ds-button ds-button-primary"><PlusIcon class="h-4 w-4" />Solicitar colheita</Link>
       </template>
     </PageHeader>
 
@@ -119,9 +118,8 @@ function collectionTypeLabel(type) {
             </div>
             <div class="flex flex-wrap gap-2 xl:w-64 xl:justify-end">
               <a v-if="collection.links?.pdf_quality_certificate" :href="collection.links.pdf_quality_certificate" target="_blank" rel="noopener" class="ds-button ds-button-secondary"><CheckBadgeIcon class="h-4 w-4" />Certificado</a>
-              <a v-if="collection.links?.pdf_path" :href="collection.links.pdf_path" target="_blank" rel="noopener" class="ds-button ds-button-secondary"><DocumentArrowDownIcon class="h-4 w-4" />PDF analítico</a>
               <a v-if="collection.links?.xlsx_path" :href="collection.links.xlsx_path" class="ds-button ds-button-secondary"><ArrowDownTrayIcon class="h-4 w-4" />XLSX</a>
-              <Link :href="route('portal.requests.index', { new: 1, request_type: 'certificate_support', title: `Seguimento ${collection.cl || ''}`.trim() })" class="ds-button ds-button-secondary">Pedir apoio</Link>
+              <Link :href="route('portal.requests.index', { new: 1, service: 'certificate_support', reference: collection.cl, title: `Seguimento ${collection.cl || ''}`.trim() })" class="ds-button ds-button-secondary">Pedir apoio</Link>
             </div>
           </div>
         </article>

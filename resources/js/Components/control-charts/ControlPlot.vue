@@ -64,7 +64,29 @@ const pendingPath = computed(() => {
 
 // The point being read: the one under the pointer, else the last one.
 const hovered = ref(null)
-const read = computed(() => (hovered.value !== null ? drawn.value[hovered.value] : included.value.at(-1)) ?? null)
+const selected = ref(null)
+const read = computed(() => drawn.value[hovered.value] ?? drawn.value[selected.value] ?? included.value.at(-1) ?? drawn.value.at(-1) ?? null)
+const interactive = computed(() => !props.compact && read.value !== null)
+const pointText = computed(() => {
+  const point = read.value
+  if (!point) return ''
+  return ['Ponto ' + point.sequence, point.measured_at, figure(point.value, false, props.decimals), props.unit, point.state_label, point.needs_action && 'Acção pendente'].filter(Boolean).join(' · ')
+})
+function browse(event) {
+  if (!interactive.value || event.altKey || event.ctrlKey || event.metaKey) return
+  const index = read.value.index
+  const last = drawn.value.length - 1
+  const destination = { ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1, ArrowUp: index + 1, Home: 0, End: last }[event.key]
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    selected.value = index
+    emit('choose', read.value)
+  } else if (typeof destination === 'number') {
+    event.preventDefault()
+    hovered.value = null
+    selected.value = Math.max(0, Math.min(last, destination))
+  }
+}
 const behind = computed(() => {
   const point = read.value
   if (!point?.rules?.length || point.rules.every(rule => rule === 'action')) return null
@@ -86,7 +108,11 @@ const dates = computed(() => {
       <span :data-tone="states[read.state]?.tone">{{ states[read.state]?.label }}</span>
       <span v-if="read.rule_labels?.length" class="rule">{{ read.rule_labels.join(' ') }}</span>
     </p>
-    <svg v-if="span" :viewBox="`0 0 ${width} ${height}`" role="img" :aria-label="label" @pointerleave="hovered = null">
+    <svg v-if="span" :viewBox="`0 0 ${width} ${height}`" :role="interactive ? 'slider' : 'img'" :aria-label="label"
+      :tabindex="interactive ? 0 : undefined" :aria-valuemin="interactive ? 1 : undefined" :aria-valuemax="interactive ? drawn.length : undefined"
+      :aria-valuenow="interactive ? read.index + 1 : undefined" :aria-valuetext="interactive ? pointText : undefined"
+      :aria-description="interactive ? 'Use as setas para percorrer a série e Enter para abrir o ponto.' : undefined"
+      @keydown="browse" @pointerleave="hovered = null">
       <rect v-if="zone" class="zone" :x="box.left" :width="inner.width" :y="zone.top" :height="Math.max(0, zone.bottom - zone.top)" />
       <g v-for="line in lines" :key="line.name">
         <line :x1="box.left" :x2="width - box.right" :y1="y(line.value)" :y2="y(line.value)" :class="line.kind" />
@@ -108,6 +134,7 @@ const dates = computed(() => {
       </template>
     </svg>
     <p v-else class="cc-empty">Sem valores registados.</p>
+    <p v-if="interactive" class="cc-help">← → Percorrer pontos · Enter para abrir</p>
   </div>
 </template>
 
@@ -137,6 +164,10 @@ line { stroke-width: 1; }
 .behind { stroke: var(--pl-bad); stroke-width: 3; }
 .next { stroke-dasharray: 3 4; }
 .mark { fill: var(--pl-accent-text); }
+.mark, .acted { pointer-events: none; }
+svg:focus-visible { outline: 2px solid var(--pl-accent-text); outline-offset: 3px; }
+.cc-help { display: none; font-size: var(--type-caption); color: var(--pl-muted); padding-top: .5rem; }
+svg:focus-visible + .cc-help { display: block; }
 [data-state="out_of_control"] .mark { fill: var(--pl-bad); }
 [data-state="warning"] .mark { fill: var(--pl-warn); }
 [data-state="excluded"] .mark { fill: var(--pl-bg); stroke: var(--pl-faint); }

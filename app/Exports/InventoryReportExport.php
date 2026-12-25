@@ -2,57 +2,56 @@
 
 namespace App\Exports;
 
-use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 
-class InventoryReportExport implements FromCollection, WithHeadings, WithMapping
+class InventoryReportExport extends DefaultValueBinder implements FromArray, WithCustomValueBinder, WithHeadings, WithStrictNullComparison
 {
-    protected $data;
+    /** @param list<string> $columns
+     * @param list<list<string|int|float|null>> $rows */
+    public function __construct(private readonly array $columns, private readonly array $rows) {}
 
-    protected $reportType;
-
-    public function __construct($data, $reportType)
+    /** @return list<list<string|int|float|null>> */
+    public function array(): array
     {
-        $this->data = $data;
-        $this->reportType = $reportType;
+        return $this->rows;
     }
 
-    public function collection(): Collection
-    {
-        // For 'consumption', $this->data contains the trend/topItems arrays
-        // We return the specific part we want to list in rows
-        return collect($this->data['items'] ?? $this->data);
-    }
-
+    /** @return list<string> */
     public function headings(): array
     {
-        return match ($this->reportType) {
-            'consumption' => ['Data', 'Reagente', 'Quantidade utilizada', 'Utilizador'],
-            'stock' => ['Artigo', 'Armazém', 'Quantidade disponível', 'Nível mínimo'],
-            'expiry' => ['Artigo', 'Lote', 'Data de caducidade', 'Estado'],
-            default => [],
-        };
+        return $this->columns;
     }
 
-    public function map($row): array
+    public function bindValue(Cell $cell, mixed $value): bool
     {
-        return match ($this->reportType) {
-            'consumption' => [
-                $row['date'],
-                $row['reagent_name'],
-                $row['quantity_used'],
-                $row['used_by'],
-            ],
-            'stock' => [
-                $row->item->name,
-                $row->warehouse->name,
-                $row->qty_available,
-                $row->min_stock_level,
-            ],
-            // ... add mapping for other types
-            default => [],
-        };
+        if (is_string($value)) {
+            $cell->setValueExplicit($value, DataType::TYPE_STRING);
+
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
+    }
+
+    public function csv(): string
+    {
+        $stream = fopen('php://temp', 'w+');
+        fputcsv($stream, $this->columns, escape: '');
+        foreach ($this->rows as $row) {
+            $cells = array_map(fn (mixed $value): mixed => is_string($value) && preg_match('/^[\x00-\x20]*[=+@-]/', $value)
+                ? "'".$value : $value, $row);
+            fputcsv($stream, $cells, escape: '');
+        }
+        rewind($stream);
+        $result = stream_get_contents($stream);
+        fclose($stream);
+
+        return $result;
     }
 }

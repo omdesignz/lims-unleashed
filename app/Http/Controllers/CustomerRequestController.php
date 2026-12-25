@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CustomerRequestRequest;
 use App\Http\Resources\CustomerRequestResource;
 use App\Models\CustomerRequest;
+use App\Services\AnalysisCatalogue;
 use App\Services\LaboratoryWorkflowMutationAccess;
 use App\Services\SampleLaboratoryAccess;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class CustomerRequestController extends Controller
 {
@@ -17,26 +20,33 @@ class CustomerRequestController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(): Response
     {
         abort_if(! auth()->user()->can('view_customer_requests'), 403, '');
+        $filters = request()->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'filter' => ['nullable', 'string', 'in:trashed,unread,review,correction,receipt,complaints'],
+        ]);
 
         return Inertia::render('CustomerRequests/Index', [
             'record' => CustomerRequestResource::collection(
                 CustomerRequest::query()->forLaboratory($this->access->activeLabId())
-                    ->with('category', 'customer', 'warehouse')
-                    ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('description', 'like', "%{$search}%");
-                    })
-                    ->when(request()->input('filter'), function ($query, $filter) {
-                        if ($filter === 'trashed') {
-                            $query->withTrashed();
-                        }
-                    })
-                    ->latest()
+                    ->with('category', 'customer', 'warehouse')->withInbox(false)
+                    ->matchingRequest($filters['search'] ?? null)
+                    ->when(in_array($filters['filter'] ?? null, ['review', 'correction', 'receipt'], true),
+                        fn (Builder $query): Builder => $query->contactable()->awaitingIntake($filters['filter']))
+                    ->when(($filters['filter'] ?? null) === 'complaints', fn (Builder $query): Builder => $query->where('request_type', 'complaint'))
+                    ->when(($filters['filter'] ?? null) === 'trashed', fn (Builder $query): Builder => $query->withTrashed())
+                    ->when(($filters['filter'] ?? null) === 'unread', fn (Builder $query): Builder => $query->withUnreadMessages(false))
+                    ->orderByDesc('unread_messages')->latest('updated_at')->orderByDesc('id')
                     ->paginate(10)
                     ->withQueryString()
             ),
+            'invitationCatalogue' => Inertia::optional(function (): array {
+                abort_unless(auth()->user()->can('add_customer_requests') && ! session()->has('impersonate'), 403);
+
+                return app(AnalysisCatalogue::class)->options();
+            }),
             'slideOverEdit' => true,
             'fields' => [
                 [
@@ -60,7 +70,7 @@ class CustomerRequestController extends Controller
             'abilities' => collect(config('gestlab.default_abilities'))->map(function ($item) {
                 return $item.'_'.CustomerRequest::MENU_NAME;
             }),
-            'query' => request()->only(['search', 'trashed']),
+            'query' => $filters,
         ]);
     }
 
@@ -119,6 +129,8 @@ class CustomerRequestController extends Controller
         // Find the record
         $record = CustomerRequest::query()->forLaboratory($this->access->activeLabId())->findOrFail($id);
 
+        abort_if($record->isComplaint(), 409, 'Consulte a reclamação no dossier da qualidade.');
+
         // Return Inertia View with record data
         return Inertia::render('CustomerRequests/Edit', [
             'record' => CustomerRequestResource::make($record),
@@ -136,6 +148,7 @@ class CustomerRequestController extends Controller
             $labId = $this->access->activeLabId();
             $this->mutationAccess->operator($request->user()->id, $labId, 'edit_customer_requests');
             $record = CustomerRequest::query()->forLaboratory($labId)->lockForUpdate()->findOrFail($id);
+            abort_if($record->isComplaint(), 409, 'Trate a reclamação no dossier da qualidade.');
             abort_unless($record->update($request->validated()), 409);
         }, 3);
 
@@ -165,6 +178,7 @@ class CustomerRequestController extends Controller
             $this->mutationAccess->operator(auth()->id(), $labId, 'delete_customer_requests');
             $records = CustomerRequest::query()->forLaboratory($labId)->withTrashed()->lockForUpdate()->findOrFail(request('recordIds'));
             foreach ($records as $record) {
+                abort_if($record->isComplaint(), 409, 'As reclamações são conservadas no dossier da qualidade.');
                 abort_unless($record->delete(), 409);
             }
         }, 3);

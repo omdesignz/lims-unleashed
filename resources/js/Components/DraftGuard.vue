@@ -4,7 +4,7 @@ import { router } from '@inertiajs/vue3'
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import { useConfirmation } from '@/Composables/useConfirmation'
 
-const props = defineProps({ dirty: Boolean })
+const props = defineProps({ dirty: Boolean, preservedPartial: String })
 const { decision, confirm } = useConfirmation()
 
 function warnBeforeUnload(event) {
@@ -26,6 +26,9 @@ const unsubscribe = router.on('before', event => {
   if (event.defaultPrevented || approved || !props.dirty || visit.prefetch) return
   if (visit.method !== 'get' && visit.preserveState !== false) return
   if (visit.preserveState && visit.url.href === window.location.href) return
+  if (props.preservedPartial && visit.method === 'get' && visit.preserveState && visit.only?.length === 1
+    && visit.only[0] === props.preservedPartial && visit.url.origin === window.location.origin
+    && visit.url.pathname === window.location.pathname) return
 
   event.preventDefault()
   confirm({

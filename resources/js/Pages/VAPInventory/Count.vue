@@ -39,7 +39,7 @@
       <section class="pl-panel mt-6" :aria-label="`Linhas de ${warehouse.name}`">
         <form class="pl-filter border-x-0 border-t-0" role="search" @submit.prevent="scan">
           <label for="count-search" class="pl-filter-prompt"><ScanBarcode aria-hidden="true" /><span class="sr-only">Procurar ou ler código</span></label>
-          <BaseInput id="count-search" v-model="term" type="search" data-bare class="pl-filter-input" autocomplete="off" placeholder="leia o código de barras ou escreva o nome, código ou lote" />
+          <BaseInput id="count-search" v-model="term" type="search" data-bare class="pl-filter-input" autocomplete="off" placeholder="QR, código, nome ou lote" />
         </form>
         <p v-if="scanMessage" class="border-b border-[var(--pl-line)] px-4 py-3 text-sm text-[var(--pl-bad)]" role="alert">{{ scanMessage }}</p>
 
@@ -60,7 +60,9 @@
                 <span class="block text-xs text-[var(--pl-muted)]"><span class="pl-num">{{ line.item.code || line.item.internal_code || 'Sem código' }}</span><template v-if="line.item.category"> · {{ line.item.category }}</template></span>
               </td>
               <td>
-                <span class="pl-num">{{ line.batch || '—' }}</span>
+                <Link v-if="line.batch_id && hasPermission('view_inventory')" class="ds-link pl-num" :href="route('vap-inventory.lots.show', line.batch_id)">{{ line.batch }} · #{{ line.batch_id }}</Link>
+                <span v-else class="pl-num">{{ line.batch || '—' }}</span>
+                <span v-if="line.state === 'held'" class="block text-xs font-medium text-[var(--pl-bad)]">Quarentena</span>
                 <span v-if="line.expiry_date" class="block text-xs" :class="daysUntil(line.expiry_date) < 0 ? 'text-[var(--pl-bad)]' : 'text-[var(--pl-muted)]'">{{ daysUntil(line.expiry_date) < 0 ? 'Venceu a' : 'Até' }} {{ formatDate(line.expiry_date) }}</span>
               </td>
               <td v-if="!blind" class="pl-num text-right">{{ withUnit(line.expected, line.unit) }}</td>
@@ -104,6 +106,7 @@
 </template>
 
 <script setup>
+import { usePermission } from '@/Composables/usePermissions'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { Link, useForm } from '@inertiajs/vue3'
 import { ArrowRight, Check, ScanBarcode } from '@lucide/vue'
@@ -123,6 +126,7 @@ import { counted, daysUntil, formatDate } from '@/Utils/presentation.mjs'
  * count can cover part of the shelves. What is typed stays on the device until it is
  * registered: a warehouse is often out of network.
  */
+const { hasPermission } = usePermission()
 const props = defineProps({
   warehouses: { type: Array, default: () => [] },
   warehouse: { type: Object, default: null },
@@ -195,7 +199,7 @@ const different = computed(() => done.value.filter(line => line.difference !== 0
 const visible = computed(() => {
   const words = term.value.trim().toLowerCase()
   return rows.value.filter(line => ({ all: true, pending: line.difference === null, done: line.difference !== null, different: Boolean(line.difference) }[show.value]))
-    .filter(line => !words || [line.item.name, line.item.code, line.item.internal_code, line.item.barcode, line.batch].some(text => String(text ?? '').toLowerCase().includes(words)))
+    .filter(line => /^batch:\d+$/.test(words) ? 'batch:' + line.batch_id === words : !words || [line.item.name, line.item.code, line.item.internal_code, line.item.barcode, line.batch, line.batch_id && 'BATCH:' + line.batch_id].some(text => String(text ?? '').toLowerCase().includes(words)))
 })
 const cells = computed(() => [
   { key: 'all', label: 'Todas', value: rows.value.length },
@@ -215,9 +219,9 @@ const focus = async (line) => {
 }
 /** A reader types the code and presses Enter: go straight to that line's quantity. */
 function scan() {
-  const line = scannedLine(rows.value, term.value) ?? (visible.value.length === 1 ? visible.value[0] : null)
+  const line = scannedLine(rows.value, term.value) ?? (visible.value.length === 1 && term.value.trim() ? visible.value[0] : null)
   if (!line) {
-    scanMessage.value = visible.value.length ? '' : `Nada neste armazém com "${term.value.trim()}".`
+    scanMessage.value = visible.value.length ? 'Há várias linhas. Leia a etiqueta QR do lote ou escolha a linha a contar.' : `Nada neste armazém com "${term.value.trim()}".`
     return
   }
   show.value = 'all'

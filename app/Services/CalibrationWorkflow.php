@@ -2,12 +2,16 @@
 
 namespace App\Services;
 
+use App\Actions\HandleCalibrationTraceIssue;
 use App\Actions\RecordEquipmentCalibration;
 use App\Models\CalibrationCertificate;
 use App\Models\CalibrationInstrument;
 use App\Models\CalibrationJob;
+use App\Models\CalibrationStandard;
+use App\Models\InventoryItem;
 use App\Models\User;
 use App\Settings\GeneralSettings;
+use App\Support\CalibrationCertificateDocument;
 use App\Support\CalibrationEngine;
 use App\Support\CalibrationReferences;
 use App\Support\ControlledDocument;
@@ -47,6 +51,8 @@ final class CalibrationWorkflow
     public function open(User $actor, int $labId, CalibrationInstrument $instrument, array $data): CalibrationJob
     {
         return DB::transaction(function () use ($actor, $labId, $instrument, $data): CalibrationJob {
+            DB::table('labs')->where('id', $labId)->lockForUpdate()->first();
+            $instrument = CalibrationInstrument::query()->where('lab_id', $labId)->where('status', 'active')->lockForUpdate()->findOrFail($instrument->id);
             $job = CalibrationJob::query()->create([
                 ...$data,
                 'lab_id' => $labId,
@@ -56,6 +62,9 @@ final class CalibrationWorkflow
                 'status' => CalibrationJob::RECEIVED,
                 'created_by_id' => $actor->id,
             ]);
+            if ($instrument->inventory_item_id) {
+                app(EquipmentServiceHistory::class)->receive($job, $instrument->inventory_item_id, $actor);
+            }
             if ($instrument->calibration_procedure_id === null) {
                 $instrument->update(['calibration_procedure_id' => $job->calibration_procedure_id]);
             }
@@ -102,8 +111,15 @@ final class CalibrationWorkflow
             $started = $job->status === CalibrationJob::RECEIVED;
             $job->procedure_snapshot ??= $job->procedure->snapshot();
             $job->instrument_snapshot ??= $job->instrument->snapshot();
+            $versions = Arr::pull($data, 'reference_versions');
             $job->fill([...$data, 'status' => CalibrationJob::MEASURING, 'measured_by_id' => $actor->id]);
             $job->technician_id ??= $actor->id;
+            $references = $this->currentReferences($job);
+            if ($references->count() !== count($this->referenceIds($job))
+                || ($versions !== null && $references->contains(fn (array $ref): bool => ($versions[$ref['id']] ?? null) !== $ref['version']))) {
+                throw ValidationException::withMessages(['reference_versions' => 'Os certificados mudaram. Actualize os padrões para a data da medição e confirme os valores.']);
+            }
+            $job->reference_snapshot = $references->values()->all();
             $job->results = $this->evaluate($job);
             $job->save();
             $this->syncStandards($job);
@@ -153,14 +169,18 @@ final class CalibrationWorkflow
                 'amendment_reason' => $replaced === null ? null : $job->amendment_reason,
                 'issued_at' => $issuedAt, 'issued_by_id' => $actor->id,
             ]);
+            app(CalibrationTraceUsage::class)->issued($certificate);
             $replaced?->update(['status' => 'replaced']);
+            if ($replaced) {
+                app(HandleCalibrationTraceIssue::class)->sourceInvalidated($replaced, $actor);
+            }
             $job->fill(['status' => CalibrationJob::ISSUED, 'review_notes' => null, 'amendment_reason' => null])->save();
             $this->log($job, $actor, 'issued', $replaced === null ? 'Emitiu o certificado' : 'Emitiu o certificado corrigido', $certificate->number);
             $this->updateEquipment($actor, $job, $certificate);
         });
     }
 
-    /** Opens an issued job again. The certificate stays valid until its replacement is issued. */
+    /** Reopens the job. The previous issue and any holds stay in force until replacement or withdrawal. */
     public function amend(User $actor, CalibrationJob $job, int $revision, string $reason): CalibrationJob
     {
         return $this->step($job, $revision, [CalibrationJob::ISSUED, CalibrationJob::DELIVERED], function (CalibrationJob $job) use ($actor, $reason): void {
@@ -172,6 +192,9 @@ final class CalibrationWorkflow
     public function deliver(User $actor, CalibrationJob $job, int $revision, string $receiver): CalibrationJob
     {
         return $this->step($job, $revision, [CalibrationJob::ISSUED], function (CalibrationJob $job) use ($actor, $receiver): void {
+            if ($job->certificates()->where('status', 'issued')->whereKey(CalibrationTraceability::heldCertificates($job->lab_id))->exists()) {
+                throw ValidationException::withMessages(['certificate' => 'A entrega está suspensa até à conclusão da análise de rastreabilidade.']);
+            }
             $job->fill(['status' => CalibrationJob::DELIVERED, 'delivered_at' => now(), 'delivered_to' => $receiver])->save();
             $this->log($job, $actor, 'delivered', 'Entregou o instrumento', $receiver);
         });
@@ -182,6 +205,7 @@ final class CalibrationWorkflow
         return $this->step($job, $revision, CalibrationJob::OPEN, function (CalibrationJob $job) use ($actor, $reason): void {
             $this->failWith('reason', $job->certificates()->exists() ? ['Esta ordem já tem um certificado emitido. Corrija o certificado em vez de a cancelar.'] : []);
             $job->fill(['status' => CalibrationJob::CANCELLED, 'cancel_reason' => $reason])->save();
+            app(EquipmentServiceHistory::class)->cancel($job, $actor, $reason);
             $this->log($job, $actor, 'cancelled', 'Cancelou a ordem', $reason);
         });
     }
@@ -189,10 +213,15 @@ final class CalibrationWorkflow
     /** Withdraws a certificate that must not be used, without issuing another one. */
     public function void(User $actor, CalibrationJob $job, int $revision, string $reason): CalibrationJob
     {
-        return $this->step($job, $revision, [CalibrationJob::ISSUED, CalibrationJob::DELIVERED], function (CalibrationJob $job) use ($actor, $reason): void {
-            $certificate = $job->certificates()->where('status', 'issued')->lockForUpdate()->firstOrFail();
+        return $this->step($job, $revision, [CalibrationJob::ISSUED, CalibrationJob::DELIVERED, CalibrationJob::MEASURING, CalibrationJob::REVIEW], function (CalibrationJob $job) use ($actor, $reason): void {
+            $certificate = $job->certificates()->where('status', 'issued')->lockForUpdate()->first();
+            if (! $certificate || (in_array($job->status, CalibrationJob::OPEN, true) && ! $job->amendment_reason)) {
+                throw ValidationException::withMessages(['certificate' => 'Não há um certificado emitido para anular nesta ordem.']);
+            }
             $certificate->update(['status' => 'voided', 'voided_at' => now(), 'void_reason' => $reason]);
-            $job->fill(['status' => CalibrationJob::CANCELLED, 'cancel_reason' => $reason])->save();
+            app(HandleCalibrationTraceIssue::class)->sourceInvalidated($certificate, $actor);
+            app(EquipmentServiceHistory::class)->voided($certificate, $actor, (int) $job->lab_id);
+            $job->fill(['status' => CalibrationJob::CANCELLED, 'cancel_reason' => $reason, 'amendment_reason' => null])->save();
             $this->log($job, $actor, 'voided', 'Anulou o certificado '.$certificate->number, $reason);
         });
     }
@@ -237,7 +266,18 @@ final class CalibrationWorkflow
         }
 
         $used = $this->standardsOf($job);
-        foreach ($used->whereNotNull('problem') as $standard) {
+        $current = $this->currentReferences($job);
+        $changed = $job->reference_snapshot === null
+            ? $job->standardCertificates()->pluck('calibration_standard_certificates.id')->sort()->values()->all() !== $current->pluck('certificate.id')->filter()->sort()->values()->all()
+            : $used->pluck('version', 'id')->sortKeys()->all() !== $current->pluck('version', 'id')->sortKeys()->all();
+        if ($changed || $current->count() !== count($this->referenceIds($job))) {
+            $missing[] = 'As referências mudaram desde a medição. Confirme a cadeia e guarde novamente a folha antes da revisão.';
+        }
+        if ($job->instrument->inventory_item_id && CalibrationStandard::where('lab_id', $job->lab_id)->where('inventory_item_id', $job->instrument->inventory_item_id)
+            ->whereKey($used->pluck('chain')->collapse()->pluck('standard_id'))->exists()) {
+            $missing[] = 'O equipamento em calibração não pode fazer parte da sua própria cadeia de referência.';
+        }
+        foreach ($current->whereNotNull('problem') as $standard) {
             $missing[] = "O padrão {$standard['code']} não pode ser usado: {$standard['problem']}.";
         }
         $instrumentUnit = $job->instrument_snapshot['unit'] ?? $job->instrument->unit;
@@ -318,16 +358,31 @@ final class CalibrationWorkflow
     /** @return Collection<int, array<string, mixed>> the standards the measurements name, as they stood that day */
     public function standardsOf(CalibrationJob $job): Collection
     {
-        $ids = collect($job->measurements ?? [])->flatMap(fn (?array $run): array => collect($run['points'] ?? [])
+        if ($job->reference_snapshot !== null) {
+            return collect($job->reference_snapshot)->keyBy('id');
+        }
+
+        return $this->currentReferences($job);
+    }
+
+    /** @return Collection<int,array<string,mixed>> */
+    private function currentReferences(CalibrationJob $job): Collection
+    {
+        return CalibrationReferences::on((int) $job->lab_id, CarbonImmutable::parse($job->calibrated_at ?? today()), only: $this->referenceIds($job));
+    }
+
+    /** @return list<int> */
+    private function referenceIds(CalibrationJob $job): array
+    {
+        return collect($job->measurements ?? [])->flatMap(fn (?array $run): array => collect($run['points'] ?? [])
             ->flatMap(fn (array $point): array => array_column($point['references'] ?? [], 'standard_id'))->all())
             ->filter()->map(fn (mixed $id): int => (int) $id)->unique()->values()->all();
-
-        return CalibrationReferences::on((int) $job->lab_id, CarbonImmutable::parse($job->calibrated_at ?? today()), only: $ids);
     }
 
     private function syncStandards(CalibrationJob $job): void
     {
-        $job->standardCertificates()->sync($this->standardsOf($job)->pluck('certificate.id')->filter()->all());
+        $references = $this->standardsOf($job);
+        $job->standardCertificates()->sync($references->pluck('certificate.id')->concat($references->pluck('drift_source.id'))->filter()->unique()->all());
     }
 
     /** Everything the certificate says, frozen. @return array<string, mixed> */
@@ -363,7 +418,7 @@ final class CalibrationWorkflow
                 'conversion_factor' => $configuration['conversion_factor'] ?? null,
             ],
             'standards' => $this->standardsOf($job)->map(fn (array $standard): array => [
-                ...Arr::only($standard, ['code', 'name', 'serial_number', 'unit']), 'certificate' => $standard['certificate'],
+                ...Arr::only($standard, ['code', 'name', 'serial_number', 'unit', 'chain', 'coverage_factor', 'values', 'drift_source']), 'certificate' => $standard['certificate'],
             ])->values()->all(),
             'results' => $results,
             'conformity' => $final['conformity'] ?? null,
@@ -379,18 +434,40 @@ final class CalibrationWorkflow
     private function updateEquipment(User $actor, CalibrationJob $job, CalibrationCertificate $certificate): void
     {
         $item = $job->instrument->inventoryItem;
-        if ($item === null || (int) $item->lab_id !== (int) $job->lab_id || ! ($this->equipment->kinds((int) $job->lab_id)['internal'] ?? false)) {
+        if ($item === null || (int) $item->lab_id !== (int) $job->lab_id) {
             return;
         }
         $conformity = $certificate->payload['conformity'];
-        $failed = in_array($conformity, ['fail', 'conditional_fail'], true);
         $day = CarbonImmutable::parse($job->calibrated_at);
+        $interval = $job->instrument->interval_months;
+        $until = $certificate->payload['next_calibration_at'] ?? ($interval ? $day->addMonthsNoOverflow($interval)->toDateString() : null);
+        $decision = match ($conformity) {
+            'fail','conditional_fail' => 'rejected', 'pass' => $until ? 'approved' : 'pending', default => 'pending',
+        };
+        $evidence = [
+            'job_id' => $job->id,
+            'certificate_id' => $certificate->id,
+            'as_found_failed' => in_array(data_get($certificate->payload, 'results.as_found.conformity'), ['fail', 'conditional_fail'], true),
+        ];
+        if (! $actor->can('add_maintenance_tasks') || ! $actor->can('edit_maintenance_tasks') || ! $this->equipment->kinds((int) $job->lab_id)['internal']) {
+            $history = app(EquipmentServiceHistory::class);
+            $item = InventoryItem::forLaboratory($job->lab_id)->equipment()->lockForUpdate()->findOrFail($item->id);
+            $history->calibrated($item, $history->locked($item), $actor, [
+                'performed_on' => $day->toDateString(), 'certificate' => $certificate->number,
+                'result' => CalibrationCertificateDocument::CONFORMITY[$conformity] ?? 'Sem declaração de conformidade',
+            ], $decision, $until, $evidence);
 
+            return;
+        }
         $this->equipment->execute($actor->id, (int) $job->lab_id, $item, [
+            ...$evidence,
             'kind' => 'internal',
-            'outcome' => $failed ? 'failed' : ($job->adjusted ? 'adjusted' : 'passed'),
+            'outcome' => match ($decision) {
+                'rejected' => 'failed', 'pending' => 'pending', default => $job->adjusted ? 'adjusted' : 'passed',
+            },
             'calibration_date' => $day->toDateString(),
-            'next_calibration_date' => $day->addMonthsNoOverflow($job->instrument->interval_months ?: 12)->toDateString(),
+            'next_calibration_date' => $until,
+            'interval_months' => $decision === 'approved' ? $interval : null,
             'performed_by' => $certificate->payload['measured_by'] ?? $actor->name,
             'certificate_number' => $certificate->number,
             'standards_used' => collect($certificate->payload['standards'])->pluck('code')->implode(', '),
@@ -401,6 +478,7 @@ final class CalibrationWorkflow
     private function step(CalibrationJob $job, int $revision, array $statuses, Closure $change): CalibrationJob
     {
         return DB::transaction(function () use ($job, $revision, $statuses, $change): CalibrationJob {
+            DB::table('labs')->where('id', $job->lab_id)->lockForUpdate()->first();
             $job = CalibrationJob::query()->where('lab_id', $job->lab_id)->lockForUpdate()->findOrFail($job->id);
             if ($job->revision !== $revision) {
                 throw ValidationException::withMessages(['revision' => 'Esta ordem mudou entretanto. Actualize a página antes de continuar.']);

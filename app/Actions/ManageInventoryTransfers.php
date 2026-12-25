@@ -10,6 +10,7 @@ use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryTransaction;
 use App\Models\InventoryTransactionType;
 use App\Models\User;
+use App\Services\InventoryAvailability;
 use App\Services\LaboratoryWorkflowMutationAccess;
 use App\Support\InventoryQuantity;
 use DateTimeInterface;
@@ -26,14 +27,14 @@ class ManageInventoryTransfers
 {
     public function __construct(private readonly LaboratoryWorkflowMutationAccess $access) {}
 
-    /** @param array{item_id: int, source_id: int, destination_id: int, qty: string|int|float, sent_date?: ?string, expected_date?: ?string, obs?: ?string} $data */
+    /** @param array{item_id: int, batch_id?: ?int, source_id: int, destination_id: int, qty: string|int|float, sent_date?: ?string, expected_date?: ?string, obs?: ?string} $data */
     public function create(int $labId, User $operator, array $data): InventoryItemTransfer
     {
         return $this->createMany($labId, $operator, [$data + ['obs' => null]], $data['sent_date'] ?? null, $data['expected_date'] ?? null)[0];
     }
 
     /**
-     * @param  array<int, array{item_id: int, source_id: int, destination_id: int, qty: string|int|float}>  $rows
+     * @param  array<int, array{item_id: int, batch_id?: ?int, source_id: int, destination_id: int, qty: string|int|float}>  $rows
      * @return array<int, InventoryItemTransfer>
      */
     public function createMany(int $labId, User $operator, array $rows, ?string $sentDate, ?string $expectedDate): array
@@ -70,6 +71,9 @@ class ManageInventoryTransfers
                 throw ValidationException::withMessages(['actual_qty' => 'Esta transferência não pode ser recepcionada novamente.']);
             }
 
+            if ($receivedDate < $transfer->sent_date->toDateString() || $receivedDate > today()->toDateString()) {
+                throw ValidationException::withMessages(['received_date' => 'Indique uma data entre a expedição e hoje.']);
+            }
             $difference = InventoryQuantity::subtract($transfer->qty, $actualQty);
             $typeCodes = InventoryQuantity::compare($difference, '0') > 0 ? ['stock_in', 'stock_adjustment_add'] : ['stock_in'];
             [$scope, $evidence] = $this->lockEvidence($labId, [$transfer->getAttributes()], $typeCodes, false);
@@ -82,8 +86,26 @@ class ManageInventoryTransfers
             }
             $this->changeStock($destinationInventory, $actualQty, $evidence);
             $scope['inventory_ids'][] = $destinationInventory->id;
+            $sourceBatch = $this->sourceBatch($transfer, $evidence);
+            $destinationBatch = null;
+            if ($sourceBatch) {
+                $destinationBatch = new InventoryBatch([
+                    'lab_id' => $labId, 'inventory_id' => $destinationInventory->id,
+                    'root_batch_id' => $sourceBatch->originId(), 'order_detail_id' => $sourceBatch->order_detail_id,
+                    'batch_number' => $sourceBatch->batch_number, 'expiry_date' => $sourceBatch->expiry_date,
+                    'is_reference_material' => $sourceBatch->is_reference_material, 'material_certificate_id' => $sourceBatch->material_certificate_id,
+                    'material_released_on' => $sourceBatch->material_released_on,
+                    'opened_on' => $sourceBatch->opened_on, 'sealed_expiry_date' => $sourceBatch->sealed_expiry_date,
+                    'qty_received' => $actualQty, 'qty_remaining' => $actualQty, 'received_date' => $receivedDate,
+                    'release_state' => $sourceBatch->release_state === 'released' ? 'released' : 'held',
+                ]);
+                $destinationBatch->recordDecision($operator, 'transfer', 'Recebido por transferência.', [
+                    'transfer_id' => $transfer->id, 'source_batch_id' => $sourceBatch->id,
+                ]);
+                $this->saveEvidence($destinationBatch, $evidence);
+            }
             $this->recordTransaction($destinationInventory, $operator, 'stock_in', $actualQty,
-                'Transfer from '.$evidence[InventoryItemWarehouse::class][$transfer->source_id]->name, $notes, $evidence);
+                'Transfer from '.$evidence[InventoryItemWarehouse::class][$transfer->source_id]->name, $notes, $evidence, $destinationBatch?->id);
 
             if (InventoryQuantity::compare($difference, '0') > 0) {
                 $sourceInventory = $this->stock($evidence, $transfer->item_id, $transfer->source_id);
@@ -91,12 +113,13 @@ class ManageInventoryTransfers
                     throw new LogicException('Transfer source stock is unavailable.');
                 }
                 $this->changeStock($sourceInventory, $difference, $evidence);
+                $this->restoreBatch($sourceBatch, $difference, $operator, $evidence);
                 $this->recordTransaction($sourceInventory, $operator, 'stock_adjustment_add', $difference,
-                    'Transfer quantity difference', 'Expected: '.$transfer->qty.', received: '.$actualQty, $evidence);
+                    'Transfer quantity difference', 'Expected: '.$transfer->qty.', received: '.$actualQty, $evidence, $sourceBatch?->id);
             }
 
             $transfer->fill([
-                'received_date' => $receivedDate,
+                'received_date' => $receivedDate, 'received_qty' => $actualQty, 'destination_batch_id' => $destinationBatch?->id,
                 'obs' => trim(($transfer->obs ? $transfer->obs."\n" : '').'Recepcionado: '.$actualQty.($notes ? ' — '.$notes : '')),
             ]);
             $this->saveEvidence($transfer, $evidence);
@@ -122,8 +145,9 @@ class ManageInventoryTransfers
                 throw new LogicException('Transfer source stock is unavailable.');
             }
             $this->changeStock($sourceInventory, $transfer->qty, $evidence);
+            $this->restoreBatch($this->sourceBatch($transfer, $evidence), $transfer->qty, $operator, $evidence);
             $this->recordTransaction($sourceInventory, $operator, 'stock_adjustment_add', $transfer->qty,
-                'Transferência cancelada', $notes ?: 'Transferência n.º '.$transfer->id.' cancelada', $evidence);
+                'Transferência cancelada', $notes ?: 'Transferência n.º '.$transfer->id.' cancelada', $evidence, $transfer->batch_id);
             $transfer->fill(['obs' => trim(($transfer->obs ? $transfer->obs."\n" : '').'CANCELADA: '.($notes ?: 'Sem motivo indicado'))]);
             $this->saveEvidence($transfer, $evidence);
             $intended = clone $evidence[InventoryItemTransfer::class][$transfer->id];
@@ -142,31 +166,42 @@ class ManageInventoryTransfers
         });
     }
 
-    /** @param array{item_id: int, source_id: int, destination_id: int, qty: string|int|float, sent_date?: ?string, expected_date?: ?string, obs?: ?string} $data */
+    /** @param array{item_id: int, batch_id?: ?int, source_id: int, destination_id: int, qty: string|int|float, sent_date?: ?string, expected_date?: ?string, obs?: ?string} $data */
     private function createWithinTransaction(int $labId, User $operator, array $data, array &$evidence): InventoryItemTransfer
     {
         if (! $evidence[InventoryItem::class][$data['item_id']]->unit_id) {
             throw ValidationException::withMessages(['item_id' => 'Defina a unidade do item antes de transferir existências.']);
         }
 
-        $sourceInventory = $this->stock($evidence, $data['item_id'], $data['source_id']);
+        $sourceInventory = $this->stock($evidence, (int) $data['item_id'], (int) $data['source_id']);
         $quantity = $this->positiveQuantity($data['qty'], 'qty');
         if ($sourceInventory === null || InventoryQuantity::compare($sourceInventory->qty_available, $quantity) < 0) {
             throw ValidationException::withMessages(['qty' => 'Existências insuficientes no armazém de origem.']);
         }
-        if (InventoryQuantity::compare(
-            InventoryQuantity::subtract($sourceInventory->qty_available, $quantity),
-            $evidence[InventoryBatch::class]->where('inventory_id', $sourceInventory->id)->reduce(
-                fn (string $sum, InventoryBatch $batch): string => InventoryQuantity::add($sum, $batch->qty_remaining), '0.0000')
-        ) < 0) {
-            throw ValidationException::withMessages(['qty' => 'A quantidade livre não cobre esta transferência; existem lotes com saldo reservado.']);
+        $batches = $evidence[InventoryBatch::class]->where('inventory_id', $sourceInventory->id);
+        $reserved = $batches->reduce(fn (string $sum, InventoryBatch $batch): string => InventoryQuantity::add($sum, $batch->qty_remaining), '0.0000');
+        $loose = InventoryQuantity::subtract($sourceInventory->qty_available, $reserved);
+        if (InventoryQuantity::compare($loose, 0) < 0) {
+            throw ValidationException::withMessages(['qty' => 'Reconcilie as existências com o saldo dos lotes.']);
         }
+        $batch = null;
+        if (isset($data['batch_id'])) {
+            $candidate = $batches->get((int) $data['batch_id']);
+            if (! $candidate || $candidate->lab_id !== $labId || InventoryQuantity::compare($candidate->qty_remaining, $quantity) < 0) {
+                throw ValidationException::withMessages(['batch_id' => 'Escolha um lote da origem com saldo suficiente.']);
+            }
+            $batch = clone $candidate;
+        } elseif (InventoryQuantity::compare($loose, $quantity) < 0) {
+            throw ValidationException::withMessages(['qty' => 'A quantidade livre não cobre esta transferência. Seleccione um lote.']);
+        }
+        InventoryAvailability::assertIssuable($evidence[InventoryItem::class][$data['item_id']], $sourceInventory, $batch,
+            $data['sent_date'] ?? today()->toDateString());
 
         $transfer = new InventoryItemTransfer([
             'lab_id' => $labId,
-            'item_id' => $data['item_id'],
-            'source_id' => $data['source_id'],
-            'destination_id' => $data['destination_id'],
+            'item_id' => (int) $data['item_id'], 'batch_id' => $batch?->id,
+            'source_id' => (int) $data['source_id'],
+            'destination_id' => (int) $data['destination_id'],
             'qty' => $quantity,
             'sent_date' => $data['sent_date'] ?? now()->toDateString(),
             'received_date' => null,
@@ -176,13 +211,46 @@ class ManageInventoryTransfers
         $transfer->deleted_at = null;
         $this->saveEvidence($transfer, $evidence);
         $this->changeStock($sourceInventory, '-'.$quantity, $evidence);
+        if ($batch) {
+            $batch->qty_remaining = InventoryQuantity::subtract($batch->qty_remaining, $quantity);
+            $this->saveEvidence($batch, $evidence);
+        }
         $this->recordTransaction($sourceInventory, $operator, 'stock_out', $quantity,
-            'Transfer to '.$evidence[InventoryItemWarehouse::class][$data['destination_id']]->name, $data['obs'] ?? null, $evidence);
+            'Transfer to '.$evidence[InventoryItemWarehouse::class][$data['destination_id']]->name, $data['obs'] ?? null, $evidence, $batch?->id);
 
         return $transfer;
     }
 
-    private function recordTransaction(Inventory $inventory, User $operator, string $typeCode, string|int|float $quantity, string $reason, ?string $notes, array &$evidence): void
+    /** @param array<class-string<Model>,Collection<int,Model>> $evidence */
+    private function sourceBatch(InventoryItemTransfer $transfer, array $evidence): ?InventoryBatch
+    {
+        if (! $transfer->batch_id) {
+            return null;
+        }
+        $batch = $evidence[InventoryBatch::class]->get($transfer->batch_id);
+        $source = $this->stock($evidence, $transfer->item_id, $transfer->source_id);
+        if (! $batch || $batch->inventory_id !== $source?->id || $batch->lab_id !== $transfer->lab_id) {
+            throw ValidationException::withMessages(['transfer' => 'O lote de origem não corresponde à transferência.']);
+        }
+
+        return clone $batch;
+    }
+
+    /** @param array<class-string<Model>,Collection<int,Model>> $evidence */
+    private function restoreBatch(?InventoryBatch $batch, string $quantity, User $operator, array &$evidence): void
+    {
+        if (! $batch) {
+            return;
+        }
+        $batch->qty_remaining = InventoryQuantity::add($batch->qty_remaining, $quantity);
+        if ($batch->release_state === 'withdrawn') {
+            $batch->release_state = 'held';
+            $batch->recordDecision($operator, 'restored', 'Reposição de transferência após retirada. Requer inspecção.');
+        }
+        $this->saveEvidence($batch, $evidence);
+    }
+
+    private function recordTransaction(Inventory $inventory, User $operator, string $typeCode, string|int|float $quantity, string $reason, ?string $notes, array &$evidence, ?int $batchId): void
     {
         $type = $evidence[InventoryTransactionType::class]->firstWhere('code', $typeCode);
         if (! $type) {
@@ -213,7 +281,7 @@ class ManageInventoryTransfers
             'qty' => $quantity,
             'reason' => $reason,
             'notes' => $notes,
-            'batch_id' => null,
+            'batch_id' => $batchId,
         ]);
         $transaction->deleted_at = null;
         $this->saveEvidence($transaction, $evidence);
@@ -235,7 +303,7 @@ class ManageInventoryTransfers
             }
         }
         foreach ($rows as $row) {
-            if ($row['source_id'] === $row['destination_id']
+            if ((int) $row['source_id'] === (int) $row['destination_id']
                 || ! $evidence[InventoryItemWarehouse::class]->has($row['source_id'])
                 || ! $evidence[InventoryItemWarehouse::class]->has($row['destination_id'])
                 || $evidence[InventoryItemWarehouse::class][$row['source_id']]->lab_id !== $labId
@@ -327,9 +395,12 @@ class ManageInventoryTransfers
     /** @param array<class-string<Model>,Collection<int,Model>> $evidence */
     private function saveEvidence(Model $record, array &$evidence): void
     {
-        $record->updated_at = now();
+        $at = now()->startOfSecond();
+        if ($record->getUpdatedAtColumn() !== null) {
+            $record->setUpdatedAt($at);
+        }
         if (! $record->exists) {
-            $record->created_at = $record->updated_at;
+            $record->setCreatedAt($at);
         }
         $intended = clone $record;
         if (! $record::withoutTimestamps(fn (): bool => $record->save()) || ! $record->exists || ! $record->getKey()) {

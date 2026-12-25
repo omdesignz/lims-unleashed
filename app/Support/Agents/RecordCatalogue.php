@@ -47,9 +47,9 @@ class RecordCatalogue
             'show' => ['calibration.instruments.show', ['instrument', 'jobs', 'trend']],
         ],
         'calibration-standards' => [
-            'label' => 'Padrões de calibração', 'about' => 'Padrões de referência, os seus certificados e a validade.',
+            'label' => 'Padrões de calibração', 'about' => 'Padrões de referência, certificados, cadeias de calibração, utilizações e investigações.',
             'list' => ['calibration.standards.index', 'standards'], 'search' => false, 'filters' => [],
-            'show' => ['calibration.standards.show', ['standard', 'certificates', 'jobs']],
+            'show' => ['calibration.standards.show', ['standard', 'certificates', 'decisions', 'origins', 'usage', 'jobs']], 'pdf' => ['calibration.standards.pdf'],
         ],
         'nonconformities' => [
             'label' => 'Não conformidades', 'about' => 'Desvios registados, causa, acções e fecho.',
@@ -64,15 +64,15 @@ class RecordCatalogue
             'show' => ['occurrences.show', ['record', 'nonConformities']],
         ],
         'complaints' => [
-            'label' => 'Reclamações', 'about' => 'Reclamações de clientes, do registo à resposta.',
-            'list' => ['complaints.index', 'complaints'], 'search' => true,
-            'filters' => ['status' => 'open, in_review, resolved ou closed', 'severity' => 'low, medium, high ou critical', 'scope' => 'mine, unassigned, unacknowledged ou critical'],
-            'show' => ['complaints.show', ['complaint', 'nonConformities']],
+            'label' => 'Reclamações', 'about' => 'Reclamações de clientes, da recepção ao seguimento e à verificação das acções associadas.',
+            'list' => ['complaints.index', 'complaints'], 'search' => true, 'period' => ['start_date', 'end_date'],
+            'filters' => ['customer_id' => 'Identificador do cliente', 'status' => 'open, in_review, resolved ou closed', 'severity' => 'low, medium, high ou critical', 'category' => 'delay, results, report, service, billing ou other', 'scope' => 'mine, unassigned, unacknowledged, critical, portal, unread, review, customer, follow_up, overdue, reopened, recheck, silent, missed, accepted ou ever_reopened'],
+            'show' => ['complaints.show', ['complaint', 'links', 'dependencies', 'reviewDecisions', 'nonConformities']], 'pdf' => ['complaints.pdf'],
         ],
         'risks' => [
             'label' => 'Riscos e oportunidades', 'about' => 'Riscos e oportunidades, a sua avaliação e o plano de cada um.',
-            'list' => ['risks.index', 'risks'], 'search' => false, 'filters' => [],
-            'show' => ['risks.show', ['risk', 'ratings']],
+            'list' => ['risks.index', 'risks'], 'search' => 'q', 'filters' => ['kind' => 'risk ou opportunity', 'queue' => 'all, mine, assess, late, verify, rework, high, unassigned ou blocked'],
+            'show' => ['risks.show', ['risk', 'ratings', 'reviewDecisions']], 'pdf' => ['risks.report'],
         ],
         'audits' => [
             'label' => 'Auditorias internas', 'about' => 'Auditorias de um ano, com a lista de verificação e o que se encontrou.',
@@ -81,8 +81,8 @@ class RecordCatalogue
         ],
         'objectives' => [
             'label' => 'Objectivos da qualidade', 'about' => 'Objectivos, metas e o valor de cada período.',
-            'list' => ['quality-objectives.index', 'objectives'], 'search' => false, 'filters' => [],
-            'show' => ['quality-objectives.show', ['objective', 'track']],
+            'list' => ['quality-objectives.index', 'objectives'], 'search' => 'q', 'filters' => ['queue' => 'all, mine, missing, shortfalls, verify, late ou closed'],
+            'show' => ['quality-objectives.show', ['objective', 'track', 'linkedRisks', 'reviewDecisions']], 'pdf' => ['quality-objectives.report'],
         ],
         'method-validations' => [
             'label' => 'Validação de métodos', 'about' => 'Métodos validados ou verificados, estudos feitos e conclusão.',
@@ -91,8 +91,8 @@ class RecordCatalogue
         ],
         'management-reviews' => [
             'label' => 'Revisões pela gestão', 'about' => 'Revisões do sistema de gestão, entradas e decisões.',
-            'list' => ['management-reviews.index', 'reviews'], 'search' => false, 'filters' => ['status' => 'planned, in_progress ou completed'],
-            'show' => ['management-reviews.show', ['review', 'inputs', 'period', 'previous']],
+            'list' => ['management-reviews.index', 'reviews'], 'search' => 'q', 'filters' => ['status' => 'planned, in_progress, approval ou completed'],
+            'show' => ['management-reviews.show', ['review', 'inputs', 'period', 'previous', 'previousDecisions', 'correctiveActions', 'commitments']], 'pdf' => ['management-reviews.pdf'],
         ],
         'control-charts' => [
             'label' => 'Cartas de controlo', 'about' => 'Cartas de controlo interno, limites, pontos e regras violadas.',
@@ -103,17 +103,32 @@ class RecordCatalogue
             'label' => 'Ensaios de aptidão', 'about' => 'Rondas interlaboratoriais, prazos e desempenho.',
             'list' => ['proficiency_tests.index', 'record'], 'search' => true,
             'filters' => ['status' => 'o estado da ronda', 'scheme_type' => 'o tipo de programa'],
-            'show' => ['proficiency_tests.show', ['test', 'trend', 'nonConformities']],
+            'show' => ['proficiency_tests.show', ['test', 'trend', 'followUp', 'milestones', 'nonConformities']],
+        ],
+        'proficiency-plan' => [
+            'label' => 'Plano de participação', 'about' => 'Parâmetros a comparar com outros laboratórios, periodicidade, última ronda e próxima.',
+            'list' => ['proficiency_tests.index', 'plan'], 'search' => false, 'filters' => [],
         ],
         'uncertainty-budgets' => [
             'label' => 'Incerteza de medição', 'about' => 'Balanços de incerteza por parâmetro, método e gama.',
             'list' => ['uncertainty-sources.index', 'budgets'], 'search' => false, 'filters' => [],
             'show' => ['uncertainty-budgets.show', ['budget', 'components', 'evidence']], 'pdf' => ['uncertainty-budgets.pdf'],
         ],
+        'environmental-plans' => [
+            'label' => 'Pontos ambientais', 'about' => 'Planos, limites, periodicidade, estado do equipamento e próxima leitura.',
+            'list' => ['environmental-conditions.index', 'plans'], 'search' => false, 'filters' => [],
+        ],
+        'environmental-deviations' => [
+            'label' => 'Desvios ambientais', 'about' => 'Leituras fora dos limites, investigação e confirmação da recuperação.',
+            'list' => ['environmental-conditions.index', 'conditions'], 'search' => true, 'period' => ['from', 'to'],
+            'always' => ['status' => 'critical'], 'filters' => ['area' => 'o nome da área', 'plan_id' => 'o ponto seleccionado'],
+            'show' => ['environmental-conditions.deviations.show', ['reading', 'deviation', 'recovery', 'recoveryIssue', 'lots', 'linkedCase', 'equipment']],
+            'pdf' => ['environmental-conditions.deviations.pdf'],
+        ],
         'environmental-readings' => [
             'label' => 'Condições ambientais', 'about' => 'Leituras de temperatura, humidade, pressão e CO₂ por área.',
             'list' => ['environmental-conditions.index', 'conditions'], 'search' => true, 'period' => ['from', 'to'],
-            'filters' => ['status' => 'critical, pending, within_limits ou archived', 'area' => 'o nome da área', 'period' => '7, 30 ou 90 dias'],
+            'filters' => ['status' => 'critical, pending, within_limits, unresolved, verified ou archived', 'plan_id' => 'o ponto seleccionado', 'area' => 'o nome da área', 'period' => '7, 30 ou 90 dias'],
         ],
         'inventory-items' => [
             'label' => 'Reagentes, consumíveis e equipamentos', 'about' => 'O catálogo do inventário, com stock, validade e calibração.',

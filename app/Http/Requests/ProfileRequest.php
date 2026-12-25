@@ -3,10 +3,18 @@
 namespace App\Http\Requests;
 
 use App\Models\AnalysisCategory;
+use App\Models\Formula;
+use App\Models\NormativeWorkProcedure;
 use App\Models\Parameter;
+use App\Models\Profile;
+use App\Models\Protocol;
+use App\Models\ResultCategory;
+use App\Models\Standard;
+use App\Models\Unit;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 
 class ProfileRequest extends FormRequest
@@ -33,30 +41,24 @@ class ProfileRequest extends FormRequest
         }
 
         return [
-            'name' => 'required',
-            'code' => ['nullable', 'min:1', $codeRule],
-            'description' => 'nullable',
-            'price' => 'nullable',
-            'category_id' => [$this->isMethod('post') ? 'required' : 'nullable', 'exists:analysis_categories,id'],
-            'parameters' => 'required|array|min:1',
-            'parameters.*.parameter_id' => 'required|exists:parameters,id',
-            'parameters.*.unit_id' => 'required|exists:units,id',
-            'parameters.*.unit_label' => 'nullable',
-            'parameters.*.protocol_id' => 'nullable|exists:protocols,id',
-            'parameters.*.protocol_label' => 'nullable',
-            'parameters.*.nwp_id' => 'nullable|exists:nwps,id',
-            'parameters.*.nwp_label' => 'nullable',
-            'parameters.*.standard_id' => 'nullable|exists:standards,id',
-            'parameters.*.standard_label' => 'nullable',
+            'name' => 'required|string|max:255',
+            'code' => ['nullable', 'string', 'min:1', 'max:255', $codeRule],
+            'description' => 'nullable|string',
+            'category_id' => ['bail', $this->isMethod('post') ? 'required' : 'nullable', 'integer', Rule::exists('analysis_categories', 'id')->whereNull('deleted_at')],
+            'parameters' => 'required|array|list|min:1',
+            'parameters.*' => 'array',
+            'parameters.*.parameter_id' => ['bail', 'required', 'integer', Rule::exists('parameters', 'id')->whereNull('deleted_at')],
+            'parameters.*.unit_id' => ['bail', 'required', 'integer', Rule::exists('units', 'id')->whereNull('deleted_at')],
+            'parameters.*.protocol_id' => ['bail', 'nullable', 'integer', Rule::exists('protocols', 'id')->whereNull('deleted_at')],
+            'parameters.*.nwp_id' => ['bail', 'nullable', 'integer', Rule::exists('nwps', 'id')->whereNull('deleted_at')],
+            'parameters.*.standard_id' => ['bail', 'nullable', 'integer', Rule::exists('standards', 'id')->whereNull('deleted_at')],
             'parameters.*.count' => 'boolean',
             'parameters.*.min_ref_value' => 'required',
             'parameters.*.max_ref_value' => 'nullable',
-            'parameters.*.category_label' => 'nullable',
             'parameters.*.dilutions' => 'nullable',
             'parameters.*.extra_data' => 'nullable',
-            'parameters.*.category_id' => 'required|exists:result_categories,id',
-            'parameters.*.formula_label' => 'nullable',
-            'parameters.*.formula_id' => 'nullable|exists:formulas,id',
+            'parameters.*.category_id' => ['bail', 'required', 'integer', Rule::exists('result_categories', 'id')->whereNull('deleted_at')],
+            'parameters.*.formula_id' => ['bail', 'nullable', 'integer', Rule::exists('formulas', 'id')->where('is_active', true)],
             'parameters.*.optimal_analysis_time' => 'nullable',
             'parameters.*.ref_val_origin' => 'nullable',
             'parameters.*.accredited' => 'boolean',
@@ -121,18 +123,12 @@ class ProfileRequest extends FormRequest
                 return [
                     'parameter_id' => $this->optionValue(data_get($item, 'parameter_id')),
                     'unit_id' => $this->optionValue(data_get($item, 'unit_id')),
-                    'unit_label' => $this->optionLabel(data_get($item, 'unit_id')),
                     'protocol_id' => $this->optionValue(data_get($item, 'protocol_id')),
-                    'protocol_label' => $this->optionLabel(data_get($item, 'protocol_id')),
                     'nwp_id' => $this->optionValue(data_get($item, 'nwp_id')),
-                    'nwp_label' => $this->optionLabel(data_get($item, 'nwp_id')),
                     'standard_id' => $this->optionValue(data_get($item, 'standard_id')),
-                    'standard_label' => $this->optionLabel(data_get($item, 'standard_id')),
                     'count' => data_get($item, 'count', true),
                     'formula_id' => $this->optionValue(data_get($item, 'formula_id')),
-                    'formula_label' => $this->optionLabel(data_get($item, 'formula_id')),
                     'category_id' => $this->optionValue(data_get($item, 'category_id')),
-                    'category_label' => $this->optionLabel(data_get($item, 'category_id')),
                     'min_ref_value' => data_get($item, 'min_ref_value'),
                     'max_ref_value' => data_get($item, 'max_ref_value'),
                     'dilutions' => $this->encodeJsonValue(data_get($item, 'dilutions')),
@@ -156,15 +152,50 @@ class ProfileRequest extends FormRequest
         return $option === '' ? null : $option;
     }
 
-    private function optionLabel(mixed $option): ?string
+    /** @return array{attributes:array<string,mixed>, parameters:array<int,array<string,mixed>>} */
+    public function configuration(): array
     {
-        if ($this->optionValue($option) === null) {
-            return null;
+        $parameters = collect($this->validated('parameters'))->keyBy('parameter_id');
+        $prices = Parameter::query()->whereKey($parameters->keys())->where('active', true)
+            ->sharedLock()->pluck('price', 'id');
+        if ($prices->count() !== $parameters->count()) {
+            throw ValidationException::withMessages(['parameters' => 'A lista de parâmetros mudou. Verifique a selecção.']);
         }
 
-        $label = data_get($option, 'label');
+        $references = [
+            'unit' => [Unit::class, 'code'],
+            'category' => [ResultCategory::class, 'name'],
+            'protocol' => [Protocol::class, 'code'],
+            'standard' => [Standard::class, 'code'],
+            'nwp' => [NormativeWorkProcedure::class, 'code'],
+            'formula' => [Formula::class, 'name'],
+        ];
+        foreach ($references as $field => [$model, $column]) {
+            $ids = $parameters->pluck($field.'_id')->filter()->unique();
+            if ($ids->isEmpty()) {
+                $values = collect();
+            } else {
+                $query = $model::query()->whereKey($ids);
+                if ($field === 'formula') {
+                    $query->where('is_active', true);
+                }
+                $values = $query->orderBy('id')->sharedLock()->pluck($column, 'id');
+                if ($values->count() !== $ids->count()) {
+                    throw ValidationException::withMessages(['parameters' => 'As referências de um ensaio mudaram. Reveja as opções seleccionadas.']);
+                }
+            }
+            $parameters->transform(function (array $parameter) use ($field, $values): array {
+                $parameter[$field.'_label'] = $values->get($parameter[$field.'_id'] ?? null);
 
-        return is_scalar($label) ? (string) $label : null;
+                return $parameter;
+            });
+        }
+
+        $attributes = $this->safe()->except(['parameters']);
+        $attributes['price'] = $parameters->filter(fn (array $item): bool => (bool) $item['count'])
+            ->sum(fn (array $item): float => (float) $prices->get($item['parameter_id']));
+
+        return ['attributes' => $attributes, 'parameters' => $parameters->all()];
     }
 
     private function encodeJsonValue(mixed $value): string
@@ -184,9 +215,12 @@ class ProfileRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                if (! is_array($this->input('parameters')) || $validator->errors()->has('parameters')) {
+                    return;
+                }
                 $parameterIds = collect($this->input('parameters', []))
                     ->pluck('parameter_id')
-                    ->filter()
+                    ->filter(fn (mixed $id): bool => filter_var($id, FILTER_VALIDATE_INT) !== false)
                     ->map(fn ($id) => (int) $id)
                     ->values();
 
@@ -239,17 +273,31 @@ class ProfileRequest extends FormRequest
 
                 $categoryId = $this->input('category_id');
 
-                if (! $categoryId) {
+                $profile = $this->isMethod('post') ? null : Profile::query()->find((int) $this->route('profile'));
+                if (! $categoryId && ! $profile?->matrixes()->exists()) {
                     return;
                 }
-
-                $analysisCategory = AnalysisCategory::query()->find($categoryId);
-
-                if (! $analysisCategory || ! $analysisCategory->department_id) {
+                if ($validator->errors()->has('category_id')) {
+                    return;
+                }
+                $analysisCategory = AnalysisCategory::query()->with('department:id')->find($categoryId);
+                if (! $analysisCategory?->department) {
                     $validator->errors()->add(
                         'category_id',
                         'A categoria analítica do perfil deve estar vinculada a um departamento.'
                     );
+
+                    return;
+                }
+
+                if ($profile) {
+                    $conflicts = $profile->matrixes()->whereHas('profiles', fn ($query) => $query
+                        ->whereKeyNot($profile->id)
+                        ->whereDoesntHave('type', fn ($category) => $category->where('department_id', $analysisCategory->department_id)))
+                        ->pluck('matrixes.code');
+                    if ($conflicts->isNotEmpty()) {
+                        $validator->errors()->add('category_id', 'O departamento não corresponde aos outros perfis das matrizes '.$conflicts->join(', ').'.');
+                    }
                 }
             },
         ];

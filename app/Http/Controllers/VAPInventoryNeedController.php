@@ -11,20 +11,20 @@ use App\Http\Requests\InventoryNeedRequest;
 use App\Http\Requests\RejectInventoryNeedRequest;
 use App\Models\Department;
 use App\Models\InventoryItem;
-use App\Models\InventoryItemSupplier;
 use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryNeed;
 use App\Models\InventoryNeedItem;
-use App\Models\InventorySupplierAssessment;
 use App\Models\VAPLab;
 use App\Services\LaboratoryApprovalChain;
 use App\Services\SampleLaboratoryAccess;
+use App\Services\SupplierQualification;
 use App\Support\InventoryNeedWorkflowNotifier;
 use App\Support\PdfResponse;
 use App\Support\ReplenishmentPrefill;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -81,8 +81,9 @@ class VAPInventoryNeedController extends Controller
             ->whereNull('inventory_order_id')
             ->orderBy('needed_by_date')
             ->limit(8)
-            ->get()
-            ->map(fn (InventoryNeed $need) => $this->transformProcurementQueueRecord($need));
+            ->get();
+        $cards = app(SupplierQualification::class)->cards($labId, $procurementQueue->flatMap->items->pluck('inventoryItem.supplier_id')->filter()->unique()->values()->all());
+        $procurementQueue = $procurementQueue->map(fn (InventoryNeed $need) => $this->transformProcurementQueueRecord($need, $cards));
 
         $readinessCounts = [
             'ready' => $procurementQueue->where('supplier_readiness', 'ready')->count(),
@@ -147,21 +148,13 @@ class VAPInventoryNeedController extends Controller
         ]);
     }
 
-    private function appendSupplierReadiness(InventoryNeed $need): InventoryNeed
+    private function appendSupplierReadiness(InventoryNeed $need, Collection $cards): InventoryNeed
     {
         $supplierIds = $need->items
             ->pluck('inventoryItem.supplier_id')
             ->filter()
             ->unique()
             ->values();
-
-        $assessments = InventorySupplierAssessment::query()
-            ->where('lab_id', $need->lab_id)
-            ->whereIn('inventory_item_supplier_id', $supplierIds)
-            ->orderByDesc('assessment_date')
-            ->get()
-            ->unique('inventory_item_supplier_id')
-            ->keyBy('inventory_item_supplier_id');
 
         $missingSupplierCount = 0;
         $unassessedSupplierCount = 0;
@@ -177,21 +170,12 @@ class VAPInventoryNeedController extends Controller
                 continue;
             }
 
-            $assessment = $assessments->get($supplierId);
-
-            if ($assessment === null) {
-                $unassessedSupplierCount++;
-
-                continue;
-            }
-
-            if (in_array($assessment->status, ['rejected', 'suspended'], true) || ($assessment->risk_level === 'critical' && ! $assessment->approved_supplier)) {
+            $card = $cards->get($supplierId);
+            if (! $item->inventoryItem?->supplier || ! $card || $card['blocked']['supply']) {
                 $blockedSupplierCount++;
-
-                continue;
-            }
-
-            if ($assessment->status === 'conditional' || in_array($assessment->risk_level, ['high', 'critical'], true)) {
+            } elseif (! $card['current']) {
+                $unassessedSupplierCount++;
+            } elseif ($card['warning']) {
                 $conditionalSupplierCount++;
             }
         }
@@ -251,9 +235,9 @@ class VAPInventoryNeedController extends Controller
         ];
     }
 
-    private function transformProcurementQueueRecord(InventoryNeed $need): array
+    private function transformProcurementQueueRecord(InventoryNeed $need, Collection $cards): array
     {
-        $need = $this->appendSupplierReadiness($need);
+        $need = $this->appendSupplierReadiness($need, $cards);
 
         return [
             'id' => $need->id,
@@ -475,7 +459,7 @@ class VAPInventoryNeedController extends Controller
         $notifier->convertedToOrder($need->refresh()->load(['requestedBy:id,name,email', 'approvedBy:id,name,email']), $order);
         $response = redirect()->route('vap-inventory.orders.show', $order)
             ->with('success', 'Necessidade convertida em pedido de compra.');
-        if ($warning = $this->supplierAssessmentWarning($order->supplier)) {
+        if ($warning = $order->supplier_decision['warning'] ?? null) {
             $response->with('warning', $warning);
         }
 
@@ -489,76 +473,9 @@ class VAPInventoryNeedController extends Controller
         abort_unless(auth()->user()->can('view_iorders') || (int) $need->requested_by_id === (int) auth()->id(), 403);
     }
 
-    private function supplierOptions()
+    private function supplierOptions(): Collection
     {
-        $latestAssessments = InventorySupplierAssessment::query()
-            ->where('inventory_supplier_assessments.lab_id', $this->laboratoryAccess->activeLabId())
-            ->select('inventory_supplier_assessments.*')
-            ->joinSub(
-                InventorySupplierAssessment::query()
-                    ->where('lab_id', $this->laboratoryAccess->activeLabId())
-                    ->selectRaw('inventory_item_supplier_id, MAX(assessment_date) as latest_assessment_date')
-                    ->groupBy('inventory_item_supplier_id'),
-                'latest_assessments',
-                function ($join) {
-                    $join->on('inventory_supplier_assessments.inventory_item_supplier_id', '=', 'latest_assessments.inventory_item_supplier_id')
-                        ->on('inventory_supplier_assessments.assessment_date', '=', 'latest_assessments.latest_assessment_date');
-                }
-            )
-            ->get()
-            ->keyBy('inventory_item_supplier_id');
-
-        return InventoryItemSupplier::query()
-            ->select('id', 'name', 'currency')
-            ->orderBy('name')
-            ->get()
-            ->map(function (InventoryItemSupplier $supplier) use ($latestAssessments) {
-                $assessment = $latestAssessments->get($supplier->id);
-
-                return [
-                    'id' => $supplier->id,
-                    'name' => $supplier->name,
-                    'currency' => $supplier->currency,
-                    'latest_assessment' => $assessment ? [
-                        'status' => $assessment->status,
-                        'risk_level' => $assessment->risk_level,
-                        'next_review_at' => $assessment->next_review_at?->toDateString(),
-                        'approved_supplier' => (bool) $assessment->approved_supplier,
-                        'total_score' => $assessment->total_score,
-                    ] : null,
-                ];
-            });
-    }
-
-    private function supplierAssessmentWarning(?InventoryItemSupplier $supplier): ?string
-    {
-        if ($supplier === null) {
-            return null;
-        }
-
-        $assessment = InventorySupplierAssessment::query()
-            ->where('lab_id', $this->laboratoryAccess->activeLabId())
-            ->where('inventory_item_supplier_id', $supplier->id)
-            ->latest('assessment_date')
-            ->first();
-
-        if ($assessment === null) {
-            return 'Este fornecedor ainda não tem avaliação registada. Recomenda-se revisão antes do seguimento da compra.';
-        }
-
-        if ($assessment->next_review_at !== null && $assessment->next_review_at->isPast()) {
-            return 'A avaliação deste fornecedor está vencida. Recomenda-se revisão imediata.';
-        }
-
-        if ($assessment->status === 'conditional') {
-            return 'Este fornecedor está condicionado. Acompanhe as acções de seguimento antes de concluir a compra.';
-        }
-
-        if ($assessment->risk_level === 'high') {
-            return 'Este fornecedor está classificado com risco alto. Reforce o acompanhamento desta compra.';
-        }
-
-        return null;
+        return app(SupplierQualification::class)->options($this->laboratoryAccess->activeLabId(), auth()->user());
     }
 
     private function statusLabel(string $status): string

@@ -75,18 +75,18 @@ function closeDrawer() {
   resetForm();
 }
 
-function submit() {
+function submit(qualify = false) {
   const options = {
     preserveScroll: true,
     onSuccess: closeDrawer,
   };
 
   if (form.id) {
-    form.put(route("isuppliers.update", { isupplier: form.id }), options);
+    form.transform(data => data).put(route("isuppliers.update", { isupplier: form.id }), options);
     return;
   }
 
-  form.post(route("isuppliers.store"), options);
+  form.transform(data => ({ ...data, qualify: qualify === true })).post(route("isuppliers.store"), options);
 }
 
 function requestBulkAction(selectedActionId) {
@@ -104,7 +104,9 @@ function confirmAction() {
 
   const routeName = actionId.value === "restore" ? "isuppliers.restore" : "isuppliers.destroy";
 
-  router.get(route(routeName), { recordIds }, {
+  router.visit(route(routeName), {
+    method: actionId.value === "restore" ? "post" : "delete",
+    data: { recordIds },
     preserveState: false,
     preserveScroll: true,
     onFinish: () => {
@@ -132,7 +134,9 @@ if (props.initialRecord) openEditDrawer(props.initialRecord.data ?? props.initia
       </template>
     </PageHeader>
 
+    <p v-if="$page.props.errors?.recordIds" role="alert" class="ds-field-error">{{ $page.props.errors.recordIds }}</p>
     <RecordsTable
+      :action-methods="{ delete: 'delete', restore: 'post' }"
       :record="record"
       :model="model"
       :abilities="abilities"
@@ -143,7 +147,15 @@ if (props.initialRecord) openEditDrawer(props.initialRecord.data ?? props.initia
       @execute-action="requestBulkAction"
       @create-record="openCreateDrawer"
       @slideover-on="openEditDrawer"
-    />
+    >
+      <template #cell-name="{ data }">
+        <Link v-if="data.qualification?.url && !data.deleted" :href="data.qualification.url" class="ds-link">{{ data.name }}</Link>
+        <span v-else>{{ data.name }}</span>
+        <p v-if="!data.deleted" class="mt-1 text-xs font-normal pl-muted">
+          {{ data.qualification?.reason || (data.qualification?.pending ? 'Avaliação em curso' : data.qualification?.current?.reference || 'Sem avaliação') }}
+        </p>
+      </template>
+    </RecordsTable>
 
     <SlideOver v-if="isDrawerOpen" :title="drawerTitle" :description="drawerDescription" @close="closeDrawer">
       <template #content>
@@ -166,7 +178,9 @@ if (props.initialRecord) openEditDrawer(props.initialRecord.data ?? props.initia
           </div>
 
           <div class="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-4 py-3 text-sm leading-6 text-[var(--ds-text-muted)]">
-            A aprovação técnica, o nível de risco e a periodicidade de revisão são geridos no registo de avaliações.
+            Este directório é partilhado pelos laboratórios. Cada laboratório decide o âmbito e as condições de fornecimento.
+            <p v-if="form.id" class="mt-1">Uma alteração de nome exige nova avaliação antes de contratar.</p>
+            <Link v-if="form.id" :href="route('supplier-assessments.show', form.id)" class="ds-link mt-2 block">Consultar qualificação e desempenho</Link>
           </div>
         </div>
       </template>
@@ -174,7 +188,8 @@ if (props.initialRecord) openEditDrawer(props.initialRecord.data ?? props.initia
       <template #action_buttons>
         <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <button type="button" class="ds-button ds-button-secondary" @click="closeDrawer">Cancelar</button>
-          <button type="button" class="ds-button ds-button-primary" :disabled="form.processing || !form.isDirty" @click="submit">
+          <button v-if="!form.id" type="button" class="ds-button ds-button-secondary" :disabled="form.processing || !form.isDirty" @click="submit(true)">Guardar e qualificar</button>
+          <button type="button" class="ds-button ds-button-primary" :disabled="form.processing || !form.isDirty" @click="submit()">
             <CheckIcon class="h-4 w-4" aria-hidden="true" />
             {{ form.processing ? "A guardar..." : (form.id ? "Actualizar fornecedor" : "Guardar fornecedor") }}
           </button>

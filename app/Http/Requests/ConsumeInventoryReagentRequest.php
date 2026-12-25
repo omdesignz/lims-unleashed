@@ -42,8 +42,10 @@ class ConsumeInventoryReagentRequest extends FormRequest
                 Rule::exists((new InventoryItemWarehouse)->getTable(), 'id')->where('lab_id', $labId)->whereNull('deleted_at')],
             'quantity_used' => ['required', 'numeric', 'decimal:0,4', 'min:0.0001'],
             'used_by' => ['required', 'string', 'max:255'], 'remarks' => ['nullable', 'string', 'max:1000'],
+            'equipment_id' => ['nullable', 'integer', 'min:1'],
+            'material_certificate_id' => ['nullable', 'integer', 'min:1'],
             'batch_id' => ['nullable', 'integer', 'min:1'], 'usage_type' => ['nullable', 'string', 'max:255'],
-            'project' => ['nullable', 'string', 'max:255'], 'date' => [$registerForm ? 'required' : 'nullable', 'date'],
+            'project' => ['nullable', 'string', 'max:255'], 'date' => [$registerForm ? 'required' : 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'used_at' => ['nullable', 'date'],
         ];
     }

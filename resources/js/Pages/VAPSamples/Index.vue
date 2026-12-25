@@ -4,6 +4,11 @@
       :crumbs="[{ title: 'Fila de amostras', url: route('vap_samples.queue') }, { title: activeTab === 'entry' ? 'Recepção' : 'Descarte' }]"
       :title="activeTab === 'discard' ? 'Descarte de amostras' : editingSample?.id ? `Corrigir ${editingSample.code || 'amostra'}` : 'Receber amostra'"
     >
+      <template v-if="activeTab === 'entry' && !editingSample && hasPermission('add_samples') && !page.props.impersonation" #actions>
+        <Link :href="route('vap_samples.scan')" class="ds-button ds-button-primary">
+          <ScanLine aria-hidden="true" />Ler etiquetas QR
+        </Link>
+      </template>
       <div class="pl-tabs mt-4" role="group" aria-label="Área de amostras">
         <button type="button" class="pl-tab" :aria-pressed="activeTab === 'entry'" :disabled="saving" @click="activeTab = 'entry'">Recepção</button>
         <button type="button" class="pl-tab" :aria-pressed="activeTab === 'discard'" :disabled="saving" @click="activeTab = 'discard'">
@@ -15,6 +20,7 @@
     <section v-if="flash.message && !editingSample" class="flex flex-wrap items-center gap-3 border-l-4 border-[var(--pl-ok)] bg-[var(--pl-layer)] p-4 text-sm"
       :class="{ 'border-[var(--pl-bad)]': flash.type === 'error' }" role="status">
       <strong>{{ flash.message }}</strong>
+      <Link v-if="flash.internal_qc_id && hasPermission('view_samples')" class="ds-button ds-button-secondary" :href="route('vap_samples.internal_qc', { stage: 'all', sample: flash.internal_qc_id })">Abrir no CQ interno</Link>
       <a v-if="flash.sample_id" class="ds-button ds-button-secondary" :href="route('vap_samples.samples.pdf', flash.sample_id)" target="_blank" rel="noopener">PDF da entrada</a>
       <a v-if="flash.discard_id" class="ds-button ds-button-secondary" :href="route('vap_samples.discards.pdf', flash.discard_id)" target="_blank" rel="noopener">Certificado de descarte</a>
     </section>
@@ -86,26 +92,8 @@
       </section>
       <p v-else-if="!editingSample" class="ds-copy">A sua conta não tem permissão para registar novas amostras.</p>
 
-      <section v-if="!editingSample && hasPermission('add_samples') && portalAnalysisRequests.length" class="ds-command-surface p-5">
-        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p class="ds-kicker">Portal do cliente</p>
-            <h2 class="ds-heading mt-2 text-base">Pedidos por validar</h2>
-            <p class="ds-copy mt-1 text-xs">Use um pedido para pré-preencher a entrada e manter a referência comercial.</p>
-          </div>
-          <span class="ds-chip">{{ portalAnalysisRequests.length }} pendentes</span>
-        </div>
-        <div class="mt-4 grid gap-3 lg:grid-cols-2">
-          <article v-for="request in portalAnalysisRequests" :key="request.id" class="ds-card flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between">
-            <div class="min-w-0">
-              <h3 class="break-words text-sm font-bold text-[color:var(--ds-text)]">{{ request.title }}</h3>
-              <p class="mt-1 text-xs text-[color:var(--ds-text-soft)]">{{ request.reference || 'Sem referência' }} · {{ request.customer || 'Sem cliente' }}</p>
-              <p class="mt-2 text-xs leading-5 text-[color:var(--ds-text-muted)]">{{ (request.requested_profile_names || []).join(', ') || 'Sem perfis declarados' }}</p>
-            </div>
-            <button type="button" class="ds-button ds-button-secondary shrink-0" @click="prefillFromPortalRequest(request)">Pré-preencher</button>
-          </article>
-        </div>
-      </section>
+      <PortalAnalysisQueue v-if="!editingSample && hasPermission('add_samples') && page.props.portalAnalysisRequests"
+        :queue="page.props.portalAnalysisRequests" :query="page.props.portalQuery" @prefill="prefillFromPortalRequest" />
 
       <section v-if="editingSample" class="intake-editor">
         <div class="intake-navigation">
@@ -134,6 +122,11 @@
             <div class="intake-heading">
               <h2 id="intake-title" class="pl-d3" tabindex="-1">{{ intakeSteps[intakeStep] }}</h2>
               <span class="text-sm text-[var(--pl-muted)]">{{ intakeStep + 1 }} de {{ intakeSteps.length }}</span>
+            </div>
+            <div v-if="repeatedPlan && isInternalRawMaterialQc && intakeStep <= 1" role="status" class="mb-4 border-l-2 border-[var(--pl-accent-text)] bg-[var(--pl-layer)] p-3 text-sm">
+              <strong>Novo lote · plano de {{ repeatedPlan.source }}</strong>
+              <p>Indique o nome, o lote e os dados desta recepção. Confira o fornecedor e o âmbito antes de registar.</p>
+              <p v-if="repeatedPlan.scope_changed" class="mt-1 text-[var(--pl-bad)]">Não foi possível confirmar o âmbito anterior. Seleccione de novo o produto e os perfis autorizados.</p>
             </div>
             <p v-if="isIssuedIntake" id="sample-identity-help" class="ds-field-hint mb-4">Identidade e âmbito emitidos estão fixos. Pode corrigir os dados de recepção e de custódia.</p>
             <div v-if="Object.keys(form.errors).length" id="intake-errors" tabindex="-1" class="pl-banner pl-banner-bad mb-4" role="alert">
@@ -241,8 +234,8 @@
                           </BaseSelect>
                         </div>
                         <div class="ds-field-group">
-                          <label class="ds-field-label" for="qc-decision">Decisão esperada</label>
-                          <BaseSelect id="qc-decision" v-model="form.client_submitted_info.qc_decision" class="ds-field">
+                          <label class="ds-field-label" for="qc-decision">Orientação inicial</label>
+                          <BaseSelect id="qc-decision" v-model="form.client_submitted_info.qc_decision" :disabled="isIssuedIntake || Boolean(editingSample?.client_submitted_info?.qc_release)" class="ds-field">
                             <option value="hold_until_release">Reter até libertação</option>
                             <option value="release_if_compliant">Liberar se conforme</option>
                             <option value="investigate_before_release">Investigar antes de liberar</option>
@@ -348,6 +341,7 @@
                     <p v-else-if="selectedProduct && form.department_id && !availableProfiles.length" class="ds-field-error" role="status">
                       Não há perfis para esta combinação. Confira o produto e o departamento.
                     </p>
+                    <p v-else-if="repeatedPlan?.scope_changed && isInternalRawMaterialQc" class="ds-field-hint">Seleccione explicitamente os perfis para este novo lote.</p>
                     <p v-else-if="selectedProduct" class="ds-field-hint">Sem selecção manual, serão incluídos todos os perfis deste produto no departamento.</p>
                     <p v-else class="ds-field-hint">Seleccione os perfis pedidos. Indique o produto para criar as análises na recepção.</p>
                   </div>
@@ -767,7 +761,8 @@
 </template>
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Link, useForm, usePage } from '@inertiajs/vue3'
+import { Link, router, useForm, usePage } from '@inertiajs/vue3'
+import PortalAnalysisQueue from '@/Components/customer-requests/PortalAnalysisQueue.vue'
 import DraftGuard from '@/Components/DraftGuard.vue'
 import { useConfirmation } from '@/Composables/useConfirmation'
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
@@ -775,9 +770,10 @@ import StatusChip from '@/Components/plano/StatusChip.vue'
 import { usePermission } from '@/Composables/usePermissions'
 import { sampleDate, sampleStatusLabels, sampleStatusTones, sampleTypeLabels } from '@/Utils/samplePresentation'
 import PageHeader from '@/Components/plano/PageHeader.vue'
+import { plans, purposes, disciplines } from '@/Support/internalQualityControl.mjs'
 import { sampleEntryPayload, sampleTimestampInput } from '@/Utils/sampleEntryForm'
 import {
-  ChevronRight,
+  ChevronRight, ScanLine,
   ArrowLeft, ArrowRight, Pencil, X,
   Rows3 as QueueListIcon,
   CircleCheck as CheckCircleIcon,
@@ -804,6 +800,7 @@ const queueEdit = ref(null)
 const copying = ref(false)
 let nextKey = 0
 const loadingEntry = ref(false)
+const repeatedPlan = ref(null)
 const intakeDraft = computed(() => Boolean(editingSample.value && (form.isDirty || copying.value || queueEdit.value !== null)))
 const intakeStep = ref(0)
 const intakeSteps = ['Identificação', 'Âmbito', 'Lote e origem', 'Custódia', 'Revisão']
@@ -821,13 +818,12 @@ const stats = computed(() => page.props.stats || {})
 const intakeLinks = computed(() => [
   ['Por iniciar', stats.value.pending_analysis, route('vap_samples.queue', { status: 'POR_INICIAR' })],
   ['Em análise', stats.value.in_progress, route('vap_samples.queue', { status: 'EN_PROGRESO' })],
-  ['CQ interno', stats.value.internal_qc_samples, route('vap_samples.reports', { sample_scope: 'internal_qc' })],
+  ['CQ interno', stats.value.internal_qc_samples, route('vap_samples.internal_qc')],
 ])
 const discardableSamples = computed(() => page.props.discardableSamples || [])
 const recentDiscards = computed(() => page.props.recentDiscards || [])
 const customers = computed(() => page.props.customers || [])
 const acceptedProposals = computed(() => page.props.acceptedProposals || [])
-const portalAnalysisRequests = computed(() => page.props.portalAnalysisRequests || [])
 const products = computed(() => page.props.products || [])
 const profiles = computed(() => page.props.profiles || [])
 const labs = computed(() => page.props.labs || [])
@@ -987,6 +983,10 @@ const missingFields = computed(() => {
     [1, 'sample-department', form.department_id ? 'Departamento com autorização' : 'Departamento', form.department_id && canValidate(form.department_id)],
     [1, 'sample-warehouse', 'Armazém', form.warehouse_id],
   ]
+  if (isInternalRawMaterialQc.value && !isIssuedIntake.value) {
+    fields.push([1, 'sample-product', 'Produto do controlo', info.product_id])
+    if (repeatedPlan.value?.scope_changed) fields.push([1, 'sample-profiles', 'Confirmar perfis do novo plano', info.requested_profile_ids?.length])
+  }
   if (!isIssuedIntake.value && info.product_id && form.department_id && !availableProfiles.value.length) {
     fields.push([1, 'sample-product', 'Produto com perfis neste departamento', false])
   }
@@ -1037,6 +1037,10 @@ const intakeReview = computed(() => {
       ['Armazém', [site?.name, site?.address].filter(Boolean).join(' · ')],
       ['Recepção', sampleDate(form.received_at, true)],
       ['Produto', selectedProduct.value?.name],
+      ...(isInternalRawMaterialQc.value ? [
+        ['Disciplina', disciplines[info.analysis_discipline]], ['Objectivo', purposes[info.quality_control_purpose]],
+        ['Orientação', plans[info.qc_decision]], ['Fornecedor', info.supplier_name],
+      ] : []),
       ['Perfis', selectedProfileSummaries.value.map(profile => profile.name).join(', ')],
       ...(!isInternalRequest.value ? [['Proposta', proposal?.proposal_no || (form.proposal_id ? '#' + form.proposal_id : 'Sem proposta')]] : []),
       ['Relatório', rule[info.decision_rule] || 'Consultar acordo'],
@@ -1140,10 +1144,10 @@ const prefillFromAcceptedProposal = (proposal) => {
 }
 
 const prefillFromPortalRequest = (request) => {
-  if (!request) return
+  if (!request || !request.remaining_sample_count || request.requires_review) return
 
   const details = request.details || {}
-  const batchSample = request.next_sample_row || request.remaining_sample_rows?.[0] || request.sample_rows?.[0] || null
+  const batchSample = request.next_sample_row || null
 
   newSample()
 
@@ -1232,6 +1236,7 @@ function openError(field) {
 
 const newSample = (batch = false) => {
   loadingEntry.value = true
+  repeatedPlan.value = null
   queueEdit.value = null
   copying.value = false
   intakeStep.value = 0
@@ -1252,6 +1257,11 @@ onMounted(() => {
 
   if (workflowProposal && page.props.entryWorkflowDefaults?.open_form && hasPermission('add_samples')) {
     prefillFromAcceptedProposal(workflowProposal)
+  }
+
+  const qc = page.props.entryWorkflowDefaults?.internal_qc
+  if (qc && !page.props.editingSample && !workflowProposal && hasPermission('add_samples')) {
+    newInternalQcSample(qc.plan?.analysis_discipline || 'microbiology_and_chemistry', qc.source ? qc : null)
   }
 
   // Corrections and discards open from the sample dossier with the sample already chosen.
@@ -1322,26 +1332,31 @@ const clearManualQueue = () => {
   manualSampleQueue.value = []
 }
 
-const newInternalQcSample = (discipline = 'chemistry') => {
+const newInternalQcSample = (discipline = 'chemistry', template = null) => {
   newSample()
 
   const preset = internalQualityControlPath.value?.presets?.[discipline] || {}
   const disciplineLabel = discipline === 'microbiology_and_chemistry' ? 'Microbiologia e química' : discipline === 'microbiology' ? 'Microbiologia' : 'Química / físico-química'
 
   form.sample_type = internalQualityControlPath.value.sample_type || 'MATERIA_PRIMA'
-  form.department_id = preset.department_id || form.department_id
+  form.department_id = preset.department_id && canValidate(preset.department_id) ? preset.department_id : ''
   form.requested_services = preset.requested_services || `Controlo interno de matéria-prima - ${disciplineLabel}`
-  form.obs = [
-    'Procedimento interno de controlo de qualidade de matéria-prima.',
-    'Seleccionar produto, matriz e perfis para gerar automaticamente o fluxo normal de análise.',
-  ].join('\n')
   form.client_submitted_info = defaultClientSubmittedInfo({
     request_origin: 'internal',
     quality_control_purpose: 'raw_material_release',
     analysis_discipline: preset.discipline || discipline,
     material_category: 'raw_material',
     qc_decision: 'hold_until_release',
+    ...template?.plan,
+    collection_type: 'direct',
   })
+  if (template) {
+    repeatedPlan.value = template
+    form.customer_id = template.customer_id || ''
+    form.warehouse_id = template.warehouse_id || ''
+    form.department_id = template.department_id || ''
+    form.client_submitted_info.requested_profile_ids = [...template.plan.requested_profile_ids]
+  }
 }
 
 const editSample = (sample) => {
@@ -1393,6 +1408,12 @@ const cancelEdit = () => {
   manualBatchMode.value = false
   form.reset()
   form.clearErrors()
+  if (page.props.entryWorkflowDefaults?.internal_qc) {
+    const url = new URL(window.location.href)
+    url.searchParams.delete('repeat_qc')
+    url.searchParams.delete('intake')
+    router.replace({ url: url.pathname + url.search, preserveState: true, preserveScroll: true })
+  }
 }
 
 const writeFeedback = (target, id) => {

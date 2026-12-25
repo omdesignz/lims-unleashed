@@ -94,7 +94,7 @@ function toneClass(tone) {
   <div class="space-y-6">
     <PageHeader :title="title" :lede="description">
       <template #actions>
-        <Link :href="route('portal.requests.index', { request_type: supportType, new: 1, title: supportTitle })" class="ds-button ds-button-primary">
+        <Link :href="route('portal.requests.index', { service: supportType, new: 1, title: supportTitle })" class="ds-button ds-button-primary">
           <PlusIcon class="h-4 w-4" />
           Pedir apoio
         </Link>
@@ -142,6 +142,9 @@ function toneClass(tone) {
                 </div>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ formatDate(document.date) }}</p>
                 <p v-if="document.description" class="mt-2 break-words text-sm font-semibold text-[var(--ds-text-muted)]">{{ document.description }}</p>
+                <Link :href="route('portal.requests.index', { new: 1, service: supportType, title: supportTitle, reference: document.reference })" class="ds-link inline-flex min-h-10 items-center text-sm">
+                  Pedir esclarecimento<span class="sr-only"> sobre {{ document.reference }}</span>
+                </Link>
               </div>
             </div>
 

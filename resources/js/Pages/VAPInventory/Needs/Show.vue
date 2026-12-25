@@ -128,16 +128,7 @@
               <p v-if="conversionForm.errors.supplier_id" class="ds-field-error" role="alert">{{ conversionForm.errors.supplier_id }}</p>
             </div>
 
-            <div v-if="selectedSupplierAssessment" class="pl-banner pl-span-2 text-sm" :class="supplierAssessmentBannerClass">
-              <div class="grid gap-1">
-                <span class="pl-k">Avaliação do fornecedor</span>
-                <span>Estado {{ supplierAssessmentStatus }} · Risco {{ supplierAssessmentRisk }} · Score {{ selectedSupplierAssessment.total_score ?? '—' }} · Próxima revisão {{ supplierAssessmentReviewLabel }}</span>
-                <span v-if="!selectedSupplierAssessment.approved_supplier">Este fornecedor não está marcado como aprovado. Reveja a avaliação antes de concluir a conversão.</span>
-              </div>
-            </div>
-            <p v-else-if="selectedSupplier" class="pl-banner pl-banner-warn pl-span-2 text-sm">
-              Este fornecedor ainda não tem avaliação registada. Recomenda-se revisão antes de concluir a compra.
-            </p>
+            <SupplierNotice :supplier="selectedSupplier" editing class="pl-span-2" />
 
             <BaseInput id="need-order-date" v-model="conversionForm.date" type="date" label="Data do pedido" :error="conversionForm.errors.date" />
             <BaseInput id="need-order-expected" v-model="conversionForm.expected_date" type="date" label="Data esperada" :error="conversionForm.errors.expected_date" />
@@ -194,7 +185,7 @@
           <button type="button" class="ds-button ds-button-quiet" :disabled="actionForm.processing" @click="reject">Rejeitar</button>
           <button type="button" class="ds-button ds-button-primary" :disabled="actionForm.processing" @click="approve">{{ actionForm.processing ? 'A registar…' : isReview ? 'Registar revisão' : 'Aprovar' }}</button>
         </template>
-        <button v-else-if="canConvertToOrder" type="button" class="ds-button ds-button-primary" :disabled="conversionForm.processing" @click="convertToOrder">
+        <button v-else-if="canConvertToOrder" type="button" class="ds-button ds-button-primary" :disabled="conversionForm.processing || blockedSupplier || !conversionForm.supplier_id" @click="convertToOrder">
           {{ conversionForm.processing ? 'A converter…' : 'Converter em pedido' }}
         </button>
         <Link v-else-if="need.inventory_order && readsPurchasing" :href="route('vap-inventory.orders.show', need.inventory_order.id)" class="ds-button ds-button-secondary">Ver pedido</Link>
@@ -204,6 +195,7 @@
 </template>
 
 <script setup>
+import SupplierNotice from '@/Components/vap-inventory/SupplierNotice.vue'
 import { laboratoryDate } from '@/Utils/presentation.mjs'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
@@ -304,6 +296,7 @@ const conversionForm = useForm({
 
 const supplierOptions = computed(() => props.suppliers.map((supplier) => ({
   value: supplier.id,
+  optionDetail: supplier.qualification?.blocked.supply || supplier.qualification?.warning || supplier.qualification?.conditions,
   label: supplier.address ? `${supplier.name} - ${supplier.address.substring(0, 30)}...` : supplier.name,
 })))
 
@@ -312,7 +305,7 @@ watch(selectedSupplierOption, (supplier) => {
 })
 
 const selectedSupplier = computed(() => props.suppliers.find((supplier) => String(supplier.id) === String(conversionForm.supplier_id)) ?? null)
-const selectedSupplierAssessment = computed(() => selectedSupplier.value?.latest_assessment ?? null)
+const blockedSupplier = computed(() => Boolean(selectedSupplier.value?.qualification?.blocked.supply))
 
 /** The most a decision may accept: what was requested, or what the reviewer accepted. */
 function decisionLimit(item) {
@@ -429,40 +422,6 @@ const decisionHistory = computed(() => {
   }
 
   return events
-})
-
-const supplierAssessmentStatus = computed(() => ({
-  approved: 'Aprovado',
-  conditional: 'Condicionado',
-  suspended: 'Suspenso',
-  rejected: 'Rejeitado',
-}[selectedSupplierAssessment.value?.status] ?? 'Sem estado'))
-
-const supplierAssessmentRisk = computed(() => ({
-  low: 'Baixo',
-  medium: 'Médio',
-  high: 'Alto',
-  critical: 'Crítico',
-}[selectedSupplierAssessment.value?.risk_level] ?? 'Não classificado'))
-
-const supplierAssessmentReviewLabel = computed(() => formatDate(selectedSupplierAssessment.value?.next_review_at))
-
-const supplierAssessmentBannerClass = computed(() => {
-  const assessment = selectedSupplierAssessment.value
-
-  if (!assessment) {
-    return ''
-  }
-
-  if (['suspended', 'rejected'].includes(assessment.status) || assessment.risk_level === 'critical') {
-    return 'pl-banner-bad'
-  }
-
-  if (assessment.status === 'conditional' || assessment.risk_level === 'high' || !assessment.approved_supplier) {
-    return 'pl-banner-warn'
-  }
-
-  return 'pl-banner-ok'
 })
 
 const approve = () => {

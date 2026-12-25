@@ -136,6 +136,7 @@ class InventoryOrderShowTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertSame('6.0000', $orderItem->fresh()->received_qty);
+        $this->assertNotNull(DB::table('v_non_conformities')->where('lab_id', $order->lab_id)->where('title', 'Receiving deviation')->value('plan_started_at'));
         $this->assertDatabaseHas('v_non_conformities', [
             'lab_id' => $order->lab_id,
             'title' => 'Receiving deviation',

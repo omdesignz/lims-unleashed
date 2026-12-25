@@ -2,16 +2,26 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\RecordControlRun;
+use App\Actions\ReviewControlPoint;
 use App\Http\Requests\ControlChartRequest;
 use App\Models\ControlChart;
 use App\Models\ControlChartPoint;
 use App\Models\Product;
+use App\Models\UncertaintyBudget;
 use App\Models\VAPSampleEntry;
 use App\Services\ControlChartFeed;
+use App\Services\ControlChartSignals;
+use App\Services\EquipmentLinks;
+use App\Services\LaboratoryWorkflowMutationAccess;
+use App\Services\ManagementReviewDecisions;
+use App\Services\QualityControlDeviations;
 use App\Services\SampleLaboratoryAccess;
+use App\Services\UncertaintyControls;
 use App\Support\ControlChartDocument;
 use App\Support\ControlChartEvaluation;
 use App\Support\ControlChartPerformance;
+use App\Support\ProficiencyPerformance;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -52,6 +62,7 @@ class ControlChartController extends Controller
     public function __construct(
         private readonly SampleLaboratoryAccess $laboratoryAccess,
         private readonly ControlChartFeed $feed,
+        private readonly LaboratoryWorkflowMutationAccess $mutationAccess,
     ) {}
 
     public function index(Request $request): Response
@@ -60,24 +71,49 @@ class ControlChartController extends Controller
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', 'in:active,archived'],
+            'need' => ['nullable', 'in:action,source,late,unset,warning,steady'],
         ]);
         $status = $filters['status'] ?? 'active';
 
+        $search = trim($filters['search'] ?? '');
+        $pattern = '%'.addcslashes($search, '%_\\').'%';
+        $canViewSamples = $request->user()->can('view_samples');
+        $labId = $this->laboratoryAccess->activeLabId();
         $charts = $this->labCharts()
-            ->with(['parameter:id,name,code', 'controlProduct:id,name', 'points'])
+            ->with('points.'.QualityControlDeviations::POINT_RELATION)
+            ->with(['parameter:id,name,code', 'controlProduct:id,name', 'points:id,control_chart_id,measured_at,value,replicate_a,replicate_b,excluded,corrective_action,first_signal,run_reference,sample_entry_id,result_id,paired_result_id', 'points.sampleEntry:id,lab_id'])
             ->where('status', $status)
-            ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $inner) => $inner
-                ->where('name', 'ilike', "%{$search}%")
-                ->orWhere('method', 'ilike', "%{$search}%")
-                ->orWhere('control_material', 'ilike', "%{$search}%")))
-            ->orderBy('name')
-            ->get()
-            ->map(fn (ControlChart $chart): array => [...$this->summary($chart), 'limits' => $chart->limits(), 'standard_deviation' => $chart->standard_deviation, 'points' => $this->recentPoints($chart)])
-            ->values();
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $inner) => $inner
+                ->whereLike('name', $pattern)->orWhereLike('method', $pattern)->orWhereLike('control_material', $pattern)
+                ->orWhereLike('material_lot', $pattern)
+                ->orWhereHas('controlProduct', fn (Builder $product) => $product->whereLike('name', $pattern))
+                ->orWhereHas('parameter', fn (Builder $parameter) => $parameter->whereLike('name', $pattern)->orWhereLike('code', $pattern))
+                ->orWhereHas('points', fn (Builder $point) => $point->whereLike('run_reference', $pattern)
+                    ->where(fn (Builder $source) => $source
+                        ->where(fn (Builder $manual) => $manual->whereNull('sample_entry_id')->whereNull('result_id')->whereNull('paired_result_id'))
+                        ->when($canViewSamples, fn (Builder $visible) => $visible->orWhereHas('sampleEntry', fn (Builder $entry) => $entry->where('lab_id', $labId)))))))
+            ->orderBy('name')->orderBy('id')->get();
+        $sourceIssues = $this->feed->openSourceIssues($labId, $charts);
+        $charts = $charts->map(function (ControlChart $chart) use ($canViewSamples, $labId, $sourceIssues): array {
+            $signals = ControlChartSignals::evaluate($chart);
+
+            return [
+                ...$this->summary($chart, $signals),
+                'source_issues' => count($sourceIssues[$chart->id] ?? []),
+                'first_source_issue' => array_key_first($sourceIssues[$chart->id] ?? []),
+                'limits' => $chart->limits(), 'standard_deviation' => $chart->standard_deviation,
+                'points' => $this->recentPoints($signals),
+                'awaiting_action' => collect($signals)->where('needs_action', true)
+                    ->map(fn (array $signal, int $index): array => [
+                        ...Arr::only($signal, ['id', 'sequence', 'measured_at', 'measured_at_time', 'value', 'action_rule_labels', 'historical_signal']),
+                        'run_reference' => $chart->points[$index]->visibleReference($labId, $canViewSamples),
+                    ])->values()->all(),
+            ];
+        })->values();
 
         return Inertia::render('ControlCharts/Index', [
             'charts' => $charts,
-            'filters' => ['search' => $filters['search'] ?? '', 'status' => $status],
+            'filters' => ['search' => $search, 'status' => $status, 'need' => $status === 'active' ? ($filters['need'] ?? '') : ''],
             'rules' => ControlChartEvaluation::RULES,
             'types' => $this->options(ControlChart::TYPES),
             'permissions' => $this->permissions(),
@@ -114,13 +150,16 @@ class ControlChartController extends Controller
     {
         $this->authorizeAbility('view');
         $this->assertOwns($chart);
-        $chart->load(['parameter:id,name,code', 'controlProduct:id,name', 'points.recordedBy:id,name', 'points.correctiveActionBy:id,name', 'points.sampleEntry:id,code', 'limitsSetBy:id,name']);
-        $document = new ControlChartDocument($chart);
+        $chart->load(['parameter:id,name,code', 'controlProduct:id,name', 'points.recordedBy:id,name', 'points.correctiveActionBy:id,name', 'points.sampleEntry:id,code,lab_id', 'limitsSetBy:id,name']);
+        $discrepancies = $this->feed->discrepancies($chart);
+        $document = new ControlChartDocument($chart, $discrepancies['points']);
 
         return Inertia::render('ControlCharts/Show', [
             'chart' => [
-                ...$this->summary($chart),
+                ...$this->summary($chart, $document->signals()),
                 'chart_type' => $chart->chart_type,
+                'limits_revision' => ControlChartSignals::limitsRevision($chart),
+                'has_result_points' => $chart->points->contains(fn (ControlChartPoint $point): bool => $point->fromResult()),
                 'parameter_id' => $chart->parameter ? ['value' => $chart->parameter->id, 'label' => trim($chart->parameter->code.' · '.$chart->parameter->name, ' ·')] : null,
                 'control_product_id' => $chart->controlProduct ? ['value' => $chart->controlProduct->id, 'label' => $chart->controlProduct->name] : null,
                 'feeds_from_results' => ControlChartFeed::feedsFromResults($chart),
@@ -143,8 +182,24 @@ class ControlChartController extends Controller
             'points' => $document->points(),
             'statistics' => $document->statistics(),
             'performance' => ControlChartPerformance::of($chart, $document->points()),
+            'budgetDraft' => $chart->status === 'active' && $chart->parameter && request()->user()->can(UncertaintyBudget::MANAGE) && ! session()->has('impersonate') ? [
+                'lab_id' => $chart->lab_id, 'parameter' => $chart->parameter->only(['id', 'name', 'code']),
+                'expressions' => UncertaintyBudget::EXPRESSIONS,
+                'scope' => [
+                    'title' => mb_substr($chart->parameter->name, 0, 200), 'parameter_id' => $chart->parameter_id,
+                    'method' => $chart->method, 'matrix' => $chart->matrix, 'unit' => $chart->unit, 'level' => $chart->reference_value,
+                    'notes' => 'Carta de controlo · '.$chart->name,
+                ],
+            ] : null,
+            'uncertaintyBudgets' => UncertaintyControls::related(request()->user(), (int) $chart->lab_id, $chart->id, true),
             'limitHistory' => $this->limitHistory($chart),
-            'controlSamples' => $this->controlSamples($chart),
+            'pointHistory' => $this->pointHistory($chart),
+            'proficiency' => $chart->parameter && request()->user()->can('view_proficiency_tests')
+                ? app(ProficiencyPerformance::class)->byParameter((int) $chart->lab_id, [$chart->parameter->name])[0] ?? null : null,
+            'pointEquipment' => fn () => app(EquipmentLinks::class)->panels(request()->user(), $chart->lab_id, 'control_point', $chart->points->modelKeys()),
+            'selectedPoint' => request()->integer('point') ?: null,
+            'reviewDecisions' => fn () => app(ManagementReviewDecisions::class)->forSource(request()->user(), $chart->lab_id, 'chart_point', $chart->points->modelKeys()),
+            'controlSamples' => $this->controlSamples($chart, $discrepancies['samples']),
             'rules' => ControlChartEvaluation::RULES,
             'minimumPointsForLimits' => ControlChartEvaluation::MINIMUM_POINTS_FOR_LIMITS,
             'recommendedPointsForLimits' => ControlChartEvaluation::RECOMMENDED_POINTS_FOR_LIMITS,
@@ -159,16 +214,43 @@ class ControlChartController extends Controller
         $data = $request->validated();
 
         DB::transaction(function () use ($chart, $data, $request): void {
-            $chart = ControlChart::query()->lockForUpdate()->findOrFail($chart->id);
-            $limitsChanged = (array_key_exists('centre_line', $data) && $data['centre_line'] != $chart->centre_line)
-                || (array_key_exists('standard_deviation', $data) && $data['standard_deviation'] != $chart->standard_deviation);
+            $this->mutationAccess->operator($request->user()->id, $this->laboratoryAccess->activeLabId(), 'edit_control_charts');
+            $chart = $this->labCharts()->lockForUpdate()->findOrFail($chart->id);
+            $this->ensureCurrentRevision($chart, $data['revision']);
+            unset($data['revision']);
 
+            if (array_key_exists('centre_line', $data) && $data['centre_line'] === null) {
+                $data['standard_deviation'] = null;
+                $data['limits_basis'] = null;
+            }
+            $proposed = (clone $chart)->fill($data);
+            if ($chart->points->isNotEmpty() && filled($chart->unit) && $proposed->isDirty('unit')) {
+                throw ValidationException::withMessages(['unit' => 'Os pontos já têm uma unidade. Para usar outra, crie uma nova carta.']);
+            }
+            if ($proposed->isDirty(['parameter_id', 'control_product_id']) && $chart->points->contains(fn (ControlChartPoint $point): bool => $point->fromResult())) {
+                $field = $proposed->isDirty('parameter_id') ? 'parameter_id' : 'control_product_id';
+                throw ValidationException::withMessages([$field => 'Esta carta já recebeu resultados. Para mudar o parâmetro ou o material, crie outra carta.']);
+            }
+            if ($proposed->centre_line !== null && ! $proposed->isRange() && $proposed->standard_deviation === null) {
+                throw ValidationException::withMessages(['standard_deviation' => 'Indique o desvio-padrão ou retire também a linha central.']);
+            }
+            if ($proposed->isDirty('limits_basis') && $proposed->centre_line !== null && blank($proposed->limits_basis)) {
+                throw ValidationException::withMessages(['limits_basis' => 'Indique o fundamento dos limites.']);
+            }
+
+            $limitsChanged = $proposed->isDirty(['centre_line', 'standard_deviation']);
+            if ($limitsChanged) {
+                ControlChartSignals::capture($chart);
+            }
             $chart->fill($data);
             if ($limitsChanged) {
                 $chart->fill($this->enteredLimits($data, $request));
             }
-            $chart->save();
-        });
+            $chart->saveOrFail();
+            if ($limitsChanged) {
+                ControlChartSignals::capture($chart->refresh());
+            }
+        }, 3);
 
         $imported = $this->feed->feed($chart->fresh());
 
@@ -219,15 +301,27 @@ class ControlChartController extends Controller
         $this->authorizeAbility('edit');
         $this->assertOwns($chart);
         $validated = $request->validate([
+            'revision' => ['required', 'string', 'size:64'],
             'limits_basis' => ['nullable', 'string', 'max:2000'],
-            'since' => ['nullable', 'date'],
+            'last_points' => ['nullable', 'integer', Rule::in([20, 30, 60]), 'prohibits:since'],
+            'since' => ['nullable', 'date_format:Y-m-d'],
         ], [], ['limits_basis' => 'fundamento dos limites', 'since' => 'primeiro dia do período']);
 
         DB::transaction(function () use ($chart, $validated, $request): void {
-            $chart = ControlChart::query()->lockForUpdate()->findOrFail($chart->id);
-            $chosen = $chart->points()->where('excluded', false)
-                ->when($validated['since'] ?? null, fn (Builder $query, string $since) => $query->where('measured_at', '>=', CarbonImmutable::parse($since)->startOfDay()))
-                ->get(['value', 'measured_at']);
+            $this->mutationAccess->operator($request->user()->id, $this->laboratoryAccess->activeLabId(), 'edit_control_charts');
+            $chart = $this->labCharts()->lockForUpdate()->findOrFail($chart->id);
+            $this->ensureCurrentRevision($chart, $validated['revision']);
+            $chosen = $chart->points->where('excluded', false);
+            if ($since = $validated['since'] ?? null) {
+                $chosen = $chosen->where('measured_at', '>=', CarbonImmutable::parse($since)->startOfDay());
+            }
+            if ($last = $validated['last_points'] ?? null) {
+                $chosen = $chosen->take(-$last);
+            }
+            if ($chosen->contains(fn (ControlChartPoint $point): bool => $point->fromResult())
+                && array_intersect($chosen->modelKeys(), array_keys($this->feed->discrepancies($chart)['points']))) {
+                throw ValidationException::withMessages(['limits' => 'Há pontos cuja origem mudou. Reveja os pontos afectados ou escolha outro período.']);
+            }
             $values = $chosen->pluck('value')->all();
 
             try {
@@ -236,6 +330,7 @@ class ControlChartController extends Controller
                 throw ValidationException::withMessages(['limits' => $exception->getMessage()]);
             }
 
+            ControlChartSignals::capture($chart);
             $chart->fill([
                 'centre_line' => $computed['centre_line'],
                 'standard_deviation' => $computed['standard_deviation'],
@@ -247,13 +342,14 @@ class ControlChartController extends Controller
                 'limits_point_count' => $computed['point_count'],
                 'limits_set_at' => now(),
                 'limits_set_by_id' => $request->user()->id,
-            ])->save();
-        });
+            ])->saveOrFail();
+            ControlChartSignals::capture($chart->refresh());
+        }, 3);
 
-        return back()->with('toast', ['title' => 'Limites calculados', 'message' => 'Os pontos seguintes são avaliados contra os novos limites.']);
+        return back()->with('toast', ['title' => 'Limites calculados', 'message' => 'A carta foi reavaliada. Os sinais anteriores sem acção continuam em aberto.']);
     }
 
-    public function storePoint(Request $request, ControlChart $chart): RedirectResponse
+    public function storePoint(Request $request, ControlChart $chart, RecordControlRun $record): RedirectResponse
     {
         $this->authorizeAbility('edit');
         $this->assertOwns($chart);
@@ -267,26 +363,39 @@ class ControlChartController extends Controller
             'replicate_b' => [$chart->isRange() ? 'required' : 'prohibited', 'numeric', 'between:-1000000000,1000000000'],
         ], [], self::POINT_NAMES);
 
-        $this->record($chart, $validated, $request->user()->id);
+        $summary = $record->execute($this->laboratoryAccess->activeLabId(), $request->user()->id, [
+            ...$validated, 'entries' => [['chart_id' => $chart->id, ...Arr::only($validated, ['value', 'replicate_a', 'replicate_b'])]],
+        ]);
 
-        return back()->with('toast', ['title' => 'Ponto registado', 'message' => 'O ponto foi avaliado contra os limites da carta.']);
+        return back()->with('toast', ['title' => 'Ponto registado', 'message' => $this->runFeedback($summary)]);
     }
 
     /**
      * Records the control values of one analytical run on several charts at
      * once: one date and reference, a value for each chart that was controlled.
      */
-    public function storeRun(Request $request): RedirectResponse
+    public function storeRun(Request $request, RecordControlRun $record): RedirectResponse
     {
         $this->authorizeAbility('edit');
-        $request->merge(['entries' => collect($request->array('entries'))->filter(fn (mixed $entry): bool => is_array($entry))->map(fn (array $entry): array => [
-            ...$entry,
-            ...collect(['value', 'replicate_a', 'replicate_b'])->mapWithKeys(fn (string $key): array => [$key => $this->decimal($entry[$key] ?? null)])->all(),
-        ])->all()]);
+        if (is_array($request->input('entries'))) {
+            $request->merge(['entries' => array_map(function (mixed $entry): mixed {
+                if (! is_array($entry)) {
+                    return $entry;
+                }
+
+                foreach (['value', 'replicate_a', 'replicate_b'] as $field) {
+                    $entry[$field] = $this->decimal($entry[$field] ?? null);
+                }
+
+                return $entry;
+            }, $request->input('entries'))]);
+        }
+
         $validated = $request->validate([
             ...$this->runRules(),
-            'entries' => ['required', 'array', 'min:1', 'max:200'],
-            'entries.*.chart_id' => ['required', 'integer', 'distinct', Rule::exists('control_charts', 'id')->where('lab_id', $this->laboratoryAccess->activeLabId())->where('status', 'active')->whereNull('deleted_at')],
+            'entries' => ['required', 'array', 'list', 'min:1', 'max:200'],
+            'entries.*' => ['required', 'array:chart_id,value,replicate_a,replicate_b'],
+            'entries.*.chart_id' => ['required', 'integer', 'min:1', 'distinct'],
             'entries.*.value' => ['nullable', 'numeric', 'between:-1000000000,1000000000'],
             'entries.*.replicate_a' => ['nullable', 'numeric', 'between:-1000000000,1000000000'],
             'entries.*.replicate_b' => ['nullable', 'numeric', 'between:-1000000000,1000000000'],
@@ -298,51 +407,26 @@ class ControlChartController extends Controller
             'entries.*.replicate_b' => 'segunda réplica',
         ]);
 
-        $charts = $this->labCharts()->whereIn('id', array_column($validated['entries'], 'chart_id'))->get()->keyBy('id');
-        $missing = [];
-        foreach ($validated['entries'] as $index => $entry) {
-            foreach ($charts[$entry['chart_id']]->isRange() ? ['replicate_a', 'replicate_b'] : ['value'] as $field) {
-                if (($entry[$field] ?? null) === null) {
-                    $missing["entries.{$index}.{$field}"] = 'Falta este valor.';
-                }
-            }
-        }
-        if ($missing !== []) {
-            throw ValidationException::withMessages($missing);
-        }
-
-        DB::transaction(function () use ($validated, $charts, $request): void {
-            foreach ($validated['entries'] as $entry) {
-                $this->record($charts[$entry['chart_id']], [...$validated, ...$entry], $request->user()->id);
-            }
-        });
-
-        $out = $this->labCharts()->whereIn('id', $charts->keys())->with('points')->orderBy('name')->get()
-            ->filter(fn (ControlChart $chart): bool => collect((new ControlChartDocument($chart))->points())->where('excluded', false)->last()['state'] === ControlChartEvaluation::OUT_OF_CONTROL);
+        $summary = $record->execute($this->laboratoryAccess->activeLabId(), $request->user()->id, $validated);
         $count = count($validated['entries']);
 
         return back()->with('toast', [
             'title' => $count === 1 ? 'Valor registado' : $count.' valores registados',
-            'message' => $out->isEmpty()
-                ? 'Nenhuma destas cartas ficou fora de controlo.'
-                : 'Fora de controlo: '.$out->pluck('name')->implode(', ').'. Registe a acção tomada antes de libertar resultados.',
+            'message' => $this->runFeedback($summary),
         ]);
     }
 
-    /**
-     * @param  array<string, mixed>  $values
-     */
-    private function record(ControlChart $chart, array $values, int $userId): void
+    /** @param array{out:list<string>, warnings:list<string>, unevaluated:list<string>} $summary */
+    private function runFeedback(array $summary): string
     {
-        $chart->points()->create([
-            'measured_at' => $values['measured_at'],
-            'run_reference' => $values['run_reference'] ?? null,
-            'notes' => $values['notes'] ?? null,
-            'replicate_a' => $chart->isRange() ? $values['replicate_a'] : null,
-            'replicate_b' => $chart->isRange() ? $values['replicate_b'] : null,
-            'value' => $chart->isRange() ? abs((float) $values['replicate_a'] - (float) $values['replicate_b']) : $values['value'],
-            'recorded_by_id' => $userId,
-        ]);
+        $feedback = [];
+        foreach (['out' => 'Fora de controlo', 'warnings' => 'Aviso', 'unevaluated' => 'Sem limites definidos'] as $key => $label) {
+            if ($summary[$key]) {
+                $feedback[] = $label.' · '.implode(', ', $summary[$key]).'.';
+            }
+        }
+
+        return $feedback ? implode(' ', $feedback) : 'Todos os valores registados estão sob controlo.';
     }
 
     /** @return array<string, list<string>> */
@@ -364,52 +448,69 @@ class ControlChartController extends Controller
 
     private function decimal(mixed $value): mixed
     {
-        return is_string($value) ? (trim($value) === '' ? null : str_replace(',', '.', trim($value))) : $value;
+        if (! is_string($value)) {
+            return $value;
+        }
+
+        $number = trim($value);
+        if (preg_match('/^[+-]?\d{1,3}(?:[ \x{00a0}\x{202f}]\d{3})+(?:[,.]\d+)?$/u', $number)) {
+            $number = preg_replace('/[ \x{00a0}\x{202f}]/u', '', $number);
+        }
+
+        return $number === '' ? null : str_replace(',', '.', $number);
     }
 
     /**
      * Excludes or includes a point, with its reason, and records the action
      * taken on it. The value itself never changes.
      */
-    public function updatePoint(Request $request, ControlChart $chart, ControlChartPoint $point): RedirectResponse
+    public function updatePoint(Request $request, ControlChart $chart, ControlChartPoint $point, ReviewControlPoint $review): RedirectResponse
     {
         $this->authorizeAbility('edit');
         $this->assertOwns($chart);
         abort_unless((int) $point->control_chart_id === (int) $chart->id, 404);
 
         $validated = $request->validate([
+            'revision' => ['required', 'string', 'size:64'],
             'excluded' => ['required', 'boolean'],
-            'exclusion_reason' => ['nullable', 'string', 'max:2000', 'required_if:excluded,true'],
+            'value' => ['prohibited'],
+            'replicate_a' => ['prohibited'],
+            'replicate_b' => ['prohibited'],
+            'measured_at' => ['prohibited'],
+            'recorded_by_id' => ['prohibited'],
+            'corrective_action_by_id' => ['prohibited'],
+            'reason' => ['nullable', 'string', 'max:2000'],
+            'exclusion_reason' => ['nullable', 'string', 'max:2000', Rule::requiredIf($request->boolean('excluded'))],
             'corrective_action' => ['nullable', 'string', 'max:4000'],
         ], [
-            'exclusion_reason.required_if' => 'Indique porque o ponto é excluído.',
+            'exclusion_reason.required' => 'Indique porque o ponto é excluído.',
         ], [
             'exclusion_reason' => 'motivo da exclusão',
             'corrective_action' => 'acção tomada',
         ]);
 
-        $point->fill([
-            'excluded' => $validated['excluded'],
-            'exclusion_reason' => $validated['excluded'] ? $validated['exclusion_reason'] : null,
-        ]);
-        $action = filled($validated['corrective_action'] ?? null) ? trim($validated['corrective_action']) : null;
-        if ($action !== $point->corrective_action) {
-            $point->fill([
-                'corrective_action' => $action,
-                'corrective_action_at' => $action === null ? null : now(),
-                'corrective_action_by_id' => $action === null ? null : $request->user()->id,
-            ]);
-        }
-        $point->save();
+        $review->execute($this->laboratoryAccess->activeLabId(), $request->user()->id, $chart->id, $point->id, $validated);
 
-        return back()->with('toast', ['title' => 'Ponto actualizado', 'message' => $point->excluded ? 'O ponto deixou de contar para as regras e para os limites calculados.' : 'O registo do ponto foi actualizado.']);
+        return back()->with('toast', ['title' => 'Ponto actualizado', 'message' => $validated['excluded'] ? 'O ponto deixou de contar para as regras e para os limites calculados.' : 'O registo do ponto foi actualizado.']);
     }
 
-    public function destroy(ControlChart $chart): RedirectResponse
+    public function destroy(Request $request, ControlChart $chart): RedirectResponse
     {
         $this->authorizeAbility('delete');
         $this->assertOwns($chart);
-        $chart->delete();
+        $revision = $request->validate(['revision' => ['required', 'string', 'size:64']])['revision'];
+        DB::transaction(function () use ($chart, $revision): void {
+            $this->mutationAccess->operator(auth()->id(), $this->laboratoryAccess->activeLabId(), 'delete_control_charts');
+            $current = $this->labCharts()->lockForUpdate()->findOrFail($chart->id);
+            $this->ensureCurrentRevision($current, $revision);
+            if ($current->points()->whereHas('deviations', fn ($query) => $query->where('lab_id', $current->lab_id)->where('status', '<>', 'closed'))->exists()) {
+                throw ValidationException::withMessages(['revision' => 'Encerre as não conformidades associadas antes de eliminar a carta.']);
+            }
+            if (EquipmentLinks::linkedIds($current->lab_id, 'control_point', $current->points()->pluck('id')->all())) {
+                throw ValidationException::withMessages(['revision' => 'A carta tem registos de equipamento associados. Preserve o histórico.']);
+            }
+            $current->deleteOrFail();
+        }, 3);
 
         return to_route('control-charts.index')->with('toast', ['title' => 'Carta de controlo eliminada', 'message' => $chart->name]);
     }
@@ -418,18 +519,17 @@ class ControlChartController extends Controller
     {
         $this->authorizeAbility('view');
         $this->assertOwns($chart);
-        $chart->load(['parameter:id,name,code', 'controlProduct:id,name', 'points.recordedBy:id,name', 'points.correctiveActionBy:id,name', 'points.sampleEntry:id,code', 'limitsSetBy:id,name', 'lab:id,name']);
+        $chart->load(['parameter:id,name,code', 'controlProduct:id,name', 'points.recordedBy:id,name', 'points.correctiveActionBy:id,name', 'points.sampleEntry:id,code,lab_id', 'limitsSetBy:id,name', 'lab:id,name']);
 
-        return (new ControlChartDocument($chart))->download();
+        return (new ControlChartDocument($chart, $this->feed->discrepancies($chart)['points']))->download();
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function summary(ControlChart $chart): array
+    private function summary(ControlChart $chart, array $signals): array
     {
-        $document = new ControlChartDocument($chart);
-        $points = collect($document->points());
+        $points = collect($signals);
         $included = $points->where('excluded', false);
         $latest = $included->last();
 
@@ -448,21 +548,11 @@ class ControlChartController extends Controller
             'last_measured_at' => $latest['measured_at'] ?? null,
             'latest_value' => $latest['value'] ?? null,
             'control_interval_days' => $chart->control_interval_days,
-            'control_due_at' => $this->controlDueAt($chart, $latest['measured_at_iso'] ?? null),
+            'control_due_at' => ControlChartSignals::dueAt($chart, $latest['measured_at_iso'] ?? null),
             'state' => $latest['state'] ?? null,
             'state_label' => $latest ? ControlChartEvaluation::STATES[$latest['state']] : null,
             'open_actions' => $points->where('needs_action', true)->count(),
         ];
-    }
-
-    /** The day the next control value is expected by, when the chart says how often. */
-    private function controlDueAt(ControlChart $chart, ?string $lastMeasured): ?string
-    {
-        if (! $chart->control_interval_days || $chart->status !== 'active') {
-            return null;
-        }
-
-        return CarbonImmutable::parse($lastMeasured ?? $chart->created_at)->addDays($chart->control_interval_days)->toDateString();
     }
 
     /**
@@ -471,12 +561,12 @@ class ControlChartController extends Controller
      *
      * @return list<array{id: int, value: float, state: string, measured_at: ?string}>
      */
-    private function recentPoints(ControlChart $chart): array
+    private function recentPoints(array $signals): array
     {
-        return collect((new ControlChartDocument($chart))->points())
+        return collect($signals)
             ->where('excluded', false)
             ->slice(-self::RECENT_POINTS)
-            ->map(fn (array $point): array => [...Arr::only($point, ['id', 'value', 'state', 'measured_at']), 'excluded' => false])
+            ->map(fn (array $point): array => [...Arr::only($point, ['id', 'value', 'state', 'measured_at', 'measured_at_iso', 'measured_at_time']), 'excluded' => false])
             ->values()
             ->all();
     }
@@ -503,11 +593,12 @@ class ControlChartController extends Controller
      * The latest quality control samples of the chart's control material in
      * this laboratory, with how many of their results are on the chart.
      *
+     * @param  array<int,list<string>>  $issues
      * @return list<array<string, mixed>>
      */
-    private function controlSamples(ControlChart $chart): array
+    private function controlSamples(ControlChart $chart, array $issues): array
     {
-        if (! $chart->control_product_id) {
+        if (! $chart->control_product_id || ! auth()->user()->can('view_samples')) {
             return [];
         }
 
@@ -525,9 +616,26 @@ class ControlChartController extends Controller
                 'code' => $entry->code,
                 'received_at' => $entry->received_at?->format('d/m/Y'),
                 'points' => (int) ($plotted[$entry->id] ?? 0),
+                'issues' => $issues[$entry->id] ?? [],
                 'url' => route('vap_samples.show', $entry->id),
             ])
             ->all();
+    }
+
+    /** @return array<int,list<array<string,mixed>>> */
+    private function pointHistory(ControlChart $chart): array
+    {
+        return Activity::query()->where('log_name', 'control_charts')->where('event', 'point_reviewed')
+            ->where('subject_type', (new ControlChartPoint)->getMorphClass())
+            ->whereIn('subject_id', $chart->points()->reorder()->select('id'))
+            ->with('causer:id,name')->latest('id')->get()->groupBy('subject_id')
+            ->map(fn ($events): array => $events->map(fn (Activity $event): array => [
+                'id' => $event->id, 'by' => $event->causer?->name, 'at' => $event->created_at?->format('d/m/Y H:i'),
+                'reason' => data_get($event->properties, 'reason'),
+                'source_issue' => data_get($event->properties, 'source_issue'),
+                'before' => data_get($event->properties, 'before'),
+                'after' => data_get($event->properties, 'after'),
+            ])->all())->all();
     }
 
     /**
@@ -537,31 +645,56 @@ class ControlChartController extends Controller
      */
     private function limitHistory(ControlChart $chart): array
     {
-        return Activity::query()
+        $fields = ['centre_line', 'standard_deviation', 'limits_basis', 'limits_source', 'limits_point_count', 'limits_set_at'];
+        $activities = Activity::query()
             ->where('subject_type', $chart->getMorphClass())
             ->where('subject_id', $chart->id)
-            ->with('causer:id,name')
-            ->latest('id')
-            ->limit(50)
-            ->get()
-            ->filter(fn (Activity $activity): bool => array_intersect(['centre_line', 'standard_deviation'], array_keys((array) $activity->attribute_changes?->get('attributes', []))) !== [])
-            ->map(fn (Activity $activity): array => [
+            ->whereIn('event', ['created', 'updated'])
+            ->where(function (Builder $query) use ($fields): void {
+                foreach ($fields as $field) {
+                    $query->orWhereJsonContainsKey('attribute_changes->attributes->'.$field);
+                }
+            })
+            ->with('causer:id,name')->orderBy('id')->get();
+
+        // Spatie records changed attributes only. Carry the remaining fields forward for each revision.
+        $snapshot = [];
+        $history = [];
+        foreach ($activities as $activity) {
+            $changes = (array) $activity->attribute_changes?->get('attributes', []);
+            $snapshot = array_replace($snapshot, Arr::only($changes, $fields));
+            if ($activity->event === 'created' && ! isset($snapshot['centre_line'])) {
+                continue;
+            }
+
+            $history[] = [
                 'id' => $activity->id,
                 'at' => $activity->created_at?->format('d/m/Y H:i'),
                 'by' => $activity->causer?->name,
-                'centre_line' => data_get($activity->attribute_changes, 'attributes.centre_line'),
-                'standard_deviation' => data_get($activity->attribute_changes, 'attributes.standard_deviation'),
-                'source' => ControlChart::LIMIT_SOURCES[data_get($activity->attribute_changes, 'attributes.limits_source')] ?? null,
-                'basis' => data_get($activity->attribute_changes, 'attributes.limits_basis'),
-            ])
-            ->values()
-            ->all();
+                'centre_line' => $snapshot['centre_line'] ?? null,
+                'standard_deviation' => $snapshot['standard_deviation'] ?? null,
+                'source' => ControlChart::LIMIT_SOURCES[$snapshot['limits_source'] ?? ''] ?? null,
+                'basis' => $snapshot['limits_basis'] ?? null,
+                'count' => $snapshot['limits_point_count'] ?? null,
+            ];
+        }
+
+        return array_reverse($history);
     }
 
     /** @return Builder<ControlChart> */
     private function labCharts(): Builder
     {
         return ControlChart::query()->where('lab_id', $this->laboratoryAccess->activeLabId());
+    }
+
+    private function ensureCurrentRevision(ControlChart $chart, string $revision): void
+    {
+        if (! hash_equals(ControlChartSignals::limitsRevision($chart), $revision)) {
+            throw ValidationException::withMessages([
+                'revision' => 'A carta ou os pontos mudaram. Reveja os dados actuais antes de confirmar.',
+            ]);
+        }
     }
 
     private function assertOwns(ControlChart $chart): void
@@ -572,18 +705,20 @@ class ControlChartController extends Controller
     private function authorizeAbility(string $ability): void
     {
         $user = auth()->user();
+        abort_if($ability !== 'view' && session()->has('impersonate'), 403);
         abort_unless($user->hasRole('admin') || $user->can($ability.'_'.ControlChart::MENU_NAME), 403);
     }
 
     /**
-     * @return array{add: bool, edit: bool, delete: bool}
+     * @return array{add: bool, edit: bool, delete: bool, samples:bool, report:bool}
      */
     private function permissions(): array
     {
         $user = auth()->user();
-        $can = fn (string $ability): bool => $user->hasRole('admin') || $user->can($ability.'_'.ControlChart::MENU_NAME);
+        $can = fn (string $ability): bool => ! session()->has('impersonate') && ($user->hasRole('admin') || $user->can($ability.'_'.ControlChart::MENU_NAME));
 
-        return ['add' => $can('add'), 'edit' => $can('edit'), 'delete' => $can('delete')];
+        return ['add' => $can('add'), 'edit' => $can('edit'), 'delete' => $can('delete'), 'samples' => $user->can('view_samples'),
+            'report' => ! session()->has('impersonate') && $user->can('view_occurrences') && $user->can('add_occurrences')];
     }
 
     /**

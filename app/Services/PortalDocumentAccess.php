@@ -6,6 +6,7 @@ use App\Models\CreditNote;
 use App\Models\QualityCertificate;
 use App\Models\Quote;
 use App\Models\Receipt;
+use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -71,16 +72,16 @@ class PortalDocumentAccess
                     ->whereColumn('invoices.customer_id', 'quality_certificates.customer_id')
                     ->whereColumn('invoices.warehouse_id', 'quality_certificates.warehouse_id')
                     ->whereHas('lab')
-                    ->whereExists(fn (QueryBuilder $entry): QueryBuilder => $entry->selectRaw('1')->from('sample_entries')
+                    ->whereExists(VAPSampleEntry::query()->customerOrigin()->selectRaw('1')
                         ->whereColumn('sample_entries.collection_product_id', 'collection_product.id')
                         ->whereColumn('sample_entries.lab_id', 'invoices.lab_id')
                         ->whereColumn('sample_entries.customer_id', 'quality_certificates.customer_id')
-                        ->whereColumn('sample_entries.warehouse_id', 'quality_certificates.warehouse_id')
-                        ->whereNull('sample_entries.deleted_at'))
+                        ->whereColumn('sample_entries.warehouse_id', 'quality_certificates.warehouse_id'))
                     ->whereNotExists(fn (QueryBuilder $entry): QueryBuilder => $entry->selectRaw('1')->from('sample_entries')
                         ->whereColumn('sample_entries.collection_product_id', 'collection_product.id')
                         ->where(fn (QueryBuilder $conflict): QueryBuilder => $conflict
                             ->whereNull('sample_entries.lab_id')
+                            ->orWhere('sample_entries.client_submitted_info->request_origin', 'internal')
                             ->orWhereColumn('sample_entries.lab_id', '!=', 'invoices.lab_id')))));
     }
 }

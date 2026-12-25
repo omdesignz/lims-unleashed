@@ -14,15 +14,19 @@ use App\Http\Controllers\CalibrationInstrumentController;
 use App\Http\Controllers\CalibrationJobController;
 use App\Http\Controllers\CalibrationProcedureController;
 use App\Http\Controllers\CalibrationStandardController;
+use App\Http\Controllers\CalibrationTraceController;
 use App\Http\Controllers\CardController;
 use App\Http\Controllers\CardListController;
 use App\Http\Controllers\CertificateVerificationController;
+use App\Http\Controllers\ClientPortal\ComplaintResponseController;
 use App\Http\Controllers\ClientPortal\PortalController;
 use App\Http\Controllers\ClientPortal\PortalPasskeyController;
+use App\Http\Controllers\ClientPortal\SampleLabelController;
 use App\Http\Controllers\CollectionCollaborationController;
 use App\Http\Controllers\CollectionEndResultController;
 use App\Http\Controllers\CollectionReasonController;
 use App\Http\Controllers\CompetenceMatrixController;
+use App\Http\Controllers\CompetencePlanController;
 use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\ContactCategoryController;
 use App\Http\Controllers\ContractGuideController;
@@ -37,13 +41,17 @@ use App\Http\Controllers\CustomerCategoryController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerRequestCategoryController;
 use App\Http\Controllers\CustomerRequestController;
+use App\Http\Controllers\CustomerRequestConversationController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DirectCollectionController;
 use App\Http\Controllers\DiscountCategoryController;
 use App\Http\Controllers\DocumentLibraryController;
+use App\Http\Controllers\DocumentQualityController;
 use App\Http\Controllers\DocumentShareController;
 use App\Http\Controllers\EnvironmentalConditionController;
+use App\Http\Controllers\EnvironmentalDeviationController;
 use App\Http\Controllers\EquipmentCategoryController;
+use App\Http\Controllers\EquipmentControlController;
 use App\Http\Controllers\ExportHubController;
 use App\Http\Controllers\FAQAnswerController;
 use App\Http\Controllers\FAQCategoryController;
@@ -53,6 +61,7 @@ use App\Http\Controllers\FolderController;
 use App\Http\Controllers\FormulaController;
 use App\Http\Controllers\IntegrationHubController;
 use App\Http\Controllers\InternalAuditController;
+use App\Http\Controllers\InternalQualityControlController;
 use App\Http\Controllers\InventoryBatchController;
 use App\Http\Controllers\InventoryCalibrationController;
 use App\Http\Controllers\InventoryController;
@@ -89,6 +98,7 @@ use App\Http\Controllers\MaintenanceCategoryController;
 use App\Http\Controllers\MaintenanceTaskController;
 use App\Http\Controllers\MaintenanceTaskImportController;
 use App\Http\Controllers\ManagementReviewController;
+use App\Http\Controllers\ManagementReviewDecisionController;
 use App\Http\Controllers\MatrixController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\MessageController;
@@ -111,8 +121,11 @@ use App\Http\Controllers\PasskeyController;
 use App\Http\Controllers\PaymentCategoryController;
 use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\PhytosanitaryProductController;
+use App\Http\Controllers\PortalSampleIntakeController;
 use App\Http\Controllers\PortalServiceInvitationController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProficiencyFindingController;
+use App\Http\Controllers\ProficiencyPlanController;
 use App\Http\Controllers\ProficiencyTestController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProgrammedCollectionController;
@@ -122,16 +135,20 @@ use App\Http\Controllers\ProposalTemplateController;
 use App\Http\Controllers\ProtocolController;
 use App\Http\Controllers\QMSController;
 use App\Http\Controllers\QualityCertificateController;
+use App\Http\Controllers\QualityImprovementController;
 use App\Http\Controllers\QualityObjectiveController;
 use App\Http\Controllers\QualityRegisterController;
 use App\Http\Controllers\QualityRiskController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\QuoteItemController;
 use App\Http\Controllers\RatingController;
+use App\Http\Controllers\RatingFollowUpController;
 use App\Http\Controllers\ReagentConsumptionController;
 use App\Http\Controllers\ReagentDashboardController;
+use App\Http\Controllers\ReagentPreparationController;
 use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\RecordSearchController;
+use App\Http\Controllers\ReferenceMaterialController;
 use App\Http\Controllers\ReportScheduleController;
 use App\Http\Controllers\ReportStudioController;
 use App\Http\Controllers\ResultCategoryController;
@@ -306,6 +323,13 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     Route::post('/report-studios/{reportStudio}/issue', [ReportStudioController::class, 'issue'])->name('report-studios.issue');
     Route::get('/qms', [QMSController::class, 'index'])->middleware('can:view_activity_log')->name('qms.index');
     Route::get('/supplier-assessments', [SupplierAssessmentController::class, 'index'])->name('supplier-assessments.index');
+    Route::get('/supplier-assessments/cases', [SupplierAssessmentController::class, 'cases'])->name('supplier-assessments.cases');
+    Route::get('/supplier-assessments/suppliers/{supplier}', [SupplierAssessmentController::class, 'show'])->withTrashed()->name('supplier-assessments.show');
+    Route::get('/supplier-assessments/suppliers/{supplier}/activity', [SupplierAssessmentController::class, 'activity'])->withTrashed()->name('supplier-assessments.activity');
+    Route::post('/supplier-assessments/suppliers/{supplier}/cases', [SupplierAssessmentController::class, 'link'])->name('supplier-assessments.link');
+    Route::get('/supplier-assessments/{supplierAssessment}/record', [SupplierAssessmentController::class, 'pdf'])->name('supplier-assessments.pdf');
+    Route::get('/supplier-assessments/{supplierAssessment}/evidence/{media}', [SupplierAssessmentController::class, 'evidence'])->whereNumber('media')->name('supplier-assessments.evidence');
+    Route::post('/supplier-assessments/{supplierAssessment}/review', [SupplierAssessmentController::class, 'review'])->name('supplier-assessments.review');
     Route::post('/supplier-assessments', [SupplierAssessmentController::class, 'store'])->name('supplier-assessments.store');
     Route::put('/supplier-assessments/{supplierAssessment}', [SupplierAssessmentController::class, 'update'])->name('supplier-assessments.update');
     Route::delete('/supplier-assessments/{supplierAssessment}', [SupplierAssessmentController::class, 'destroy'])->name('supplier-assessments.destroy');
@@ -324,6 +348,12 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('{budget}', 'show')->whereNumber('budget')->name('show');
         Route::put('{budget}', 'update')->whereNumber('budget')->name('update');
         Route::delete('{budget}', 'destroy')->whereNumber('budget')->name('destroy');
+        Route::get('parameters/{parameter}/profiles', 'profiles')->whereNumber('parameter')->name('profiles');
+        Route::get('{budget}/controls', 'controls')->whereNumber('budget')->name('controls');
+        Route::post('{budget}/sources/plan', 'planSources')->whereNumber('budget')->name('plan-sources');
+        Route::post('{budget}/submit', 'submit')->whereNumber('budget')->name('submit');
+        Route::post('{budget}/return', 'returnForCorrection')->whereNumber('budget')->name('return');
+        Route::post('{budget}/withdraw', 'withdraw')->whereNumber('budget')->name('withdraw');
         Route::post('{budget}/approve', 'approve')->whereNumber('budget')->name('approve');
         Route::post('{budget}/duplicate', 'duplicate')->whereNumber('budget')->name('duplicate');
         Route::get('{budget}/pdf', 'exportPdf')->whereNumber('budget')->name('pdf');
@@ -342,6 +372,8 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('{audit}/pdf', 'exportPdf')->whereNumber('audit')->name('pdf');
         Route::post('{audit}/checks/starter', 'starter')->whereNumber('audit')->name('checks.starter');
         Route::post('{audit}/checks', 'storeCheck')->whereNumber('audit')->name('checks.store');
+        Route::get('{audit}/checks/{check}/files/{media}', 'downloadEvidence')->whereNumber(['audit', 'check', 'media'])->name('checks.files');
+        Route::post('{audit}/checks/{check}/follow-up', 'followUp')->whereNumber(['audit', 'check'])->name('checks.follow-up');
         Route::put('{audit}/checks/{check}', 'updateCheck')->whereNumber(['audit', 'check'])->name('checks.update');
         Route::delete('{audit}/checks/{check}', 'destroyCheck')->whereNumber(['audit', 'check'])->name('checks.destroy');
     });
@@ -359,13 +391,30 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('{risk}', 'show')->whereNumber('risk')->name('show');
         Route::put('{risk}', 'update')->whereNumber('risk')->name('update');
         Route::delete('{risk}', 'destroy')->whereNumber('risk')->name('destroy');
+        Route::get('{risk}/pdf', 'report')->whereNumber('risk')->name('report');
+        Route::get('{risk}/files/{media}', 'download')->whereNumber(['risk', 'media'])->name('files');
+        Route::post('{risk}/treatment', 'treatment')->whereNumber('risk')->name('treatment');
         Route::post('{risk}/rate', 'rate')->whereNumber('risk')->name('rate');
         Route::post('{risk}/reopen', 'reopen')->whereNumber('risk')->name('reopen');
+    });
+
+    Route::controller(QualityImprovementController::class)->prefix('improvements')->name('improvements.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('{improvement}', 'show')->whereNumber('improvement')->name('show');
+        Route::post('{improvement}/work', 'work')->whereNumber('improvement')->name('work');
+        Route::get('{improvement}/pdf', 'report')->whereNumber('improvement')->name('report');
+        Route::get('{improvement}/files/{media}', 'download')->whereNumber(['improvement', 'media'])->name('files');
     });
 
     Route::controller(QualityObjectiveController::class)->prefix('quality-objectives')->name('quality-objectives.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
+        Route::get('{objective}/deadlines/{start}', 'deadlines')->whereNumber('objective')->where('start', '[0-9]{4}-[0-9]{2}-[0-9]{2}')->name('deadlines');
+        Route::get('{objective}/pdf', 'report')->whereNumber('objective')->name('report');
+        Route::get('{objective}/files/{media}', 'download')->whereNumber(['objective', 'media'])->name('files');
+        Route::post('{objective}/follow-up', 'followUp')->whereNumber('objective')->name('follow-up');
+        Route::post('{objective}/reopen', 'reopen')->whereNumber('objective')->name('reopen');
         Route::get('{objective}', 'show')->whereNumber('objective')->name('show');
         Route::put('{objective}', 'update')->whereNumber('objective')->name('update');
         Route::delete('{objective}', 'destroy')->whereNumber('objective')->name('destroy');
@@ -379,11 +428,26 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('{validation}', 'show')->whereNumber('validation')->name('show');
         Route::put('{validation}', 'update')->whereNumber('validation')->name('update');
         Route::delete('{validation}', 'destroy')->whereNumber('validation')->name('destroy');
-        Route::post('{validation}/approve', 'approve')->whereNumber('validation')->name('approve');
+        Route::get('{validation}/options', 'options')->whereNumber('validation')->name('options');
+        foreach (['start', 'budget', 'submit', 'return', 'approve', 'replan'] as $decision) {
+            Route::post('{validation}/'.$decision, 'transition')->whereNumber('validation')->name($decision);
+        }
         Route::get('{validation}/pdf', 'exportPdf')->whereNumber('validation')->name('pdf');
-        Route::post('{validation}/studies', 'storeStudy')->whereNumber('validation')->name('studies.store');
-        Route::put('{validation}/studies/{study}', 'updateStudy')->whereNumber(['validation', 'study'])->name('studies.update');
-        Route::delete('{validation}/studies/{study}', 'destroyStudy')->whereNumber(['validation', 'study'])->name('studies.destroy');
+        Route::post('{validation}/studies', 'study')->whereNumber('validation')->name('studies.store');
+        Route::put('{validation}/studies/{study}', 'study')->whereNumber(['validation', 'study'])->name('studies.update');
+        Route::put('{validation}/studies/{study}/results', 'study')->whereNumber(['validation', 'study'])->name('studies.record');
+        Route::put('{validation}/studies/{study}/note', 'study')->whereNumber(['validation', 'study'])->name('studies.note');
+        Route::delete('{validation}/studies/{study}', 'study')->whereNumber(['validation', 'study'])->name('studies.destroy');
+    });
+
+    Route::controller(CompetencePlanController::class)->prefix('competence-plans')->name('competence-plans.')->group(function () {
+        Route::get('mine', 'mine')->name('mine');
+        Route::get('choices', 'choices')->middleware('can:view_users')->name('choices');
+        Route::post('/', 'store')->middleware('can:view_users')->name('store');
+        Route::get('{plan}', 'show')->whereNumber('plan')->name('show');
+        Route::post('{plan}/work', 'work')->whereNumber('plan')->name('work');
+        Route::get('{plan}/evidence/{media}', 'evidence')->whereNumber(['plan', 'media'])->name('evidence');
+        Route::get('{plan}/pdf', 'pdf')->whereNumber('plan')->name('pdf');
     });
 
     Route::controller(CompetenceMatrixController::class)->prefix('competence-matrix')->name('competence-matrix.')->middleware('can:view_users')->group(function () {
@@ -543,8 +607,11 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
 
     Route::controller(DocumentLibraryController::class)->prefix('file-manager')->group(function () {
         Route::get('/', 'index')->name('file-manager');
+        Route::get('links', [DocumentQualityController::class, 'search'])->name('file-manager.links.search');
+        Route::post('links', [DocumentQualityController::class, 'store'])->name('file-manager.links.store');
         Route::get('master-list', 'exportPdf')->name('file-manager.pdf');
         Route::get('{file}', 'show')->whereUuid('file')->name('file-manager.show');
+        Route::get('{file}/report/{version}', 'report')->whereUuid(['file', 'version'])->name('file-manager.report');
         Route::get('{file}/content/{version?}', 'content')->whereUuid(['file', 'version'])->name('file-manager.content');
     });
 
@@ -564,16 +631,20 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::post('/files/{file}/share', [VAPFileController::class, 'share'])->name('files.share');
         Route::delete('/files/{file}/access/{user}', [VAPFileController::class, 'revokeAccess'])->name('files.access.revoke');
         Route::post('/files/{file}/revisions', [VAPFileController::class, 'revise'])->name('files.revise');
-        Route::post('/files/{file}/send-back', [VAPFileController::class, 'sendBack'])->name('files.send-back');
-        Route::post('/files/{file}/reviewed', [VAPFileController::class, 'reviewed'])->name('files.reviewed');
-        Route::post('/files/{file}/acknowledge', [VAPFileController::class, 'acknowledge'])->name('files.acknowledge');
+        Route::post('/files/{file}/opinion', [VAPFileController::class, 'control'])->name('files.opinion');
+        Route::post('/files/{file}/distribute', [VAPFileController::class, 'control'])->name('files.distribute');
+        Route::post('/files/{file}/remind', [VAPFileController::class, 'control'])->name('files.remind');
+        Route::post('/files/{file}/withdraw', [VAPFileController::class, 'control'])->name('files.withdraw');
+        Route::post('/files/{file}/send-back', [VAPFileController::class, 'control'])->name('files.send-back');
+        Route::post('/files/{file}/reviewed', [VAPFileController::class, 'control'])->name('files.reviewed');
+        Route::post('/files/{file}/acknowledge', [VAPFileController::class, 'control'])->name('files.acknowledge');
         Route::get('/files/{file}/versions', [VAPFileController::class, 'versions'])->name('files.versions');
         Route::get('/files/{file}/versions/{older}/compare/{newer}', [VAPFileController::class, 'compareVersions'])->name('files.versions.compare');
         Route::post('/files/{file}/versions/{version}/restore', [VAPFileController::class, 'restoreVersion'])->name('files.versions.restore');
         Route::get('/files/{file}/download', [VAPFileController::class, 'download'])->name('files.download');
         Route::put('/files/{file}/metadata', [VAPFileController::class, 'updateMetadata'])->name('files.metadata.update');
-        Route::post('/files/{file}/submit-review', [VAPFileController::class, 'submitReview'])->name('files.submit-review');
-        Route::post('/files/{file}/approve', [VAPFileController::class, 'approve'])->name('files.approve');
+        Route::post('/files/{file}/submit-review', [VAPFileController::class, 'control'])->name('files.submit-review');
+        Route::post('/files/{file}/approve', [VAPFileController::class, 'control'])->name('files.approve');
         Route::post('/files/{file}/obsolete', [VAPFileController::class, 'markObsolete'])->name('files.obsolete');
         Route::get('/files/folders/getFolder', [VAPFileController::class, 'getFolders'])->name('files.folders-list');
 
@@ -675,14 +746,26 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('complaints/create', 'create')->name('complaints.create');
         Route::post('complaints', 'store')->name('complaints.store');
         Route::get('complaints/{complaint}', 'show')->whereNumber('complaint')->name('complaints.show');
+        Route::post('complaints/from-request/{id}', 'fromRequest')->whereNumber('id')->name('complaints.from-request');
+        Route::post('complaints/{complaint}/work', 'work')->whereNumber('complaint')->name('complaints.work');
+        Route::get('complaints/{complaint}/files/{media}', 'download')->whereNumber(['complaint', 'media'])->name('complaints.file');
+        Route::get('complaints/{complaint}/pdf', 'pdf')->whereNumber('complaint')->name('complaints.pdf');
         Route::put('complaints/{complaint}', 'update')->whereNumber('complaint')->name('complaints.update');
     });
 
     Route::controller(ManagementReviewController::class)->group(function () {
         Route::get('management-reviews', 'index')->name('management-reviews.index');
         Route::post('management-reviews', 'store')->name('management-reviews.store');
+        Route::get('management-reviews/prepare', 'prepare')->name('management-reviews.prepare');
         Route::get('management-reviews/{managementReview}', 'show')->whereNumber('managementReview')->name('management-reviews.show');
         Route::put('management-reviews/{managementReview}', 'update')->whereNumber('managementReview')->name('management-reviews.update');
+        Route::post('management-reviews/{managementReview}/minutes', 'minutes')->whereNumber('managementReview')->name('management-reviews.minutes');
+        Route::get('management-reviews/{managementReview}/pdf', 'export')->whereNumber('managementReview')->name('management-reviews.pdf');
+    });
+
+    Route::prefix('management-reviews/{managementReview}/decisions')->name('management-reviews.decisions.')->whereNumber('managementReview')->controller(ManagementReviewDecisionController::class)->group(function () {
+        Route::post('{decision?}', 'record')->whereNumber('decision')->name('record');
+        Route::get('{decision}/files/{media}', 'download')->whereNumber(['decision', 'media'])->name('files');
     });
 
     // Departments
@@ -783,6 +866,11 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     // Rating
     Route::controller(RatingController::class)->group(function () {
         Route::get('ratings', 'index')->name('ratings.index');
+        Route::get('ratings/report.pdf', 'report')->name('ratings.report');
+        Route::get('ratings/{id}', [RatingFollowUpController::class, 'show'])->whereNumber('id')->name('ratings.show');
+        Route::post('ratings/{id}/follow-up', [RatingFollowUpController::class, 'store'])->whereNumber('id')->name('ratings.work');
+        Route::post('ratings/subjects', 'subjects')->name('ratings.subjects');
+        Route::post('ratings/requests/{id}', 'inviteRequest')->whereNumber('id')->name('ratings.requests.invite');
         Route::post('ratings/invitations', 'issueInvitation')->name('ratings.invitations.store');
         Route::post('ratings/invitations/{invitation}/revoke', 'revokeInvitation')->whereUuid('invitation')->name('ratings.invitations.revoke');
         Route::get('rate/{rateableType}/{rateableId?}', 'create')->whereNumber('rateableId')->name('rating.create');
@@ -889,11 +977,22 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
 
     Route::controller(EnvironmentalConditionController::class)->group(function () {
         Route::get('environmental-conditions', 'index')->name('environmental-conditions.index');
+        Route::post('environmental-conditions/plans', 'plan')->name('environmental-conditions.plans.store');
+        Route::put('environmental-conditions/plans/{plan}', 'plan')->whereNumber('plan')->name('environmental-conditions.plans.update');
         Route::get('environmental-conditions/export', 'export')->name('environmental-conditions.export');
         Route::post('environmental-conditions', 'save')->name('environmental-conditions.store');
         Route::put('environmental-conditions/{environmentalCondition}', 'save')->name('environmental-conditions.update');
         Route::delete('environmental-conditions/{environmentalCondition}', 'save')->name('environmental-conditions.destroy');
     });
+
+    Route::prefix('environmental-conditions/deviations')->name('environmental-conditions.deviations.')
+        ->controller(EnvironmentalDeviationController::class)->group(function () {
+            Route::get('choices', 'choices')->name('choices');
+            Route::get('{reading}', 'show')->whereNumber('reading')->name('show');
+            Route::post('{reading}', 'work')->whereNumber('reading')->name('work');
+            Route::get('{reading}/pdf', 'pdf')->whereNumber('reading')->name('pdf');
+            Route::get('{reading}/evidence/{media}', 'evidence')->whereNumber(['reading', 'media'])->name('evidence');
+        });
 
     // Transport Categories
     Route::controller(TransportCategoryController::class)->group(function () {
@@ -985,9 +1084,20 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
             Route::get('{standard}', 'show')->whereNumber('standard')->name('show');
             Route::put('{standard}', 'update')->whereNumber('standard')->name('update');
             Route::delete('{standard}', 'destroy')->whereNumber('standard')->name('destroy');
+            Route::get('references', 'references')->name('references');
+            Route::get('{standard}/record/{certificate?}', 'pdf')->whereNumber(['standard', 'certificate'])->name('pdf');
+            Route::post('{standard}/certificates/{certificate}/review', 'review')->whereNumber(['standard', 'certificate'])->name('certificates.review');
+            Route::get('{standard}/certificates/{certificate}/evidence/{media}', 'evidence')->whereNumber(['standard', 'certificate', 'media'])->name('certificates.evidence');
             Route::post('{standard}/certificates', 'storeCertificate')->whereNumber('standard')->name('certificates.store');
             Route::put('{standard}/certificates/{certificate}', 'updateCertificate')->whereNumber(['standard', 'certificate'])->name('certificates.update');
             Route::delete('{standard}/certificates/{certificate}', 'destroyCertificate')->whereNumber(['standard', 'certificate'])->name('certificates.destroy');
+        });
+
+        Route::controller(CalibrationTraceController::class)->prefix('traceability')->name('trace.')->group(function () {
+            Route::post('certificates/{certificate}/issues', 'alert')->whereNumber('certificate')->name('alert');
+            Route::post('issues/{issue}', 'work')->whereNumber('issue')->name('work');
+            Route::post('lots/{entry}', 'lot')->whereNumber('entry')->name('lot');
+            Route::get('cases', 'cases')->name('cases');
         });
 
         Route::controller(CalibrationProcedureController::class)->prefix('procedures')->name('procedures.')->group(function () {
@@ -1034,6 +1144,18 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::post('proficiency-tests/{test}/results-import', 'importResults')->whereNumber('test')->name('proficiency_tests.results.import');
         Route::post('proficiency-tests/{test}/advance', 'advance')->whereNumber('test')->name('proficiency_tests.advance');
         Route::put('proficiency-tests/{test}/results', 'updateResults')->whereNumber('test')->name('proficiency_tests.results.update');
+        Route::put('proficiency-tests/{test}/sample', 'sample')->whereNumber('test')->name('proficiency_tests.sample');
+        Route::post('proficiency-tests/{test}/sample/results', 'sampleResults')->whereNumber('test')->name('proficiency_tests.sample.results');
+    });
+    Route::controller(ProficiencyPlanController::class)->group(function () {
+        Route::post('proficiency-tests/plan', 'save')->name('proficiency_tests.plan.store');
+        Route::put('proficiency-tests/plan/{plan}', 'save')->whereNumber('plan')->name('proficiency_tests.plan.update');
+    });
+    Route::controller(ProficiencyFindingController::class)->group(function () {
+        Route::get('proficiency-tests/choices', 'choices')->name('proficiency_tests.choices');
+        Route::post('proficiency-tests/{test}/follow-up', 'work')->whereNumber('test')->name('proficiency_tests.follow_up');
+        Route::get('proficiency-tests/{test}/follow-up/{finding}/evidence/{media}', 'evidence')->whereNumber(['test', 'finding', 'media'])->name('proficiency_tests.follow_up.evidence');
+        Route::get('proficiency-tests/{test}/evidence/{media}', 'stageEvidence')->whereNumber(['test', 'media'])->name('proficiency_tests.evidence');
     });
 
     // Variables
@@ -1123,6 +1245,9 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     Route::controller(CustomerRequestController::class)->group(function () {
         Route::post('customerrequests/invitations', [PortalServiceInvitationController::class, 'store'])->name('customerrequests.invitations.store');
         Route::get('customerrequests', 'index')->name('customerrequests.index');
+        Route::get('customerrequests/{id}/conversation', [CustomerRequestConversationController::class, 'show'])->whereNumber('id')->name('customerrequests.conversation');
+        Route::post('customerrequests/{id}/messages', [CustomerRequestConversationController::class, 'store'])->whereNumber('id')->middleware('throttle:30,1')->name('customerrequests.messages.store');
+        Route::post('customerrequests/{id}/read', [CustomerRequestConversationController::class, 'read'])->whereNumber('id')->name('customerrequests.messages.read');
         Route::get('customerrequests/create', 'create')->name('customerrequests.create');
         Route::post('customerrequests', 'store')->name('customerrequests.store');
         Route::get('customerrequests/{request}/edit', 'edit')->name('customerrequests.edit');
@@ -1691,6 +1816,13 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
 
     Route::prefix('vap-inventory')->name('vap-inventory.')->group(function () {
 
+        Route::prefix('lots')->name('lots.')->middleware('can:view_inventory')->group(function () {
+            Route::get('/', [InventoryBatchController::class, 'index'])->name('index');
+            Route::get('/{batch}', [InventoryBatchController::class, 'show'])->whereNumber('batch')->name('show');
+            Route::post('/{batch}/control', [InventoryBatchController::class, 'control'])->whereNumber('batch')->name('control');
+            Route::post('/positions/{position}', [InventoryBatchController::class, 'register'])->whereNumber('position')->name('register');
+        });
+
         // Items Management
         Route::prefix('items')->name('items.')->group(function () {
 
@@ -1756,8 +1888,25 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
             Route::post('/{need}/convert-to-order', [VAPInventoryNeedController::class, 'convertToOrder'])->name('convert-to-order');
         });
 
+        Route::prefix('reference-materials')->name('reference-materials.')->middleware(['can:view_inventory', 'can:view_iitems'])->group(function () {
+            Route::get('/', [ReferenceMaterialController::class, 'index'])->name('index');
+            Route::get('/intake', [ReferenceMaterialController::class, 'intake'])->name('intake');
+            Route::get('/{batch}/record', [ReferenceMaterialController::class, 'record'])->whereNumber('batch')->name('record');
+            Route::post('/{batch}/certificates', [ReferenceMaterialController::class, 'submit'])->whereNumber('batch')->name('submit');
+            Route::post('/{batch}/certificates/{certificate}/review', [ReferenceMaterialController::class, 'review'])->whereNumber(['batch', 'certificate'])->name('review');
+            Route::get('/{batch}/certificates/{certificate}/files/{media}', [ReferenceMaterialController::class, 'file'])->whereNumber(['batch', 'certificate', 'media'])->name('file');
+        });
+
         // Reagent Consumption Routes
         Route::prefix('reagents')->name('reagents.')->group(function () {
+            Route::middleware(['can:view_inventory', 'can:view_iitems'])->group(function () {
+                Route::get('/', [InventoryBatchController::class, 'index'])->name('index');
+                Route::get('/prepare', [ReagentPreparationController::class, 'create'])->name('create');
+                Route::post('/prepare', [ReagentPreparationController::class, 'store'])->name('store');
+                Route::get('/sources', [ReagentPreparationController::class, 'sources'])->name('sources');
+                Route::get('/controls', [ReagentPreparationController::class, 'controls'])->name('controls');
+                Route::post('/quality/{entry}', [ReagentPreparationController::class, 'quality'])->whereNumber('entry')->name('quality');
+            });
             Route::get('/consumption', [VAPInventoryItemController::class, 'reagentConsumption'])->name('consumption.index');
             Route::get('/consumption/create', [VAPInventoryItemController::class, 'createConsumption'])->name('consumption.create');
             Route::post('/consumption', [VAPInventoryItemController::class, 'storeConsumption'])->name('consumption.store');
@@ -1786,6 +1935,13 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
 
         // Calibration recorded from the equipment
         Route::post('/items/{item}/calibration', [InventoryCalibrationController::class, 'store'])->name('calibration.record');
+
+        Route::prefix('equipment')->name('equipment.')->controller(EquipmentControlController::class)->group(function () {
+            Route::get('/choices', 'choices')->name('choices');
+            Route::post('/{item}/work', 'work')->whereNumber('item')->name('work');
+            Route::get('/{item}/record', 'pdf')->whereNumber('item')->name('pdf');
+            Route::get('/{item}/evidence/{media}', 'evidence')->whereNumber(['item', 'media'])->name('evidence');
+        });
 
         // Physical stock count
         Route::get('/count', [InventoryCountController::class, 'create'])->name('count.create');
@@ -1929,6 +2085,8 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     });
 
     Route::prefix('vap-non-conformities')->name('vap_non_conformities.')->middleware('can:view_occurrences')->group(function () {
+        Route::post('/{nonConformity}/work/{operation}', [VAPNonConformityController::class, 'work'])
+            ->whereIn('operation', ['investigate', 'plan', 'implement', 'withdraw', 'link'])->name('work');
         Route::post('/{nonConformity}/workflow/{transition}', [VAPNonConformityController::class, 'transition'])
             ->whereIn('transition', ['resolve', 'verify', 'close', 'reopen'])->name('transition');
         // Non-Conformities
@@ -1978,11 +2136,20 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
     });
 
     Route::prefix('vap-samples')->name('vap_samples.')->middleware(EnsureSampleLaboratoryAccess::class)->group(function () {
+        Route::get('/internal-quality-control', InternalQualityControlController::class)->name('internal_qc');
+        Route::get('/qc/{sampleEntry}', [InternalQualityControlController::class, 'open'])->whereNumber('sampleEntry')->name('internal_qc.open');
+        Route::get('/internal-quality-control/{sampleEntry}/record', [InternalQualityControlController::class, 'record'])->whereNumber('sampleEntry')->name('internal_qc.record');
         Route::get('/queue', [LaboratorySampleQueueController::class, 'index'])->name('queue');
         Route::get('/queue/{sampleEntry}', [LaboratorySampleQueueController::class, 'show'])->whereNumber('sampleEntry')->name('queue.show');
 
         // Main dashboard/interface route
         Route::get('/', [VAPSampleEntryController::class, 'index'])->name('index');
+
+        Route::get('/scan', [PortalSampleIntakeController::class, 'scanner'])->name('scan');
+        Route::post('/labels/lookup', [PortalSampleIntakeController::class, 'lookup'])->middleware('throttle:240,1')->name('labels.lookup');
+        Route::get('/requests/{id}', [PortalSampleIntakeController::class, 'show'])->whereNumber('id')->name('review');
+        Route::post('/requests/{id}/approve', [PortalSampleIntakeController::class, 'approve'])->whereNumber('id')->name('approve');
+        Route::post('/requests/{id}/receive', [VAPSampleEntryController::class, 'receive'])->whereNumber('id')->name('receive');
 
         // Sample Entry Routes
         Route::prefix('samples')->name('samples.')->group(function () {
@@ -2215,8 +2382,8 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::post('isuppliers', 'store')->name('isuppliers.store');
         Route::get('isuppliers/{isupplier}/edit', 'edit')->name('isuppliers.edit');
         Route::put('isuppliers/{isupplier}', 'update')->name('isuppliers.update');
-        Route::get('isuppliers/destroy', 'destroy')->name('isuppliers.destroy');
-        Route::get('isuppliers/restore', 'restore')->name('isuppliers.restore');
+        Route::delete('isuppliers/destroy', 'destroy')->name('isuppliers.destroy');
+        Route::post('isuppliers/restore', 'restore')->name('isuppliers.restore');
         Route::get('isuppliers/getInventoryItemSupplier', 'getInventoryItemSupplier')->name('isuppliers.getInventoryItemSupplier');
     });
 
@@ -2402,6 +2569,19 @@ Route::prefix('portal')->name('portal.')->middleware(UseFortifyConfiguration::cl
         Route::get('security', 'security')->middleware('auth:portal')->name('security');
         Route::get('faqs', 'faqs')->middleware('auth:portal')->name('faqs');
         Route::get('requests', 'requests')->middleware('auth:portal')->name('requests.index');
+        Route::get('requests/complaint-origins', [ComplaintResponseController::class, 'origins'])
+            ->middleware(['auth:portal', 'throttle:90,1'])->name('requests.complaint.origins');
+        Route::controller(CustomerRequestConversationController::class)->middleware('auth:portal')->prefix('requests/{id}')->whereNumber('id')->group(function (): void {
+            Route::get('conversation', 'show')->name('requests.conversation');
+            Route::get('labels', [SampleLabelController::class, 'index'])->middleware('cache.headers:private;no_store')->name('requests.labels');
+            Route::get('labels.pdf', [SampleLabelController::class, 'pdf'])->name('requests.labels.pdf');
+            Route::patch('analysis', 'revise')->middleware('throttle:30,1')->name('requests.revise');
+            Route::post('complaint', [ComplaintResponseController::class, 'store'])->middleware('throttle:30,1')->name('requests.complaint');
+            Route::get('complaint/receipt.pdf', [ComplaintResponseController::class, 'receipt'])->middleware('throttle:30,1')->name('requests.complaint.receipt');
+            Route::get('complaint/files/{media}', [ComplaintResponseController::class, 'download'])->whereNumber('media')->name('requests.complaint.file');
+            Route::post('messages', 'store')->middleware('throttle:30,1')->name('requests.messages.store');
+            Route::post('read', 'read')->name('requests.messages.read');
+        });
         Route::post('requests', 'storerequest')->middleware('auth:portal')->name('request.store');
         Route::get('requests/export', 'exportRequests')->middleware('auth:portal')->name('request.export');
         Route::post('requests/markAsDone/{id}', 'markAsDone')->middleware('auth:portal')->name('request.markAsDone');
@@ -2424,6 +2604,8 @@ Route::prefix('portal')->name('portal.')->middleware(UseFortifyConfiguration::cl
 
     Route::controller(RatingController::class)->middleware('auth:portal')->group(function () {
         Route::get('ratings', 'portalIndex')->name('ratings.index');
+        Route::get('ratings/{id}', [RatingFollowUpController::class, 'portal'])->whereNumber('id')->name('ratings.show');
+        Route::post('ratings/{id}/reply', [RatingFollowUpController::class, 'respond'])->whereNumber('id')->name('ratings.respond');
         Route::get('rate/{invitation}', 'portalCreate')->whereUuid('invitation')->name('rating.create');
         Route::post('rate/{invitation}', 'portalStore')->whereUuid('invitation')->name('rating.store');
     });

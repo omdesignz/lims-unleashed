@@ -182,16 +182,16 @@ class UnitController extends Controller
     {
         $data = [];
 
-        if (request()->filled('q')) {
+        if (request()->has('q')) {
             $search = request('q');
 
             $data = Unit::query()
                 ->select(['id', 'code', 'description'])
                 ->where(function ($query) use ($search) {
-                    $query->where('description', 'like', "%{$search}%")
-                        ->orWhere('code', 'like', "%{$search}%");
+                    $query->whereLike('description', "%{$search}%")
+                        ->orWhereLike('code', "%{$search}%");
                 })
-                ->limit(25)
+                ->orderBy('code')->limit(25)
                 ->get();
         }
 

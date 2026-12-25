@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\NonConformityLifecycleReport;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
@@ -12,8 +13,10 @@ class NonConformityResource extends JsonResource
     {
         $nonConformity = $this->resource;
         $payload = Arr::except($nonConformity->toArray(), ['media']);
+        $payload['tracks_actions'] = $nonConformity->tracksActions();
+        $payload['linked_to_qc'] = $nonConformity->linkedToQualityControl();
         $payload['workflow_history'] = collect($nonConformity->workflow_history ?? [])
-            ->map(fn (array $entry) => Arr::only($entry, ['revision', 'action', 'from', 'to', 'actor_id', 'actor_name', 'at', 'evidence']))->all();
+            ->map(fn (array $entry) => ['review_context' => NonConformityLifecycleReport::reviewContext($entry), ...Arr::only($entry, ['revision', 'action', 'from', 'to', 'actor_id', 'actor_name', 'at', 'evidence', 'action_id', 'outcome', 'checks', 'attachment_ids'])])->all();
         $payload['media_attachments'] = $nonConformity
             ->getMedia('attachments')
             ->map(fn ($media) => [
@@ -33,6 +36,9 @@ class NonConformityResource extends JsonResource
         if ($nonConformity->relationLoaded('actions')) {
             $payload['actions'] = $nonConformity->actions->map(fn ($action) => [
                 ...$action->toArray(),
+                'stage' => $action->workStage(),
+                'can_implement' => ! $request->session()->has('impersonate') && ($request->user()->can('edit_occurrences')
+                    || ((int) $action->assigned_to_id === (int) $request->user()->id && $request->user()->can('resolve_non_conformities'))),
                 'due_at' => $action->due_at?->format('Y-m-d\\TH:i:s'),
             ])->values()->all();
         }

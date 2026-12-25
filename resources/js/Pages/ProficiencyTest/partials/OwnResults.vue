@@ -13,6 +13,8 @@ const props = defineProps({
   form: { type: Object, required: true },
   own: { type: Number, required: true },
   canEdit: Boolean,
+  // Past submission the values handed in stay as they were.
+  submitted: Boolean,
 })
 const method = computed(() => props.form.scoring_method)
 const rule = computed(() => scoring[method.value])
@@ -27,6 +29,7 @@ const columns = computed(() => [
   ...(['z', 'z_prime'].includes(method.value) ? [{ key: 'standard_deviation', label: 'σpt', hint: 'Desvio-padrão do ensaio', of: 'parameter' }] : []),
   ...(method.value === 'z' ? [] : [{ key: 'assigned_uncertainty', label: 'u atribuído', hint: 'Incerteza padrão do valor atribuído', of: 'parameter' }]),
 ])
+const fixed = (row, column) => props.submitted && column.of === 'cell' && row.cell.handed?.includes(column.key)
 const cellErrors = row => ['value', 'uncertainty', 'z_score'].map(field => props.form.errors[`participant_results.${props.own}.results.${row.index}.${field}`])
 const parameterErrors = row => ['name', 'code', 'unit', 'assigned_value', 'assigned_uncertainty', 'standard_deviation'].map(field => props.form.errors[`parameters.${row.index}.${field}`])
 const problem = row => [...cellErrors(row), ...parameterErrors(row)].find(Boolean)
@@ -56,7 +59,7 @@ function remove(row) {
           </div>
           <label v-for="column in columns" :key="column.key" class="figure">
             <span>{{ column.label }}</span>
-            <BaseInput v-model="row[column.of][column.key]" :disabled="!canEdit" :aria-label="`${column.hint || column.label}, ${row.parameter.name}`" autocomplete="off" :inputmode="column.key === 'value' ? 'text' : 'decimal'" />
+            <BaseInput v-model="row[column.of][column.key]" :disabled="!canEdit || fixed(row, column)" :title="fixed(row, column) ? 'Valor já entregue ao provedor' : undefined" :aria-label="`${column.hint || column.label}, ${row.parameter.name}`" autocomplete="off" :inputmode="column.key === 'value' ? 'text' : 'decimal'" />
           </label>
           <div class="score">
             <template v-if="row.score !== null">

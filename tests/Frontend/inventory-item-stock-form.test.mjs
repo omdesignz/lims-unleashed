@@ -329,14 +329,25 @@ test('quick reagent consumption submits the selected event time through Inertia 
     transform(callback) { transform = callback; return this; },
     post(...args) { submitted = args; },
   };
-  const submit = new Function('isFormValid', 'form', 'route', 'props', 'emit', 'close', body);
-  submit({ value: true }, form, (name, id) => `${name}/${id}`, { item: { id: 7 } }, () => {}, () => {});
+  const source = { value: {} };
+  const submit = new Function('isFormValid', 'form', 'route', 'props', 'emit', 'close', 'source', body);
+  submit({ value: true }, form, (name, id) => `${name}/${id}`, { item: { id: 7 } }, () => {}, () => {}, source);
 
   assert.equal(submitted[0], 'vap-inventory.reagents.consume/7');
   assert.equal(submitted.length, 2);
   assert.deepEqual(transform({ date: '2026-09-30', used_at: '10:15', quantity_used: '0.0001' }), {
-    date: '2026-09-30', used_at: '2026-09-30T10:15:00', quantity_used: '0.0001',
+    date: '2026-09-30', used_at: '2026-09-30T10:15:00', quantity_used: '0.0001', batch_id: null, equipment_id: null,
   });
+  const selected = transform({ date: '2026-09-30', used_at: '10:15', quantity_used: '0.0001', batch_id: 5, equipment_id: 7 });
+  assert.equal(selected.batch_id, 5);
+  assert.equal(selected.equipment_id, 7);
+  assert.equal('material_certificate_id' in selected, false);
+
+  source.value = { id: 5, material_certificate: { id: 82, number: 'MR-2026', version: 3 } };
+  const certified = transform({ batch_id: 5, quantity_used: '0.0001' });
+  assert.equal(certified.material_certificate_id, 82);
+  assert.equal(certified.batch_id, 5);
+  assert.equal('material_certificate' in certified, false);
 });
 
 test('item dossier derives stock, expiry and calibration state from what the payload carries', () => {

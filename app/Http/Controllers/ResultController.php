@@ -22,6 +22,7 @@ use App\Services\SampleLaboratoryAccess;
 use App\Support\DuplicateSubmissionGuard;
 use App\Support\EquipmentMetrologyGate;
 use App\Support\PersonnelQualificationGate;
+use App\Support\ResultReading;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -136,7 +137,7 @@ class ResultController extends Controller
         abort_unless($product, 404);
         $issuedParameters = $this->issuedScope->parametersFor($root, $product)->keyBy('id');
 
-        return Result::with('product')
+        return Result::with('product', 'matrix')
             ->where('sample_id', $root->sample_id)
             ->where('code_id', $root->cl_id)
             ->where('profile_id', $root->profile_id)
@@ -179,7 +180,7 @@ class ResultController extends Controller
         if ($action == 'analyze') {
             $sample = Sample::with(
                 'analysis.profile',
-                'collection.collection.product',
+                'collection.collection.product.matrix',
                 'collection.collection.sampleEntry',
                 'results'
             )->findOrFail($sampleId);
@@ -237,6 +238,7 @@ class ResultController extends Controller
                     'parameter_label' => $item->name,
                     'profile_id' => $sample->analysis->profile_id,
                     'matrix_id' => $sample->collection->collection->product->matrix_id,
+                    'uncertainty_matrix' => $sample->collection->collection->product->matrix?->only(['code', 'description']),
                     'collection_id' => $sample->collection->collection_id,
                     'inserted_by_id' => auth()->id(),
                     'verified_by_id' => null,
@@ -355,6 +357,7 @@ class ResultController extends Controller
                     'parameter_label' => $item->parameter_label,
                     'profile_id' => $item->profile_id,
                     'matrix_id' => $item->matrix_id,
+                    'uncertainty_matrix' => $item->matrix?->only(['code', 'description']),
                     'collection_id' => $item->collection_id,
                     'inserted_by_id' => $item->inserted_by_id,
                     'verified_by_id' => auth()->id(),
@@ -397,6 +400,10 @@ class ResultController extends Controller
                     'approved_value' => null,
                     'approval_notes' => null,
                     'uncertainty_value' => $item->uncertainty_value ?? null,
+                    'uncertainty_budget_id' => $item->uncertainty_budget_id,
+                    'uncertainty_revision' => $item->uncertainty_snapshot['revision'] ?? null,
+                    'uncertainty_snapshot' => $item->uncertainty_snapshot,
+                    'profile_factor' => $item->parameter?->pivot?->uncertainty_coverage_factor,
                     'method_deviation' => $item->method_deviation ?? null,
                     'uncertainty_coverage_factor' => $item->uncertainty_coverage_factor ?? null,
                     'resultable_id' => null,
@@ -474,6 +481,7 @@ class ResultController extends Controller
                     'parameter_label' => $item->parameter_label,
                     'profile_id' => $item->profile_id,
                     'matrix_id' => $item->matrix_id,
+                    'uncertainty_matrix' => $item->matrix?->only(['code', 'description']),
                     'collection_id' => $item->collection_id,
                     'inserted_by_id' => $item->inserted_by_id,
                     'verified_by_id' => $item->verified_by_id,
@@ -516,6 +524,10 @@ class ResultController extends Controller
                     'approved_value' => $item->verified_value ?? $item->inserted_value,
                     'approval_notes' => $item->verification_notes ?? null,
                     'uncertainty_value' => $item->uncertainty_value ?? null,
+                    'uncertainty_budget_id' => $item->uncertainty_budget_id,
+                    'uncertainty_revision' => $item->uncertainty_snapshot['revision'] ?? null,
+                    'uncertainty_snapshot' => $item->uncertainty_snapshot,
+                    'profile_factor' => $item->parameter?->pivot?->uncertainty_coverage_factor,
                     'method_deviation' => $item->method_deviation ?? null,
                     'uncertainty_coverage_factor' => $item->uncertainty_coverage_factor ?? null,
                     'resultable_id' => null,
@@ -569,7 +581,7 @@ class ResultController extends Controller
         if ($action == 'analyze') {
             $sample = Sample::with(
                 'counteranalysis.profile',
-                'collection.collection.product',
+                'collection.collection.product.matrix',
                 'collection.collection.sampleEntry',
                 'results'
             )->findOrFail($sampleId);
@@ -623,6 +635,7 @@ class ResultController extends Controller
                     'parameter_label' => $item->name,
                     'profile_id' => $sample->counteranalysis->profile_id,
                     'matrix_id' => $sample->collection->collection->product->matrix_id,
+                    'uncertainty_matrix' => $sample->collection->collection->product->matrix?->only(['code', 'description']),
                     'collection_id' => $sample->collection->collection_id,
                     'inserted_by_id' => auth()->id(),
                     'verified_by_id' => null,
@@ -734,6 +747,7 @@ class ResultController extends Controller
                     'parameter_label' => $item->parameter_label,
                     'profile_id' => $item->profile_id,
                     'matrix_id' => $item->matrix_id,
+                    'uncertainty_matrix' => $item->matrix?->only(['code', 'description']),
                     'collection_id' => $item->collection_id,
                     'inserted_by_id' => $item->inserted_by_id,
                     'verified_by_id' => auth()->id(),
@@ -772,6 +786,10 @@ class ResultController extends Controller
                     'verified_value' => $item->inserted_value,
                     'approved_value' => null,
                     'uncertainty_value' => $item->uncertainty_value ?? null,
+                    'uncertainty_budget_id' => $item->uncertainty_budget_id,
+                    'uncertainty_revision' => $item->uncertainty_snapshot['revision'] ?? null,
+                    'uncertainty_snapshot' => $item->uncertainty_snapshot,
+                    'profile_factor' => $item->parameter?->pivot?->uncertainty_coverage_factor,
                     'method_deviation' => $item->method_deviation ?? null,
                     'uncertainty_coverage_factor' => $item->uncertainty_coverage_factor ?? null,
                     'resultable_id' => null,
@@ -845,6 +863,7 @@ class ResultController extends Controller
                     'parameter_label' => $item->parameter_label,
                     'profile_id' => $item->profile_id,
                     'matrix_id' => $item->matrix_id,
+                    'uncertainty_matrix' => $item->matrix?->only(['code', 'description']),
                     'collection_id' => $item->collection_id,
                     'inserted_by_id' => $item->inserted_by_id,
                     'verified_by_id' => $item->verified_by_id,
@@ -883,6 +902,10 @@ class ResultController extends Controller
                     'verified_value' => $item->verified_value,
                     'approved_value' => $item->verified_value ?? $item->inserted_value,
                     'uncertainty_value' => $item->uncertainty_value ?? null,
+                    'uncertainty_budget_id' => $item->uncertainty_budget_id,
+                    'uncertainty_revision' => $item->uncertainty_snapshot['revision'] ?? null,
+                    'uncertainty_snapshot' => $item->uncertainty_snapshot,
+                    'profile_factor' => $item->parameter?->pivot?->uncertainty_coverage_factor,
                     'method_deviation' => $item->method_deviation ?? null,
                     'uncertainty_coverage_factor' => $item->uncertainty_coverage_factor ?? null,
                     'resultable_id' => null,
@@ -1318,20 +1341,8 @@ class ResultController extends Controller
             $value = data_get($result, $valueKey);
             $min = data_get($result, 'min_ref_value');
             $max = data_get($result, 'max_ref_value');
-            $withinLimits = null;
+            $withinLimits = ResultReading::withinLimits($value, $min, $max);
             $isQualitative = $this->resultPayloadIsQualitative($result, $qualitativeParameterIds);
-
-            if (is_numeric($value)) {
-                $withinLimits = true;
-
-                if ($min !== null && is_numeric($min) && (float) $value < (float) $min) {
-                    $withinLimits = false;
-                }
-
-                if ($max !== null && is_numeric($max) && (float) $value > (float) $max) {
-                    $withinLimits = false;
-                }
-            }
 
             $existingExtra = collect($result['extra_data'] ?? []);
 

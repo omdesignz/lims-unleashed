@@ -37,7 +37,7 @@ function loadEquipment(query, setOptions) {
       :has-error="Boolean(error)"
       :load-options="loadEquipment"
       :aria-labelledby="labelId"
-      placeholder="Procure por código ou nome"
+      placeholder="Procure por código, nome ou número de série"
       @update:model-value="emit('update:modelValue', $event)"
     />
     <p v-else class="mt-2 text-sm font-semibold text-[var(--pl-fg)]">{{ modelValue?.label || 'Não registado' }}</p>

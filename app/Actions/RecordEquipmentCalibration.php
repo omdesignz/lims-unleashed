@@ -5,8 +5,11 @@ namespace App\Actions;
 use App\Models\InventoryItem;
 use App\Models\MaintenanceCategory;
 use App\Models\MaintenanceTask;
+use App\Services\CalibrationTraceUsage;
+use App\Services\LaboratoryWorkflowMutationAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -17,7 +20,7 @@ class RecordEquipmentCalibration
 {
     public const CATEGORIES = ['external' => 'CAL_EXT', 'internal' => 'CAL_INT'];
 
-    public const OUTCOMES = ['passed' => 'Aprovada', 'adjusted' => 'Aprovada com ajuste', 'failed' => 'Reprovada'];
+    public const OUTCOMES = ['passed' => 'Aprovada', 'adjusted' => 'Aprovada com ajuste', 'failed' => 'Reprovada', 'pending' => 'Aguarda decisão'];
 
     public function __construct(private readonly SaveMaintenanceTask $saveTask) {}
 
@@ -30,13 +33,39 @@ class RecordEquipmentCalibration
     /** @param array<string, mixed> $data */
     public function execute(int $userId, int $labId, InventoryItem $item, array $data): MaintenanceTask
     {
+        if (empty($data['reference_ids'])) {
+            return $this->record($userId, $labId, $item, $data);
+        }
+
+        return DB::transaction(function () use ($userId, $labId, $item, $data): MaintenanceTask {
+            $actor = app(LaboratoryWorkflowMutationAccess::class)->operator($userId, $labId, 'view_calibrations');
+            abort_unless(! session()->has('impersonate') && $actor->can('view_iequipments') && (int) $item->lab_id === $labId, 403);
+            $usage = app(CalibrationTraceUsage::class);
+            $ids = array_map('intval', $data['reference_ids']);
+            $references = $usage->resolve($labId, $ids, $data['calibration_date'], $item->id);
+            $data['standards_used'] = $references->map(fn (array $ref): string => $ref['code'].' · '.$ref['certificate']['number'])
+                ->push($data['standards_used'] ?? null)->filter()->implode(', ');
+            $task = $this->record($userId, $labId, $item, $data);
+            $usage->record($labId, $ids, $userId, $data['calibration_date'], ['task_id' => $task->id]);
+
+            return $task;
+        });
+    }
+
+    /** @param array<string,mixed> $data */
+    private function record(int $userId, int $labId, InventoryItem $item, array $data): MaintenanceTask
+    {
         $category = $this->category($labId, $data['kind']);
         if (! $category) {
             throw ValidationException::withMessages([
                 'kind' => 'Crie primeiro a categoria de manutenção com o código '.self::CATEGORIES[$data['kind']].'.',
             ]);
         }
-        $failed = $data['outcome'] === 'failed';
+        $decision = match ($data['outcome']) {
+            'failed' => 'rejected', 'pending' => 'pending', default => 'approved',
+        };
+        $next = $decision === 'approved' ? $data['next_calibration_date'] : null;
+        $months = $data['interval_months'] ?? null;
         $supplierId = $data['supplier_id'] ?? null;
 
         return $this->saveTask->execute($userId, $labId, [
@@ -44,20 +73,20 @@ class RecordEquipmentCalibration
             'category_id' => $category->id,
             'equipment_id' => $item->id,
             'due_date' => $data['calibration_date'],
-            // Without a period the next date stays on the day it failed, which blocks the equipment.
-            'periodicity' => $failed ? null : (int) CarbonImmutable::parse($data['calibration_date'])->diffInDays($data['next_calibration_date']),
-            'periodicity_unit' => $failed ? null : 'days',
+            'performed_on' => $data['calibration_date'],
+            'periodicity' => $months ?? ($next ? (int) CarbonImmutable::parse($data['calibration_date'])->diffInDays($next) : null),
+            'periodicity_unit' => $months ? 'months' : ($next ? 'days' : null),
             'executed_by_supplier' => $supplierId !== null,
             'supplier_id' => $supplierId,
             'is_planned' => false,
             'is_executed' => true,
             'acceptance_criteria' => $data['tolerance'] ?? null,
             'range' => $data['range'] ?? null,
-            'calibration_status' => $failed ? 'rejected' : 'approved',
+            'calibration_status' => $decision,
             'calibration_certificate_no' => $data['certificate_number'] ?? null,
             'result' => $this->result($data),
             'obs' => $data['notes'] ?? null,
-        ]);
+        ], evidence: $data);
     }
 
     /** @return array{external: bool, internal: bool} */

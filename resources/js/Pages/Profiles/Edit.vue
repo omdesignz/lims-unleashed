@@ -34,6 +34,10 @@ function submit() {
       </template>
     </PageHeader>
 
+    <p v-if="profile.matrixes_count" class="border-l-2 border-[var(--pl-accent)] pl-4 text-sm">
+      {{ profile.matrixes_count === 1 ? 'Uma matriz utiliza este perfil.' : profile.matrixes_count + ' matrizes utilizam este perfil.' }}
+      Verifique o impacto das alterações nos próximos pedidos.
+    </p>
     <section class="ds-card overflow-hidden">
       <ProfileForm :form="form" />
     </section>

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc';
 import * as Vue from 'vue';
 import { renderToString } from '@vue/server-renderer';
+import { scoreLabels, surveyProgress } from '../../resources/js/Support/satisfaction.mjs';
 
 const read = (path) => readFileSync(new URL(`../../resources/js/Pages/${path}.vue`, import.meta.url), 'utf8');
 const formSource = read('RateForm');
@@ -60,16 +61,21 @@ test('rating form renders owner, score selection, associated errors, and locked 
   for (const processing of [false, true]) {
     const app = Vue.createSSRApp({
       setup: () => ({
+        scoreLabels, portal: true, send: () => {}, choose: () => {}, progress: surveyProgress([{ id: 7 }], { 7: 5 }),
         laboratoryName: 'Owning lab', rateableLabel: 'Survey', ratingRequest: { status: 'pending' },
         criteria: [{ id: 7, name: 'Communication', description: 'Clear information' }],
         form: { processing, criteria: { 7: 5 }, review: '', errors: { 'criteria.7': 'Choose a score', review: 'Review too long' } },
         submit: () => {}, route: (name) => `/${name}`, returnRoute: 'portal.home', trans: (key) => key,
       }), render,
     });
+    app.component('CheckboxInput', { render: () => Vue.h('input', { type: 'checkbox' }) });
+    app.component('Head', { render: () => null });
     app.component('Link', { props: ['href'], render() { return Vue.h('a', { href: this.href }, this.$slots.default()); } });
     app.config.warnHandler = (message) => { throw new Error(message); };
     const html = await renderToString(app);
     assert.match(html, /Owning lab/);
+    assert.match(html, /Quero uma resposta do laboratório/);
+    assert.match(html, /aria-label="5 · Muito satisfeito"/);
     assert.match(html, /role="group" aria-labelledby="criterion-7"/);
     assert.equal((html.match(/aria-pressed="true"/g) || []).length, 1);
     assert.match(html, /role="alert"[^>]*>Choose a score/);
@@ -90,8 +96,11 @@ test('portal invitation list renders authenticated invitation links and a usable
   assert.deepEqual(compiled.errors, []);
   const render = new Function('Vue', compiled.code)(Vue);
   for (const data of [[], [{ invitation: 'issued-uuid', laboratory: 'VAP Lab', rateable_type: 'service', rateable_id: 0, expires_at: '2026-10-31T00:00:00Z' }]]) {
-    const app = Vue.createSSRApp({ setup: () => ({ invitations: { data }, subjectLabel: () => 'Serviço geral', route: (name, params) => `/${name}/${params.invitation}` }), render });
+    const app = Vue.createSSRApp({ setup: () => ({ invitations: { data, total: data.length }, responses: { data: [], total: 0 }, formatDate: String, subjectLabel: () => 'Serviço geral', route: (name, params) => `/${name}/${params.invitation}` }), render });
+    app.component('Head', { render: () => null });
     app.component('Link', { props: ['href'], render() { return Vue.h('a', { href: this.href }, this.$slots.default()); } });
+    app.component('ArrowRight', { render: () => Vue.h('svg') });
+    app.component('StatusChip', { render: () => Vue.h('span') });
     app.component('Pagination', { render: () => Vue.h('nav') });
     app.component('PageHeader', { props: ['title', 'lede'], render() { return Vue.h('header', [Vue.h('h1', this.title), Vue.h('p', this.lede), this.$slots.actions?.(), this.$slots.default?.()]); } });
     app.config.warnHandler = (message) => { throw new Error(message); };
@@ -99,6 +108,7 @@ test('portal invitation list renders authenticated invitation links and a usable
     if (data.length) {
       assert.match(html, /href="\/portal.rating.create\/issued-uuid"/);
       assert.match(html, /VAP Lab/);
+      assert.match(html, /Avaliações enviadas/);
     } else {
       assert.match(html, /Sem convites pendentes/);
       assert.doesNotMatch(html, /Responder/);

@@ -180,8 +180,8 @@ class ResultCategoryController extends Controller
                 ->select('result_categories.*')
                 ->whereNull('deleted_at')
                 ->where(function ($query) use ($search) {
-                    $query->where('description', 'LIKE', "%$search%")
-                        ->orWhere('name', 'LIKE', "%$search%");
+                    $query->whereLike('description', "%$search%")
+                        ->orWhereLike('name', "%$search%");
                 })
                 ->get();
         }

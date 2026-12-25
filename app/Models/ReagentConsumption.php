@@ -6,6 +6,7 @@ use App\Filters\GlobalFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use LogicException;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -20,7 +21,9 @@ class ReagentConsumption extends Model
 
     protected $table = 'reagent_consumption';
 
-    protected $fillable = ['lab_id', 'reagent_id', 'reagent_name', 'quantity_used', 'used_by', 'used_at', 'remarks', 'date', 'user_id', 'warehouse_id', 'usage_type', 'project', 'batch_id', 'inventory_transaction_id'];
+    protected $hidden = ['equipment_id', 'sample_entry_id', 'preparation_batch_id', 'batch_event_count', 'expiry_at_use', 'material_certificate_id'];
+
+    protected $fillable = ['lab_id', 'reagent_id', 'reagent_name', 'quantity_used', 'used_by', 'used_at', 'remarks', 'date', 'user_id', 'warehouse_id', 'usage_type', 'project', 'batch_id', 'equipment_id', 'inventory_transaction_id'];
 
     protected $casts = [
         'used_at' => 'datetime',
@@ -37,7 +40,7 @@ class ReagentConsumption extends Model
         });
 
         static::updating(function (self $consumption): void {
-            if ($consumption->isDirty(['lab_id', 'reagent_id', 'warehouse_id', 'batch_id'])) {
+            if ($consumption->isDirty(['lab_id', 'reagent_id', 'warehouse_id', 'batch_id', 'equipment_id', 'sample_entry_id', 'preparation_batch_id', 'batch_event_count', 'expiry_at_use', 'material_certificate_id'])) {
                 throw new LogicException('Reagent consumption ownership cannot be reassigned.');
             }
         });
@@ -56,6 +59,31 @@ class ReagentConsumption extends Model
     public function reversal(): HasOne
     {
         return $this->hasOne(ReagentConsumptionReversal::class, 'consumption_id');
+    }
+
+    public function equipment(): BelongsTo
+    {
+        return $this->belongsTo(InventoryItem::class, 'equipment_id')->withTrashed();
+    }
+
+    public function materialCertificate(): BelongsTo
+    {
+        return $this->belongsTo(ReferenceMaterialCertificate::class);
+    }
+
+    public function preparationLot(): BelongsTo
+    {
+        return $this->belongsTo(InventoryBatch::class, 'preparation_batch_id');
+    }
+
+    public function qualityEntry(): BelongsTo
+    {
+        return $this->belongsTo(VAPSampleEntry::class, 'sample_entry_id');
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(InventoryBatch::class);
     }
 
     public function reagent()

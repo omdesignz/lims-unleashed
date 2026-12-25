@@ -28,6 +28,7 @@ class MatrixResource extends JsonResource
             'tax_id' => TaxTypeResource::make($this->tax_category),
             'tax' => TaxTypeResource::make($this->tax_category)?->name ?? null,
             'profiles' => ProfileResource::collection($this->whenLoaded('profiles')),
+            'products_count' => $this->whenHas('products_count'),
             'deleted' => $this->deleted_at ? true : false,
             'links' => [
                 'edit_path' => route('matrixes.edit', $this->id),

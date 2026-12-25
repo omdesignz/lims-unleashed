@@ -14,6 +14,7 @@ use App\Models\InventoryItem;
 use App\Services\Integrations\IntegrationPayloadNormalizer;
 use App\Services\Integrations\IntegrationResultImporter;
 use App\Services\SampleLaboratoryAccess;
+use App\Support\EquipmentStatus;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -29,12 +30,14 @@ class IntegrationHubController extends Controller
     {
         $this->authorizeView();
         $labId = $laboratory->activeLabId();
+        $viewEquipment = auth()->user()->can('view_iequipments');
 
         $connectors = IntegrationConnector::query()
             ->where('lab_id', $labId)
             ->with([
                 'equipment' => fn (BelongsTo $items): BelongsTo => $items->withTrashed()->forLaboratory($labId)->equipment()
-                    ->select(['id', 'name', 'code', 'serial_number', 'deleted_at']),
+                    ->with(EquipmentStatus::SUMMARY)
+                    ->select(['id', 'lab_id', 'name', 'code', 'deleted_at', ...array_keys(EquipmentStatus::TECHNICAL)]),
                 'activeMapping',
             ])
             ->withCount(['transmissions', 'deliveries'])
@@ -59,6 +62,7 @@ class IntegrationHubController extends Controller
                 'equipment' => $connector->equipment ? $connector->equipment->only(['id', 'name', 'code', 'serial_number']) + [
                     'is_archived' => $connector->equipment->trashed(),
                 ] : null,
+                'equipment_block' => $this->equipmentBlock($connector, $viewEquipment),
                 'equipment_link_unavailable' => $connector->inventory_item_id !== null && $connector->equipment === null,
                 'active_mapping' => $connector->activeMapping,
                 'ingest_token_configured' => filled($connector->ingest_token_hash),
@@ -117,6 +121,28 @@ class IntegrationHubController extends Controller
             'revealedToken' => session('integration_token'),
             'revealedConnectorUuid' => session('integration_connector_uuid'),
         ]);
+    }
+
+    /** @return array{reason:string,url:?string}|null */
+    private function equipmentBlock(IntegrationConnector $connector, bool $viewEquipment): ?array
+    {
+        if (! $connector->inventory_item_id) {
+            return null;
+        }
+        $item = $connector->equipment;
+        if (! $item || $item->trashed()) {
+            return ['reason' => 'A associação ao equipamento está indisponível. Reveja o conector.', 'url' => null];
+        }
+
+        $status = EquipmentStatus::summary($item);
+        if ($status['ready']) {
+            return null;
+        }
+
+        return [
+            'reason' => $viewEquipment ? ($status['calibration_issue'] ?? $status['label']) : 'Peça à equipa responsável que confirme a disponibilidade do equipamento.',
+            'url' => $viewEquipment ? route('vap-inventory.items.show', $item) : null,
+        ];
     }
 
     public function store(StoreIntegrationConnectorRequest $request, SampleLaboratoryAccess $laboratory, SaveIntegrationConnector $save): RedirectResponse

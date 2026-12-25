@@ -131,7 +131,7 @@ class QualitySystemToolsTest extends TestCase
     public function test_a_risk_keeps_every_rating_it_had(): void
     {
         $this->send('post', 'risks.store', [], [
-            'kind' => 'risk', 'area' => 'equipment', 'title' => 'ICP-MS sem alternativa', 'likelihood' => 4, 'impact' => 5, 'review_interval_months' => 6, 'owner_id' => $this->colleague->id,
+            'kind' => 'risk', 'area' => 'equipment', 'title' => 'ICP-MS sem alternativa', 'likelihood' => 4, 'impact' => 5, 'review_interval_months' => 6, 'owner_id' => $this->manager->id,
             'target_likelihood' => 2, 'target_impact' => 3, 'treatment' => 'mitigate',
         ])->assertSessionHasNoErrors();
         $risk = QualityRisk::query()->where('lab_id', $this->lab->id)->sole();
@@ -144,14 +144,23 @@ class QualitySystemToolsTest extends TestCase
         $this->assertSame(['plan_late', 'no_owner'], $risk->issues());
 
         $this->send('post', 'risks.rate', $risk->id, ['likelihood' => 2, 'impact' => 5], $risk)->assertSessionHasErrors('note');
-        $this->send('post', 'risks.rate', $risk->id, ['likelihood' => 2, 'impact' => 5, 'note' => 'Contrato assinado', 'plan_done' => true], $risk)->assertSessionHasNoErrors();
+        $this->send('post', 'risks.rate', $risk->id, ['likelihood' => 2, 'impact' => 5, 'note' => 'Contrato assinado', 'plan_done' => true], $risk)->assertSessionHasErrors('plan_done');
+        $this->send('put', 'risks.update', $risk->id, [
+            'kind' => 'risk', 'area' => 'equipment', 'title' => $risk->title, 'owner_id' => $this->manager->id,
+            'target_likelihood' => 2, 'target_impact' => 5, 'criterion' => 'Assistência confirmada em 24 horas.', 'verify_on' => '2026-11-18',
+        ], $risk)->assertSessionHasNoErrors();
+        $this->send('post', 'risks.treatment', $risk->id, ['operation' => 'implement', 'note' => 'Contrato assinado'], $risk->refresh())->assertSessionHasNoErrors();
+        $this->send('post', 'risks.rate', $risk->id, ['likelihood' => 2, 'impact' => 5, 'note' => 'Assistência disponível'], $risk->refresh())->assertSessionHasNoErrors();
         $risk->refresh();
         $this->assertSame([20, 10], $risk->ratings()->get()->map(fn ($rating): int => $rating->likelihood * $rating->impact)->all());
         $this->assertNotNull($risk->plan_done_at);
 
         // Looking at it again and leaving it the same still counts.
         $this->travel(1)->days();
-        $this->send('post', 'risks.rate', $risk->id, ['likelihood' => 2, 'impact' => 5, 'note' => 'Sem mudanças', 'close' => true], $risk)->assertSessionHasNoErrors();
+        $this->send('post', 'risks.rate', $risk->id, ['likelihood' => 2, 'impact' => 5, 'note' => 'Sem mudanças', 'close' => true], $risk)->assertSessionHasErrors('close');
+        $this->send('post', 'risks.treatment', $risk->id, [
+            'operation' => 'verify', 'likelihood' => 2, 'impact' => 5, 'note' => 'Resposta confirmada em 12 horas.', 'close' => true,
+        ], $risk)->assertSessionHasNoErrors();
         $this->assertSame([3, 'closed'], [$risk->ratings()->count(), $risk->fresh()->status]);
         $this->send('post', 'risks.rate', $risk->id, ['likelihood' => 1, 'impact' => 1, 'note' => 'x'], $risk->refresh())->assertSessionHasErrors('revision');
         $this->get(route('risks.show', $risk))->assertInertia(fn (Assert $page) => $page->component('QMS/Risk')->has('ratings', 3)->where('risk.before', 10));
@@ -172,19 +181,28 @@ class QualitySystemToolsTest extends TestCase
     {
         $this->send('post', 'quality-objectives.store', [], ['title' => 'Satisfação dos clientes', 'source' => 'manual', 'unit' => '%', 'direction' => 'at_least', 'target' => '92,5', 'frequency' => 'quarterly', 'starts_on' => '2026-02-10'])->assertSessionHasNoErrors();
         $objective = QualityObjective::query()->where('lab_id', $this->lab->id)->sole();
-        $measure = fn (string $start, ?string $value, ?string $note = null): TestResponse => $this->send('post', 'quality-objectives.measure', $objective->id, ['period_start' => $start, 'value' => $value, 'note' => $note], $objective);
+        $measure = fn (string $start, ?string $value, ?string $note = null, ?string $reason = null): TestResponse => $this->send('post', 'quality-objectives.measure', $objective->id, ['period_start' => $start, 'value' => $value, 'note' => $note, 'reason' => $reason], $objective->refresh());
 
         $measure('2026-02-01', '95')->assertSessionHasErrors('period_start');
         $measure('2026-01-01', null)->assertSessionHasErrors('value');
         $measure('2026-01-01', '95,5')->assertSessionHasNoErrors();
         $measure('2026-04-01', '90', 'Atrasos em Maio')->assertSessionHasNoErrors();
-        $measure('2026-04-01', '91')->assertSessionHasNoErrors();
+        $measure('2026-04-01', '91')->assertSessionHasErrors('reason');
+        $measure('2026-04-01', '91', null, 'Recontagem dos inquéritos.')->assertSessionHasNoErrors();
 
         $this->get(route('quality-objectives.show', $objective))->assertInertia(fn (Assert $page) => $page->component('QMS/Objective')->has('track', 4)
             ->where('track.0.value', 95.5)->where('track.0.met', true)->where('track.1.value', 91)->where('track.1.met', false)
             ->where('track.2.value', null)->where('track.2.closed', true)->where('track.3.closed', false));
-        $this->send('put', 'quality-objectives.update', $objective->id, ['title' => 'x', 'source' => 'manual', 'direction' => 'at_least', 'target' => 1, 'frequency' => 'monthly', 'starts_on' => '2026-01-01'], $objective)->assertSessionHasErrors('frequency');
-        $this->send('post', 'quality-objectives.close', $objective->id, ['conclusion' => 'Mantém-se para 2027.'], $objective)->assertSessionHasNoErrors();
+        $this->send('put', 'quality-objectives.update', $objective->id, ['title' => 'x', 'source' => 'manual', 'direction' => 'at_least', 'target' => 1, 'frequency' => 'monthly', 'starts_on' => '2026-01-01'], $objective->refresh())->assertSessionHasErrors('frequency');
+        $close = fn (): TestResponse => $this->send('post', 'quality-objectives.close', $objective->id, [
+            'conclusion' => 'Mantém-se para 2027.',
+            'progress_revision' => data_get($this->get(route('quality-objectives.show', $objective))->viewData('page'), 'props.objective.progress_revision'),
+        ], $objective->refresh());
+        $close()->assertSessionHasErrors('conclusion');
+        $measure('2026-04-01', '93', null, 'Recontagem após eliminação dos duplicados.')->assertSessionHasNoErrors();
+        $measure('2026-07-01', '95')->assertSessionHasNoErrors();
+        $measure('2026-10-01', '98')->assertSessionHasNoErrors();
+        $close()->assertSessionHasNoErrors();
         $this->assertSame(['closed', '2026-11-16'], [$objective->fresh()->status, $objective->fresh()->ends_on->toDateString()]);
     }
 
@@ -230,31 +248,47 @@ class QualitySystemToolsTest extends TestCase
 
     public function test_a_method_is_approved_only_when_every_characteristic_holds(): void
     {
-        $this->send('post', 'method-validations.store', [], ['title' => 'Chumbo em água', 'kind' => 'verification', 'method' => 'ISO 17294-2', 'unit' => 'µg/L', 'range_min' => '1,0', 'range_max' => '50'])->assertSessionHasNoErrors();
+        $this->send('post', 'method-validations.store', [], [
+            'title' => 'Chumbo em água', 'kind' => 'verification', 'method' => 'ISO 17294-2', 'unit' => 'µg/L', 'range_min' => '1,0', 'range_max' => '50',
+            'requirements' => 'Confirmar o âmbito para água de consumo.', 'responsible_id' => $this->manager->id, 'plan_due_at' => '2026-12-01',
+        ])->assertSessionHasNoErrors();
         $validation = MethodValidation::query()->where('lab_id', $this->lab->id)->sole();
-        $approve = fn (): TestResponse => $this->send('post', 'method-validations.approve', $validation->id, ['conclusion' => 'Serve para água de consumo.', 'review_due_at' => '2028-11-16'], $validation->refresh());
-        $study = fn (array $values): TestResponse => $this->send('post', 'method-validations.studies.store', $validation->id, $values);
+        $transition = fn (string $event, array $values = []): TestResponse => $this->send('post', 'method-validations.'.$event, $validation->id, $values, $validation->refresh());
+        $approve = fn (): TestResponse => $transition('approve', ['review_note' => 'Avaliação conferida.', 'confirmed' => true, 'review_due_at' => '2028-11-16']);
+        $submit = fn (): TestResponse => $transition('submit', ['conclusion' => 'Serve para água de consumo.']);
+        $study = fn (array $values): TestResponse => $this->send('post', 'method-validations.studies.store', $validation->id, ['parent_revision' => $validation->refresh()->revision(), ...$values]);
+        $record = fn (MethodValidationStudy $row, array $values): TestResponse => $this->send('put', 'method-validations.studies.record', [$validation->id, $row->id], [
+            'parent_revision' => $validation->refresh()->revision(), 'performed_at' => '2026-11-16', 'performed_by_id' => $this->manager->id, ...$values,
+        ], $row->refresh());
 
-        $approve()->assertSessionHasErrors('approval');
-        $study(['characteristic' => 'repeatability', 'readings' => [[10.1, 9.9, 10, 10.2, 9.8]], 'limit_max' => '1,0'])->assertSessionHasNoErrors();
-        $study(['characteristic' => 'selectivity'])->assertSessionHasNoErrors();
-        $this->assertStringContainsString('Selectividade', $approve()->assertSessionHasErrors('approval')->getSession()->get('errors')->first('approval'));
+        $approve()->assertSessionHasErrors('workflow');
+        $transition('start')->assertSessionHasErrors('plan');
+        $study(['characteristic' => 'repeatability', 'limit_max' => '1,0'])->assertSessionHasNoErrors();
+        $study(['characteristic' => 'selectivity', 'criterion' => 'Não se observam interferências.'])->assertSessionHasNoErrors();
+        $transition('start')->assertSessionHasNoErrors();
         [$repeatability, $selectivity] = $validation->studies()->get()->all();
-        $this->send('put', 'method-validations.studies.update', [$validation->id, $selectivity->id], ['characteristic' => 'selectivity', 'judged' => 'pass'], $selectivity)->assertSessionHasNoErrors();
-        $this->assertStringContainsString('Repetibilidade', $approve()->assertSessionHasErrors('approval')->getSession()->get('errors')->first('approval'));
-        $this->send('put', 'method-validations.studies.update', [$validation->id, $repeatability->id], ['characteristic' => 'repeatability', 'readings' => [[10.1, 9.9, 10, 10.2, 9.8]], 'limit_max' => '5'], $repeatability)->assertSessionHasNoErrors();
+        $record($repeatability, ['readings' => [[10.1, 9.9, 10, 10.2, 9.8]]])->assertSessionHasNoErrors();
+        $this->assertStringContainsString('Selectividade', $submit()->assertSessionHasErrors('approval')->getSession()->get('errors')->first('approval'));
+        $record($selectivity, ['judged' => 'pass', 'notes' => 'Interferências ausentes.'])->assertSessionHasNoErrors();
+        $this->assertStringContainsString('Repetibilidade', $submit()->assertSessionHasErrors('approval')->getSession()->get('errors')->first('approval'));
+        $record($repeatability, ['readings' => [[10.1, 9.9, 10, 10, 10]], 'change_reason' => 'Nova série após investigação.'])->assertSessionHasNoErrors();
+        $submit()->assertSessionHasNoErrors();
         $approve()->assertSessionHasNoErrors();
 
         $this->get(route('method-validations.show', $validation))->assertInertia(fn (Assert $page) => $page->component('QMS/MethodValidation')
             ->where('validation.status', 'approved')->where('studies.0.result.meets', true)->where('suggested', ['trueness', 'detection_limit']));
         $this->assertStringStartsWith('%PDF', $this->get(route('method-validations.pdf', $validation))->assertOk()->getContent());
 
-        // A note leaves the approval alone; a reading does not.
-        $repeatability->refresh();
-        $this->send('put', 'method-validations.studies.update', [$validation->id, $repeatability->id], ['characteristic' => 'repeatability', 'readings' => [[10.1, 9.9, 10, 10.2, 9.8]], 'limit_max' => '5', 'notes' => 'Amostra fortificada'], $repeatability)->assertSessionHasNoErrors();
+        $this->send('put', 'method-validations.studies.note', [$validation->id, $repeatability->id], [
+            'parent_revision' => $validation->refresh()->revision(), 'notes' => 'Amostra fortificada',
+        ], $repeatability->refresh())->assertSessionHasNoErrors();
         $this->assertSame('approved', $validation->fresh()->status);
-        $this->send('put', 'method-validations.studies.update', [$validation->id, $repeatability->id], ['characteristic' => 'repeatability', 'readings' => [[10.1, 9.9, 10, 10.2, 9.7]], 'limit_max' => '5'], $repeatability->refresh())->assertSessionHasNoErrors();
+        $record($repeatability, ['readings' => [[10.1, 9.9, 10, 10.2, 9.7]]])->assertSessionHasErrors('workflow');
+        $transition('replan', ['reason' => 'Repetir a avaliação.'])->assertSessionHasNoErrors();
         $this->assertSame(['draft', null], [$validation->fresh()->status, $validation->fresh()->approved_by_id]);
+        $transition('start')->assertSessionHasNoErrors();
+        $record($repeatability, ['readings' => [[10.1, 9.9, 10, 10.2, 9.7]], 'change_reason' => 'Nova avaliação.'])->assertSessionHasNoErrors();
+        $this->assertNull($validation->fresh()->approved_by_id);
     }
 
     public function test_the_competence_matrix_shows_where_one_person_stands_alone(): void

@@ -7,6 +7,7 @@ use App\Jobs\DeliverIntegrationWebhook;
 use App\Models\AnalysisCategory;
 use App\Models\Customer;
 use App\Models\Department;
+use App\Models\EquipmentControl;
 use App\Models\IntegrationConnector;
 use App\Models\IntegrationDelivery;
 use App\Models\IntegrationMapping;
@@ -322,6 +323,33 @@ class IntegrationHubTest extends TestCase
             ->assertSessionHasErrors('transmission');
 
         $this->assertSame('7.42', $result->fresh()->inserted_value);
+    }
+
+    public function test_import_rechecks_the_matched_instrument_and_preserves_its_evidence_on_release(): void
+    {
+        $reviewer = $this->verifiedAdmin();
+        $result = $this->resultWithMachineReadableCodes(false);
+        $this->qualifyForInsertion($reviewer, $result);
+        $transmission = $this->matchedTransmission($result);
+        $control = EquipmentControl::factory()->inService()->create(['lab_id' => $this->lab->id]);
+        $transmission->connector->update(['inventory_item_id' => $control->inventory_item_id]);
+        $import = route('integration-hub.transmissions.import', $transmission);
+        $this->actingAs($reviewer)->get(route('integration-hub.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('connectors.0.equipment_block', null)->where('transmissions.0.connector_id', $transmission->connector_id));
+
+        $control->update(['state' => 'held']);
+        $this->post($import)->assertSessionHasErrors('results.0.equipment_id');
+        $this->assertSame('matched', $transmission->fresh()->status);
+        $this->assertNull($result->fresh()->inserted_value);
+        $this->get(route('integration-hub.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('connectors.0.equipment_block.reason', 'Fora de serviço')
+            ->where('connectors.0.equipment_block.url', route('vap-inventory.items.show', $control->inventory_item_id)));
+
+        $control->update(['state' => 'available']);
+        $this->post($import)->assertSessionHasNoErrors();
+        $this->assertSame('imported', $transmission->fresh()->status);
+        $this->assertSame($control->reference(), data_get($result->refresh()->extra_data, 'equipment.control.reference'));
+        $this->assertSame($transmission->id, data_get($result->extra_data, 'integration.transmission_id'));
     }
 
     public function test_reviewer_cannot_import_a_result_owned_by_another_laboratory(): void

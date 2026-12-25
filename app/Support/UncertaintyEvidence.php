@@ -2,11 +2,12 @@
 
 namespace App\Support;
 
-use App\Models\ControlChart;
 use App\Models\InventoryItem;
 use App\Models\MethodValidation;
-use App\Models\MethodValidationStudy;
 use App\Models\UncertaintyBudget;
+use App\Models\User;
+use App\Services\MethodValidationContributions;
+use App\Services\UncertaintyControls;
 
 /**
  * What the laboratory already measured about a parameter: the precision and bias of its
@@ -16,46 +17,48 @@ use App\Models\UncertaintyBudget;
  */
 class UncertaintyEvidence
 {
-    public function __construct(private readonly ProficiencyPerformance $proficiency) {}
+    public function __construct(private readonly ProficiencyPerformance $proficiency, private readonly UncertaintyControls $controls) {}
 
     /**
      * @return array{sources: list<array<string, mixed>>, comparisons: list<array<string, mixed>>}
      */
-    public function for(UncertaintyBudget $budget): array
+    public function for(UncertaintyBudget $budget, User $reader): array
     {
         if ($budget->parameter === null) {
             return ['sources' => [], 'comparisons' => []];
         }
 
-        $charts = ControlChart::query()->where('lab_id', $budget->lab_id)->where('parameter_id', $budget->parameter_id)->where('status', 'active')
-            ->with('points')->orderBy('id')->get()
-            ->map(fn (ControlChart $chart): array => ['chart' => $chart, 'performance' => ControlChartPerformance::of($chart, (new ControlChartDocument($chart))->points())])
-            ->filter(fn (array $row): bool => $row['performance']['precision'] !== null);
+        $charts = $this->controls->suggestions($budget, $reader);
         $bias = $this->proficiency->bias($budget->lab_id, $budget->parameter->name);
 
         $sources = [];
         $comparisons = [];
-        foreach ($charts as ['chart' => $chart, 'performance' => $performance]) {
+        foreach ($charts as ['chart' => $chart, 'performance' => $performance, 'problem' => $problem, 'signature' => $revision, 'readable' => $readable]) {
+            $link = [
+                'chart_id' => $chart->id, 'chart_revision' => $revision,
+                'issue' => $problem ?: ($readable ? null : 'É preciso acesso à carta para confirmar os pontos.'),
+                'url' => $readable ? route('control-charts.show', $chart) : null,
+            ];
             $precision = $performance['precision'];
             $range = $precision['kind'] === 'repeatability';
             $sources[] = [
-                'key' => 'chart-'.$chart->id, 'kind' => 'control_chart', 'reference' => $chart->name, 'url' => route('control-charts.show', $chart),
-                'title' => $range ? 'Repetibilidade' : 'Precisão intermédia', 'source_type' => 'method', 'value' => $precision['standard_deviation'], 'unit' => $chart->unit,
+                'key' => 'chart-'.$chart->id, 'kind' => 'control_chart', 'reference' => $chart->name, ...$link,
+                'chart_component' => 'precision', 'title' => $range ? 'Repetibilidade' : 'Precisão intermédia', 'source_type' => 'method', 'value' => $precision['standard_deviation'], 'unit' => $chart->unit,
                 'relative' => $precision['relative'], 'distribution' => 'standard', 'degrees_of_freedom' => $precision['count'] - 1,
                 'evidence' => 'Carta de controlo '.$chart->name.', '.$precision['count'].' pontos',
             ];
             if ($found = $performance['bias']) {
                 $sources[] = [
-                    'key' => 'chart-bias-'.$chart->id, 'kind' => 'control_chart', 'reference' => $chart->name, 'url' => route('control-charts.show', $chart),
-                    'title' => 'Viés contra o material de referência', 'source_type' => 'reference_material', 'value' => $found['standard_uncertainty'], 'unit' => $chart->unit,
+                    'key' => 'chart-bias-'.$chart->id, 'kind' => 'control_chart', 'reference' => $chart->name, ...$link,
+                    'chart_component' => 'bias', 'title' => 'Viés contra o material de referência', 'source_type' => 'reference_material', 'value' => $found['standard_uncertainty'], 'unit' => $chart->unit,
                     'relative' => $found['reference'] == 0.0 ? null : $found['standard_uncertainty'] / abs($found['reference']) * 100, 'distribution' => 'standard', 'degrees_of_freedom' => null,
                     'evidence' => 'Carta de controlo '.$chart->name.', viés '.UncertaintyBudgetCalculation::figure(abs($found['difference'])),
                 ];
             }
             if ($uncertainty = $performance['uncertainty']) {
-                $comparisons[] = ['key' => 'chart-'.$chart->id, 'label' => 'Carta '.$chart->name, 'detail' => 'Precisão e viés do controlo interno', 'absolute' => $uncertainty['expanded'], 'unit' => $chart->unit, 'relative' => $uncertainty['relative']];
+                $comparisons[] = ['key' => 'chart-'.$chart->id, 'label' => 'Carta '.$chart->name, 'issue' => $problem, 'detail' => 'Precisão e viés do controlo interno', 'absolute' => $uncertainty['expanded'], 'unit' => $chart->unit, 'relative' => $uncertainty['relative']];
             }
-            if ($bias !== null && ! $range && $precision['relative'] !== null) {
+            if (! $problem && $bias !== null && ! $range && $precision['relative'] !== null) {
                 $comparisons[] = [
                     'key' => 'proficiency-'.$chart->id, 'label' => 'Precisão de '.$chart->name.' com ensaios de proficiência', 'detail' => $bias['rounds'].' '.($bias['rounds'] === 1 ? 'resultado' : 'resultados').' com valor atribuído',
                     'absolute' => null, 'unit' => null, 'relative' => 2 * sqrt($precision['relative'] ** 2 + $bias['rms'] ** 2 + $bias['reference'] ** 2),
@@ -70,32 +73,7 @@ class UncertaintyEvidence
             ];
         }
 
-        return ['sources' => [...$sources, ...$this->validated($budget)], 'comparisons' => $comparisons];
-    }
-
-    /** @return list<array<string, mixed>> Precision and bias found when the method was approved for use. */
-    private function validated(UncertaintyBudget $budget): array
-    {
-        $studies = MethodValidationStudy::query()->where('lab_id', $budget->lab_id)->whereIn('characteristic', ['repeatability', 'intermediate_precision', 'trueness'])
-            ->whereHas('validation', fn ($query) => $query->where('parameter_id', $budget->parameter_id)->where('status', MethodValidation::APPROVED))
-            ->with('validation')->orderBy('validation_id')->orderBy('id')->get();
-
-        return $studies->map(function (MethodValidationStudy $study): ?array {
-            ['figures' => $figures, 'value' => $value] = $study->result();
-            if ($value === null) {
-                return null;
-            }
-            $bias = $study->characteristic === 'trueness';
-            $uncertainty = $bias ? sqrt($figures['bias'] ** 2 + $figures['uncertainty'] ** 2) : $figures['deviation'];
-            $title = MethodValidationCalculation::CHARACTERISTICS[$study->characteristic];
-
-            return [
-                'key' => 'study-'.$study->id, 'kind' => 'method_validation', 'reference' => $study->validation->reference(), 'url' => route('method-validations.show', $study->validation_id),
-                'title' => $bias ? 'Viés do método' : $title, 'source_type' => $bias ? 'reference_material' : 'method', 'value' => $uncertainty, 'unit' => $study->validation->unit,
-                'relative' => $bias ? $uncertainty / abs($study->reference_value) * 100 : $value, 'distribution' => 'standard', 'degrees_of_freedom' => $bias ? null : $figures['degrees'],
-                'evidence' => 'Estudo '.$study->validation->reference().', '.mb_strtolower($study->title ?: $title).', '.$figures['count'].' leituras',
-            ];
-        })->filter()->values()->all();
+        return ['sources' => [...$sources, ...($reader->canAny(MethodValidation::READ) ? MethodValidationContributions::offers($budget, $reader) : [])], 'comparisons' => $comparisons];
     }
 
     /** @return list<array<string, mixed>> Equipment of the laboratory, with the uncertainty of its calibration. */

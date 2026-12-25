@@ -1,4 +1,5 @@
 <script setup>
+import { usePermission } from '@/Composables/usePermissions'
 import { formatQuantity, laboratoryDate } from '@/Utils/presentation.mjs'
 import { computed, ref } from 'vue'
 import { Link, useForm } from '@inertiajs/vue3'
@@ -14,6 +15,7 @@ import Journey from '@/Components/plano/Journey.vue'
  * transfer was created; the receipt confirms the physical quantity at the
  * destination, and a cancellation returns the reservation to the source.
  */
+const { hasPermission } = usePermission()
 const props = defineProps({
   transfer: {
     type: Object,
@@ -112,7 +114,8 @@ const warehouses = computed(() => [
     note: 'Saldo após a reserva',
     name: props.transfer.source?.name,
     location: props.transfer.source?.location?.name,
-    stock: props.sourceStock?.qty_available ?? 0,
+    physical: props.sourceStock?.qty_available ?? 0,
+    stock: props.sourceStock?.usable_quantity ?? 0,
   },
   {
     key: 'destination',
@@ -120,14 +123,16 @@ const warehouses = computed(() => [
     note: props.transfer.received_date ? 'Saldo após a recepção' : 'Saldo antes da recepção',
     name: props.transfer.destination?.name,
     location: props.transfer.destination?.location?.name,
-    stock: props.destinationStock?.qty_available ?? 0,
+    physical: props.destinationStock?.qty_available ?? 0,
+    stock: props.destinationStock?.usable_quantity ?? 0,
   },
 ])
 
 const transactionsUrl = computed(() => route('vap-inventory.reports.stock-movement', {
   item_id: props.transfer.item_id,
-  search: `Transfer #${props.transfer.id}`,
+  origin_id: props.transfer.batch && hasPermission('view_inventory') ? props.transfer.batch.root_batch_id || props.transfer.batch.id : undefined,
 }))
+const ledgerLabel = computed(() => props.transfer.batch && hasPermission('view_inventory') ? 'Movimentos da recepção' : 'Movimentos do item')
 
 const isReceiveFormValid = computed(() => (
   Boolean(receiveForm.received_date)
@@ -164,18 +169,17 @@ function openReceiveModal() {
 }
 
 function closeReceiveModal() {
-  if (receiveForm.processing) return
   isReceiveModalOpen.value = false
   receiveForm.reset()
   receiveForm.clearErrors()
 }
 
 function submitReceive() {
-  if (!isReceiveFormValid.value) return
+  if (receiveForm.processing || !isReceiveFormValid.value) return
 
   receiveForm.transform((data) => ({
     ...data,
-    actual_qty: data.actual_qty,
+    notes: data.notes?.trim() || null,
   })).post(route('vap-inventory.transfers.receive', props.transfer.id), {
     preserveScroll: true,
     onSuccess: closeReceiveModal,
@@ -189,14 +193,13 @@ function openCancelModal() {
 }
 
 function closeCancelModal() {
-  if (cancelForm.processing) return
   isCancelModalOpen.value = false
   cancelForm.reset()
   cancelForm.clearErrors()
 }
 
 function submitCancel() {
-  if (!cancelForm.notes.trim()) return
+  if (cancelForm.processing || !cancelForm.notes.trim()) return
 
   cancelForm.post(route('vap-inventory.transfers.cancel', props.transfer.id), {
     preserveScroll: true,
@@ -242,13 +245,29 @@ function printTransfer() {
             </thead>
             <tbody>
               <tr>
-                <td>{{ transfer.item?.name || 'N/D' }}</td>
+                <td>{{ transfer.item?.name || 'N/D' }}
+                  <Link v-if="transfer.batch && hasPermission('view_inventory')" class="ds-link block" :href="route('vap-inventory.lots.show', transfer.batch.id)">Lote {{ transfer.batch.batch_number }}</Link>
+                  <span v-else-if="transfer.batch" class="block text-xs">Lote {{ transfer.batch.batch_number }}</span>
+                </td>
                 <td class="pl-num">{{ transfer.item?.internal_code || transfer.item?.code || 'Sem código interno' }}</td>
                 <td class="pl-num text-right">{{ formatQuantity(transfer.qty) }}</td>
                 <td class="pl-num">{{ unit }}</td>
               </tr>
             </tbody>
           </DataTable>
+          <dl v-if="transfer.received_qty" class="pl-facts border-t border-[var(--pl-line)]">
+            <div class="pl-fact"><dt>Recebido no destino</dt><dd class="pl-num">{{ formatQuantity(transfer.received_qty) }} {{ unit }}</dd></div>
+            <div v-if="Number(transfer.received_qty) < Number(transfer.qty)" class="pl-fact">
+              <dt>Devolvido à origem</dt><dd class="pl-num">{{ formatQuantity(Number(transfer.qty) - Number(transfer.received_qty)) }} {{ unit }}</dd>
+            </div>
+            <div v-if="transfer.destination_batch" class="pl-fact">
+              <dt>Lote no destino</dt>
+              <dd>
+                <Link v-if="hasPermission('view_inventory')" class="ds-link" :href="route('vap-inventory.lots.show', transfer.destination_batch.id)">{{ transfer.destination_batch.batch_number }} · #{{ transfer.destination_batch.id }}</Link>
+                <span v-else>{{ transfer.destination_batch.batch_number }}</span>
+              </dd>
+            </div>
+          </dl>
         </section>
 
         <section class="pl-panel" aria-labelledby="transfer-schedule-title">
@@ -275,13 +294,14 @@ function printTransfer() {
           <dl class="pl-facts">
             <div class="pl-fact"><dt>Armazém</dt><dd>{{ warehouse.name || 'N/D' }}</dd></div>
             <div class="pl-fact"><dt>Localização</dt><dd>{{ warehouse.location || 'Sem localização registada' }}</dd></div>
-            <div class="pl-fact"><dt>Disponível</dt><dd class="pl-num">{{ warehouse.stock }} {{ unit }}</dd></div>
+            <div class="pl-fact"><dt>Disponível</dt><dd class="pl-num">{{ formatQuantity(warehouse.stock) }} {{ unit }}</dd></div>
+            <div v-if="Number(warehouse.physical) !== Number(warehouse.stock)" class="pl-fact"><dt>Saldo físico</dt><dd class="pl-num">{{ formatQuantity(warehouse.physical) }} {{ unit }}</dd></div>
           </dl>
         </section>
 
         <section class="pl-panel">
           <div class="pl-panel-head"><h2 class="pl-k">Registo</h2><span class="pl-k pl-faint">{{ code }}</span></div>
-          <Link :href="transactionsUrl" class="pl-row"><span>Movimentos de existências</span><ArrowRightIcon class="h-4 w-4" aria-hidden="true" /></Link>
+          <Link v-if="hasPermission('view_itransactions')" :href="transactionsUrl" class="pl-row"><span>{{ ledgerLabel }}</span><ArrowRightIcon class="h-4 w-4" aria-hidden="true" /></Link>
           <button type="button" class="pl-row w-full text-left hover:bg-[var(--pl-layer)]" @click="printTransfer"><span>Imprimir registo</span><PrinterIcon class="h-4 w-4" aria-hidden="true" /></button>
         </section>
       </aside>
@@ -296,12 +316,12 @@ function printTransfer() {
       <template #actions>
         <button v-if="canCancel" type="button" class="ds-button ds-button-quiet" @click="openCancelModal">Cancelar transferência</button>
         <button v-if="canReceive" type="button" class="ds-button ds-button-primary" @click="openReceiveModal">Confirmar recepção</button>
-        <Link v-else-if="transfer.received_date" :href="transactionsUrl" class="ds-button ds-button-secondary">Ver movimentos</Link>
+        <Link v-else-if="transfer.received_date && hasPermission('view_itransactions')" :href="transactionsUrl" class="ds-button ds-button-secondary">{{ ledgerLabel }}</Link>
       </template>
     </NextStepBar>
 
     <TransitionRoot as="template" :show="isReceiveModalOpen">
-      <Dialog class="relative z-50" @close="closeReceiveModal">
+      <Dialog class="relative z-50" @close="!receiveForm.processing && closeReceiveModal()">
         <TransitionChild as="template" enter="ease-out duration-200" enter-from="opacity-0" enter-to="opacity-100" leave="ease-out duration-150" leave-from="opacity-100" leave-to="opacity-0">
           <div class="ds-modal-backdrop fixed inset-0" />
         </TransitionChild>
@@ -315,7 +335,7 @@ function printTransfer() {
                       <DialogTitle class="pl-d3">Confirmar recepção física</DialogTitle>
                       <p class="mt-1 text-sm text-[var(--pl-muted)]">{{ code }} · {{ transfer.item?.name }}</p>
                     </div>
-                    <button type="button" class="ds-table-action" aria-label="Fechar" @click="closeReceiveModal">
+                    <button type="button" class="ds-table-action" aria-label="Fechar" :disabled="receiveForm.processing" @click="closeReceiveModal">
                       <XMarkIcon class="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
@@ -326,6 +346,7 @@ function printTransfer() {
                       <div class="pl-fact"><dt>Destino</dt><dd>{{ transfer.destination?.name }}</dd></div>
                     </dl>
 
+                    <p v-if="transfer.batch" class="text-sm">Lote {{ transfer.batch.batch_number }} · A validade e a decisão de qualidade acompanham a transferência.</p>
                     <div class="grid gap-4 sm:grid-cols-2">
                       <DateTimePicker v-model="receiveForm.received_date" type="date" label="Data de recepção" :max="maxDate" :error="receiveForm.errors.received_date" required />
                       <div class="ds-field-group">
@@ -336,6 +357,9 @@ function printTransfer() {
                       </div>
                     </div>
 
+                    <p v-if="isReceiveFormValid && Number(receiveForm.actual_qty) < Number(transfer.qty)" class="pl-banner pl-banner-warn text-sm" role="status">
+                      Ao confirmar, {{ formatQuantity(Number(transfer.qty) - Number(receiveForm.actual_qty)) }} {{ unit }} voltam ao saldo de {{ transfer.source?.name }}. Confirme a diferença e registe o motivo.
+                    </p>
                     <div class="ds-field-group">
                       <label for="show-receive-notes" class="ds-field-label">Observações da recepção</label>
                       <textarea id="show-receive-notes" v-model="receiveForm.notes" rows="4" class="ds-field" placeholder="Condição da carga, divergências ou evidências"></textarea>
@@ -344,7 +368,7 @@ function printTransfer() {
                   </div>
 
                   <div class="flex flex-col-reverse gap-2 border-t border-[var(--pl-line)] p-5 sm:flex-row sm:justify-end">
-                    <button type="button" class="ds-button ds-button-quiet" @click="closeReceiveModal">Voltar</button>
+                    <button type="button" class="ds-button ds-button-quiet" :disabled="receiveForm.processing" @click="closeReceiveModal">Voltar</button>
                     <button type="submit" class="ds-button ds-button-primary" :disabled="receiveForm.processing || !isReceiveFormValid">
                       {{ receiveForm.processing ? 'A registar…' : 'Marcar como recebida' }}
                     </button>
@@ -358,7 +382,7 @@ function printTransfer() {
     </TransitionRoot>
 
     <TransitionRoot as="template" :show="isCancelModalOpen">
-      <Dialog class="relative z-50" @close="closeCancelModal">
+      <Dialog class="relative z-50" @close="!cancelForm.processing && closeCancelModal()">
         <TransitionChild as="template" enter="ease-out duration-200" enter-from="opacity-0" enter-to="opacity-100" leave="ease-out duration-150" leave-from="opacity-100" leave-to="opacity-0">
           <div class="ds-modal-backdrop fixed inset-0" />
         </TransitionChild>
@@ -381,7 +405,7 @@ function printTransfer() {
                     </div>
                   </div>
                   <div class="flex flex-col-reverse gap-2 border-t border-[var(--pl-line)] p-5 sm:flex-row sm:justify-end">
-                    <button type="button" class="ds-button ds-button-quiet" @click="closeCancelModal">Manter transferência</button>
+                    <button type="button" class="ds-button ds-button-quiet" :disabled="cancelForm.processing" @click="closeCancelModal">Manter transferência</button>
                     <button type="submit" class="ds-button ds-button-danger" :disabled="cancelForm.processing || !cancelForm.notes.trim()">
                       {{ cancelForm.processing ? 'A cancelar…' : 'Cancelar transferência' }}
                     </button>

@@ -4,7 +4,7 @@ namespace App\Events;
 
 use App\Models\InventoryOrder;
 use App\Models\User;
-use Illuminate\Broadcasting\Channel;
+use App\Support\InventoryBroadcast;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -24,15 +24,11 @@ class OrderDeliveredEvent implements ShouldBroadcast, ShouldDispatchAfterCommit
     /**
      * Get the channels the event should broadcast on.
      *
-     * @return array<int, Channel>
+     * @return list<PrivateChannel>
      */
     public function broadcastOn(): array
     {
-        return [
-            new PrivateChannel('users.'.$this->user->id),
-            new PrivateChannel('orders.'.$this->order->id),
-
-        ];
+        return InventoryBroadcast::orderChannels($this->order, $this->user->id);
     }
 
     public function broadcastAs(): string
