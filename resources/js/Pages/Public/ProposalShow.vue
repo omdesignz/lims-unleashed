@@ -1,5 +1,5 @@
 <script setup>
-import { formatCurrency as currency, formatQuantity } from '@/Utils/presentation.mjs'
+import { formatCurrency as currency, formatQuantity, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 import DocumentPreview from '@/Components/documents/DocumentPreview.vue'
 import { computed, reactive, ref } from 'vue'
 import { Head } from '@inertiajs/vue3'
@@ -22,8 +22,8 @@ const props = defineProps({
 })
 
 const label = key => trans('gestlab.general.labels.vap_proposals.public.' + key)
-const date = (value, withTime = false) => value ? new Date(value).toLocaleString('pt-AO', {
-  dateStyle: 'medium', timeStyle: withTime ? 'short' : undefined, timeZone: 'Africa/Luanda',
+const date = (value, withTime = false) => value ? laboratoryTime(value).toLocaleString('pt-AO', {
+  dateStyle: 'medium', timeStyle: withTime ? 'short' : undefined, timeZone: laboratoryTimeZone,
 }) : '—'
 
 const details = computed(() => [

@@ -257,7 +257,7 @@ class Result extends Model implements HasMedia
      */
     public function unit()
     {
-        return $this->belongsTo(Unit::class)->withDefault();
+        return $this->belongsTo(Unit::class)->withDefault()->withTrashed();
     }
 
     /**

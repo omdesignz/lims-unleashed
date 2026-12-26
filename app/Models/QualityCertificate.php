@@ -67,7 +67,7 @@ class QualityCertificate extends Model implements HasMedia
      */
     public function customer()
     {
-        return $this->belongsTo(Customer::class, 'customer_id');
+        return $this->belongsTo(Customer::class, 'customer_id')->withTrashed();
     }
 
     public function invoice()
@@ -134,7 +134,7 @@ class QualityCertificate extends Model implements HasMedia
      */
     public function user()
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return $this->belongsTo(User::class, 'user_id')->withTrashed();
     }
 
     /**
@@ -144,7 +144,7 @@ class QualityCertificate extends Model implements HasMedia
      */
     public function product()
     {
-        return $this->belongsTo(Product::class, 'product_id');
+        return $this->belongsTo(Product::class, 'product_id')->withTrashed();
     }
 
     public function getHasMicrobiologyParametersAttribute()
@@ -199,12 +199,12 @@ class QualityCertificate extends Model implements HasMedia
 
     public function validated_by_user()
     {
-        return $this->belongsTo(User::class, 'validated_by_id');
+        return $this->belongsTo(User::class, 'validated_by_id')->withTrashed();
     }
 
     public function validated_on_behalf_of_user()
     {
-        return $this->belongsTo(User::class, 'validated_on_behalf_of_id');
+        return $this->belongsTo(User::class, 'validated_on_behalf_of_id')->withTrashed();
     }
 
     public function registerMediaCollections(): void

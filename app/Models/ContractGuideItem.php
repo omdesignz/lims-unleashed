@@ -35,6 +35,7 @@ class ContractGuideItem extends Model
     ];
 
     protected $table = 'contract_guide_items';
+
     protected $dates = ['created_at', 'updated_at', 'deleted_at'];
 
     /**
@@ -43,13 +44,12 @@ class ContractGuideItem extends Model
      * @var array<string, string>
      */
     protected $casts = [
-        'extra_data' => AsCollection::class
+        'extra_data' => AsCollection::class,
     ];
-
 
     public function product()
     {
-        return $this->belongsTo(Product::class, 'product_id');
+        return $this->belongsTo(Product::class, 'product_id')->withTrashed();
     }
 
     public function guide()
@@ -59,6 +59,6 @@ class ContractGuideItem extends Model
 
     public function country()
     {
-        return $this->belongsTo(Country::class, 'country_id');
+        return $this->belongsTo(Country::class, 'country_id')->withTrashed();
     }
 }

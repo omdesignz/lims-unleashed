@@ -83,7 +83,7 @@ function saveSignature(signature) {
 }
 
 function deleteSignature() {
-  router.get(route('users.unsetsignature'), {}, { preserveScroll: true })
+  router.delete(route('users.unsetsignature'), { preserveScroll: true })
 }
 </script>
 

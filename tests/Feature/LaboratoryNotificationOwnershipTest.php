@@ -107,9 +107,10 @@ class LaboratoryNotificationOwnershipTest extends TestCase
             Notification::assertNotSentTo($receiver, OperationalNotification::class);
         }
 
-        Notification::assertSentTo($this->local, OperationalNotification::class);
-        Notification::assertSentTo($this->warehouse, OperationalNotification::class);
-        Notification::assertNotSentTo($this->peer, OperationalNotification::class);
+        Notification::assertSentTo($this->local, OperationalNotification::class,
+            fn (OperationalNotification $notice): bool => str_contains($notice->payload['message'], 'permanece em Por iniciar'));
+        // An overdue reminder is the laboratory's own business.
+        Notification::assertNotSentTo([$this->peer, $this->warehouse], OperationalNotification::class);
     }
 
     public function test_result_alerts_use_canonical_local_ownership_not_legacy_collection_id(): void
@@ -124,8 +125,7 @@ class LaboratoryNotificationOwnershipTest extends TestCase
             && $notice->payload['context']['notification_source_type'] === 'result'
             && $notice->payload['context']['notification_source_id'] === $result->id
         );
-        Notification::assertSentTo($this->warehouse, OperationalNotification::class);
-        Notification::assertNotSentTo($this->peer, OperationalNotification::class);
+        Notification::assertNotSentTo([$this->peer, $this->warehouse], OperationalNotification::class);
     }
 
     public function test_counter_analysis_alerts_remain_local(): void
@@ -139,6 +139,7 @@ class LaboratoryNotificationOwnershipTest extends TestCase
 
         Notification::assertSentTo($this->local, OperationalNotification::class, fn (OperationalNotification $notice): bool => $notice->payload['key'] === 'lab.counter_analysis.requested');
         Notification::assertSentTo($this->local, OperationalNotification::class, fn (OperationalNotification $notice): bool => $notice->payload['key'] === 'lab.counter_analysis.stale');
+        Notification::assertNotSentTo($this->warehouse, OperationalNotification::class, fn (OperationalNotification $notice): bool => $notice->payload['key'] === 'lab.counter_analysis.stale');
         Notification::assertNotSentTo($this->peer, OperationalNotification::class);
     }
 
@@ -228,9 +229,12 @@ class LaboratoryNotificationOwnershipTest extends TestCase
     public function test_client_recipient_must_still_own_the_sample_site(): void
     {
         $otherCustomer = Customer::query()->create(['name' => 'Unrelated notification customer']);
+        $notify = fn (): int => app(NotificationTemplateService::class)->notify(
+            [$this->warehouse, $this->local], 'lab.sample.created', ['sample_entry_id' => $this->entry->id]);
+        $this->assertSame(2, $notify());
+        Notification::fake();
         $this->warehouse->update(['customer_id' => $otherCustomer->id]);
-
-        app(LaboratoryWorkflowNotifier::class)->notifyStaleSample($this->entry, $this->sender);
+        $this->assertSame(1, $notify());
 
         Notification::assertNotSentTo($this->warehouse, OperationalNotification::class);
         Notification::assertSentTo($this->local, OperationalNotification::class);
@@ -343,6 +347,20 @@ class LaboratoryNotificationOwnershipTest extends TestCase
 
         Notification::assertSentTo($this->local, OperationalNotification::class);
         Notification::assertNotSentTo($this->peer, OperationalNotification::class);
+    }
+
+    public function test_retention_ending_today_is_still_within_its_period(): void
+    {
+        foreach ([[today(), 'due_soon', 'próxima do vencimento'], [today()->subDay(), 'overdue', 'com o prazo vencido']] as [$date, $status, $wording]) {
+            Notification::fake();
+            $this->entry->update(['retention_status' => 'active', 'retention_due_at' => $date]);
+
+            app(CheckSampleRetentionDeadlines::class)->handle(app(NotificationTemplateService::class));
+
+            $this->assertSame($status, $this->entry->refresh()->retention_status);
+            Notification::assertSentTo($this->local, OperationalNotification::class,
+                fn (OperationalNotification $notice): bool => str_contains($notice->toDatabase($this->local)['message'], $wording));
+        }
     }
 
     public function test_retention_job_can_notify_a_local_receiver_without_seeded_admin_roles(): void
@@ -490,6 +508,41 @@ class LaboratoryNotificationOwnershipTest extends TestCase
         Notification::assertSentTo($this->local, OperationalNotification::class);
         Notification::assertNotSentTo($this->peer, OperationalNotification::class);
         $this->assertSame(0, $templates->notify([$this->local], 'quality.complaint.created', ['lab_id' => -1]));
+    }
+
+    public function test_administrators_hear_about_overdue_occurrences_without_the_permission_listed_on_their_role(): void
+    {
+        Permission::findOrCreate('view_occurrences', 'web');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $bystander = User::factory()->create(['is_active' => true]);
+        DB::table('lab_user')->insert(['lab_id' => $this->lab->id, 'user_id' => $bystander->id]);
+        $this->assertTrue($this->local->hasRole('admin'));
+        $this->assertFalse($this->local->getAllPermissions()->contains('name', 'view_occurrences'));
+
+        $sent = app(NotificationTemplateService::class)->notifyPermission('quality.occurrence.overdue', [
+            'lab_id' => $this->lab->id,
+            'document_number' => '2026/L1/001',
+            'document_url' => route('dashboard'),
+        ], $this->sender->id);
+
+        $this->assertSame(1, $sent);
+        Notification::assertSentTo($this->local, OperationalNotification::class);
+        Notification::assertNotSentTo([$bystander, $this->peer], OperationalNotification::class);
+    }
+
+    public function test_administrators_are_told_even_when_nobody_registered_the_permission(): void
+    {
+        Permission::query()->where('name', 'view_occurrences')->delete();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $sent = app(NotificationTemplateService::class)->notifyPermission('quality.occurrence.overdue', [
+            'lab_id' => $this->lab->id,
+            'document_number' => '2026/L1/001',
+            'document_url' => route('dashboard'),
+        ], $this->sender->id);
+
+        $this->assertSame(1, $sent);
+        Notification::assertSentTo($this->local, OperationalNotification::class);
     }
 
     public function test_admin_notification_lists_details_statistics_and_exports_cannot_reveal_another_lab(): void

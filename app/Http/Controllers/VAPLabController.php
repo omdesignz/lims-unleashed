@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Department;
+use App\Models\InventoryItem;
 use App\Models\User;
 use App\Models\VAPLab;
+use App\Models\VAPSampleEntry;
 use App\Services\LabNetworkAccess;
 use App\Support\LaboratoryApprovalFlows;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
@@ -19,20 +22,26 @@ class VAPLabController extends Controller
      */
     public function index(Request $request)
     {
-        // Gate::authorize('view-any', VAPLab::class);
+        Gate::authorize('viewAny', VAPLab::class);
 
         $query = VAPLab::with(['supervisor', 'technicalHead', 'department'])
             // ->byTenant()
             ->latest();
+        $canManage = $request->user()->can('create', VAPLab::class);
+        $showsDeleted = $canManage && $request->input('status') === 'deleted';
+
+        if ($showsDeleted) {
+            $query->onlyTrashed();
+        }
 
         // Search functionality
         if ($request->has('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('code', 'like', "%{$search}%")
-                    ->orWhere('room_no', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
+                $q->where('name', 'ilike', "%{$search}%")
+                    ->orWhere('code', 'ilike', "%{$search}%")
+                    ->orWhere('room_no', 'ilike', "%{$search}%")
+                    ->orWhere('email', 'ilike', "%{$search}%");
             });
         }
 
@@ -40,7 +49,8 @@ class VAPLabController extends Controller
 
         return Inertia::render('VAPLabs/Index', [
             'labs' => $labs,
-            'filters' => $request->only(['search']),
+            'filters' => ['search' => $request->input('search'), 'status' => $showsDeleted ? 'deleted' : 'active'],
+            'canManage' => $canManage,
             'stats' => [
                 'total' => VAPLab::count(),
                 'active' => VAPLab::active()->count(),
@@ -86,7 +96,7 @@ class VAPLabController extends Controller
      */
     public function store(Request $request)
     {
-        // Gate::authorize('create', VAPLab::class);
+        Gate::authorize('create', VAPLab::class);
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -122,15 +132,16 @@ class VAPLabController extends Controller
 
         return Inertia::render('VAPLabs/Show', [
             'lab' => $lab,
+            'canManage' => $user->can('update', $lab),
             'approvalFlows' => [
                 'flows' => app(LaboratoryApprovalFlows::class)->forPage($lab),
                 'can_manage' => ! $lab->trashed() && $user->can('edit_settings')
                     && ($user->hasRole('admin') || app(LabNetworkAccess::class)->memberships($user)->contains('id', $lab->id)),
             ],
             'stats' => [
-                'total_equipment' => 0,
-                'active_tests' => 0,
-                'staff_count' => 0,
+                'total_equipment' => InventoryItem::forLaboratory($lab->id)->equipment()->count(),
+                'active_tests' => VAPSampleEntry::query()->where('lab_id', $lab->id)->where('status', 'EN_PROGRESO')->count(),
+                'staff_count' => User::query()->whereIn('id', DB::table('lab_user')->where('lab_id', $lab->id)->select('user_id'))->count(),
             ],
         ]);
     }
@@ -140,7 +151,7 @@ class VAPLabController extends Controller
      */
     public function edit(VAPLab $lab)
     {
-        // Gate::authorize('update', $lab);
+        Gate::authorize('update', $lab);
 
         $supervisors = User::whereHas('roles', function ($q) {
             $q->whereIn('name', ['supervisor', 'admin']);
@@ -173,7 +184,7 @@ class VAPLabController extends Controller
      */
     public function update(Request $request, VAPLab $lab)
     {
-        // Gate::authorize('update', $lab);
+        Gate::authorize('update', $lab);
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -199,7 +210,7 @@ class VAPLabController extends Controller
      */
     public function destroy(VAPLab $lab)
     {
-        // Gate::authorize('delete', $lab);
+        Gate::authorize('delete', $lab);
 
         $lab->delete();
 
@@ -213,7 +224,7 @@ class VAPLabController extends Controller
     public function restore($id)
     {
         $lab = VAPLab::withTrashed()->findOrFail($id);
-        // Gate::authorize('restore', $lab);
+        Gate::authorize('restore', $lab);
 
         $lab->restore();
 
@@ -226,7 +237,6 @@ class VAPLabController extends Controller
      */
     public function getLabOptions()
     {
-        // Gate::authorize('view-any', VAPLab::class);
 
         $labs = VAPLab::active()
             ->select('id', 'name', 'code')

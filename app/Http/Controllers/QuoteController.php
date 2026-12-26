@@ -38,7 +38,7 @@ class QuoteController extends Controller
                     ->withCount('activitiesAsSubject as revision_count')
                     ->withMax('activitiesAsSubject as last_revision_at', 'created_at')
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('quote_no', 'like', "%{$search}%");
+                        $query->where('quote_no', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -210,7 +210,8 @@ class QuoteController extends Controller
 
             $data = DB::table('quotes')
                 ->select('quotes.*')
-                ->where('quote_no', 'LIKE', "%$search%")
+                ->whereNull('quotes.deleted_at')
+                ->where('quote_no', 'ilike', "%$search%")
                 ->get();
         }
 
@@ -224,7 +225,7 @@ class QuoteController extends Controller
         $data = Quote::query()
             ->select(['id', 'quote_no', 'date', 'total'])
             ->when($search !== '', function ($query) use ($search): void {
-                $query->where('quote_no', 'LIKE', "%{$search}%");
+                $query->where('quote_no', 'ilike', "%{$search}%");
             })
             ->latest('id')
             ->limit(25)

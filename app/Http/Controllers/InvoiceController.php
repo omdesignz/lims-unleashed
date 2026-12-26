@@ -93,7 +93,7 @@ class InvoiceController extends Controller
                     ->withCount('activitiesAsSubject as revision_count')
                     ->withMax('activitiesAsSubject as last_revision_at', 'created_at')
                     ->when($request->input('search'), function ($query, $search) {
-                        $query->where('inv_no', 'like', "%{$search}%");
+                        $query->where('inv_no', 'ilike', "%{$search}%");
                     })
                     ->when($filter === 'trashed', fn ($query) => $query->withTrashed())
                     ->paymentStatus($filter)
@@ -263,7 +263,7 @@ class InvoiceController extends Controller
 
             $data = Invoice::query()
                 ->select(['id', 'inv_no', 'amount_due', 'customer_id', 'warehouse_id'])
-                ->where('inv_no', 'LIKE', "%$search%")
+                ->where('inv_no', 'ilike', "%$search%")
                 ->orderBy('inv_no')->limit(50)
                 ->get();
         }

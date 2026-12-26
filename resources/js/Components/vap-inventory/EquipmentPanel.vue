@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import { ArrowUpRight, CalendarCheck, CircleAlert, ClipboardCheck, FileDown, ShieldCheck } from '@lucide/vue'
-import { formatDate } from '@/Utils/presentation.mjs'
+import { counted, formatDate } from '@/Utils/presentation.mjs'
 import { nextEquipmentAction, workLabels } from '@/Support/equipment.mjs'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 
@@ -74,7 +74,7 @@ function open(action) {
         </dl>
       </div>
       <details class="border-t border-[var(--pl-line)] text-sm">
-        <summary class="cursor-pointer px-5 py-3 font-medium">Plano e dados metrológicos <span v-if="record.interval_days" class="pl-muted font-normal">· A cada {{ record.interval_days }} dias</span></summary>
+        <summary class="cursor-pointer px-5 py-3 font-medium">Plano e dados metrológicos <span v-if="record.interval_days" class="pl-muted font-normal">· A cada {{ counted(record.interval_days, 'dia') }}</span></summary>
         <p v-if="record.procedure" class="px-5 pb-3 whitespace-pre-line wrap-anywhere">{{ record.procedure }}</p>
         <dl class="pl-facts">
           <div v-for="fact in facts" :key="fact.label" class="pl-fact"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div>

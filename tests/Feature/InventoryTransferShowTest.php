@@ -84,7 +84,16 @@ class InventoryTransferShowTest extends TestCase
                 ->where('destinationStock.qty_available', fn ($quantity): bool => (float) $quantity === 4.0)
                 ->where('canReceive', true)
                 ->where('canCancel', true)
+                ->where('transfer.is_overdue', false)
                 ->missing('charts')
             );
+
+        $transfer->update(['expected_date' => today()]);
+        $this->get(route('vap-inventory.transfers.show', $transfer))
+            ->assertInertia(fn (Assert $page) => $page->where('transfer.is_overdue', false)->where('transfer.days_overdue', 0));
+
+        $transfer->update(['expected_date' => today()->subDays(3)]);
+        $this->get(route('vap-inventory.transfers.show', $transfer))
+            ->assertInertia(fn (Assert $page) => $page->where('transfer.is_overdue', true)->where('transfer.days_overdue', 3));
     }
 }

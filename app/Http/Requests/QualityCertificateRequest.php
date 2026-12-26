@@ -56,11 +56,11 @@ class QualityCertificateRequest extends FormRequest
     public function prepareForValidation()
     {
         $this->merge([
-            'customer_id' => ! is_null(request()->customer_id) ? request()->customer_id['value'] : null,
-            'warehouse_id' => ! is_null(request()->warehouse_id) ? request()->warehouse_id['value'] : null,
-            'cl_id' => ! is_null(request()->cl_id) ? request()->cl_id['value'] : null,
-            'product_id' => ! is_null(request()->product_id) ? request()->product_id['value'] : null,
-            'invoice_id' => ! is_null(request()->invoice_id) ? request()->invoice_id['value'] : null,
+            'customer_id' => data_get($this->input('customer_id'), 'value'),
+            'warehouse_id' => data_get($this->input('warehouse_id'), 'value'),
+            'cl_id' => data_get($this->input('cl_id'), 'value'),
+            'product_id' => data_get($this->input('product_id'), 'value'),
+            'invoice_id' => data_get($this->input('invoice_id'), 'value'),
             'status' => request()->boolean('status'),
         ]);
     }

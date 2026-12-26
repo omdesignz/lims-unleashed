@@ -96,7 +96,7 @@ function submit() {
     <div v-if="['assess', 'impact'].includes(operation) && followUp.can.lots" class="grid gap-2">
       <Combobox :key="form.lots.length" :model-value="null" :load-options="choices" title-label="Lotes de CQ afectados"
         :placeholder="form.lots.length ? 'Acrescentar outro lote' : 'Lote, nome ou código'" no-results-label="Sem outros lotes para esta pesquisa."
-        :has-error="form.errors.lot_ids || false" :disable-input="form.processing" @update:model-value="addLot" />
+        :error="form.errors.lot_ids" :disable-input="form.processing" @update:model-value="addLot" />
       <ul v-if="form.lots.length" aria-label="Lotes seleccionados" class="divide-y divide-[var(--pl-line)] border border-[var(--pl-line)]">
         <li v-for="(item, index) in form.lots" :key="item.value" class="flex items-center justify-between gap-2 pl-3 text-sm">
           <span class="min-w-0 wrap-anywhere">{{ item.label }}</span>
@@ -123,7 +123,7 @@ function submit() {
       <BaseTextarea v-model="form.verification" label="Conclusão" hint="O que a evidência mostra e porque chega." required :rows="3" maxlength="5000" :error="form.errors.verification" />
     </template>
     <Combobox v-if="operation === 'link'" v-model="form.dossier" :load-options="choices" title-label="Não conformidade em aberto" placeholder="Número ou título do dossier"
-      :has-error="form.errors.non_conformity_id || false" :disable-input="form.processing" />
+      :error="form.errors.non_conformity_id" :disable-input="form.processing" />
     <p v-if="['return', 'reopen'].includes(operation)" class="pl-banner pl-banner-warn text-sm">O caso volta à investigação. O que já foi registado fica no histórico e os lotes sinalizados voltam a pedir revisão.</p>
     <BaseTextarea v-if="['assign', 'impact', 'exclude', 'link', 'return', 'reopen'].includes(operation)" v-model="form.reason" label="Motivo" required :rows="3" maxlength="5000" :error="form.errors.reason" />
     <AuditEvidenceFiles v-model="form.attachment_files" :form="form" :disabled="form.processing" />

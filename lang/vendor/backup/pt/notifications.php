@@ -1,10 +1,10 @@
 <?php
 
 return [
-    'exception_message' => 'Exception message: :message',
-    'exception_trace' => 'Exception trace: :trace',
-    'exception_message_title' => 'Exception message',
-    'exception_trace_title' => 'Exception trace',
+    'exception_message' => 'Mensagem do erro: :message',
+    'exception_trace' => 'Detalhe técnico: :trace',
+    'exception_message_title' => 'Mensagem do erro',
+    'exception_trace_title' => 'Detalhe técnico',
 
     'backup_failed_subject' => 'Falha no backup da aplicação :application_name',
     'backup_failed_body' => 'Importante: Ocorreu um erro ao executar o backup da aplicação :application_name',
@@ -30,8 +30,8 @@ return [
     'unhealthy_backup_found_not_reachable' => 'O destino dos backups não pode ser alcançado. :error',
     'unhealthy_backup_found_empty' => 'Não existem backups para essa aplicação.',
     'unhealthy_backup_found_old' => 'O último backup realizado em :date é demasiado antigo.',
-    'unhealthy_backup_found_unknown' => 'Desculpe, impossível determinar a razão exata.',
-    'unhealthy_backup_found_full' => 'Os backups estão a utilizar demasiado espaço de armazenamento. A utilização atual é de :disk_usage, o que é maior que o limite permitido de :disk_limit.',
+    'unhealthy_backup_found_unknown' => 'Desculpe, impossível determinar a razão exacta.',
+    'unhealthy_backup_found_full' => 'Os backups estão a utilizar demasiado espaço de armazenamento. A utilização actual é de :disk_usage, o que é maior que o limite permitido de :disk_limit.',
 
     'no_backups_info' => 'Nenhum backup foi feito ainda',
     'application_name' => 'Nome da Aplicação',
@@ -40,6 +40,6 @@ return [
     'newest_backup_size' => 'Tamanho de backup mais recente',
     'number_of_backups' => 'Número de backups',
     'total_storage_used' => 'Armazenamento total usado',
-    'newest_backup_date' => 'Tamanho de backup mais recente',
-    'oldest_backup_date' => 'Tamanho de backup mais antigo',
+    'newest_backup_date' => 'Data da cópia mais recente',
+    'oldest_backup_date' => 'Data da cópia mais antiga',
 ];

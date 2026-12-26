@@ -32,7 +32,7 @@ function mapGuide(guide) {
     :record="record"
     :query="query"
     title="Guias contratuais"
-    kicker="Documentacao de processo"
+    kicker="Documentação de processo"
     description="Consulte guias emitidas para os processos associados ao seu local operacional."
     entity-label="guia contratual"
     :icon="ClipboardDocumentCheckIcon"

@@ -20,6 +20,7 @@ use App\Models\Sample;
 use App\Models\User;
 use App\Models\VAPLab;
 use App\Models\VAPSampleEntry;
+use App\Notifications\OperationalNotification;
 use App\Services\LaboratoryWorkflowOwnership;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -128,6 +129,17 @@ class LaboratoryCounterAnalysisAccessTest extends TestCase
         $before = $this->counts();
         $this->assertRejected(fn () => $job->handle(app(RequestLaboratoryCounterAnalysis::class)));
         $this->assertSame($before, $this->counts());
+    }
+
+    public function test_whoever_asked_for_a_counter_analysis_is_told_when_it_could_not_be_registered(): void
+    {
+        Notification::fake();
+        [$result] = $this->fixture($this->lab);
+        (new RegisterCounterAnalysis($result->id, $this->operator->id, $this->lab->id))->failed(new RuntimeException('Internal detail'));
+
+        Notification::assertSentTo($this->operator, OperationalNotification::class,
+            fn (OperationalNotification $notice): bool => str_starts_with($notice->toArray($this->operator)['message'],
+                'Não foi possível registar a contra-análise da amostra '.$result->sample->collection->code));
     }
 
     public function test_failed_registration_rolls_back_records_flags_and_sequence_reservations(): void

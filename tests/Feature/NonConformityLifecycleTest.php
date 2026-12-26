@@ -332,4 +332,15 @@ class NonConformityLifecycleTest extends TestCase
         $notifier->notifyNonConformityTransition($this->record, $id);
         $notifier->notifyNonConformityTransition($this->record, $id);
     }
+
+    public function test_people_able_to_do_the_work_reach_the_page_as_a_list_when_a_colleague_cannot(): void
+    {
+        $this->operator->update(['name' => 'Zélia']);
+        $reader = User::factory()->create(['name' => 'Abel', 'is_active' => true, 'email_verified_at' => now()]);
+        $reader->givePermissionTo('view_occurrences');
+        DB::table('lab_user')->insert(['lab_id' => $this->lab->id, 'user_id' => $reader->id]);
+
+        $this->get(route('vap_non_conformities.show', $this->record))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('team', 2)->where('workerIds', [$this->operator->id]));
+    }
 }

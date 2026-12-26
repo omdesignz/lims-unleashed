@@ -133,7 +133,7 @@ class InventoryItemTransfer extends Model
     {
         return $query->whereNull('received_date')
             ->whereNotNull('expected_date')
-            ->where('expected_date', '<', now());
+            ->where('expected_date', '<', today());
     }
 
     public function getStatusAttribute()
@@ -151,7 +151,7 @@ class InventoryItemTransfer extends Model
     {
         return $this->expected_date &&
                ! $this->received_date &&
-               $this->expected_date < now();
+               $this->expected_date->lt(today());
     }
 
     public function getDaysOverdueAttribute()
@@ -160,6 +160,6 @@ class InventoryItemTransfer extends Model
             return 0;
         }
 
-        return now()->diffInDays($this->expected_date);
+        return (int) $this->expected_date->diffInDays(today());
     }
 }

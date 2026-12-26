@@ -164,8 +164,8 @@ class SendSharedDocumentEmail implements ShouldQueue
             $this->notifyUncertain(app(NotificationTemplateService::class));
         } elseif ($status === 'failed') {
             $this->notifySender(app(NotificationTemplateService::class), 'documents.share_failed', [
-                'document_label' => str($this->identity['document_type'])->replace('_', ' ')->headline()->toString(),
-                'detail' => str($exception?->getMessage() ?? 'Falha desconhecida')->limit(300)->toString(),
+                'document_label' => $this->documentName(),
+                'detail' => 'Tente novamente e, se o problema continuar, contacte o administrador do sistema.',
                 'document_url' => route('notifications.index'),
             ]);
         }
@@ -190,9 +190,17 @@ class SendSharedDocumentEmail implements ShouldQueue
     private function notifyUncertain(NotificationTemplateService $templates): void
     {
         $this->notifySender($templates, 'documents.share_uncertain', [
-            'document_label' => str($this->identity['document_type'])->replace('_', ' ')->headline()->toString(),
+            'document_label' => $this->documentName(),
             'document_url' => route('notifications.index'),
         ]);
+    }
+
+    private function documentName(): string
+    {
+        $definition = app(ShareableDocumentRegistry::class)->definition($this->identity['document_type']);
+        $number = $definition['model']::query()->whereKey($this->delivery->document_id)->value($definition['number']);
+
+        return trim($definition['label'].' '.$number);
     }
 
     /** @param array<string, scalar|null> $context */

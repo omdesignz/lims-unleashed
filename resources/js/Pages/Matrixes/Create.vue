@@ -5,6 +5,7 @@ import NextStepBar from "@/Components/plano/NextStepBar.vue";
 import { createEmptyMatrixData, createMatrixProfileFromRecord } from "@/Components/matrixes/matrixFormData";
 import Layout from "@/Shared/Layouts/Layout.vue";
 import { Link, router, useForm } from "@inertiajs/vue3";
+import { counted } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -21,9 +22,9 @@ function submit() {
 
 <template>
   <form class="pl-page space-y-6" @submit.prevent="submit">
-    <PageHeader :trail="[{ title: 'Matrizes', url: route('matrixes.index') }, { title: 'Adicionar matriz' }]" title="Adicionar matriz" lede="Agrupe perfis analíticos compativeis e configure preço, imposto e controlo departamental." />
+    <PageHeader :trail="[{ title: 'Matrizes', url: route('matrixes.index') }, { title: 'Adicionar matriz' }]" title="Adicionar matriz" lede="Agrupe perfis analíticos compatíveis e configure preço, imposto e controlo departamental." />
 
-    <p v-if="unavailable" class="ds-field-error" role="alert">Há {{ unavailable }} perfis indisponíveis na selecção. Reveja a composição.</p>
+    <p v-if="unavailable" class="ds-field-error" role="alert">Há {{ counted(unavailable, 'perfil indisponível', 'perfis indisponíveis') }} na selecção. Reveja a composição.</p>
     <section class="ds-card overflow-hidden">
       <MatrixForm :form="form" />
     </section>

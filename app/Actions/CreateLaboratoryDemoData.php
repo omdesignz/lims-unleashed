@@ -8,12 +8,16 @@ use App\Models\Customer;
 use App\Models\Department;
 use App\Models\LabNetwork;
 use App\Models\Matrix;
+use App\Models\NormativeWorkProcedure;
 use App\Models\PackagingCategory;
 use App\Models\Parameter;
 use App\Models\Permission;
 use App\Models\Product;
 use App\Models\Profile;
+use App\Models\Protocol;
+use App\Models\ResultCategory;
 use App\Models\Role;
+use App\Models\Standard;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\VAPLab;
@@ -219,6 +223,13 @@ class CreateLaboratoryDemoData
         ]);
         $matrix = Matrix::query()->create(['code' => 'DEMO-WATER', 'description' => '[DEMO] Água de processo']);
         Unit::query()->create(['code' => 'DEMO-SERVICE', 'description' => 'Ensaio de demonstração']);
+        $references = [];
+        foreach (['protocol' => Protocol::class, 'standard' => Standard::class, 'nwp' => NormativeWorkProcedure::class] as $reference => $model) {
+            $record = $model::query()->create(['code' => 'DEMO-'.strtoupper($reference), 'description' => self::MARKER]);
+            $references += [$reference.'_id' => $record->id, $reference.'_label' => $record->code];
+        }
+        $resultCategory = ResultCategory::query()->create(['name' => '[DEMO] Físico-química']);
+        $references += ['category_id' => $resultCategory->id, 'category_label' => $resultCategory->name];
         $profileIds = [];
         $parameterIds = [];
 
@@ -231,7 +242,7 @@ class CreateLaboratoryDemoData
             $profile = Profile::query()->create([
                 'name' => '[DEMO] '.$name, 'code' => 'DEMO-'.$code, 'price' => $price, 'category_id' => $category->id,
             ]);
-            $profile->parameters()->attach($parameter->id, ['unit_id' => $unit->id, 'unit_label' => $unitLabel, 'count' => true]);
+            $profile->parameters()->attach($parameter->id, ['unit_id' => $unit->id, 'unit_label' => $unitLabel, 'count' => true, ...$references]);
             $matrix->profiles()->attach($profile->id, ['matrix' => $matrix->code, 'profile' => $profile->name]);
             $profileIds[] = $profile->id;
             $parameterIds[] = $parameter->id;

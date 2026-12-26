@@ -52,7 +52,7 @@ function loadCategories(query, setOptions) {
             placeholder="Seleccione a categoria comercial"
           />
           <p v-if="form.errors.category_id" class="ds-field-error">{{ form.errors.category_id }}</p>
-          <p v-else class="ds-field-hint">Controla segmentacao e leitura da carteira.</p>
+          <p v-else class="ds-field-hint">Controla segmentação e leitura da carteira.</p>
         </div>
       </div>
     </section>
@@ -74,7 +74,7 @@ function loadCategories(query, setOptions) {
           rows="6"
           class="ds-field min-h-36 resize-y"
           :aria-invalid="Boolean(form.errors.description)"
-          placeholder="Unidade de negocio, contrato, sector ou restricoes relevantes"
+          placeholder="Unidade de negócio, contrato, sector ou restrições relevantes"
         />
         <p v-if="form.errors.description" class="ds-field-error">{{ form.errors.description }}</p>
       </div>

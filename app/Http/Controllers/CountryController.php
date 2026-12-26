@@ -21,7 +21,7 @@ class CountryController extends Controller
             'record' => CountryResource::collection(
                 Country::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -182,7 +182,8 @@ class CountryController extends Controller
 
             $data = DB::table('countries')
                 ->select('countries.*')
-                ->where('name', 'LIKE', "%$search%")
+                ->whereNull('countries.deleted_at')
+                ->where('name', 'ilike', "%$search%")
                 ->get();
         }
 

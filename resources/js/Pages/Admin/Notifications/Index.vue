@@ -200,7 +200,7 @@ const markAsUnread = (notification) => {
 
       <div v-if="!notifications.data.length" class="px-5 py-12 text-center">
         <MagnifyingGlassIcon class="mx-auto h-8 w-8 text-[var(--ds-text-soft)]" />
-        <p class="mt-3 text-sm font-bold text-[var(--ds-text)]">Nenhuma notificacao encontrada</p>
+        <p class="mt-3 text-sm font-bold text-[var(--ds-text)]">Nenhuma notificação encontrada</p>
         <p class="ds-copy mt-1 text-sm">Ajuste os filtros ou emita uma nova mensagem.</p>
       </div>
 

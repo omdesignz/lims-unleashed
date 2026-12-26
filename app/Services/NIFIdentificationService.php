@@ -2,20 +2,32 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 
 class NIFIdentificationService
 {
+    private const URL = 'https://invoice.minfin.gov.ao/commonServer/common/taxpayer/get/';
 
-    public function getCustomerData($tax_number)
+    /**
+     * The taxpayer behind a tax number, or null when the tax authority knows none.
+     *
+     * @return array<string, mixed>|null
+     *
+     * @throws ConnectionException|RequestException when the tax authority does not answer
+     */
+    public function getCustomerData(string $taxNumber): ?array
     {
-        // Define API
-        $url = 'https://invoice.minfin.gov.ao/commonServer/common/taxpayer/get/' . $tax_number;
+        $answer = Http::acceptJson()
+            ->connectTimeout(5)
+            ->timeout(15)
+            ->get(self::URL.rawurlencode($taxNumber))
+            ->throw()
+            ->json();
 
-        // Grab the response
-        $res = Http::get($url)->json();
+        $taxpayer = data_get($answer, 'success') ? data_get($answer, 'data') : null;
 
-        // Return the data when request successful, otherwise return empty array
-        return $res['success'] == true ? collect($res['data']) : [];
+        return is_array($taxpayer) && $taxpayer !== [] ? $taxpayer : null;
     }
 }

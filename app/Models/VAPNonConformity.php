@@ -181,7 +181,7 @@ class VAPNonConformity extends Model implements HasMedia
             return 0;
         }
 
-        return $this->reported_at->diffInDays(now());
+        return (int) $this->reported_at->diffInDays(now());
     }
 
     public function generateNcNumber(int $labId): string

@@ -50,7 +50,7 @@ const [title, save] = titles[operation]
 const general = ['revision', 'request', 'operation', 'sources_revision', 'source_id', 'source_type', 'source_stamp', 'seen']
 const form = useForm({
   category: item.category, severity: item.severity, assigned_to_id: item.assigned_to_id || props.operatorId,
-  response_due_on: operation === 'assign' && item.response_due_on ? item.response_due_on : shiftCalendarDay(today, 7),
+  response_due_on: assigning && item.response_due_on ? item.response_due_on : shiftCalendarDay(today, 7),
   investigation: item.investigation || '', root_cause: item.root_cause || '', corrective_action: item.corrective_action || '',
   response: item.response || '', outcome: item.outcome || '', reviewer_id: null,
   reason: '', body: '', channel: '', independent: false, share_files: false, attachment_files: [],
@@ -58,7 +58,7 @@ const form = useForm({
   source_type: 'non_conformity', candidate: null,
 })
 const { fileError } = useComplaintFiles(form)
-const newDeadline = computed(() => operation === 'assign' && item.response_due_on !== form.response_due_on)
+const newDeadline = computed(() => assigning && item.response_due_on !== form.response_due_on)
 const sharing = computed(() => portal && (contacting || ['acknowledge', 'approve', 'resume', 'close', 'reopen'].includes(operation) || newDeadline.value))
 watch(() => form.source_type, () => {
   form.candidate = null
@@ -124,7 +124,7 @@ function submit(draft = false) {
       <BaseSelect v-model="form.severity" label="Severidade" :hint="complaintSeverities[form.severity]?.guidance" :error="form.errors.severity" required>
         <option v-for="(severity, value) in complaintSeverities" :key="value" :value="value">{{ severity.label }}</option>
       </BaseSelect>
-      <BaseInput v-model="form.response_due_on" type="date" label="Responder até" :disabled="disconnected" :min="operation === 'assign' && item.response_due_on < today ? item.response_due_on : today" required :error="form.errors.response_due_on" />
+      <BaseInput v-model="form.response_due_on" type="date" label="Responder até" :disabled="disconnected" :min="item.response_due_on && item.response_due_on < today ? item.response_due_on : today" required :error="form.errors.response_due_on" />
       <BaseTextarea v-if="newDeadline && item.response_due_on" v-model="form.reason" label="Motivo da alteração do prazo" :required="form.response_due_on > item.response_due_on" :error="form.errors.reason" :rows="2" maxlength="3000" />
       <p v-if="portal && sharing" class="pl-banner text-sm">O cliente recebe a data prevista na conversa. O responsável e a classificação ficam no dossier interno.</p>
       <p v-else-if="operation === 'acknowledge'" class="pl-muted text-sm">Registe a confirmação depois de comunicar a recepção e o prazo ao cliente.</p>

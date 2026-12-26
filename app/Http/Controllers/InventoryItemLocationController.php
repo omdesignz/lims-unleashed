@@ -22,7 +22,7 @@ class InventoryItemLocationController extends Controller
                 InventoryItemLocation::query()
                     ->with('department')
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -187,8 +187,8 @@ class InventoryItemLocationController extends Controller
 
             $data = DB::table('i_locations')
                 ->select('i_locations.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('address', 'LIKE', "%$search%")
+                ->whereNull('i_locations.deleted_at')
+                ->whereAny(['name', 'address'], 'ilike', "%$search%")
                 ->get();
         }
 

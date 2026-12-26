@@ -21,7 +21,7 @@ class InvoiceCategoryController extends Controller
             'record' => InvoiceCategoryResource::collection(
                 InvoiceCategory::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->whereAny(['code', 'description'], 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -178,8 +178,8 @@ class InvoiceCategoryController extends Controller
 
             $data = DB::table('invoice_categories')
                 ->select('invoice_categories.*')
-                ->where('code', 'LIKE', "%$search%")
-                ->orWhere('description', 'LIKE', "%$search%")
+                ->whereNull('invoice_categories.deleted_at')
+                ->whereAny(['code', 'description'], 'ilike', "%$search%")
                 ->get();
         }
 

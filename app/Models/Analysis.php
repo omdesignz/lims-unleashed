@@ -67,7 +67,7 @@ class Analysis extends Model
 
     public function product()
     {
-        return $this->belongsTo(Product::class, 'product_id');
+        return $this->belongsTo(Product::class, 'product_id')->withTrashed();
     }
 
     /**
@@ -77,7 +77,7 @@ class Analysis extends Model
      */
     public function department()
     {
-        return $this->belongsTo(Department::class);
+        return $this->belongsTo(Department::class)->withTrashed();
     }
 
     /**
@@ -87,7 +87,7 @@ class Analysis extends Model
      */
     public function type()
     {
-        return $this->belongsTo(AnalysisCategory::class, 'type_id');
+        return $this->belongsTo(AnalysisCategory::class, 'type_id')->withTrashed();
     }
 
     /**
@@ -97,7 +97,7 @@ class Analysis extends Model
      */
     public function profile()
     {
-        return $this->belongsTo(Profile::class);
+        return $this->belongsTo(Profile::class)->withTrashed();
     }
 
     /**

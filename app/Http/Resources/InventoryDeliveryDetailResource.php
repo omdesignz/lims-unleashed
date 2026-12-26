@@ -26,15 +26,6 @@ class InventoryDeliveryDetailResource extends JsonResource
             'warehouse_id' => $this->warehouse_id,
             'warehouse' => InventoryItemWarehouseResource::make($this->warehouse)?->name ?? null,
             'deleted' => $this->deleted_at ? true : false,
-            'links' => [
-                'edit_path' => route('ideliverydetails.edit', $this->id),
-                'delete_path' => route('ideliverydetails.destroy', [
-                    'recordIds' => [$this->id]
-                ]),
-                'restore_path' => route('ideliverydetails.restore', [
-                    'recordIds' => [$this->id]
-                ]),
-            ]
         ];
     }
 }

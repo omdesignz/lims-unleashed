@@ -110,7 +110,7 @@ class Parameter extends Model
 
     public function formula()
     {
-        return $this->belongsTo(Formula::class);
+        return $this->belongsTo(Formula::class)->withTrashed();
     }
 
     public function results()

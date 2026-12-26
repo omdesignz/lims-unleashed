@@ -1,3 +1,4 @@
+import { laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 const typeAliases = {
   success: 'success',
   completed: 'success',
@@ -58,11 +59,12 @@ export const notificationPriorityClasses = (value) => ({
 
 export const formatNotificationDate = (value, withTime = true) => {
   if (!value) {
-    return 'Nao registado'
+    return 'Não registado'
   }
 
   return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: laboratoryTimeZone,
     dateStyle: 'medium',
     ...(withTime ? { timeStyle: 'short' } : {}),
-  }).format(new Date(value))
+  }).format(laboratoryTime(value))
 }

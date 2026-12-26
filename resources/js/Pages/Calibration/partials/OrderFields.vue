@@ -22,7 +22,7 @@ const technician = computed({
     <BaseInput v-model="form.received_at" type="date" label="Recebido em" :max="today" :error="form.errors.received_at" required />
     <BaseInput v-model="form.due_at" type="date" :label="internal ? 'Concluir até' : 'Entregar até'" :min="form.received_at" :error="form.errors.due_at" />
     <BaseInput v-model="form.customer_reference" :label="internal ? 'Referência interna' : 'Referência do cliente'" :placeholder="internal ? 'Plano ou ordem de trabalho' : 'Nota de encomenda, pedido'" :error="form.errors.customer_reference" maxlength="120" />
-    <Combobox v-model="technician" title-label="Técnico" :options="technicians" :has-error="Boolean(form.errors.technician_id)" placeholder="Quem vai medir" />
+    <Combobox v-model="technician" title-label="Técnico" :options="technicians" :error="form.errors.technician_id" placeholder="Quem vai medir" />
     <BaseSelect v-model="form.site" label="Onde se calibra" :error="form.errors.site" required>
       <option value="laboratory">No laboratório</option>
       <option value="customer">{{ internal ? 'No local de utilização' : 'Nas instalações do cliente' }}</option>

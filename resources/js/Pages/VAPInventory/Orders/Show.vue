@@ -368,7 +368,7 @@
 import SupplierNotice from '@/Components/vap-inventory/SupplierNotice.vue'
 import ReceiptInspection from '@/Components/vap-inventory/ReceiptInspection.vue'
 import { usage } from '@/Support/supplierAssessments.mjs'
-import { laboratoryDate } from '@/Utils/presentation.mjs'
+import { laboratoryDate, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 import { Link, router } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
 import { X as XMarkIcon } from '@lucide/vue'
@@ -672,13 +672,14 @@ function formatDate(dateString) {
     return '-'
   }
 
-  const date = new Date(dateString)
+  const date = laboratoryTime(dateString)
 
   if (Number.isNaN(date.getTime())) {
     return '-'
   }
 
   return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: laboratoryTimeZone,
     year: 'numeric',
     month: 'short',
     day: '2-digit',
@@ -690,13 +691,14 @@ function formatDateTime(dateString) {
     return '-'
   }
 
-  const date = new Date(dateString)
+  const date = laboratoryTime(dateString)
 
   if (Number.isNaN(date.getTime())) {
     return '-'
   }
 
   return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: laboratoryTimeZone,
     year: 'numeric',
     month: 'short',
     day: '2-digit',

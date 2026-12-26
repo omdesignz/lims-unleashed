@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Session;
 use Spatie\LaravelPasskeys\Actions\FindPasskeyToAuthenticateAction;
 use Spatie\LaravelPasskeys\Actions\GeneratePasskeyAuthenticationOptionsAction;
+use Spatie\LaravelPasskeys\Support\Config;
 
 class PortalPasskeyController
 {
@@ -17,29 +18,22 @@ class PortalPasskeyController
         return response()->json(json_decode($generateOptions->execute(), true, 512, JSON_THROW_ON_ERROR));
     }
 
-    public function login(Request $request, FindPasskeyToAuthenticateAction $findPasskey): RedirectResponse
+    public function login(Request $request): RedirectResponse
     {
         $request->validate([
             'start_authentication_response' => ['required', 'string'],
         ]);
 
-        $passkey = $findPasskey->execute(
-            $request->string('start_authentication_response')->toString(),
-            Session::get('passkey-authentication-options'),
-        );
-
-        if (! $passkey || $passkey->authenticatable_type !== Warehouse::class) {
-            return back()->withErrors([
-                'email' => 'A passkey não pertence a uma conta do portal do cliente.',
-            ]);
-        }
-
-        $warehouse = $passkey->authenticatable;
+        $findPasskey = Config::getAction('find_passkey', FindPasskeyToAuthenticateAction::class);
+        $options = Session::pull('passkey-authentication-options');
+        $passkey = filled($options)
+            ? $findPasskey->execute($request->string('start_authentication_response')->toString(), $options)
+            : null;
+        $warehouse = $passkey?->authenticatable_type === Warehouse::class ? $passkey->authenticatable : null;
 
         if (! $warehouse) {
-            return back()->withErrors([
-                'email' => 'Não foi possível encontrar a conta associada à passkey.',
-            ]);
+            return redirect()->route('portal.login')
+                ->with('authenticatePasskey::message', __('passkeys::passkeys.invalid'));
         }
 
         auth()->guard('portal')->login($warehouse, $request->boolean('remember'));

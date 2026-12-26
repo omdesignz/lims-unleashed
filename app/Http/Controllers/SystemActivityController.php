@@ -20,12 +20,18 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Sleep;
 use Inertia\Inertia;
 use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SystemActivityController extends Controller
 {
+    private const STREAM_SECONDS = 30;
+
+    private const STREAM_POLL_SECONDS = 5;
+
     /**
      * Display a listing of the resource.
      */
@@ -74,7 +80,7 @@ class SystemActivityController extends Controller
         //         Activity::query()
         //                     ->with('causer')
         //                     ->when(request()->input('search'), function($query, $search){
-        //                         $query->where('description', 'like', "%{$search}%");
+        //                         $query->where('description', 'ilike', "%{$search}%");
         //                     })
         //                     // ->when(request()->input('filter'), function($query, $filter){
         //                     //     if($filter = 'trashed'){
@@ -295,51 +301,54 @@ class SystemActivityController extends Controller
     /**
      * Get activity log stream for real-time updates.
      */
-    public function stream(Request $request)
+    public function stream(Request $request): StreamedResponse
     {
         if (! auth()->user()->can('view_activity_log')) {
             abort(403, 'Acção não autorizada.');
         }
 
-        // Set headers for Server-Sent Events
-        header('Content-Type: text/event-stream');
-        header('Cache-Control: no-cache');
-        header('Connection: keep-alive');
+        $lastId = (int) ($request->header('Last-Event-ID') ?: $request->input('last_id', 0));
 
-        $lastId = $request->get('last_id', 0);
+        return response()->stream(function () use ($lastId): void {
+            $closesAt = now()->addSeconds(self::STREAM_SECONDS);
 
-        while (true) {
-            // Get new activities since last ID
-            $newActivities = Activity::where('id', '>', $lastId)
-                ->with(['causer' => function ($query) {
-                    $query->select('id', 'name', 'email');
-                }])
-                ->latest()
-                ->take(10)
-                ->get();
+            // The browser reconnects by itself, so no reader holds a worker for good.
+            while (true) {
+                $newActivities = Activity::query()
+                    ->where('id', '>', $lastId)
+                    ->with('causer:id,name,email')
+                    ->latest('id')
+                    ->take(10)
+                    ->get();
 
-            if ($newActivities->isNotEmpty()) {
-                $lastActivity = $newActivities->first();
-                $lastId = $lastActivity->id;
+                if ($newActivities->isNotEmpty()) {
+                    $lastId = $newActivities->first()->id;
 
-                echo 'data: '.json_encode([
-                    'activities' => $newActivities,
-                    'last_id' => $lastId,
-                    'timestamp' => now()->toISOString(),
-                ])."\n\n";
+                    echo "id: {$lastId}\n".'data: '.json_encode([
+                        'activities' => $newActivities,
+                        'last_id' => $lastId,
+                        'timestamp' => now()->toISOString(),
+                    ])."\n\n";
+                } else {
+                    echo ": sem novidades\n\n";
+                }
 
-                ob_flush();
+                if (ob_get_level() > 0) {
+                    ob_flush();
+                }
                 flush();
-            }
 
-            // Sleep for 5 seconds before checking again
-            sleep(5);
+                if (connection_aborted() || now()->addSeconds(self::STREAM_POLL_SECONDS)->gte($closesAt)) {
+                    return;
+                }
 
-            // Break if client disconnected
-            if (connection_aborted()) {
-                break;
+                Sleep::for(self::STREAM_POLL_SECONDS)->seconds();
             }
-        }
+        }, 200, [
+            'Content-Type' => 'text/event-stream',
+            'Cache-Control' => 'no-cache',
+            'X-Accel-Buffering' => 'no',
+        ]);
     }
 
     /**
@@ -433,7 +442,7 @@ class SystemActivityController extends Controller
 
         // Description filter
         if ($request->filled('description')) {
-            $query->where('description', 'LIKE', '%'.$request->get('description').'%');
+            $query->where('description', 'ilike', '%'.$request->get('description').'%');
         }
 
         // Date range filter
@@ -447,7 +456,7 @@ class SystemActivityController extends Controller
 
         // Batch UUID filter
         if ($request->filled('batch_uuid')) {
-            $query->where('batch_uuid', $request->get('batch_uuid'));
+            $query->whereRaw('batch_uuid::text ilike ?', [$request->get('batch_uuid').'%']);
         }
 
         return $query;

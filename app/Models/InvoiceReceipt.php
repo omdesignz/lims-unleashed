@@ -40,7 +40,7 @@ class InvoiceReceipt extends Model
      */
     public function user()
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return $this->belongsTo(User::class, 'user_id')->withTrashed();
     }
 
     /**
@@ -70,6 +70,6 @@ class InvoiceReceipt extends Model
      */
     public function payment_category()
     {
-        return $this->belongsTo(PaymentCategory::class, 'payment_id');
+        return $this->belongsTo(PaymentCategory::class, 'payment_id')->withTrashed();
     }
 }

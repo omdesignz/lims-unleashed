@@ -1,5 +1,5 @@
 <script setup>
-import { formatDate } from "@/Utils/presentation.mjs";
+import { counted, formatDate } from "@/Utils/presentation.mjs";
 import { usePermission } from "@/Composables/usePermissions";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import DocumentShareModal from '@/Components/documents/DocumentShareModal.vue';
@@ -173,7 +173,7 @@ function openInvoice() {
       </div>
       <div class="pl-cell">
         <dt class="pl-k pl-muted">Produtos</dt>
-        <dd class="pl-cell-text">{{ items.length }} linhas</dd>
+        <dd class="pl-cell-text">{{ counted(items.length, 'linha') }}</dd>
       </div>
       <div class="pl-cell">
         <dt class="pl-k pl-muted">Quantidade total</dt>

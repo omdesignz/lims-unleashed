@@ -2,11 +2,13 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class DepartmentRequest extends FormRequest
 {
-     /**
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -17,7 +19,7 @@ class DepartmentRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -33,9 +35,9 @@ class DepartmentRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'name' => 'required|min:5|unique:departments,name,' . request()->department,
-                'email' => 'required|email|min:3|unique:departments,email,' . request()->department,
-                'code' => 'nullable|min:2|unique:departments,code,' . request()->department,
+                'name' => 'required|min:5|unique:departments,name,'.request()->department,
+                'email' => 'required|email|min:3|unique:departments,email,'.request()->department,
+                'code' => 'nullable|min:2|unique:departments,code,'.request()->department,
                 'description' => 'nullable|min:5',
                 'contact' => 'nullable|min:5',
                 'extension' => 'nullable|min:1',
@@ -68,14 +70,14 @@ class DepartmentRequest extends FormRequest
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()
     {
         // dd(request()->all());
         $this->merge([
-            'supervisor_id' => !is_null(request()->supervisor_id) ? request()->supervisor_id['value'] : null,
+            'supervisor_id' => data_get($this->input('supervisor_id'), 'value'),
         ]);
     }
 }

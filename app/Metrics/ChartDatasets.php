@@ -377,8 +377,8 @@ class ChartDatasets
                     'turnaround' => ['label' => 'Tempo médio até conclusão', 'sql' => 'AVG(EXTRACT(EPOCH FROM (sample_entries.analysis_end_date - sample_entries.received_at)) / 3600)', 'format' => 'hours', 'additive' => false],
                 ],
                 'dimensions' => [
-                    'status' => ['label' => 'Estado', 'column' => 'sample_entries.status', 'labels' => ['POR_INICIAR' => 'Por iniciar', 'EN_PROGRESO' => 'Em análise', 'EN_PAUSA' => 'Em espera', 'COMPLETADO' => 'Concluída', 'CANCELADO' => 'Cancelada']],
-                    'sample_type' => ['label' => 'Tipo de amostra', 'column' => 'sample_entries.sample_type', 'labels' => ['ROTINA' => 'Rotina', 'MATERIA_PRIMA' => 'Matéria-prima', 'RAW_MATERIAL' => 'Matéria-prima', 'PRODUTO_ACABADO' => 'Produto acabado', 'ESTABILIDADE' => 'Estabilidade', 'CONTRAPROVA' => 'Contraprova', 'COUNTER_ANALYSIS' => 'Contra-análise', 'INTERLABORATORIAL' => 'Interlaboratorial', 'RETENCAO' => 'Retenção', 'AGUA' => 'Água']],
+                    'status' => ['label' => 'Estado', 'column' => 'sample_entries.status', 'labels' => VAPSampleEntry::STATUSES],
+                    'sample_type' => ['label' => 'Tipo de amostra', 'column' => 'sample_entries.sample_type', 'labels' => VAPSampleEntry::TYPES],
                     'customer' => ['label' => 'Cliente', 'column' => 'chart_customers.name', 'join' => fn (Builder $query) => $query->leftJoin('customers as chart_customers', 'chart_customers.id', '=', 'sample_entries.customer_id')],
                 ],
             ],

@@ -215,8 +215,8 @@ class InventoryController extends Controller
             ->select(['id', 'item_id', 'warehouse_id', 'qty_available', 'status'])
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
-                    $query->whereRelation('item', 'name', 'like', "%{$search}%")
-                        ->orWhereRelation('warehouse', 'name', 'like', "%{$search}%");
+                    $query->whereRelation('item', 'name', 'ilike', "%{$search}%")
+                        ->orWhereRelation('warehouse', 'name', 'ilike', "%{$search}%");
 
                     if (preg_match('/^\d{1,14}(?:\.\d{1,4})?$/', $search)) {
                         $query->orWhere('qty_available', $search);
@@ -247,7 +247,7 @@ class InventoryController extends Controller
                 ->whereHas('warehouse', fn ($query) => $query->where('lab_id', $labId))
                 ->with('item:id,name,category_id')
                 ->select(['id', 'item_id', 'warehouse_id', 'qty_available', 'status'])
-                ->whereHas('item', fn ($query) => $query->reagents()->where('name', 'like', "%{$search}%"))
+                ->whereHas('item', fn ($query) => $query->reagents()->where('name', 'ilike', "%{$search}%"))
                 ->limit(25)
                 ->get()
                 ->each(function (Inventory $inventory): void {

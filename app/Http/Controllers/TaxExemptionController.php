@@ -23,7 +23,7 @@ class TaxExemptionController extends Controller
             'record' => TaxExemptionResource::collection(
                 TaxExemption::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('code', 'like', "%{$search}%");
+                        $query->where('code', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {

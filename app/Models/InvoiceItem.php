@@ -69,7 +69,7 @@ class InvoiceItem extends Model
      */
     public function unit()
     {
-        return $this->belongsTo(Unit::class, 'unit_id');
+        return $this->belongsTo(Unit::class, 'unit_id')->withTrashed();
     }
 
     /**

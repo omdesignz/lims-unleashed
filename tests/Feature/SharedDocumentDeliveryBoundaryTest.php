@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\QueueSharedDocumentDelivery;
+use App\Jobs\DeliverScheduledReport;
 use App\Jobs\SendSharedDocumentEmail;
 use App\Models\CollectionProduct;
 use App\Models\Customer;
@@ -27,6 +28,7 @@ use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use LogicException;
@@ -256,6 +258,18 @@ class SharedDocumentDeliveryBoundaryTest extends IsolatedPostgresTestCase
         }
     }
 
+    #[DataProvider('types')]
+    public function test_the_sender_reads_which_document_failed_and_no_technical_message(string $type): void
+    {
+        Notification::fake();
+        [$lab, $user, $document] = $this->fixture($type);
+        (new SendSharedDocumentEmail($this->delivery($lab, $user, $type, $document)))->failed(new RuntimeException('Expected response code 250'));
+        $definition = app(ShareableDocumentRegistry::class)->definition($type);
+
+        Notification::assertSentTo($user, OperationalNotification::class, fn (OperationalNotification $notice): bool => $notice->toArray($user)['message']
+            === "Não foi possível enviar {$definition['label']} {$document->getAttribute($definition['number'])}. Tente novamente e, se o problema continuar, contacte o administrador do sistema.");
+    }
+
     public function test_transport_ambiguity_blocks_automatic_replay_and_stale_failure_cannot_downgrade_sent(): void
     {
         [$lab, $user, $document] = $this->fixture('invoice');
@@ -454,6 +468,7 @@ class SharedDocumentDeliveryBoundaryTest extends IsolatedPostgresTestCase
         $this->assertContains('notifications', $supervisor['queue']);
         $this->assertContains('broadcasts', $supervisor['queue']);
         $this->assertGreaterThan($job->timeout, $supervisor['timeout']);
+        $this->assertGreaterThan((new DeliverScheduledReport(1, 1, '2026-01-01', '2026-01-31'))->timeout, $supervisor['timeout']);
         foreach (['database', 'redis', 'beanstalkd'] as $driver) {
             $this->assertGreaterThan($supervisor['timeout'], config('queue.connections.'.$driver.'.retry_after'));
         }

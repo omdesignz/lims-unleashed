@@ -21,7 +21,7 @@ class PaymentCategoryController extends Controller
             'record' => PaymentCategoryResource::collection(
                 PaymentCategory::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -182,8 +182,8 @@ class PaymentCategoryController extends Controller
 
             $data = DB::table('payment_categories')
                 ->select('payment_categories.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('code', 'LIKE', "%$search%")
+                ->whereNull('payment_categories.deleted_at')
+                ->whereAny(['name', 'code'], 'ilike', "%$search%")
                 ->get();
         }
 

@@ -74,15 +74,15 @@ class ExportHubQuery
                 $like = '%'.$search.'%';
 
                 $query->where(function (Builder $query) use ($like): void {
-                    $query->where('activity_log.description', 'like', $like)
-                        ->orWhere('activity_log.log_name', 'like', $like)
-                        ->orWhere('activity_log.event', 'like', $like)
-                        ->orWhere('activity_log.batch_uuid', 'like', $like)
-                        ->orWhere('causers.name', 'like', $like)
-                        ->orWhere('causers.email', 'like', $like);
+                    $query->where('activity_log.description', 'ilike', $like)
+                        ->orWhere('activity_log.log_name', 'ilike', $like)
+                        ->orWhere('activity_log.event', 'ilike', $like)
+                        ->orWhere('activity_log.batch_uuid', 'ilike', $like)
+                        ->orWhere('causers.name', 'ilike', $like)
+                        ->orWhere('causers.email', 'ilike', $like);
                 });
             })
-            ->when($filters['description'] ?? null, fn (Builder $query, string $description) => $query->where('activity_log.description', 'like', '%'.$description.'%'))
+            ->when($filters['description'] ?? null, fn (Builder $query, string $description) => $query->where('activity_log.description', 'ilike', '%'.$description.'%'))
             ->when($filters['log_name'] ?? null, fn (Builder $query, string $logName) => $query->where('activity_log.log_name', $logName))
             ->when($filters['event'] ?? null, fn (Builder $query, string $event) => $query->where('activity_log.event', $event))
             ->when($filters['subject_type'] ?? null, fn (Builder $query, string $subjectType) => $query->where('activity_log.subject_type', $subjectType))
@@ -143,12 +143,12 @@ class ExportHubQuery
                 $like = '%'.$search.'%';
 
                 $query->where(function (Builder $query) use ($like): void {
-                    $query->where('customers.name', 'like', $like)
-                        ->orWhere('customers.code', 'like', $like)
-                        ->orWhere('customers.description', 'like', $like)
-                        ->orWhere('customer_categories.name', 'like', $like)
-                        ->orWhere('primary_warehouses.name', 'like', $like)
-                        ->orWhere('primary_warehouses.nif', 'like', $like);
+                    $query->where('customers.name', 'ilike', $like)
+                        ->orWhere('customers.code', 'ilike', $like)
+                        ->orWhere('customers.description', 'ilike', $like)
+                        ->orWhere('customer_categories.name', 'ilike', $like)
+                        ->orWhere('primary_warehouses.name', 'ilike', $like)
+                        ->orWhere('primary_warehouses.nif', 'ilike', $like);
                 });
             })
             ->when($filters['category_id'] ?? null, fn (Builder $query, int $categoryId) => $query->where('customers.category_id', $categoryId))
@@ -196,10 +196,10 @@ class ExportHubQuery
                 $like = '%'.$search.'%';
 
                 $query->where(function (Builder $query) use ($like): void {
-                    $query->where('products.name', 'like', $like)
-                        ->orWhere('products.description', 'like', $like)
-                        ->orWhere('matrixes.code', 'like', $like)
-                        ->orWhere('matrixes.description', 'like', $like);
+                    $query->where('products.name', 'ilike', $like)
+                        ->orWhere('products.description', 'ilike', $like)
+                        ->orWhere('matrixes.code', 'ilike', $like)
+                        ->orWhere('matrixes.description', 'ilike', $like);
                 });
             })
             ->when($filters['matrix_id'] ?? null, fn (Builder $query, int $matrixId) => $query->where('products.matrix_id', $matrixId))
@@ -805,7 +805,7 @@ class ExportHubQuery
 
             $query->where(function (Builder $query) use ($columns, $like): void {
                 foreach ($columns as $index => $column) {
-                    $index === 0 ? $query->where($column, 'like', $like) : $query->orWhere($column, 'like', $like);
+                    $index === 0 ? $query->where($column, 'ilike', $like) : $query->orWhere($column, 'ilike', $like);
                 }
             });
         });

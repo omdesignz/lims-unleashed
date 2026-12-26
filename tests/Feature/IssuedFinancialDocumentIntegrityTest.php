@@ -97,6 +97,24 @@ class IssuedFinancialDocumentIntegrityTest extends TestCase
     }
 
     #[DataProvider('documents')]
+    public function test_an_issued_document_keeps_naming_a_customer_and_site_archived_later(string $class, string $routes, string $permission): void
+    {
+        $lab = VAPLab::factory()->create();
+        $user = $this->operator($lab, $permission);
+        $user->givePermissionTo(Permission::findOrCreate(str_replace('edit_', 'view_', $permission), 'web'));
+        $record = $this->document($class, $lab, $user);
+        $site = $record->warehouse->name;
+        $record->customer->delete();
+        $record->warehouse->delete();
+        $user->delete();
+
+        $record = $record->fresh();
+        $this->assertSame('Shared customer', $record->customer->name);
+        $this->assertSame($site, $record->warehouse->name);
+        $this->assertSame($user->name, $record->user->name);
+    }
+
+    #[DataProvider('documents')]
     public function test_http_correction_changes_only_observations_and_records_a_subject_audit(string $class, string $routes, string $permission): void
     {
         $lab = VAPLab::factory()->create();

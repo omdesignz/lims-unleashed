@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class MessageRequest extends FormRequest
 {
@@ -17,7 +19,7 @@ class MessageRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
@@ -48,8 +50,9 @@ class MessageRequest extends FormRequest
     {
         return [
             'receiver_id' => trans('gestlab.general.labels.messages.receiver_id'),
-            'message' => trans('gestlab.general.labels.message.message'),
-            'attachments' => trans('gestlab.general.labels.message.attachments'),
+            'message' => trans('gestlab.general.labels.messages.message'),
+            'attachments' => trans('gestlab.general.labels.messages.attachments'),
+            'attachments.*' => trans('gestlab.general.labels.messages.attachments'),
         ];
     }
 
@@ -66,7 +69,7 @@ class MessageRequest extends FormRequest
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

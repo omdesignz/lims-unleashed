@@ -25,7 +25,7 @@ class MaintenanceTaskListResource extends JsonResource
             'deleted_at' => $this->deleted_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
             'category' => $this->category?->only(['id', 'name', 'code']),
-            'equipment' => $this->equipment?->only(['id', 'name', 'internal_code', 'serial_number']),
+            'equipment' => $this->equipment?->only(['id', 'name', 'internal_code', 'serial_number', 'model', 'location']),
             'supplier' => $this->supplier?->only(['id', 'name']),
         ]);
     }

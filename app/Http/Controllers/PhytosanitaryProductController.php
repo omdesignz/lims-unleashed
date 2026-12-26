@@ -19,7 +19,7 @@ class PhytosanitaryProductController extends Controller
             'record' => PhytosanitaryProductResource::collection(
                 PhytosanitaryProduct::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -187,8 +187,8 @@ class PhytosanitaryProductController extends Controller
 
             $data = DB::table('phytosanitary_products')
                 ->select('phytosanitary_products.*')
-                ->where('description', 'LIKE', "%$search%")
-                ->orWhere('name', 'LIKE', "%$search%")
+                ->whereNull('phytosanitary_products.deleted_at')
+                ->whereAny(['description', 'name'], 'ilike', "%$search%")
                 ->get();
         }
 

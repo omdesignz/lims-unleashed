@@ -23,7 +23,7 @@ class ProductController extends Controller
                 Product::query()
                     ->with('matrix', 'exemption', 'tax_category')
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -198,8 +198,8 @@ class ProductController extends Controller
 
     //         $data = DB::table("products")
     //             ->select('products.*')
-    //             ->where('name','LIKE',"%$search%")
-    //             ->orWhere('description','LIKE',"%$search%")
+    //             ->where('name','ilike',"%$search%")
+    //             ->orWhere('description','ilike',"%$search%")
     //             ->get();
     //     }
 
@@ -255,8 +255,8 @@ class ProductController extends Controller
         if (request()->has('q')) {
             $search = request()->q;
             $query->where(function ($q) use ($search) {
-                $q->where('products.name', 'LIKE', "%{$search}%")
-                    ->orWhere('products.description', 'LIKE', "%{$search}%");
+                $q->where('products.name', 'ilike', "%{$search}%")
+                    ->orWhere('products.description', 'ilike', "%{$search}%");
             });
         }
 

@@ -73,7 +73,7 @@ return [
         'notification_verify' => 'Verificação de Resultados',
         'notification_approve' => 'Validação de Resultados',
         'notification_sample_already_placed_in_analysis' => 'A amostra pretendida encontra-se em análise!',
-        'notification_sample_placed_in_analysis' => 'A amostra pretendida foi colocada em análise!',
+        'notification_sample_placed_in_analysis' => 'Pedido registado. A amostra fica em análise dentro de momentos.',
         'record_successfully_created' => 'Registo armazenado com êxito',
         'record_successfully_updated' => 'Registo actualizado com êxito',
         'record_successfully_deleted' => 'Registo removido com êxito',
@@ -84,6 +84,7 @@ return [
 
     'console' => [
         'auth_permission_from_models' => [
+            'permissions_added' => 'Adicionadas: :count.',
             'command_description' => 'Criar permissões de autorização para os modelos predefinidos',
             'permissions_successfully_created' => 'Permissões criadas com êxito!',
             'admin_permissions_successfully_updated' => 'Permissões da função ADMIN modificadas com êxito!',
@@ -102,10 +103,16 @@ return [
         'unban' => 'Activar',
         'impersonate' => 'Personificar',
         'reset-password' => 'Repor Palavra-passe dos',
-        'add' => 'Registrar',
+        'add' => 'Registar',
         'edit' => 'Modificar',
         'show' => 'Visualizar',
         'validate' => 'Validar',
+        'export' => 'Exportar',
+        'import' => 'Importar',
+        'manage' => 'Gerir',
+        'resolve' => 'Resolver',
+        'close' => 'Encerrar',
+        'reopen' => 'Reabrir',
         'action' => 'Acção',
         'delete' => 'Eliminar',
         'restore' => 'Restaurar',
@@ -177,7 +184,7 @@ return [
         'buttons' => [
             'actions' => 'Acções',
             'new_record' => 'Novo Registo',
-            'submit' => 'Registrar',
+            'submit' => 'Registar',
             'edit' => 'Editar',
             'back' => 'Voltar',
             'default' => 'Padrão',
@@ -321,6 +328,10 @@ return [
             'no_items' => 'Nenhum item',
         ],
         'labels' => [
+            'sample_entry' => 'Receber amostra',
+            'email' => 'E-mail',
+            'phone' => 'Telefone',
+            'vat' => 'NIF',
             'records' => 'Registos',
             'assigned_to' => 'Atribuído a',
             'responsibles' => 'Responsáveis',
@@ -2004,7 +2015,7 @@ return [
                 'showing' => 'Mostrando',
             ],
             'dashboard' => [
-                'change_header_image' => 'Clica no ícone da camera para alterar esta imagem (dimensões: 1280 x 400, tamanho: 5MB)',
+                'change_header_image' => 'Clica no ícone da câmara para alterar esta imagem (dimensões: 1280 x 400, tamanho: 5MB)',
             ],
             'direct_collections' => [
                 'page_title' => 'Colheitas Directas',
@@ -2165,6 +2176,10 @@ return [
                 'flow' => 'Fluxo',
             ],
             'invoices' => [
+                'parameter_pricing' => 'Parâmetros',
+                'assigned_to_collection' => 'Associado à colheita',
+                'no_reference' => 'Sem referência',
+                'payment_received' => 'Pagamento recebido',
                 'page_title' => 'Facturas',
                 'index_description' => 'Emissão, cobrança e acompanhamento fiscal com uma visão clara do estado das facturas.',
                 'index_flow' => 'Facturação',
@@ -2261,6 +2276,8 @@ return [
 
             ],
             'quotes' => [
+                'parameter_pricing' => 'Parâmetros',
+                'exemption_id' => 'Motivo de isenção',
                 'page_title' => 'Proformas',
                 'index_description' => 'Prepare propostas comerciais, acompanhe aprovações e converta documentos sem perder rastreabilidade.',
                 'index_flow' => 'Propostas',
@@ -2454,7 +2471,7 @@ return [
                 'invoice_total' => 'Total da Factura',
                 'paid' => 'Pago',
                 'remaining' => 'Restante',
-                'auto_save' => 'Guardar Automáticamente',
+                'auto_save' => 'Guardar Automaticamente',
                 'invoice_pending' => 'Pendente',
                 'add_payment_items_description' => 'Adicione pagamentos para o cliente.',
                 'no_payment_items' => 'Nenhum pagamento encontrado.',
@@ -2541,7 +2558,7 @@ return [
                     'enter_bl' => 'Introduza BL',
                     'enter_collection_point' => 'Introduza ponto de coleta',
                 ],
-                'auto_save' => 'Guardar Automáticamente',
+                'auto_save' => 'Guardar Automaticamente',
                 'select_customer_first' => 'Seleccione um cliente primeiro',
                 'contact_info' => 'Informações de Contacto',
                 'totals' => 'Totais',
@@ -2778,7 +2795,7 @@ return [
                 'set_password' => 'Definir Palavra-passe',
                 'set_new_password' => 'Definição de Nova Palavra-passe',
                 'new_password' => 'Nova Palavra-passe',
-                'min_8_chars' => 'Contém pelo menos 8 caractéres',
+                'min_8_chars' => 'Contém pelo menos 8 caracteres',
                 'mixed_case' => 'Contém Mistura de Letras Maiúsculas e Minúsculas',
                 'confirm_password' => 'Confirmar Palavra-passe',
                 'set_password' => 'Definir Palavra-passe',
@@ -3320,7 +3337,7 @@ return [
                 'tax_percentage' => 'Percentagem',
                 'charge_tax' => 'Cobrar IVA?',
                 'withhold_tax' => 'Reter Taxa?',
-                'profiles' => 'Perfís',
+                'profiles' => 'Perfis',
                 'profile_id' => 'Perfil',
                 'matrix_details' => 'Detalhes da Matriz',
                 'code_placeholder' => 'Introduza o código',
@@ -3358,6 +3375,7 @@ return [
                 'page_update_description' => 'A modificar a mensagem:',
                 'items' => 'Anexo(s)',
                 'items_tagline' => 'Anexos associados à mensagem:',
+                'attachments' => 'Anexos',
                 'sender_id' => 'Emissor',
                 'receiver_id' => 'Receptor',
                 'message' => 'Mensagem',
@@ -4103,7 +4121,7 @@ return [
                     'active_labs' => 'Laboratórios Activos',
                     'labs_with_supervisor' => 'Com Supervisor',
                     'total_equipment' => 'Total de Equipamentos',
-                    'active_tests' => 'Testes Activos',
+                    'active_tests' => 'Amostras em curso',
                     'staff_count' => 'Quantidade de Pessoal',
                     'created' => 'Criado',
                     'last_updated' => 'Última Actualização',
@@ -4112,6 +4130,10 @@ return [
 
                 // Mensagens de Estado Vazio
                 'messages' => [
+                    'deleted_labs' => [
+                        'title' => 'Nenhum laboratório eliminado',
+                        'description' => 'Os laboratórios eliminados aparecem aqui e podem ser restaurados.',
+                    ],
                     'empty_labs' => [
                         'title' => 'Nenhum laboratório encontrado',
                         'description' => 'Comece criando o seu primeiro laboratório no sistema.',
@@ -4157,6 +4179,8 @@ return [
                 ],
 
                 'filters' => [
+                    'label' => 'Estado dos laboratórios',
+                    'deleted' => 'Eliminados',
                     'all_status' => 'Todos os estados',
                     'active' => 'Activos',
                     'inactive' => 'Inactivos',
@@ -4174,12 +4198,17 @@ return [
                 'modal' => [
                     'delete_lab' => [
                         'title' => 'Confirmar Eliminação',
-                        'message' => 'Tem a certeza de que pretende eliminar este laboratório? Esta acção não pode ser desfeita.',
+                        'message' => 'Tem a certeza de que pretende eliminar este laboratório? Poderá restaurá-lo em «Eliminados».',
                     ],
                 ],
 
                 // Botões
                 'buttons' => [
+                    'view' => 'Ver',
+                    'edit' => 'Editar',
+                    'delete' => 'Eliminar',
+                    'cancel' => 'Cancelar',
+                    'processing' => 'A guardar…',
                     'add_lab' => 'Adicionar Laboratório',
                     'add_first_lab' => 'Adicionar Primeiro Laboratório',
                     'edit_lab' => 'Editar Laboratório',
@@ -4541,7 +4570,7 @@ return [
                 'mark_resolved' => 'Marcar como Resolvido',
             ],
             'nwps' => [
-                'page_title' => 'Procedimentos Normactivos de Trabalho',
+                'page_title' => 'Procedimentos Normativos de Trabalho',
                 'code' => 'Código',
                 'description' => 'Descrição',
             ],
@@ -4653,7 +4682,7 @@ return [
                 'results' => 'Resultados',
             ],
             'profiles' => [
-                'page_title' => 'Perfís',
+                'page_title' => 'Perfis',
                 'page_show_title' => 'Perfil',
                 'page_create_description' => 'A criar o perfil:',
                 'page_update_description' => 'A modificar o perfil:',
@@ -4670,7 +4699,7 @@ return [
                 'parameter' => 'Parâmetro',
                 'unit_id' => 'Unidade',
                 'protocol_id' => 'Metodologia',
-                'standard_id' => 'Normactiva',
+                'standard_id' => 'Normativa',
                 'nwp_id' => 'PE',
                 'min_ref_value' => 'Valor Mínimo de Referência',
                 'max_ref_value' => 'Valor Máximo de Referência',
@@ -4688,7 +4717,7 @@ return [
                 'add_first_parameter' => 'Adicionar Primeiro Parâmetro',
                 'actions' => 'Acções',
                 'summary' => 'Resumo',
-                'auto_save' => 'Guardar Automáticamente',
+                'auto_save' => 'Guardar Automaticamente',
                 'parameters_added' => 'Parâmetros Adicionados',
                 'yes' => 'Sim',
                 'no' => 'Não',
@@ -4881,6 +4910,8 @@ return [
                 'rateable_id' => 'Identificação de Avaliação',
             ],
             'results' => [
+                'product_id' => 'Produto',
+                'input_variables' => 'Variáveis de entrada',
                 'page_title' => 'Resultados',
                 'page_title_insert' => 'Inserção de Resultados',
                 'page_title_verify' => 'Verificação de Resultados',
@@ -4888,7 +4919,7 @@ return [
                 'sample_id' => 'Amostra',
                 'profile_id' => 'Perfil',
                 'protocol_id' => 'Metodologia',
-                'standard_id' => 'Normactiva',
+                'standard_id' => 'Normativa',
                 'unit_id' => 'UN',
                 'matrix_id' => 'Matriz',
                 'parameter_id' => 'Parâmetro',
@@ -4942,11 +4973,11 @@ return [
                 'status' => [
                     'title' => 'Estado dos Parâmetros',
                     'ready' => 'Pronto para Inserção',
-                    'has_data' => 'Contem Dados',
+                    'has_data' => 'Contém Dados',
                     'calculation_ready' => 'Pronto para Cálculo',
                     'not_required' => 'Cálculo Não Requerido',
                     'calculated' => 'Calculado',
-                    'has_data' => 'Contem Dados',
+                    'has_data' => 'Contém Dados',
                     'no_data' => 'Sem Dados',
                     'params_complete' => 'Parâmetros Completos',
                     'params_incomplete' => 'Parâmetros Incompletos',
@@ -4976,7 +5007,7 @@ return [
                 'role_name_description' => 'O nome da função é usado para identificar a função na interface do utilizador.',
                 'role_label_description' => 'A etiqueta da função é usada para apresentar o nome da função na interface do utilizador.',
                 'guard_name_description' => 'O nome da função é usado para identificar a função na interface do utilizador.',
-                'auto_save' => 'Guardar Automáticamente',
+                'auto_save' => 'Guardar Automaticamente',
                 'select_customer_first' => 'Seleccione um cliente primeiro',
                 'placeholders' => [
                     'enter_role_name' => 'Introduza o nome da função',
@@ -5037,7 +5068,7 @@ return [
                 'worksheet_description' => 'Seleccione parâmetros para gerar a folha operacional. As opções são carregadas por JSON seguro para evitar respostas HTML na consola.',
             ],
             'standards' => [
-                'page_title' => 'Normactivas',
+                'page_title' => 'Normativas',
                 'code' => 'Código da Norma',
                 'description' => 'Descrição',
             ],
@@ -5892,10 +5923,10 @@ return [
         'ratings' => 'Avaliações',
         'rating_requests' => 'Pedidos de Avaliação',
         'counter_analysis' => 'Contra-análises',
-        'profiles' => 'Perfís',
+        'profiles' => 'Perfis',
         'matrixes' => 'Matrizes',
         'protocols' => 'Metodologias',
-        'standards' => 'Normactivas',
+        'standards' => 'Normativas',
         'nwps' => 'PNTs',
         'units' => 'UNs',
         'iunits' => 'Unidades',
@@ -5904,6 +5935,20 @@ return [
         'boardcards' => 'Cartões dos Quadros Kanban',
         'files' => 'Documentos / Ficheiros',
         'temperatures' => 'Temperaturas',
+        'non_conformities' => 'Não Conformidades',
+        'cardmembers' => 'Membros dos Cartões',
+        'chart_configurations' => 'Configurações de Gráficos',
+        'criteria_rating' => 'Critérios de Avaliação',
+        'documents' => 'Documentos',
+        'message' => 'Mensagens',
+        'tags' => 'Marcadores',
+        'v_files' => 'Ficheiros do Gestor Documental',
+        'v_file_permissions' => 'Permissões de Ficheiros',
+        'v_file_shares' => 'Partilhas de Ficheiros',
+        'v_file_versions' => 'Versões de Ficheiros',
+        'workflow_tasks' => 'Tarefas de Aprovação',
+        'workflow_task_comments' => 'Comentários das Tarefas de Aprovação',
+        'worksheets' => 'Folhas de Trabalho',
     ],
 
     'stats' => [
@@ -5937,7 +5982,7 @@ return [
                 'title' => 'Normas',
             ],
             'profiles' => [
-                'title' => 'Perfís',
+                'title' => 'Perfis',
             ],
         ],
         'collections' => [
@@ -5970,7 +6015,7 @@ return [
             ],
             'standards' => [
                 'title' => 'Normas',
-                'description' => 'Métodos, referências normactivas e critérios técnicos usados nos ensaios.',
+                'description' => 'Métodos, referências normativas e critérios técnicos usados nos ensaios.',
             ],
             'invoices' => [
                 'title' => 'Facturas',
@@ -6005,7 +6050,7 @@ return [
                 'description' => 'Cálculos controlados para parâmetros que dependem de resultados derivados.',
             ],
             'profiles' => [
-                'title' => 'Perfís',
+                'title' => 'Perfis',
                 'description' => 'Agrupamento de parâmetros por matriz, método e necessidade técnica.',
             ],
             'samples' => [
@@ -6656,7 +6701,7 @@ return [
             'all_categories' => 'Todas as Categorias',
             'live_chat' => 'Chat ao Vivo',
             'live_chat_description' => 'Entre em contacto com a equipa de suporte através do nosso chat ao vivo.',
-            'contact_support' => 'Contatar Suporte',
+            'contact_support' => 'Contactar Suporte',
             'contact_support_description' => 'Entre em contacto com a equipa de suporte.',
             'quick_categories' => 'Categorias Rápidas',
             'helpful_links' => 'Links Úteis',
@@ -6676,7 +6721,7 @@ return [
                 'clear' => 'Limpar',
                 'still_need_help' => 'Ainda precisa de ajuda?',
                 'live_chat' => 'Entre em contacto com a equipa de suporte através do nosso chat ao vivo.',
-                'contact_support' => 'Contatar Suporte',
+                'contact_support' => 'Contactar Suporte',
                 'contact_support_description' => 'Entre em contacto com a equipa de suporte.',
                 'mark_as_helpful' => 'Marcar como Útil',
                 'mark_as_unhelpful' => 'Marcar como Inútil',

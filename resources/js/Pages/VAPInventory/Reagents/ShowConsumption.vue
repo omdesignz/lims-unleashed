@@ -1,6 +1,6 @@
 <script setup>
 import MethodStudyLinks from '@/Components/MethodStudyLinks.vue'
-import { laboratoryDate } from '@/Utils/presentation.mjs'
+import { counted, laboratoryDate, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
@@ -101,13 +101,14 @@ function formatDate(dateString) {
     return '-'
   }
 
-  const date = new Date(dateString)
+  const date = laboratoryTime(dateString)
 
   if (Number.isNaN(date.getTime())) {
     return '-'
   }
 
   return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: laboratoryTimeZone,
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -119,13 +120,14 @@ function formatDateTime(dateString) {
     return '-'
   }
 
-  const date = new Date(dateString)
+  const date = laboratoryTime(dateString)
 
   if (Number.isNaN(date.getTime())) {
     return '-'
   }
 
   return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: laboratoryTimeZone,
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
@@ -195,7 +197,7 @@ function printConsumption() {
         </section>
 
         <section class="pl-panel" aria-labelledby="consumption-movements-title">
-          <div class="pl-panel-head"><h2 id="consumption-movements-title" class="pl-k">Movimentos</h2><span class="pl-k pl-faint">{{ movements.length }} registos</span></div>
+          <div class="pl-panel-head"><h2 id="consumption-movements-title" class="pl-k">Movimentos</h2><span class="pl-k pl-faint">{{ counted(movements.length, 'registo') }}</span></div>
           <ol>
             <li v-for="movement in movements" :key="movement.label" class="pl-row">
               <span>{{ movement.label }}<span class="block text-xs text-[var(--pl-muted)]">{{ movement.caption }}</span></span>

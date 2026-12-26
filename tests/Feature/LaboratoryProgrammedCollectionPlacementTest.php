@@ -11,6 +11,7 @@ use App\Models\Collection;
 use App\Models\CollectionProduct;
 use App\Models\Customer;
 use App\Models\Department;
+use App\Models\DirectCollection;
 use App\Models\LabCode;
 use App\Models\Matrix;
 use App\Models\Permission;
@@ -22,6 +23,7 @@ use App\Models\User;
 use App\Models\VAPLab;
 use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
+use App\Notifications\OperationalNotification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -391,6 +393,24 @@ class LaboratoryProgrammedCollectionPlacementTest extends TestCase
     }
 
     /** @return array<string, mixed> */
+    public function test_a_placed_collection_prints_its_term_and_the_parameters_to_analyse(): void
+    {
+        $fixture = $this->fixture($this->lab);
+        $this->job($fixture)->handle(app(PlaceProgrammedCollectionProductInAnalysis::class));
+        $this->operator->givePermissionTo(Permission::findOrCreate('view_programmed_collections', 'web'), Permission::findOrCreate('view_direct_collections', 'web'));
+        $this->operator->forceFill(['email_verified_at' => now()])->save();
+        $this->actingAs($this->operator)->withSession(['active_lab_id' => $this->lab->id]);
+        foreach (['getCollectionTermPDF', 'getParametersToAnalyzePDF'] as $document) {
+            $this->assertStringStartsWith('%PDF', $this->get(route('programmedcollections.'.$document, ['id' => $fixture['product']->id]))->assertOk()->getContent());
+        }
+
+        $direct = DirectCollection::query()->create(['description' => 'Recolha directa', 'col_date' => now()->toDateString()]);
+        DB::table('collections')->where('id', $fixture['collection']->id)->update(['collectionable_type' => $direct->getMorphClass(), 'collectionable_id' => $direct->id]);
+        foreach (['getCollectionTermPDF', 'getParametersToAnalyzePDF'] as $document) {
+            $this->assertStringStartsWith('%PDF', $this->get(route('directcollections.'.$document, ['id' => $fixture['product']->id]))->assertOk()->getContent());
+        }
+    }
+
     private function fixture(VAPLab $lab, bool $selectFirstProfile = false, array $clientInfo = []): array
     {
         $customer = Customer::query()->create(['name' => fake()->unique()->company()]);
@@ -440,6 +460,18 @@ class LaboratoryProgrammedCollectionPlacementTest extends TestCase
         $matrix->profiles()->attach($profile->id);
 
         return $profile;
+    }
+
+    public function test_whoever_placed_the_product_is_told_when_the_analysis_could_not_start(): void
+    {
+        $fixture = $this->fixture($this->lab);
+        $this->job($fixture)->failed(new RuntimeException('Internal detail'));
+
+        Notification::assertSentTo($this->operator, OperationalNotification::class, function (OperationalNotification $notice): bool {
+            $message = $notice->toArray($this->operator)['message'];
+
+            return str_starts_with($message, 'Não foi possível iniciar a análise da amostra ') && ! str_contains($message, 'Internal detail');
+        });
     }
 
     /** @param array<string, mixed> $fixture */

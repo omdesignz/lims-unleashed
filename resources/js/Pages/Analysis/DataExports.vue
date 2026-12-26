@@ -17,6 +17,7 @@ import {
   X as XMarkIcon,
 } from "@lucide/vue";
 import { computed, reactive } from "vue";
+import { counted } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -263,7 +264,7 @@ function valueOrDash(value) {
         <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
           <span class="ds-chip">
             <FunnelIcon class="h-4 w-4" />
-            {{ records.total || 0 }} linhas no conjunto actual
+            {{ counted(records.total || 0, 'linha') }} no conjunto actual
           </span>
           <div class="flex items-center gap-2">
             <button type="button" class="ds-icon-button" title="Limpar filtros" @click="clearFilters">

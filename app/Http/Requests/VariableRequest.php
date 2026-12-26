@@ -2,7 +2,10 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class VariableRequest extends FormRequest
 {
@@ -17,26 +20,15 @@ class VariableRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
-        if ($this->isMethod('post')) {
-            $rules = [
-                'name' => 'required',
-                'value' => 'required',
-                'formula_id' => 'required|exists:formulas,id',
-            ];
-        } else {
-            $rules = [
-                'name' => 'required',
-                'value' => 'required',
-                'formula_id' => 'required|exists:formulas,id',
-
-            ];
-        }
-
-        return $rules;
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'value' => ['required', 'numeric', 'decimal:0,2', 'between:-9999999999999,9999999999999'],
+            'formula_id' => ['required', 'integer', Rule::exists('formulas', 'id')->whereNull('deleted_at')],
+        ];
     }
 
     /**
@@ -66,7 +58,7 @@ class VariableRequest extends FormRequest
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

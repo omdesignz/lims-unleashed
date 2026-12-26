@@ -18,7 +18,7 @@ function mapCreditNote(note) {
     reference: note.note_no,
     date: note.date,
     total: note.total,
-    status: isCancellation ? "Anulacao" : note.reason === "R" ? "Retificacao" : "Emitida",
+    status: isCancellation ? "Anulação" : note.reason === "R" ? "Rectificação" : "Emitida",
     tone: isCancellation ? "warning" : "info",
     description: note.description || note.obs,
     details: [
@@ -35,7 +35,7 @@ function mapCreditNote(note) {
     :query="query"
     title="Notas de crédito"
     kicker="Ajustes de facturação"
-    description="Consulte anulacoes e retificacoes emitidas sobre documentos da sua conta."
+    description="Consulte anulações e rectificações emitidas sobre documentos da sua conta."
     entity-label="nota de crédito"
     :icon="ReceiptRefundIcon"
     download-route="portal.creditnotes.getCreditNotePDF"

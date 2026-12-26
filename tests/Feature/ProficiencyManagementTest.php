@@ -137,7 +137,8 @@ class ProficiencyManagementTest extends TestCase
             $user,
             OperationalNotification::class,
             fn (OperationalNotification $notification): bool => $notification->payload['key'] === 'quality.proficiency_test.updated'
-                && $notification->payload['context']['status'] === 'reviewed'
+                && $notification->payload['context']['status'] === 'Revisto'
+                && $notification->payload['message'] === $programme->fresh()->round_reference.' · Revisto, resultado questionável. Consulte a ronda para ver o que mudou.'
         );
 
         $programme->refresh();
@@ -262,7 +263,7 @@ class ProficiencyManagementTest extends TestCase
             $user,
             OperationalNotification::class,
             fn (OperationalNotification $notification): bool => $notification->payload['key'] === 'quality.proficiency_test.updated'
-                && $notification->payload['context']['outcome'] === 'unsatisfactory'
+                && $notification->payload['context']['outcome'] === 'insatisfatório'
         );
     }
 
@@ -603,7 +604,7 @@ class ProficiencyManagementTest extends TestCase
         foreach ([-1, 0, 14] as $days) {
             Notification::assertSentTo($admin, OperationalNotification::class,
                 fn (OperationalNotification $notification): bool => $notification->payload['context']['document_number'] === 'Prazo '.$days
-                    && str_contains($notification->payload['context']['detail'], $days < 0 ? 'ultrapassou' : 'até '.today()->addDays($days)->format('d/m/Y')));
+                    && str_contains($notification->payload['context']['detail'], $days < 0 ? 'ultrapassado' : 'Prazo: '.today()->addDays($days)->format('d/m/Y')));
         }
     }
 

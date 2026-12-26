@@ -52,7 +52,7 @@ function executeBulkAction() {
     return;
   }
 
-  router.get(route(`archived_documents.${selectedAction.value}`), { recordIds }, {
+  router.get(route(`archived_documents.${selectedAction.value === "delete" ? "destroy" : "restore"}`), { recordIds }, {
     preserveScroll: true,
     onFinish: closeActionConfirmation,
   });
@@ -84,7 +84,12 @@ function executeBulkAction() {
       :actions="actions"
       :create-action="false"
       @execute-action="requestBulkAction"
-    />
+    >
+      <template #cell-file_path="{ data }">
+        <a v-if="data.file_url" :href="data.file_url" class="font-semibold underline" download>Descarregar</a>
+        <span v-else>Restaure o registo para descarregar</span>
+      </template>
+    </RecordsTable>
 
     <ConfirmDialog
       v-if="showActionConfirmation"

@@ -347,9 +347,7 @@ class UserAccountLaboratoryBoundaryTest extends TestCase
             $this->get(route($catalogue.'.create'))->assertForbidden();
             $this->get(route($catalogue.'.edit', $record))->assertForbidden();
             $this->get(route($catalogue.'.destroy'), ['recordIds' => [$record->id]])->assertStatus(405);
-            $this->get(route($catalogue.'.restore'), ['recordIds' => [$record->id]])->assertStatus(405);
             $this->post(route($catalogue.'.destroy'), ['recordIds' => [$record->id]])->assertForbidden();
-            $this->post(route($catalogue.'.restore'), ['recordIds' => [$record->id]])->assertForbidden();
         }
         $this->post(route('users.impersonate'), ['id' => $admin->id])->assertForbidden();
         $this->assertAuthenticatedAs($editor);

@@ -278,7 +278,7 @@ const reviewText = {
         <section v-if="limits" class="pl-panel" aria-labelledby="limits-title">
           <header class="pl-panel-head"><h2 id="limits-title" class="pl-k">Limites</h2><button v-if="permissions.edit" type="button" class="ds-table-action" :disabled="statistics.count < minimumPointsForLimits" @click="computing = true">Recalcular</button></header>
           <dl class="pl-facts"><div v-for="[name, value] in limitRows" :key="name" class="pl-fact"><dt>{{ name }}</dt><dd class="pl-num">{{ value }}</dd></div></dl>
-          <p v-if="chart.limits_source === 'computed' && chart.limits_point_count < recommendedPointsForLimits" class="cc-note text-[var(--pl-warn)]">Limites provisórios · {{ chart.limits_point_count }} pontos incluídos. Reveja o cálculo com {{ recommendedPointsForLimits }} ou mais.</p>
+          <p v-if="chart.limits_source === 'computed' && chart.limits_point_count < recommendedPointsForLimits" class="cc-note text-[var(--pl-warn)]">Limites provisórios · {{ counted(chart.limits_point_count, 'ponto incluído', 'pontos incluídos') }}. Reveja o cálculo com {{ recommendedPointsForLimits }} ou mais.</p>
           <p class="cc-note">{{ chart.limits_basis || chart.limits_source_label }}<span class="block text-[var(--pl-muted)]">{{ [chart.limits_set_at, chart.limits_set_by].filter(Boolean).join(' · ') }}</span></p>
         </section>
 
@@ -288,7 +288,7 @@ const reviewText = {
           <p v-if="!performance.precision" class="cc-note">A precisão aparece com {{ performance.minimum }} pontos. Esta carta tem {{ performance.count }}.</p>
           <template v-else>
             <dl class="pl-facts">
-              <div class="pl-fact"><dt>{{ isRange ? 'Repetibilidade (s)' : 'Precisão intermédia (s)' }}</dt><dd class="pl-num">{{ withUnit(performance.precision.standard_deviation) }}<span class="block text-[var(--pl-muted)]">{{ percent(performance.precision.relative) }}, {{ performance.precision.count }} pontos</span></dd></div>
+              <div class="pl-fact"><dt>{{ isRange ? 'Repetibilidade (s)' : 'Precisão intermédia (s)' }}</dt><dd class="pl-num">{{ withUnit(performance.precision.standard_deviation) }}<span class="block text-[var(--pl-muted)]">{{ percent(performance.precision.relative) }}, {{ counted(performance.precision.count, 'ponto') }}</span></dd></div>
               <div v-if="!isRange" class="pl-fact"><dt>Média</dt><dd class="pl-num">{{ withUnit(performance.precision.mean) }}</dd></div>
               <div v-if="performance.bias" class="pl-fact"><dt>Viés</dt><dd class="pl-num" :class="{ 'text-[var(--pl-bad)]': performance.bias.significant }">{{ figure(performance.bias.difference, true) }} {{ chart.unit }}<span class="block">{{ percent(performance.bias.relative, true) }} do valor do material</span></dd></div>
               <div v-if="performance.uncertainty" class="pl-fact"><dt>Incerteza expandida</dt><dd class="pl-num">± {{ withUnit(performance.uncertainty.expanded) }}<span class="block text-[var(--pl-muted)]">{{ percent(performance.uncertainty.relative) }}, k = 2</span></dd></div>

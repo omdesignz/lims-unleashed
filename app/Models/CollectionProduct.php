@@ -110,7 +110,7 @@ class CollectionProduct extends Model
      */
     public function product()
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class)->withTrashed();
     }
 
     public function getQrAttribute()
@@ -118,8 +118,8 @@ class CollectionProduct extends Model
         $writer = new SvgWriter;
 
         $text = <<< EOT
-                    {$this->code->code}
-                    {$this->product->name}
+                    {$this->code?->code}
+                    {$this->product?->name}
                 EOT;
 
         $qrCode = new QrCode(
@@ -150,7 +150,7 @@ class CollectionProduct extends Model
      */
     public function owner()
     {
-        return $this->belongsTo(User::class, 'owner_id');
+        return $this->belongsTo(User::class, 'owner_id')->withTrashed();
     }
 
     /**
@@ -170,7 +170,7 @@ class CollectionProduct extends Model
 
     public function packaging()
     {
-        return $this->belongsTo(PackagingCategory::class, 'pack_id');
+        return $this->belongsTo(PackagingCategory::class, 'pack_id')->withTrashed();
     }
 
     /**
@@ -205,7 +205,7 @@ class CollectionProduct extends Model
      */
     public function customer()
     {
-        return $this->belongsTo(Customer::class, 'customer_id');
+        return $this->belongsTo(Customer::class, 'customer_id')->withTrashed();
     }
 
     /**
@@ -215,7 +215,7 @@ class CollectionProduct extends Model
      */
     public function vehicle()
     {
-        return $this->belongsTo(Vehicle::class, 'vehicle_id');
+        return $this->belongsTo(Vehicle::class, 'vehicle_id')->withTrashed();
     }
 
     /**
@@ -225,7 +225,7 @@ class CollectionProduct extends Model
      */
     public function warehouse()
     {
-        return $this->belongsTo(Warehouse::class, 'warehouse_id');
+        return $this->belongsTo(Warehouse::class, 'warehouse_id')->withTrashed();
     }
 
     /**

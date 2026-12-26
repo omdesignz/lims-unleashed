@@ -468,7 +468,7 @@ function responseTime(value) {
       :variant="confirmation.complete && !confirmation.completion?.count ? 'success' : 'danger'" :disabled="actionForm.processing" keep-open-on-confirm
       :confirm="confirmation.completion?.action ?? 'Cancelar pedido'" cancel="Voltar"
       @confirmed="confirmAction" @canceled="confirmation = null; actionForm.clearErrors()">
-      <p class="mt-3 break-words text-sm font-semibold">{{ confirmation.reference }} · {{ confirmation.title }}</p>
+      <p class="mt-3 break-words text-sm font-semibold">{{ confirmation.reference || 'REQ-' + confirmation.id }} · {{ confirmation.title }}</p>
       <p v-if="actionForm.hasErrors" class="ds-field-error" role="alert">{{ Object.values(actionForm.errors)[0] }}</p>
     </ConfirmDialog>
 

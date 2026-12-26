@@ -39,7 +39,7 @@ const initialNonConformity = computed(() => ({
       <p class="text-sm">{{ prefill.source.label }} já tem um registo associado. Consulte o histórico antes de continuar.</p>
       <div class="flex flex-wrap gap-2">
         <Link :href="prefill.source.existing.url" class="ds-button ds-button-primary">Abrir {{ prefill.source.existing.number }}</Link>
-        <Link :href="prefill.source.url" class="ds-button ds-button-ghost">{{ prefill.source.kind.startsWith('supplier') ? 'Voltar ao fornecedor' : prefill.source.kind === 'calibration_trace' ? 'Voltar ao padrão' : prefill.source.kind === 'environmental_condition' ? 'Voltar ao desvio' : prefill.source.kind === 'proficiency_test' ? 'Voltar à ronda' : prefill.source.kind === 'audit_check' ? 'Voltar à auditoria' : prefill.source.kind === 'quality_objective' ? 'Voltar ao objectivo' : 'Voltar ao CQ' }}</Link>
+        <Link :href="prefill.source.url" class="ds-button ds-button-ghost">{{ prefill.source.kind?.startsWith('supplier') ? 'Voltar ao fornecedor' : prefill.source.kind === 'calibration_trace' ? 'Voltar ao padrão' : prefill.source.kind === 'environmental_condition' ? 'Voltar ao desvio' : prefill.source.kind === 'proficiency_test' ? 'Voltar à ronda' : prefill.source.kind === 'audit_check' ? 'Voltar à auditoria' : prefill.source.kind === 'quality_objective' ? 'Voltar ao objectivo' : prefill.source.kind ? 'Voltar ao CQ' : 'Voltar à origem' }}</Link>
       </div>
     </section>
     <template v-else>

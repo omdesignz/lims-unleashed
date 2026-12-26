@@ -175,7 +175,7 @@ import toast from '@/Stores/toast'
 import { notificationInbox } from '@/lib/notificationInbox'
 import { planoShellKey } from '@/Support/planoShell'
 
-const { hasPermission, canReadCatalogue } = usePermission()
+const { hasRole, hasPermission, canReadCatalogue } = usePermission()
 
 const props = defineProps({
   auth: Object,
@@ -262,7 +262,7 @@ const exportHubPermissions = [
   'export_quality_certificates', 'export_customer_requests', 'export_occurrences',
 ]
 const canUseExportHub = computed(() => exportHubPermissions.some((permission) => hasPermission(permission))
-  || ['view_analysis', 'view_results', 'view_samples', 'view_inventory', 'view_maintenance_tasks'].some((permission) => hasPermission(permission)))
+  || ['view_analysis', 'view_results', 'view_samples', 'view_iitems', 'view_iequipments', 'view_maintenance_tasks', 'view_occurrences'].some((permission) => hasPermission(permission)))
 
 const navigation = computed(() => [
   { title: 'Hoje', href: route('dashboard'), show: true },
@@ -305,7 +305,7 @@ const navigation = computed(() => [
   { title: 'gestlab.menu.discount_categories', href: route('discountcategories.index'), show: hasPermission('view_discount_categories') },
   { title: 'gestlab.menu.tax_types', href: route('taxtypes.index'), show: hasPermission('view_tax_types') },
   { title: 'gestlab.menu.tax_exemptions', href: route('taxexemptions.index'), show: hasPermission('view_tax_exemptions') },
-  { title: 'Consulta de NIF', href: route('customers.taxIdentification'), show: hasPermission('view_tax_exemptions') },
+  { title: 'Consulta de NIF', href: route('customers.taxIdentification'), show: hasPermission('edit_customers') },
   { title: 'Fluxo laboratorial', href: route('laboratory-workflow.index'), show: hasPermission('view_proposals') || hasPermission('view_samples') || hasPermission('view_analysis') || hasPermission('view_quality_certificates') },
   { title: 'gestlab.menu.parameters', href: route('parameters.index'), show: hasPermission('view_parameters') },
   { title: 'gestlab.menu.analysis', href: route('analysis.index'), show: hasPermission('view_analysis') },
@@ -327,7 +327,7 @@ const navigation = computed(() => [
   { title: 'gestlab.menu.quality_certificates', href: route('qualitycertificates.index'), show: hasPermission('view_quality_certificates') },
   { title: 'gestlab.menu.import_certificates', href: route('importcertificates.index'), show: hasPermission('view_import_certificates') },
   { title: 'gestlab.menu.export_certificates', href: route('exportcertificates.index'), show: hasPermission('view_export_certificates') },
-  { title: 'gestlab.menu.report_studios', href: route('report-studios.index'), show: hasPermission('view_quality_certificates') || hasPermission('view_proposal_templates') || hasPermission('view_settings') },
+  { title: 'gestlab.menu.report_studios', href: route('report-studios.index'), show: hasRole('admin') },
   { title: 'gestlab.menu.occurrence_categories', href: route('occurrencecategories.index'), show: hasPermission('view_occurrence_categories') },
   { title: 'gestlab.menu.occurrence_origins', href: route('occurrenceorigins.index'), show: hasPermission('view_occurrence_origins') },
   { title: 'gestlab.menu.occurrence_statuses', href: route('occurrencestatuses.index'), show: hasPermission('view_occurrence_statuses') },
@@ -388,7 +388,7 @@ const navigation = computed(() => [
   { title: 'gestlab.menu.activity_log', href: route('systemactivity.index'), show: hasPermission('view_activity_log') },
   { title: 'gestlab.menu.agents', href: route('agents.index'), show: hasPermission(['use_agents', 'manage_agents']) },
   { title: 'Central de exportações', href: route('exports.index'), show: canUseExportHub.value },
-  { title: 'gestlab.menu.backups', href: route('systembackups.backups'), show: hasPermission('view_backups') },
+  { title: 'gestlab.menu.backups', href: route('systembackups.backups'), show: hasPermission('view_settings') },
   { title: 'Preferências de avisos', href: route('notification-preferences.edit'), show: true },
   { title: 'Manual operacional', href: route('users.help'), show: true },
   { title: 'Rede de laboratórios', href: activeLab.value?.network_id && route('lab-network.index', activeLab.value.network_id), show: Boolean(activeLab.value?.network_id) },

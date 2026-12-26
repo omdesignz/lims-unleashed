@@ -92,6 +92,11 @@ class CustomerRequestConversationTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('record.meta.total', 1)->where('status_counts.in_progress', 1));
         $this->get($portal)->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('messages.1.from_lab', true)->where('messages.1.body', 'Até às dez.')->missing('messages.1.staff_id')->missing('ticket.extra_data'));
+        $question = CustomerRequestMessage::factory()->for($this->ticket)->create();
+        $this->staff()->from($staff)->post(route('customerrequests.messages.read', $this->ticket), ['ids' => [$question->id]])->assertRedirect($staff);
+        $this->assertNotNull($question->fresh()->read_at);
+        $question->delete();
+        $this->portal();
         $newer = CustomerRequestMessage::factory()->for($this->ticket)->fromStaff($this->operator)->create();
         $foreign = CustomerRequestMessage::factory()->fromStaff($this->operator)->create();
         $this->from($portal)->post(route('portal.requests.messages.read', $this->ticket), ['ids' => [$reply->id, $foreign->id]])->assertRedirect($portal);
@@ -250,8 +255,12 @@ class CustomerRequestConversationTest extends TestCase
         $this->get(route('portal.collections', ['status_filter' => 'certificate_ready']))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->has('record.data', 1)
                 ->where('record.data.0.links.pdf_quality_certificate', route('portal.qualitycertificates.getQualityCertificatePDF', ['id' => $demo['documents']['quality_certificate']])));
+        $this->get(route('portal.collections.export'))->assertOk()->assertDownload('portal-collections-parameters.xlsx');
         $this->get(route('portal.requests.conversation', $demo['request_id']))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('messages.0.unread', true)->has('submission.rows', 2)->has('samples', 2)->missing('samples.0.received_by_id')
             ->has('certificates', 1)->where('certificates.0.id', $demo['documents']['quality_certificate']));
+
+        auth('portal')->logout();
+        $this->getJson(route('portal.passkeys.authentication_options'))->assertOk()->assertJsonStructure(['challenge']);
     }
 }

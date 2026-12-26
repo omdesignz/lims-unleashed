@@ -21,7 +21,7 @@ class PackagingCategoryController extends Controller
             'record' => PackagingCategoryResource::collection(
                 PackagingCategory::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -178,8 +178,8 @@ class PackagingCategoryController extends Controller
 
             $data = DB::table('packaging_categories')
                 ->select('packaging_categories.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('description', 'LIKE', "%$search%")
+                ->whereNull('packaging_categories.deleted_at')
+                ->whereAny(['name', 'description'], 'ilike', "%$search%")
                 ->get();
         }
 

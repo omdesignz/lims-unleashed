@@ -16,7 +16,7 @@ import DataTable from '@/Components/tables/DataTable.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import { evaluateRun, toNumber } from '@/Support/calibration.mjs'
 import { changeSince, composePieces, conformities, decisionRules, formatMeasure, isMaterialMeasure, jobJourney, jobStages, piecesOf, sheetOf } from '@/Support/calibrationJobs.mjs'
-import { formatDate } from '@/Utils/presentation.mjs'
+import { counted, formatDate } from '@/Utils/presentation.mjs'
 import ErrorChart from '../partials/ErrorChart.vue'
 import ExtraChecks from '../partials/ExtraChecks.vue'
 import JobFacts from '../partials/JobFacts.vue'
@@ -356,7 +356,7 @@ const eventTone = { issued: 'ok', returned: 'wait', amending: 'wait', cancelled:
           <button type="button" :aria-pressed="run === 'as_found'" @click="run = 'as_found'">Antes do ajuste</button>
           <button type="button" :aria-pressed="run === 'as_left'" @click="run = 'as_left'">Depois do ajuste</button>
         </div>
-        <p v-else class="text-sm text-[var(--pl-muted)]">{{ measured }} de {{ current.points.length }} pontos</p>
+        <p v-else class="text-sm text-[var(--pl-muted)]">{{ measured }} de {{ counted(current.points.length, 'ponto') }}</p>
       </div>
       <MeasurementSheet
         :key="run" :run="current" :results="results" :model="procedure.model" :repetitions="Number(procedure.configuration.repetitions)" :standards="inUse" :unit="instrument.unit"

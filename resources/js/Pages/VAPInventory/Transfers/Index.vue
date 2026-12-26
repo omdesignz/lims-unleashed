@@ -1,6 +1,6 @@
 <script setup>
 import { usePermission } from '@/Composables/usePermissions'
-import { formatQuantity, laboratoryDate } from '@/Utils/presentation.mjs'
+import { formatQuantity, laboratoryDate, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { Link, router, useForm } from '@inertiajs/vue3'
@@ -93,7 +93,8 @@ const canSubmitReceive = computed(() => (
 
 function formatDate(dateString) {
   if (!dateString) return ''
-  return new Date(dateString).toLocaleDateString('pt-PT', {
+  return laboratoryTime(dateString).toLocaleDateString('pt-PT', {
+    timeZone: laboratoryTimeZone,
     year: 'numeric',
     month: 'short',
     day: 'numeric',

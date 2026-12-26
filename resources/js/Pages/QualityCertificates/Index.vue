@@ -10,6 +10,7 @@ import { usePermission } from "@/Composables/usePermissions";
 import { computed, ref } from "vue";
 import { Link, router, useForm } from "@inertiajs/vue3";
 import { FileDown as DocumentArrowDownIcon, X as XMarkIcon } from "@lucide/vue";
+import { counted, laboratoryTime, laboratoryTimeZone } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -47,7 +48,7 @@ const lede = computed(() => {
 });
 
 const formatDate = (value) => (value
-  ? new Intl.DateTimeFormat("pt-AO", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value))
+  ? new Intl.DateTimeFormat("pt-AO", { timeZone: laboratoryTimeZone, day: "2-digit", month: "short", year: "numeric" }).format(laboratoryTime(value))
   : "—");
 
 function search(state = filter.state) {
@@ -119,7 +120,7 @@ function archive(certificate) {
               <StatusChip v-else-if="certificate.validated_at" tone="ok">Validado</StatusChip>
               <StatusChip v-else tone="wait">Por validar</StatusChip>
               <span v-if="certificate.validated_at" class="block pt-1 text-xs text-[var(--pl-muted)]">{{ certificate.validated_by_user }}</span>
-              <span v-else-if="!certificate.deleted" class="pl-num block pt-1 text-xs text-[var(--pl-muted)]">{{ certificate.approved_results_count }} de {{ certificate.results_count }} aprovados</span>
+              <span v-else-if="!certificate.deleted" class="pl-num block pt-1 text-xs text-[var(--pl-muted)]">{{ certificate.approved_results_count }} de {{ counted(certificate.results_count, 'aprovado') }}</span>
             </td>
             <td><span v-if="certificate.last_sent_at" class="pl-num">{{ formatDate(certificate.last_sent_at) }}</span><span v-else class="text-[var(--pl-muted)]">{{ certificate.validated_at && !certificate.withdrawn ? "Por enviar" : "—" }}</span></td>
             <td class="pl-num text-right">{{ formatDate(certificate.validated_at || certificate.created_at) }}</td>

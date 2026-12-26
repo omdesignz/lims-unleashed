@@ -70,7 +70,7 @@ class Receipt extends Model
      */
     public function user()
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return $this->belongsTo(User::class, 'user_id')->withTrashed();
     }
 
     /**
@@ -98,7 +98,7 @@ class Receipt extends Model
      */
     public function type()
     {
-        return $this->belongsTo(PaymentCategory::class, 'payment_type');
+        return $this->belongsTo(PaymentCategory::class, 'payment_type')->withTrashed();
     }
 
     /**
@@ -108,7 +108,7 @@ class Receipt extends Model
      */
     public function customer()
     {
-        return $this->belongsTo(Customer::class, 'customer_id');
+        return $this->belongsTo(Customer::class, 'customer_id')->withTrashed();
     }
 
     /**
@@ -118,7 +118,7 @@ class Receipt extends Model
      */
     public function warehouse()
     {
-        return $this->belongsTo(Warehouse::class, 'warehouse_id');
+        return $this->belongsTo(Warehouse::class, 'warehouse_id')->withTrashed();
     }
 
     public static function boot()

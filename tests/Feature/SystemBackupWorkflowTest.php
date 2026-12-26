@@ -82,7 +82,14 @@ class SystemBackupWorkflowTest extends TestCase
         Queue::fake();
         $this->post(route('systembackups.create'), ['option' => $option])->assertRedirect()->assertSessionHasNoErrors()
             ->assertSessionHas('toast.message', 'Pedido de cópia enviado para a fila de execução.');
-        Queue::assertPushed(CreateBackup::class, fn (CreateBackup $job): bool => $job->queue === null && $job->option === ($option ?? ''));
+        Queue::assertPushed(CreateBackup::class, fn (CreateBackup $job): bool => $job->queue === null && $job->option === ($option ?? '')
+            && $job->connection === 'redis-long');
+        // The worker that takes it lets it finish, and no other worker starts it again meanwhile.
+        $worker = config('horizon.defaults.supervisor-long');
+        $this->assertSame('redis-long', $worker['connection']);
+        $this->assertContains(config('queue.connections.redis-long.queue'), $worker['queue']);
+        $this->assertGreaterThanOrEqual((new CreateBackup)->timeout, $worker['timeout']);
+        $this->assertGreaterThan($worker['timeout'], config('queue.connections.redis-long.retry_after'));
     }
 
     /** @return array<string, array{?string}> */

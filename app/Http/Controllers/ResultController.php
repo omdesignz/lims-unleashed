@@ -389,6 +389,7 @@ class ResultController extends Controller
                     'status' => $item->status,
                     'count' => $item->count,
                     'requested_counter_analysis' => $item->requested_counter_analysis,
+                    'has_counter_analysis' => $item->counter_analysis()->withTrashed()->exists(),
                     'inserted_by' => $item->inserted_by,
                     'verified_by' => auth()->user()->name,
                     'approved_by' => null,
@@ -513,6 +514,7 @@ class ResultController extends Controller
                     'status' => $item->status,
                     'count' => $item->count,
                     'requested_counter_analysis' => $item->requested_counter_analysis,
+                    'has_counter_analysis' => $item->counter_analysis()->withTrashed()->exists(),
                     'inserted_by' => $item->inserted_by,
                     'verified_by' => $item->verified_by,
                     'approved_by' => auth()->user()->name,
@@ -1206,7 +1208,8 @@ class ResultController extends Controller
 
             $data = DB::table('samples')
                 ->select('samples.*')
-                ->where('code', 'LIKE', "%$search%")
+                ->whereNull('samples.deleted_at')
+                ->where('code', 'ilike', "%$search%")
                 ->get();
         }
 
@@ -1283,7 +1286,7 @@ class ResultController extends Controller
                 $labId,
             ));
 
-            $message = 'Resultado inserido individualmente com sucesso';
+            $message = 'Resultado enviado para registo';
         } elseif ($action === 'verify') {
             abort_if(! auth()->user()->can('verify_results'), 403);
             app(PersonnelQualificationGate::class)->ensure(auth()->user(), 'verify_results', $sample->analysis?->department_id, $labId);
@@ -1296,7 +1299,7 @@ class ResultController extends Controller
                 $request->input('signature'),
             ));
 
-            $message = 'Resultado verificado individualmente com sucesso';
+            $message = 'Verificação enviada para registo';
         } elseif ($action === 'approve') {
             abort_if(! auth()->user()->can('approve_results'), 403);
             app(PersonnelQualificationGate::class)->ensure(auth()->user(), 'approve_results', $sample->analysis?->department_id, $labId);
@@ -1309,7 +1312,7 @@ class ResultController extends Controller
                 $request->input('signature'),
             ));
 
-            $message = 'Resultado aprovado individualmente com sucesso';
+            $message = 'Aprovação enviada para registo';
         } else {
             return response()->json([
                 'success' => false,

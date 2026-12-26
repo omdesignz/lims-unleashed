@@ -99,7 +99,7 @@ function submit() {
           <option value="">Decisão geral</option>
           <option v-for="entry in topics" :key="entry.key" :value="entry.key">{{ entry.label }}</option>
         </BaseSelect>
-        <Combobox v-if="linkable.includes(form.input_key)" :key="form.input_key" v-model="form.candidate" class="pl-span-2" title-label="Registo de origem" placeholder="Pesquisar por referência ou descrição" :load-options="loadSources" :has-error="form.errors.source_id || false" no-results-text="Nenhum registo encontrado." />
+        <Combobox v-if="linkable.includes(form.input_key)" :key="form.input_key" v-model="form.candidate" class="pl-span-2" title-label="Registo de origem" placeholder="Pesquisar por referência ou descrição" :load-options="loadSources" :error="form.errors.source_id" no-results-text="Nenhum registo encontrado." />
         <label v-if="gated" class="pl-span-2 flex items-start gap-2 text-sm leading-5">
           <CheckboxInput v-model="form.await_resolution" class="ds-checkbox mt-0.5 shrink-0" />
           <span v-if="form.candidate?.source.type === 'quality_objective'">Exigir pelo menos um resultado concluído, todas as medições em dia e a eficácia confirmada nos desvios. Uma reabertura requer nova verificação.</span>

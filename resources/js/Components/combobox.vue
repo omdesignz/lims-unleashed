@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import {
   Combobox, ComboboxButton, ComboboxInput, ComboboxLabel, ComboboxOption, ComboboxOptions,
 } from '@headlessui/vue'
@@ -18,12 +18,16 @@ const props = defineProps({
   loadingLabel: String,
   noResultsLabel: String,
   hasError: [Boolean, String],
+  // Why the choice was refused, shown below the field. `hasError` only marks it.
+  error: { type: String, default: '' },
   disableInput: Boolean,
   loading: Boolean,
   options: { type: Array, default: () => [] },
   loadOptions: Function,
 })
 
+const errorId = `${useId()}-error`
+const invalid = computed(() => Boolean(props.hasError || props.error))
 const input = ref(null)
 const disclosure = ref(null)
 const control = ref(null)
@@ -125,7 +129,7 @@ function remove(index) {
       <div class="relative">
         <div class="ds-combobox-control flex flex-wrap items-center gap-x-2 pl-3 pr-10 text-left"
           ref="control"
-          :data-invalid="Boolean(props.hasError)" :data-disabled="props.disableInput">
+          :data-invalid="invalid" :data-disabled="props.disableInput">
           <span v-for="(option, index) in chips" :key="option.value" class="ds-chip">
             <span class="min-w-0 wrap-anywhere">{{ option.label }}</span>
             <button type="button" class="grid size-8 shrink-0 place-items-center" :disabled="props.disableInput"
@@ -144,8 +148,8 @@ function remove(index) {
               :id="$attrs.id"
               :aria-label="$attrs['aria-label'] || fieldName"
               :aria-labelledby="$attrs['aria-labelledby'] || undefined"
-              :aria-describedby="$attrs['aria-describedby']"
-              :aria-invalid="Boolean(props.hasError)"
+              :aria-describedby="$attrs['aria-describedby'] || (props.error ? errorId : undefined)"
+              :aria-invalid="invalid"
               :aria-busy="busy"
               :aria-required="$attrs.required || undefined"
               class="peer col-start-1 row-start-1 w-full min-w-0 text-ellipsis border-0 bg-transparent p-0 text-sm text-[var(--pl-fg)] placeholder:text-[var(--pl-muted)] focus:ring-0"
@@ -195,5 +199,6 @@ function remove(index) {
         </ComboboxOptions>
       </div>
     </Combobox>
+    <p v-if="props.error" :id="errorId" class="ds-field-error mt-2" role="alert">{{ props.error }}</p>
   </div>
 </template>

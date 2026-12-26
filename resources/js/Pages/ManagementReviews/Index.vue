@@ -10,7 +10,7 @@ import DecisionQueue from './DecisionQueue.vue'
 import ScheduleReview from '@/Pages/ManagementReviews/ScheduleReview.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import { byYear, reviewDistance, reviewGap, reviewStages } from '@/Support/managementReviews.mjs'
-import { formatDate } from '@/Utils/presentation.mjs'
+import { counted, formatDate } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 
@@ -73,7 +73,7 @@ function clearFilters() {
 
     <DecisionQueue v-if="followUp.queue" :state="followUp" />
     <template v-else>
-    <p v-if="gap" role="status" class="pl-banner pl-banner-warn text-sm"><span>Passaram {{ gap }} dias desde a última revisão concluída. Consulte o calendário da direcção.</span></p>
+    <p v-if="gap" role="status" class="pl-banner pl-banner-warn text-sm"><span>Passaram {{ counted(gap, 'dia') }} desde a última revisão concluída. Consulte o calendário da direcção.</span></p>
 
     <section v-if="next && !filters.q" class="pl-panel grid md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]" aria-labelledby="next-review">
       <div class="grid content-center gap-1 border-b border-[var(--pl-line)] p-6 md:border-b-0 md:border-r" :class="{ 'text-[var(--pl-bad)]': next.is_late }">

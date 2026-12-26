@@ -1,5 +1,5 @@
 <script setup>
-import { formatDate } from "@/Utils/presentation.mjs";
+import { daysUntil, formatDate } from "@/Utils/presentation.mjs";
 import PortalDocumentLibrary from "@/Components/portal/PortalDocumentLibrary.vue";
 import PortalLayout from "@/Shared/Layouts/PortalLayout.vue";
 import { FileCheck as DocumentCheckIcon } from "@lucide/vue";
@@ -12,7 +12,8 @@ defineProps({
 });
 
 function mapQuote(quote) {
-  const expired = quote.due_date && new Date(quote.due_date) < new Date();
+  const daysLeft = daysUntil(quote.due_date);
+  const expired = daysLeft !== null && daysLeft < 0;
   const converted = Boolean(quote.converted_to_invoice || quote.invoice_id);
 
   return {
@@ -38,7 +39,7 @@ function mapQuote(quote) {
     :query="query"
     title="Propostas comerciais"
     kicker="Âmbitos e preços"
-    description="Reveja propostas emitidas, validade, conversao e o PDF integral de cada documento."
+    description="Reveja propostas emitidas, validade, conversão e o PDF integral de cada documento."
     entity-label="proposta"
     :icon="DocumentCheckIcon"
     download-route="portal.quotes.getQuotePDF"

@@ -22,7 +22,7 @@ class AnalysisCategoryController extends Controller
                 AnalysisCategory::query()
                     ->with('department')
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {

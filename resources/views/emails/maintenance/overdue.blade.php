@@ -8,7 +8,7 @@ Existem **{{ $tasks->count() }}** tarefas de manutenção **EM ATRASO**.
 |-------------|-----------|----------|---------------|--------------|
 @foreach($tasks as $task)
 @php
-    $daysOverdue = now()->diffInDays($task->due_date);
+    $daysOverdue = (int) $task->due_date->copy()->startOfDay()->diffInDays(today());
 @endphp
 | {{ $task->maintenance_task_no }} | {{ $task->equipment->name }} | {{ $task->category->name }} | {{ $task->due_date->format('d/m/Y') }} | {{ $daysOverdue }} dias |
 @endforeach
@@ -33,5 +33,5 @@ Rever tarefas em atraso
 Esta situação exige **atenção imediata** para garantir a conformidade e a segurança.
 
 Obrigado,<br>
-Sistema de manutenção {{ config('app.name') }}
+Sistema de manutenção {{ \App\Support\WhiteLabelMessageDefaults::current()->appName() }}
 @endcomponent

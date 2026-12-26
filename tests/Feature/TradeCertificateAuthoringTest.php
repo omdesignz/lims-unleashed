@@ -216,6 +216,10 @@ class TradeCertificateAuthoringTest extends TestCase
             DB::flushQueryLog();
         }
         $this->assertSame(8, $lineClass::withoutGlobalScopes()->count());
+
+        $user->givePermissionTo(Permission::findOrCreate("view_{$kind}_certificates", 'web'));
+        $pdf = $this->get(route($kind.'certificates.getPDF', ['id' => $class::withoutGlobalScopes()->sole()->id]))->assertOk();
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
     }
 
     #[DataProvider('kinds')]

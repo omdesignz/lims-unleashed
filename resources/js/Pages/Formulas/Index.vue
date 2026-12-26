@@ -63,8 +63,8 @@
                 <span class="ds-badge ds-badge-info">{{ categoryLabel(formula.category) }}</span>
               </td>
               <td class="ds-table-cell px-4 py-4">
-                <p class="font-bold tabular-nums text-[var(--ds-text)]">{{ formula.variables_count || 0 }} variáveis</p>
-                <p class="mt-1 text-xs text-[var(--ds-text-soft)]">{{ formula.parameters_count || 0 }} parâmetros associados</p>
+                <p class="font-bold tabular-nums text-[var(--ds-text)]">{{ counted(formula.variables_count || 0, 'variável', 'variáveis') }}</p>
+                <p class="mt-1 text-xs text-[var(--ds-text-soft)]">{{ counted(formula.parameters_count || 0, 'parâmetro associado', 'parâmetros associados') }}</p>
               </td>
               <td class="ds-table-cell px-4 py-4 text-right sm:px-5">
                 <div class="inline-flex items-center gap-1">
@@ -142,6 +142,7 @@ import FormulaDisplay from '@/Components/formula-display.vue'
 import Pagination from '@/Components/pagination.vue'
 import { usePermission } from '@/Composables/usePermissions'
 import Layout from '@/Shared/Layouts/Layout.vue'
+import { counted } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 

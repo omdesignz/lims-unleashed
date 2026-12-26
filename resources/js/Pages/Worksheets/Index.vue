@@ -1,6 +1,7 @@
 <script setup>
 import Layout from "@/Shared/Layouts/Layout.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
+import ConfirmDialog from "@/Components/confirm-dialog.vue";
 import { Link, useForm } from "@inertiajs/vue3";
 import {
   ArrowRight as ArrowRightIcon,
@@ -11,6 +12,7 @@ import {
   LayoutGrid as Squares2X2Icon,
 } from "@lucide/vue";
 import { computed, ref } from "vue";
+import { laboratoryTime, laboratoryTimeZone } from "@/Utils/presentation.mjs";
 
 defineOptions({
   layout: Layout,
@@ -22,12 +24,15 @@ const props = defineProps({
     default: () => [],
   },
   trashed: { type: String, default: "" },
+  can_archive: { type: Boolean, default: false },
   can_restore: { type: Boolean, default: false },
 });
 
 const searchTerm = ref("");
 const statusFilter = ref("all");
 const restoreForm = useForm({ recordIds: [] });
+const archiveForm = useForm({ recordIds: [] });
+const toArchive = ref(null);
 
 function restoreWorksheet(worksheet) {
   if (!props.can_restore || restoreForm.processing || !worksheet?.deleted_at || !worksheet.id) return;
@@ -35,6 +40,16 @@ function restoreWorksheet(worksheet) {
   restoreForm.post(route("worksheets.restore"), {
     preserveScroll: true,
     onSuccess: () => restoreForm.reset("recordIds"),
+  });
+}
+
+function archiveWorksheet() {
+  const worksheet = toArchive.value;
+  if (!props.can_archive || archiveForm.processing || !worksheet?.id || worksheet.deleted_at) return;
+  archiveForm.recordIds = [worksheet.id];
+  archiveForm.post(route("worksheets.destroy"), {
+    preserveScroll: true,
+    onFinish: () => { toArchive.value = null; },
   });
 }
 
@@ -105,7 +120,8 @@ function formatDate(date) {
     return "Sem registo";
   }
 
-  return new Date(date).toLocaleString("pt-PT", {
+  return laboratoryTime(date).toLocaleString("pt-PT", {
+    timeZone: laboratoryTimeZone,
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -117,11 +133,11 @@ function formatDate(date) {
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader title="Worksheets laboratoriais" lede="Folhas de bancada geradas a partir do âmbito analítico, com progresso e lacunas técnicas visíveis.">
+    <PageHeader title="Folhas de trabalho" lede="Folhas de bancada geradas a partir do âmbito analítico, com progresso e lacunas técnicas visíveis.">
       <template #badges>
         <span class="ds-chip">
           <Squares2X2Icon class="h-3.5 w-3.5" />
-          {{ summary.total }} folhas
+          {{ summary.total }} {{ summary.total === 1 ? 'folha' : 'folhas' }}
         </span>
         <span class="ds-chip">
           <CheckBadgeIcon class="h-3.5 w-3.5" />
@@ -158,12 +174,12 @@ function formatDate(date) {
           Arquivo
         </Link>
       </nav>
-      <div v-if="restoreForm.hasErrors" class="ds-field-error px-4 py-3" role="alert">
-        <p v-for="(message, field) in restoreForm.errors" :key="field">{{ message }}</p>
+      <div v-if="restoreForm.hasErrors || archiveForm.hasErrors" class="ds-field-error px-4 py-3" role="alert">
+        <p v-for="(message, field) in { ...restoreForm.errors, ...archiveForm.errors }" :key="field">{{ message }}</p>
       </div>
       <div class="ds-table-summary flex-col items-stretch px-4 py-4 lg:flex-row lg:items-center">
         <div>
-          <p class="ds-kicker">Fila de worksheets</p>
+          <p class="ds-kicker">Fila de folhas de trabalho</p>
           <h2 class="ds-heading mt-1 text-base">Âmbito e progresso operacional</h2>
         </div>
 
@@ -175,7 +191,7 @@ function formatDate(date) {
               type="search"
               class="ds-field min-h-10 pl-10"
               placeholder="Pesquisar nome, ID ou análise"
-              aria-label="Pesquisar worksheets"
+              aria-label="Pesquisar folhas de trabalho"
             />
           </div>
 
@@ -205,7 +221,7 @@ function formatDate(date) {
               <th class="ds-table-heading px-4 py-3 text-left">Âmbito</th>
               <th class="ds-table-heading px-4 py-3 text-left">Folhas</th>
               <th class="ds-table-heading px-4 py-3 text-left">Origem</th>
-              <th class="ds-table-heading px-4 py-3 text-left">Atualizacao</th>
+              <th class="ds-table-heading px-4 py-3 text-left">Actualização</th>
               <th class="ds-table-heading px-4 py-3 text-right"><span class="sr-only">Acções</span></th>
             </tr>
           </thead>
@@ -238,10 +254,22 @@ function formatDate(date) {
                 </span>
               </td>
               <td class="px-4 py-4 text-right">
-                <Link v-if="!worksheet.deleted_at" :href="route('worksheets.show', worksheet.id)" class="ds-table-action whitespace-nowrap">
-                  Abrir
-                  <ArrowRightIcon class="h-3.5 w-3.5" />
-                </Link>
+                <div v-if="!worksheet.deleted_at" class="flex flex-wrap justify-end gap-2">
+                  <Link :href="route('worksheets.show', worksheet.id)" class="ds-table-action whitespace-nowrap">
+                    Abrir
+                    <ArrowRightIcon class="h-3.5 w-3.5" />
+                  </Link>
+                  <button
+                    v-if="can_archive"
+                    type="button"
+                    class="ds-table-action whitespace-nowrap"
+                    :disabled="archiveForm.processing"
+                    :aria-label="`Arquivar ${worksheet.name || 'folha de trabalho'}`"
+                    @click="toArchive = worksheet"
+                  >
+                    Arquivar
+                  </button>
+                </div>
                 <button
                   v-else-if="can_restore"
                   type="button"
@@ -267,5 +295,16 @@ function formatDate(date) {
         </p>
       </div>
     </section>
+
+    <ConfirmDialog
+      v-if="toArchive"
+      title="Arquivar a folha de trabalho?"
+      :description="`${toArchive.name || 'Folha de trabalho sem nome'} deixa de aparecer nas folhas activas. Pode restaurá-la no arquivo.`"
+      variant="question"
+      confirm="Arquivar"
+      :disabled="archiveForm.processing"
+      @confirmed="archiveWorksheet"
+      @canceled="toArchive = null"
+    />
   </div>
 </template>

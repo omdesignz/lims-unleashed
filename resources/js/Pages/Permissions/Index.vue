@@ -33,7 +33,7 @@ const editorOpen = ref(false);
 const selectedAction = ref(null);
 const showActionConfirmation = ref(false);
 
-const form = useForm("PermissionEditor", {
+const form = useForm({
   id: null,
   name: "",
   label: "",
@@ -45,7 +45,6 @@ const pageRecords = computed(() => props.record?.data || []);
 const actions = computed(() => props.manageGlobalAccess ? [
   { id: null, label: "gestlab.actions.bulk_actions_text" },
   { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
 ] : []);
 
 const editorTitle = computed(() => form.id ? "Editar permissão" : "Nova permissão");
@@ -113,12 +112,12 @@ function executeBulkAction() {
     .filter((permission) => permission.selected)
     .map((permission) => permission.id);
 
-  if (!recordIds.length || !["delete", "restore"].includes(selectedAction.value)) {
+  if (!recordIds.length || selectedAction.value !== "delete") {
     closeActionConfirmation();
     return;
   }
 
-  router.post(route(selectedAction.value === "delete" ? "permissions.destroy" : "permissions.restore"), { recordIds }, {
+  router.post(route("permissions.destroy"), { recordIds }, {
     preserveScroll: true,
     onFinish: closeActionConfirmation,
   });
@@ -152,8 +151,9 @@ if (props.initialRecord) openEditPanel(props.initialRecord.data ?? props.initial
       :slide-over-edit="slideOverEdit"
       :query="query"
       :actions="actions"
-      :action-methods="{ delete: 'post', restore: 'post' }"
+      :action-methods="{ delete: 'post' }"
       :create-action="false"
+      :filter-options="[{ id: null, label: 'gestlab.filter.filter' }]"
       @execute-action="requestBulkAction"
       @create-record="openCreatePanel"
       @slideover-on="openEditPanel"
@@ -178,7 +178,7 @@ if (props.initialRecord) openEditPanel(props.initialRecord.data ?? props.initial
               <div>
                 <h3 class="text-sm font-bold text-[var(--ds-text)]">Chave técnica estável</h3>
                 <p class="mt-1 text-sm leading-6 text-[var(--ds-text-muted)]">
-                  Alterar a chave pode afetar políticas e verificações existentes. Prefira ajustar apenas a etiqueta quando a regra não mudou.
+                  Alterar a chave pode afectar políticas e verificações existentes. Prefira ajustar apenas a etiqueta quando a regra não mudou.
                 </p>
               </div>
             </div>
@@ -222,7 +222,7 @@ if (props.initialRecord) openEditPanel(props.initialRecord.data ?? props.initial
       v-if="showActionConfirmation"
       :title="confirmationDialogTitle"
       :description="confirmationDialogDescription"
-      :variant="selectedAction === 'restore' ? 'question' : 'danger'"
+      variant="danger"
       confirm="Sim"
       cancel="Não"
       @canceled="closeActionConfirmation"

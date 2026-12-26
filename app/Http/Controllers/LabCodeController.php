@@ -9,6 +9,7 @@ use App\Models\Parameter;
 use App\Models\Product;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
 class LabCodeController extends Controller
@@ -42,11 +43,11 @@ class LabCodeController extends Controller
             $sources = $this->ownership->collectionProductsForLaboratory($labId)
                 ->where('warehouse_id', $request->integer('warehouse_id'))
                 ->where('invoiced', false)->whereNull('invoice_id')
-                ->whereHas('product')->with('product.matrix')->orderBy('id')->get();
+                ->whereHas('product', fn (Builder $product): Builder => $product->whereNull('deleted_at'))->with('product.matrix')->orderBy('id')->get();
         } else {
             $source = $this->ownership->labCodesForLaboratory($labId)->with('collection.product.matrix')
                 ->findOrFail($request->integer('code_id'))->collection;
-            abort_unless($source?->product, 404);
+            abort_unless($source?->product && ! $source->product->trashed(), 404);
 
             if ($request->routeIs('labcodes.getCodeParameters')) {
                 $matrix = $source->product->matrix;

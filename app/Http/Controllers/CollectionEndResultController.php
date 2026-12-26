@@ -21,7 +21,7 @@ class CollectionEndResultController extends Controller
             'record' => CollectionEndResultResource::collection(
                 CollectionEndResult::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -178,8 +178,8 @@ class CollectionEndResultController extends Controller
 
             $data = DB::table('collection_end_results')
                 ->select('collection_end_results.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('description', 'LIKE', "%$search%")
+                ->whereNull('collection_end_results.deleted_at')
+                ->whereAny(['name', 'description'], 'ilike', "%$search%")
                 ->get();
         }
 

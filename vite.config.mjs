@@ -6,6 +6,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 
+// Validation wording is rendered by the server, so the browser never downloads it.
+const serverOnlyTranslations = {
+    name: 'server-only-translations',
+    enforce: 'pre',
+    transform(code, id) {
+        if (!/[\\/]lang[\\/]php_\w+\.json$/.test(id)) return null
+        const lines = Object.entries(JSON.parse(code)).filter(([key]) => !key.startsWith('validation'))
+        return { code: JSON.stringify(Object.fromEntries(lines)), map: null }
+    },
+}
+
 const domain = "lims-unleashed.test";
 const homedir = os.homedir();
 const valetCertificateDirectory = path.join(homedir, '.config', 'valet', 'Certificates');
@@ -49,6 +60,7 @@ export default defineConfig({
             },
         }),
         i18n(),
+        serverOnlyTranslations,
     ],
     server: {
         https: httpsConfig,

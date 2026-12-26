@@ -17,6 +17,7 @@ import {
   BadgePercent as ReceiptPercentIcon,
 } from "@lucide/vue";
 import { computed } from "vue";
+import { counted } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -40,7 +41,7 @@ const metrics = computed(() => [
   { label: "Perfis", value: profiles.value.length, detail: "âmbitos analíticos", icon: ClipboardDocumentCheckIcon },
   { label: "Parâmetros", value: parameterCount.value, detail: `${activeParameterCount.value} activos`, icon: BeakerIcon },
   { label: "Preço composto", value: formatCurrency(matrix.value.price), detail: "soma dos perfis", icon: BanknotesIcon },
-  { label: "Preço fixo", value: formatCurrency(matrix.value.fixed_price), detail: `diferenca ${formatCurrency(commercialVariance.value)}`, icon: ReceiptPercentIcon },
+  { label: "Preço fixo", value: formatCurrency(matrix.value.fixed_price), detail: `diferença ${formatCurrency(commercialVariance.value)}`, icon: ReceiptPercentIcon },
 ]);
 
 function formatCurrency(value) {
@@ -173,7 +174,7 @@ function formatCurrency(value) {
           <dl class="mt-5 grid gap-4 text-sm">
             <div>
               <dt class="ds-field-label">Tratamento</dt>
-              <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ matrix.charge_tax ? "Tributavel" : "Isenta" }}</dd>
+              <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ matrix.charge_tax ? "Tributável" : "Isenta" }}</dd>
             </div>
             <div v-if="matrix.charge_tax">
               <dt class="ds-field-label">Categoria fiscal</dt>
@@ -181,12 +182,12 @@ function formatCurrency(value) {
               <dd class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ matrix.tax_percentage || 0 }}%</dd>
             </div>
             <div v-else>
-              <dt class="ds-field-label">Isencao</dt>
+              <dt class="ds-field-label">Isenção</dt>
               <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ matrix.exemption || matrix.exemption_id?.code || "Não definida" }}</dd>
             </div>
             <div>
-              <dt class="ds-field-label">Retencao</dt>
-              <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ matrix.withhold_tax ? "Aplicavel" : "Não aplicavel" }}</dd>
+              <dt class="ds-field-label">Retenção</dt>
+              <dd class="mt-2 font-bold text-[var(--ds-text)]">{{ matrix.withhold_tax ? "Aplicável" : "Não aplicável" }}</dd>
             </div>
           </dl>
         </section>
@@ -205,7 +206,7 @@ function formatCurrency(value) {
             </p>
             <p class="flex items-start gap-2 text-sm font-semibold text-[var(--ds-text-muted)]">
               <span :class="['lims-status-dot mt-1', activeParameterCount === parameterCount && parameterCount ? 'lims-status-dot-release' : 'lims-status-dot-hold']" />
-              {{ activeParameterCount }} de {{ parameterCount }} parâmetros activos </p>
+              {{ activeParameterCount }} de {{ counted(parameterCount, 'parâmetro activo', 'parâmetros activos') }} </p>
             <p v-if="commercialVariance < 0" class="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">
               <ExclamationTriangleIcon class="mt-1 h-4 w-4 shrink-0" /> O preço fixo esta abaixo do valor composto dos perfis. </p>
           </div>

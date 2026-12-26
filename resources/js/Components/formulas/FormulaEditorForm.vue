@@ -324,11 +324,11 @@ const formulaTemplates = [
     variables: [
       { name: 'colonia_1', label: 'Contagem da placa 1', unit: 'UFC', type: 'integer', value: 215 },
       { name: 'colonia_2', label: 'Contagem da placa 2', unit: 'UFC', type: 'integer', value: 14 },
-      { name: 'fator_diluicao', label: 'Fator de diluição', unit: '', type: 'number', value: 100 },
+      { name: 'fator_diluicao', label: 'Factor de diluição', unit: '', type: 'number', value: 100 },
     ],
     output_unit: 'UFC/g',
     decimal_places: 0,
-    description: 'Média de contagens ajustada pelo fator de diluição.',
+    description: 'Média de contagens ajustada pelo factor de diluição.',
   },
 ]
 

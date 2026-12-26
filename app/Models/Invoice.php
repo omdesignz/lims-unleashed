@@ -105,7 +105,7 @@ class Invoice extends Model
      */
     public function customer()
     {
-        return $this->belongsTo(Customer::class, 'customer_id');
+        return $this->belongsTo(Customer::class, 'customer_id')->withTrashed();
     }
 
     /**
@@ -115,7 +115,7 @@ class Invoice extends Model
      */
     public function warehouse()
     {
-        return $this->belongsTo(Warehouse::class, 'warehouse_id');
+        return $this->belongsTo(Warehouse::class, 'warehouse_id')->withTrashed();
     }
 
     /**
@@ -125,7 +125,7 @@ class Invoice extends Model
      */
     public function discount_category()
     {
-        return $this->belongsTo(DiscountCategory::class, 'discount_type');
+        return $this->belongsTo(DiscountCategory::class, 'discount_type')->withTrashed();
     }
 
     /**
@@ -135,7 +135,7 @@ class Invoice extends Model
      */
     public function invoice_category()
     {
-        return $this->belongsTo(InvoiceCategory::class, 'type_id');
+        return $this->belongsTo(InvoiceCategory::class, 'type_id')->withTrashed();
     }
 
     /**
@@ -145,7 +145,7 @@ class Invoice extends Model
      */
     public function user()
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return $this->belongsTo(User::class, 'user_id')->withTrashed();
     }
 
     /**

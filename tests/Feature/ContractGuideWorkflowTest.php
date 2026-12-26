@@ -86,6 +86,7 @@ class ContractGuideWorkflowTest extends TestCase
             'brand' => 'Marca controlada',
             'du_no' => 'DU-001',
         ]);
+        $this->assertStringStartsWith('%PDF', $this->get(route('contractguides.getPDF', ['id' => $guide->id]))->assertOk()->getContent());
     }
 
     public function test_edit_keeps_original_identifiers_when_references_are_archived(): void

@@ -64,7 +64,7 @@ const actions = [
 const storageConditions = [
   { key: "is_refrigerated", label: "Refrigeração", description: "A zona dispõe de controlo de frio.", icon: BeakerIcon },
   { key: "is_ventilated", label: "Ventilação", description: "Existe renovação de ar na área.", icon: Squares2X2Icon },
-  { key: "has_air_exhaustion", label: "Extração de ar", description: "A zona dispõe de exaustão dedicada.", icon: CubeIcon },
+  { key: "has_air_exhaustion", label: "Extracção de ar", description: "A zona dispõe de exaustão dedicada.", icon: CubeIcon },
 ];
 
 function initialFormData() {

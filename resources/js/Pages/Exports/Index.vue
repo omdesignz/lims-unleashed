@@ -25,6 +25,7 @@ import {
   X as XMarkIcon,
 } from "@lucide/vue";
 import { computed, reactive, ref } from "vue";
+import { laboratoryTime, laboratoryTimeZone } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -192,7 +193,7 @@ function resetFilters() {
 
 function formatDate(value) {
   if (!value) return "Sem actividade";
-  return new Date(value).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return laboratoryTime(value).toLocaleString("pt-PT", { timeZone: laboratoryTimeZone, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 </script>
 

@@ -14,6 +14,7 @@ defineOptions({ layout: Layout })
 const props = defineProps({
   board: Object,
   card: Object,
+  canManage: Boolean,
 })
 
 const isDeleteDialogOpen = ref(false)
@@ -42,7 +43,7 @@ function deleteBoard() {
               <ArrowLeftIcon class="h-3.5 w-3.5" />
               {{ $t('gestlab.general.labels.kanban.page_title') }}
             </Link>
-            <BoardNameForm :board="board" />
+            <BoardNameForm :board="board" :can-manage="canManage" />
             <p class="mt-1 max-w-3xl text-sm font-medium leading-5 text-[var(--ds-text-muted)]">
               {{ board.description || $t('gestlab.general.labels.kanban.board_description') }}
             </p>
@@ -58,7 +59,7 @@ function deleteBoard() {
             <RectangleStackIcon class="h-3.5 w-3.5" />
             {{ cardCount }} {{ $t('gestlab.general.labels.kanban.cards_count') }}
           </span>
-          <button type="button" class="ds-icon-button hover:!text-red-600" :title="$t('gestlab.general.buttons.delete')" @click="isDeleteDialogOpen = true">
+          <button v-if="canManage" type="button" class="ds-icon-button hover:!text-red-600" :title="$t('gestlab.general.buttons.delete')" @click="isDeleteDialogOpen = true">
             <TrashIcon class="h-4 w-4" />
           </button>
         </div>
@@ -81,6 +82,7 @@ function deleteBoard() {
             :key="list.id"
             :list="list"
             :accent-color="board.bgcolor"
+            :can-manage="canManage"
             class="h-[calc(100vh-19rem)] min-h-[32rem] w-[20.5rem] shrink-0"
           />
           <div class="w-[20.5rem] shrink-0">

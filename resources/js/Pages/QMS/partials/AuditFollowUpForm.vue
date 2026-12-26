@@ -81,7 +81,7 @@ function submit() {
     </template>
     <template v-if="link">
       <p class="text-sm text-[var(--pl-muted)]">Procure pelo número ou título. A ligação preserva a investigação, as acções e a origem do dossier.</p>
-      <Combobox v-model="form.candidate" title-label="Não conformidade" placeholder="Número ou título" :load-options="loadCases" :has-error="form.errors.non_conformity_id || false" no-results-label="Nenhum dossier disponível" />
+      <Combobox v-model="form.candidate" title-label="Não conformidade" placeholder="Número ou título" :load-options="loadCases" :error="form.errors.non_conformity_id" no-results-label="Nenhum dossier disponível" />
       <a v-if="form.candidate" :href="route('vap_non_conformities.show', form.candidate.value)" class="ds-link text-sm" target="_blank" rel="noopener">Consultar dossier noutra janela</a>
     </template>
     <p v-if="operation === 'unlink'" class="pl-banner text-sm">O dossier {{ suggested?.nc_number }} e as suas acções mantêm-se. Esta decisão fica no histórico.</p>

@@ -55,7 +55,7 @@ class CounterAnalysisController extends Controller
                         'analysis',
                     )
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->whereRelation('code', 'code', 'like', "%{$search}%");
+                        $query->whereRelation('code', 'code', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -107,7 +107,7 @@ class CounterAnalysisController extends Controller
             'entrypoint' => [
                 'label' => 'Contra-análises nascem de resultados existentes',
                 'description' => 'Solicite uma contra-análise a partir do ecrã de gestão de resultados para preservar o resultado original, a incerteza, a amostra, o código laboratorial e a decisão técnica.',
-                'analysis_url' => route('analysis.index', ['category' => 'insert']),
+                'analysis_url' => route('analysis.index', ['category' => 'verify']),
             ],
         ]);
     }
@@ -119,7 +119,7 @@ class CounterAnalysisController extends Controller
     {
         abort_if(! auth()->user()->can('add_counter_analysis'), 403, '');
 
-        return to_route('analysis.index', ['category' => 'insert'])->with([
+        return to_route('analysis.index', ['category' => 'verify'])->with([
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
                 'message' => 'Solicite a contra-análise a partir de um resultado existente.',
@@ -165,7 +165,7 @@ class CounterAnalysisController extends Controller
         return to_route('analysis.index')->with([
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'message' => 'Contra-análise solicitada. O novo código laboratorial fica disponível dentro de momentos.',
             ],
         ]);
 
@@ -517,11 +517,11 @@ class CounterAnalysisController extends Controller
             ->with(['code:id,code', 'sample:id,code', 'profile:id,name', 'requested_result.parameter:id,code,name'])
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $query->where(fn (Builder $searchQuery): Builder => $searchQuery
-                    ->whereRelation('code', 'code', 'like', "%{$search}%")
-                    ->orWhereRelation('sample', 'code', 'like', "%{$search}%")
-                    ->orWhereRelation('profile', 'name', 'like', "%{$search}%")
-                    ->orWhereRelation('requested_result.parameter', 'code', 'like', "%{$search}%")
-                    ->orWhereRelation('requested_result.parameter', 'name', 'like', "%{$search}%"));
+                    ->whereRelation('code', 'code', 'ilike', "%{$search}%")
+                    ->orWhereRelation('sample', 'code', 'ilike', "%{$search}%")
+                    ->orWhereRelation('profile', 'name', 'ilike', "%{$search}%")
+                    ->orWhereRelation('requested_result.parameter', 'code', 'ilike', "%{$search}%")
+                    ->orWhereRelation('requested_result.parameter', 'name', 'ilike', "%{$search}%"));
             })
             ->latest('id')
             ->limit(25)

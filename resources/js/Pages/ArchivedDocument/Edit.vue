@@ -9,7 +9,7 @@ defineOptions({ layout: Layout });
 
 const props = defineProps({ record: { type: Object, required: true } });
 const document = props.record?.data ?? props.record;
-const form = useForm("ArchivedDocumentEdit", {
+const form = useForm({
   title: document.title ?? "",
   description: document.description ?? "",
   file: null,
@@ -33,6 +33,6 @@ function submit() {
       </template>
     </PageHeader>
 
-    <ArchivedDocumentForm :form="form" :current-file="document.file_path" />
+    <ArchivedDocumentForm :form="form" :current-file="document.file_url" />
   </form>
 </template>

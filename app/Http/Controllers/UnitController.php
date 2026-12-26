@@ -19,7 +19,7 @@ class UnitController extends Controller
             'record' => UnitResource::collection(
                 Unit::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('code', 'like', "%{$search}%");
+                        $query->where('code', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {

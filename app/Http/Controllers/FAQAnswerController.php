@@ -22,7 +22,7 @@ class FAQAnswerController extends Controller
                 FAQAnswer::query()
                     ->with('faq')
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('description', 'like', "%{$search}%");
+                        $query->where('description', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -179,7 +179,8 @@ class FAQAnswerController extends Controller
 
             $data = DB::table('faq_answers')
                 ->select('faq_answers.*')
-                ->orWhere('description', 'LIKE', "%$search%")
+                ->whereNull('faq_answers.deleted_at')
+                ->where('description', 'ilike', "%$search%")
                 ->get();
         }
 

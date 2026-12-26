@@ -142,6 +142,7 @@ import StatusChip from '@/Components/plano/StatusChip.vue'
 import { Link, useForm } from '@inertiajs/vue3'
 import { ArrowRight as ArrowRightIcon, Pencil as PencilIcon, X as XMarkIcon } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
+import { laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 /**
  * Purchase orders of the active laboratory (Plano queue). The state cells count orders
@@ -291,13 +292,14 @@ function formatDate(dateString) {
     return '—'
   }
 
-  const date = new Date(dateString)
+  const date = laboratoryTime(dateString)
 
   if (Number.isNaN(date.getTime())) {
     return '—'
   }
 
   return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: laboratoryTimeZone,
     day: '2-digit',
     month: 'short',
     year: 'numeric',

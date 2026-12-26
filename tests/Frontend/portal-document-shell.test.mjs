@@ -109,6 +109,35 @@ test('Angolan forms and report dates share one calendar even at UTC month and ye
   }
 })
 
+test('times read the same on any computer and singular counts read as singular', async () => {
+  const { counted, laboratoryTime, laboratoryTimeZone } = await import('../../resources/js/Utils/presentation.mjs')
+  const shown = value => new Intl.DateTimeFormat('pt-PT', { dateStyle: 'short', timeStyle: 'short', timeZone: laboratoryTimeZone }).format(laboratoryTime(value))
+  const zone = process.env.TZ
+  const readings = ['UTC', 'America/Sao_Paulo', 'Asia/Tokyo'].map(name => {
+    process.env.TZ = name
+    return [shown('2026-12-26 00:30:00'), shown('2026-12-25T23:30:00Z')]
+  })
+  if (zone === undefined) delete process.env.TZ
+  else process.env.TZ = zone
+  for (const reading of readings.flat()) assert.match(reading, /26\/12\/2026, 00:30|26\/12\/26, 00:30/)
+  assert.equal(counted(1, 'resposta'), '1 resposta')
+  assert.equal(counted(0, 'resposta'), '0 respostas')
+  assert.equal(counted(2, 'perfil', 'perfis'), '2 perfis')
+})
+
+test('a quote stays in force on its last day and expires the day after', async () => {
+  const { daysUntil, formatDate, laboratoryDate, shiftCalendarDay } = await import('../../resources/js/Utils/presentation.mjs')
+  const source = readFileSync(new URL('../../resources/js/Pages/ClientPortal/Quotes/Index.vue', import.meta.url), 'utf8')
+  const mapQuote = new Function('daysUntil', 'formatDate', source.match(/function mapQuote[\s\S]*?\n}\n/)[0] + 'return mapQuote')(daysUntil, formatDate)
+  const today = laboratoryDate(new Date())
+  const status = due_date => mapQuote({ due_date }).status
+  assert.equal(status(today), 'Em vigor')
+  assert.equal(status(shiftCalendarDay(today, 1)), 'Em vigor')
+  assert.equal(status(shiftCalendarDay(today, -1)), 'Expirada')
+  assert.equal(status(null), 'Em vigor')
+  assert.equal(mapQuote({ due_date: shiftCalendarDay(today, -1), invoice_id: 4 }).status, 'Convertida em factura')
+})
+
 test('calendar keys keep end-of-month navigation in the requested month', async () => {
   const { shiftCalendarDay } = await import('../../resources/js/Utils/presentation.mjs')
   assert.equal(shiftCalendarDay('2026-01-31', 0, 1), '2026-02-28')
@@ -144,5 +173,21 @@ test('the public agent examples, inboxes and request conversation compile and ex
     const template = compileTemplate({ source: descriptor.template.content, filename, id: filename, compilerOptions: { bindingMetadata: script.bindings } })
     assert.deepEqual(template.errors, [])
     for (const pattern of patterns) assert.ok(source.includes(pattern), file + ' — ' + pattern)
+  }
+})
+
+test('the client profile shows the site whether or not the server wraps it', async () => {
+  const Vue = await import('vue')
+  const { renderToString } = await import('@vue/server-renderer')
+  const { descriptor } = parse(readFileSync(new URL('../../resources/js/Pages/ClientPortal/Profile.vue', import.meta.url), 'utf8'))
+  const render = new Function('Vue', compileTemplate({ id: 'Profile', source: descriptor.template.content, compilerOptions: { mode: 'function' } }).code)(Vue)
+  const siteOf = descriptor.scriptSetup.content.match(/const site = computed\((.+)\);/)[1]
+  const site = { name: 'Fábrica Norte', customer: 'Moagem do Sul', email: 'norte@example.test', address: 'Rua 1' }
+
+  for (const warehouse of [site, { data: site }]) {
+    const app = Vue.createSSRApp({ setup: () => ({ site: new Function('props', `return (${siteOf})()`)({ warehouse }), requestStats: {}, route: String }), render })
+    app.config.warnHandler = () => {}
+    const html = await renderToString(app)
+    for (const value of Object.values(site)) assert.ok(html.includes(value), value)
   }
 })

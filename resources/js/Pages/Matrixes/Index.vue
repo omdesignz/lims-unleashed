@@ -13,6 +13,7 @@ import {
 } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { trans } from "laravel-vue-i18n";
+import { counted } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -53,7 +54,7 @@ function executeBulkAction() {
     return;
   }
 
-  router.get(route(`matrixes.${selectedAction.value}`), { recordIds }, {
+  router.get(route(`matrixes.${selectedAction.value === "delete" ? "destroy" : "restore"}`), { recordIds }, {
     preserveScroll: true,
     onFinish: () => {
       showActionConfirmation.value = false;
@@ -98,7 +99,7 @@ function formatCurrency(value) {
           <Link v-if="hasPermission('view_profiles') && !data.deleted" class="ds-link min-h-8 content-center" @click.stop :href="route('profiles.index', { matrix: data.id })">
             {{ data.profiles.length }} {{ data.profiles.length === 1 ? 'perfil' : 'perfis' }}
           </Link>
-          <span v-else>{{ data.profiles.length }} perfis</span>
+          <span v-else>{{ counted(data.profiles.length, 'perfil', 'perfis') }}</span>
           <span class="pl-muted text-xs">{{ data.products_count }} {{ data.products_count === 1 ? 'produto' : 'produtos' }}</span>
           <span v-if="!data.profiles.length || data.profiles.some(item => !item.category_id?.department || !item.active_parameters_count)"
             class="pl-chip pl-chip-wait">Rever perfis</span>

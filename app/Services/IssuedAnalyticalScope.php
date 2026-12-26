@@ -14,6 +14,9 @@ use Illuminate\Validation\ValidationException;
 
 class IssuedAnalyticalScope
 {
+    /** Technical references a result needs, and the attribute that names each one. */
+    private const REFERENCES = ['unit' => 'code', 'protocol' => 'code', 'standard' => 'code', 'nwp' => 'code', 'category' => 'name'];
+
     /** @return Collection<int, Parameter> */
     public function parametersFor(Analysis|CounterAnalysis $root, CollectionProduct $product): Collection
     {
@@ -78,7 +81,9 @@ class IssuedAnalyticalScope
             throw ValidationException::withMessages(['results' => 'Um parâmetro emitido deixou de ter uma identidade verificável.']);
         }
 
-        return $issued->map(function (array $item) use ($catalogue, $root): Parameter {
+        $completions = $this->referencesMissingAtIssue($issued, (int) $root->profile_id);
+
+        return $issued->map(function (array $item) use ($catalogue, $root, $completions): Parameter {
             $parameter = $catalogue[(int) $item['id']];
             $parameter->forceFill([
                 'name' => $item['name'],
@@ -97,8 +102,9 @@ class IssuedAnalyticalScope
                 ? (new Formula)->forceFill($item['formula'])
                 : null;
             $parameter->setRelation('formula', $formula);
-            $definition = collect($item['profile_definitions'] ?? [])
-                ->first(fn (array $candidate): bool => (int) $candidate['profile_id'] === (int) $root->profile_id);
+            $definition = array_replace(collect($item['profile_definitions'])
+                ->first(fn (array $candidate): bool => (int) $candidate['profile_id'] === (int) $root->profile_id),
+                $completions->get((int) $item['id'], []));
             $parameter->setRelation('pivot', new ParameterProfile([
                 'profile_id' => $root->profile_id,
                 'parameter_id' => $parameter->id,
@@ -123,5 +129,35 @@ class IssuedAnalyticalScope
 
             return $parameter;
         });
+    }
+
+    /**
+     * A profile may still lack its method, standard, procedure, unit or category when the sample arrives.
+     * What was issued never changes; only references that were empty are read from the completed profile.
+     *
+     * @param  Collection<int, array<string, mixed>>  $issued
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function referencesMissingAtIssue(Collection $issued, int $profileId): Collection
+    {
+        $missing = $issued->mapWithKeys(function (array $item) use ($profileId): array {
+            $definition = collect($item['profile_definitions'])->first(fn (array $candidate): bool => (int) $candidate['profile_id'] === $profileId);
+
+            return [(int) $item['id'] => array_values(array_filter(array_keys(self::REFERENCES),
+                fn (string $reference): bool => blank($definition[$reference.'_id'] ?? null) && blank($definition[$reference.'_label'] ?? null)))];
+        })->filter();
+
+        if ($missing->isEmpty()) {
+            return collect();
+        }
+
+        return ParameterProfile::query()->with(array_keys(self::REFERENCES))->where('profile_id', $profileId)
+            ->whereIn('parameter_id', $missing->keys())->whereNull('deleted_at')->get()
+            ->mapWithKeys(fn (ParameterProfile $current): array => [(int) $current->parameter_id => collect($missing[(int) $current->parameter_id])
+                ->filter(fn (string $reference): bool => filled($current->{$reference.'_id'}))
+                ->flatMap(fn (string $reference): array => [
+                    $reference.'_id' => $current->{$reference.'_id'},
+                    $reference.'_label' => $current->{$reference.'_label'} ?: $current->{$reference}?->{self::REFERENCES[$reference]},
+                ])->all()]);
     }
 }

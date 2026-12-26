@@ -37,6 +37,7 @@ class CounterAnalysis extends Model
     ];
 
     protected $table = 'counter_analysis';
+
     protected $dates = ['created_at', 'updated_at', 'deleted_at', 'entry_date', 'init_date', 'end_date'];
 
     /**
@@ -46,9 +47,8 @@ class CounterAnalysis extends Model
      */
     protected $casts = [
         'status' => 'boolean',
-        'extra_data' => AsCollection::class
+        'extra_data' => AsCollection::class,
     ];
-
 
     /**
      * Result
@@ -70,7 +70,6 @@ class CounterAnalysis extends Model
         return $this->morphOne(LabCode::class, 'codeable');
     }
 
-
     /**
      * User
      *
@@ -78,7 +77,7 @@ class CounterAnalysis extends Model
      */
     public function user()
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return $this->belongsTo(User::class, 'user_id')->withTrashed();
     }
 
     /**
@@ -103,7 +102,7 @@ class CounterAnalysis extends Model
      */
     public function department()
     {
-        return $this->belongsTo(Department::class);
+        return $this->belongsTo(Department::class)->withTrashed();
     }
 
     /**
@@ -113,7 +112,7 @@ class CounterAnalysis extends Model
      */
     public function type()
     {
-        return $this->belongsTo(AnalysisCategory::class, 'type_id');
+        return $this->belongsTo(AnalysisCategory::class, 'type_id')->withTrashed();
     }
 
     /**
@@ -123,7 +122,7 @@ class CounterAnalysis extends Model
      */
     public function profile()
     {
-        return $this->belongsTo(Profile::class);
+        return $this->belongsTo(Profile::class)->withTrashed();
     }
 
     /**
@@ -133,7 +132,7 @@ class CounterAnalysis extends Model
      */
     public function parameter()
     {
-        return $this->belongsTo(Parameter::class);
+        return $this->belongsTo(Parameter::class)->withTrashed();
     }
 
     /**

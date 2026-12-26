@@ -5,6 +5,7 @@ import { compileTemplate, parse } from '@vue/compiler-sfc'
 import * as Vue from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { comparison, complaintTitle, customerStages, displayScore, nextStep, percentage, portalSubjects, scoreLabels, surveyProgress, operations, subjects } from '../../resources/js/Support/satisfaction.mjs'
+import { counted } from '../../resources/js/Utils/presentation.mjs'
 
 const criteria = [{ id: 11 }, { id: 7 }, { id: 42 }]
 const step = (status, data = {}, dependency = {}, operator = 16) => nextStep({
@@ -66,7 +67,7 @@ async function renderPage(file, state) {
   assert.deepEqual(template.errors, [])
   const render = new Function('Vue', template.code)(Vue)
   const app = Vue.createSSRApp({ setup: () => ({
-    comparison, percentage, operations, displayScore, subjects, formatDate: String, ...state,
+    comparison, percentage, operations, displayScore, subjects, counted, formatDate: String, ...state,
     route: (name, data) => '/' + name + '?' + new URLSearchParams(data).toString(),
   }), render })
   app.component('Link', { props: ['href'], render() { return Vue.h('a', { href: this.href }, this.$slots.default?.()) } })

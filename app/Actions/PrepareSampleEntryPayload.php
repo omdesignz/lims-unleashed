@@ -443,7 +443,7 @@ class PrepareSampleEntryPayload
 
         $dueDate = Carbon::parse($retentionDueAt);
 
-        if ($dueDate->isPast()) {
+        if ($dueDate->lt(today())) {
             return 'overdue';
         }
 

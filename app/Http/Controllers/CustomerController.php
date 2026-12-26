@@ -12,6 +12,8 @@ use App\Models\VAPSampleEntry;
 use App\Models\Warehouse;
 use App\Services\NIFIdentificationService;
 use App\Services\SampleLaboratoryAccess;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,9 +37,9 @@ class CustomerController extends Controller
                     ->with('category', 'main_warehouse')
                     ->when(request()->input('search'), function ($query, $search) {
                         $query->where(function ($query) use ($search) {
-                            $query->where('name', 'like', "%{$search}%")
-                                ->orWhere('code', 'like', "%{$search}%")
-                                ->orWhereHas('category', fn ($categoryQuery) => $categoryQuery->where('name', 'like', "%{$search}%"));
+                            $query->where('name', 'ilike', "%{$search}%")
+                                ->orWhere('code', 'ilike', "%{$search}%")
+                                ->orWhereHas('category', fn ($categoryQuery) => $categoryQuery->where('name', 'ilike', "%{$search}%"));
                         });
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
@@ -230,7 +232,7 @@ class CustomerController extends Controller
         return redirect()->back()->with([
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'message' => trans('gestlab.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -288,9 +290,19 @@ class CustomerController extends Controller
             ->orderBy('name')->orderBy('id')->limit(25)->get(['id', 'name', 'code', 'description']));
     }
 
-    public function getTaxData()
+    public function getTaxData(Request $request, NIFIdentificationService $taxAuthority): JsonResponse
     {
-        return response()->json((new NIFIdentificationService)->getCustomerData(request()->tax_number));
+        $taxNumber = $request->validate(['tax_number' => ['required', 'string', 'max:30', 'regex:/^[A-Za-z0-9]+$/']])['tax_number'];
+
+        try {
+            $taxpayer = $taxAuthority->getCustomerData($taxNumber);
+        } catch (ConnectionException|RequestException) {
+            return response()->json(['message' => 'A autoridade fiscal não respondeu. Tente novamente dentro de momentos.'], 502);
+        }
+
+        return $taxpayer
+            ? response()->json($taxpayer)
+            : response()->json(['message' => 'A autoridade fiscal não tem nenhum contribuinte com este NIF.'], 404);
     }
 
     public function taxIdentification()

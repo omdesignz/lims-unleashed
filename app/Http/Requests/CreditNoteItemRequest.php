@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class CreditNoteItemRequest extends FormRequest
 {
@@ -17,13 +19,13 @@ class CreditNoteItemRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
         if ($this->isMethod('post')) {
             $rules = [
-                
+
             ];
         } else {
             $rules = [
@@ -52,21 +54,21 @@ class CreditNoteItemRequest extends FormRequest
     }
 
     /**
- * Get the error messages for the defined validation rules.
- *
- * @return array<string, string>
- */
-public function messages(): array
-{
-    return [
-        
-    ];
-}
+     * Get the error messages for the defined validation rules.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+
+        ];
+    }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()
@@ -76,20 +78,19 @@ public function messages(): array
         if ($this->isMethod('post')) {
 
             $this->merge([
-                
+
             ]);
         } else {
 
             $this->merge([
                 'id' => request()->id ?? null,
                 'obs' => request()->obs,
-                'itemable_id' => !is_null(request()->itemable_id) ? request()->itemable_id['value'] : null,
+                'itemable_id' => data_get($this->input('itemable_id'), 'value'),
                 'itemable_type' => request()->itemable_type,
-                'unit_id' => !is_null(request()->unit_id) ? request()->unit_id['value'] : null,
+                'unit_id' => data_get($this->input('unit_id'), 'value'),
             ]);
 
         }
 
-        
     }
 }

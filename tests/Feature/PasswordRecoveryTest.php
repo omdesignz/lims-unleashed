@@ -6,7 +6,9 @@ use App\Models\Customer;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Notifications\PortalPasswordResetNotification;
+use App\Settings\GeneralSettings;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -78,5 +80,24 @@ class PasswordRecoveryTest extends TestCase
         $this->postJson(route($portal ? 'portal.password.email' : 'password.email'), ['email' => 'sem endereco'])
             ->assertUnprocessable()->assertJsonValidationErrors('email');
         Notification::assertNothingSent();
+    }
+
+    public function test_account_messages_are_portuguese_and_carry_the_configured_name(): void
+    {
+        config(['app.name' => 'Nome técnico']);
+        app(GeneralSettings::class)->fill(['app_name' => 'Laboratório Aurora', 'app_mail_signature_name' => null]);
+        $staff = User::factory()->create(['is_active' => true]);
+
+        $reset = (new ResetPassword('codigo'))->toMail($staff);
+        $verify = (new VerifyEmail)->toMail($staff);
+
+        $this->assertSame('Redefinir a palavra-passe', $reset->subject);
+        $this->assertSame('Confirme o seu endereço de correio electrónico', $verify->subject);
+        foreach ([$reset, $verify] as $message) {
+            $html = html_entity_decode((string) $message->render());
+            $this->assertStringContainsString('Laboratório Aurora', $html);
+            $this->assertStringNotContainsString('Nome técnico', $html);
+            $this->assertStringContainsString('Olá!', $html);
+        }
     }
 }

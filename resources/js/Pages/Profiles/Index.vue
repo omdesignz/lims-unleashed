@@ -55,7 +55,7 @@ function executeBulkAction() {
     return;
   }
 
-  router.get(route(`profiles.${selectedAction.value}`), { recordIds }, {
+  router.get(route(`profiles.${selectedAction.value === "delete" ? "destroy" : "restore"}`), { recordIds }, {
     preserveScroll: true,
     onFinish: () => {
       showActionConfirmation.value = false;

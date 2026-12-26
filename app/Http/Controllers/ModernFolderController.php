@@ -236,8 +236,8 @@ class ModernFolderController extends Controller
 
             $data = DB::table('modern_folders')
                 ->select('modern_folders.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('path', 'LIKE', "%$search%")
+                ->whereNull('modern_folders.deleted_at')
+                ->whereAny(['name', 'path'], 'ilike', "%$search%")
                 ->get();
         }
 

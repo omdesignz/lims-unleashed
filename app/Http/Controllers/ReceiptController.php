@@ -38,7 +38,7 @@ class ReceiptController extends Controller
                     ->withCount('activitiesAsSubject as revision_count')
                     ->withMax('activitiesAsSubject as last_revision_at', 'created_at')
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('rec_no', 'like', "%{$search}%");
+                        $query->where('rec_no', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -188,7 +188,7 @@ class ReceiptController extends Controller
         $data = Receipt::query()
             ->select(['id', 'rec_no', 'date'])
             ->when($search !== '', function ($query) use ($search): void {
-                $query->where('rec_no', 'LIKE', "%{$search}%");
+                $query->where('rec_no', 'ilike', "%{$search}%");
             })
             ->latest('id')
             ->limit(25)

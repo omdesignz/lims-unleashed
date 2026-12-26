@@ -2029,6 +2029,9 @@ test('customer portal overview and document libraries use compact traceable appl
   assert.match(portalSecuritySource, /fetch\(route\(routeName\)/)
   assert.match(portalSecuritySource, /portal\.two-factor\.qr-code/)
   assert.match(portalSecuritySource, /portal\.other-browser-sessions\.destroy/)
+  // Confirming a password must keep the person on this page, or the action that asked for it is lost.
+  assert.match(portalSecuritySource, /passwordConfirmationForm = useHttp\(\{ password: '' \}\)/)
+  assert.match(portalSecuritySource, /errorBag: 'confirmTwoFactorAuthentication'/)
   assert.match(passkeyManagementSource, /startRegistration/)
   assert.match(passkeyManagementSource, /ds-button ds-button-primary/)
   assert.match(passkeyManagementSource, /fetch\(route\(props\.routes\.registrationOptions\)/)
@@ -3687,4 +3690,21 @@ test('the shared decision dialog occupies the same viewport as its focus boundar
   const source = readFileSync(new URL('../../resources/js/Components/confirm-dialog.vue', import.meta.url), 'utf8')
   assert.match(source, /<Dialog as="div" class="fixed inset-0 z-50" @close="cancelDialog"/)
   assert.match(source, /absolute inset-0 z-10 overflow-y-auto/)
+})
+
+test('forms that edit records start from what is stored, not from an unsaved draft of the browser history', () => {
+  const root = new URL('../../resources/js/Pages/', import.meta.url)
+  const remembered = readdirSync(root, { recursive: true })
+    .filter(path => path.endsWith('.vue') && !path.endsWith('Create.vue'))
+    .filter(path => /useForm\(\s*["'`]/.test(readFileSync(new URL(path, root), 'utf8')))
+
+  assert.deepEqual(remembered, [])
+})
+
+test('deleted laboratories can be listed and restored by whoever manages them', () => {
+  const [index] = vapLabSources
+  assert.match(index, /v-if="canManage" class="pl-segmented"/)
+  assert.match(index, /status: status\.value === 'deleted' \? 'deleted' : undefined/)
+  assert.match(index, /v-if="lab\.deleted_at"[\s\S]*?@click="restoreLab\(lab\)"/)
+  assert.match(index, /router\.post\(route\('vap-labs\.labs\.restore', lab\.id\)/)
 })

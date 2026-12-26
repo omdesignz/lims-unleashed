@@ -249,6 +249,9 @@ class AppServiceProvider extends ServiceProvider
             // Older commercial lines use full names. Keep the short aliases first for new writes.
             Matrix::class => Matrix::class,
             Parameter::class => Parameter::class,
+            // Passkeys are stored under the full name of the account that owns them.
+            User::class => User::class,
+            Warehouse::class => Warehouse::class,
         ]);
 
         foreach ([Analysis::class, CollectionProduct::class, CounterAnalysis::class, LabCode::class, Result::class, Sample::class] as $model) {

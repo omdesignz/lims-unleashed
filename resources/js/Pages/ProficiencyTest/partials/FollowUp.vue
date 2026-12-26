@@ -42,7 +42,7 @@ const start = (operation, row, lot = null) => { open.value = { operation, row, l
       <Link v-if="reportable && !held" :href="report" class="ds-button" :class="urgent ? 'ds-button-primary' : 'ds-button-secondary'"><TriangleAlert aria-hidden="true" /> Abrir não conformidade</Link>
       <span v-else-if="!followUp.pending" class="text-sm text-[var(--pl-muted)]">Concluído</span>
     </header>
-    <p v-if="followUp.uncased > 1 && reportable" class="border-b border-[var(--pl-line)] px-5 py-3 text-sm text-[var(--pl-muted)]">Uma não conformidade aberta aqui fica com os {{ followUp.uncased }} resultados ainda sem dossier.</p>
+    <p v-if="followUp.uncased > 1 && reportable" class="border-b border-[var(--pl-line)] px-5 py-3 text-sm text-[var(--pl-muted)]">Uma não conformidade aberta aqui fica com os {{ counted(followUp.uncased, 'resultado') }} ainda sem dossier.</p>
     <ol>
       <li v-for="row in rows" :key="row.key" class="pt-case" :aria-label="row.name">
         <div class="pt-case-head">

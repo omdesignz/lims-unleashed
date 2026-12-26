@@ -128,6 +128,16 @@ class LabCode extends Model
         return $this->morphTo();
     }
 
+    /**
+     * Counter-analyses are numbered apart, so on its own their number would read as another sample's.
+     */
+    public function sampleReference(): ?string
+    {
+        $counter = CounterAnalysis::query()->withTrashed()->with('requested_result.sample.collection')->firstWhere('cl_id', $this->id);
+
+        return $counter?->requested_result?->sample?->collection?->code ?? $this->code;
+    }
+
     public static function boot(): void
     {
         parent::boot();

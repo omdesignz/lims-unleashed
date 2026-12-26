@@ -22,7 +22,7 @@ class DepartmentController extends Controller
                 Department::query()
                     ->with('supervisor')
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -191,8 +191,8 @@ class DepartmentController extends Controller
 
             $data = DB::table('departments')
                 ->select('departments.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('description', 'LIKE', "%$search%")
+                ->whereNull('departments.deleted_at')
+                ->whereAny(['name', 'description'], 'ilike', "%$search%")
                 ->get();
         }
 

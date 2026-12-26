@@ -19,7 +19,7 @@ class InventoryUnitController extends Controller
             'record' => InventoryUnitResource::collection(
                 InventoryUnit::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('code', 'like', "%{$search}%");
+                        $query->where('code', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -139,6 +139,10 @@ class InventoryUnitController extends Controller
     {
         abort_if(! auth()->user()->can('delete_iunits'), 403, '');
 
+        if ($id = request()->route('unit')) {
+            request()->merge(['recordIds' => [$id]]);
+        }
+
         request()->validate([
             'recordIds' => ['required', 'array'],
         ]);
@@ -187,8 +191,8 @@ class InventoryUnitController extends Controller
 
             $data = DB::table('i_units')
                 ->select('i_units.*')
-                ->where('description', 'LIKE', "%$search%")
-                ->orWhere('code', 'LIKE', "%$search%")
+                ->whereNull('i_units.deleted_at')
+                ->whereAny(['description', 'code'], 'ilike', "%$search%")
                 ->get();
         }
 

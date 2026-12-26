@@ -1,4 +1,5 @@
 <script setup>
+import { counted } from '@/Utils/presentation.mjs'
 /**
  * Records laid out by the stage they are in, left to right. Each lane says how many
  * records it holds, even when only the most urgent ones are listed. On a phone the
@@ -27,7 +28,7 @@ defineEmits(['more'])
       </ul>
       <p v-else class="pl-lane-empty">{{ empty }}</p>
       <button v-if="lane.count > lane.records.length" type="button" class="pl-lane-more" @click="$emit('more', lane)">
-        Ver os {{ lane.count }} registos
+        Ver os {{ counted(lane.count, 'registo') }}
       </button>
     </section>
   </div>

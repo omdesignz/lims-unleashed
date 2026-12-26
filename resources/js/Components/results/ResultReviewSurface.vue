@@ -9,11 +9,13 @@ import {
   Calculator as CalculatorIcon,
   Check as CheckIcon,
   FileSearch as DocumentMagnifyingGlassIcon,
+  RefreshCw as CounterAnalysisIcon,
   TriangleAlert as ExclamationTriangleIcon,
   Pencil as PencilIcon,
   ShieldCheck as ShieldCheckIcon,
   X as XMarkIcon,
 } from "@lucide/vue";
+import { counted } from "@/Utils/presentation.mjs";
 
 const props = defineProps({
   mode: {
@@ -37,9 +39,13 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
+  canRequestCounterAnalysis: {
+    type: Boolean,
+    default: false,
+  },
 });
 
-const emit = defineEmits(["open-calculation", "submit"]);
+const emit = defineEmits(["open-calculation", "request-counter-analysis", "submit"]);
 
 const editingResults = ref({});
 const editedValues = ref({});
@@ -390,7 +396,7 @@ function submitReview() {
             <p class="ds-kicker">{{ group.key === "calculated" ? "Cálculo" : "Medição" }}</p>
             <h2 class="ds-heading mt-2 text-base">{{ group.label }}</h2>
           </div>
-          <span class="ds-chip">{{ group.rows.length }} resultados</span>
+          <span class="ds-chip">{{ counted(group.rows.length, 'resultado') }}</span>
         </div>
 
         <div class="divide-y divide-[var(--ds-border)]">
@@ -413,6 +419,8 @@ function submitReview() {
                     <PencilIcon class="h-3.5 w-3.5" />
                     Corrigido
                   </span>
+                  <StatusChip v-if="result.requested_counter_analysis" tone="wait">Contra-análise solicitada</StatusChip>
+                  <StatusChip v-else-if="result.has_counter_analysis" tone="neutral">Já teve contra-análise</StatusChip>
                 </div>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">
                   {{ result.parameter_id?.name || result.parameter_label || "Parâmetro sem nome" }}
@@ -452,6 +460,16 @@ function submitReview() {
                 >
                   <PencilIcon class="h-4 w-4" />
                   <span class="sr-only">Editar resultado</span>
+                </button>
+                <button
+                  v-if="canRequestCounterAnalysis && result.result_id && !result.requested_counter_analysis && !result.has_counter_analysis"
+                  type="button"
+                  class="ds-icon-button"
+                  title="Solicitar contra-análise"
+                  @click="emit('request-counter-analysis', result)"
+                >
+                  <CounterAnalysisIcon class="h-4 w-4" />
+                  <span class="sr-only">Solicitar contra-análise</span>
                 </button>
               </div>
             </div>

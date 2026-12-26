@@ -21,7 +21,7 @@ function requestBulkAction(action) { selectedAction.value = action; showActionCo
 function executeBulkAction() {
   const recordIds = pageRecords.value.filter((item) => item.selected).map((item) => item.id)
   if (!recordIds.length || !['delete', 'restore'].includes(selectedAction.value)) { showActionConfirmation.value = false; return }
-  router.get(route(`paidservices.${selectedAction.value}`), { recordIds }, { preserveScroll: true, onFinish: () => { showActionConfirmation.value = false; selectedAction.value = null } })
+  router.get(route(`paidservices.${selectedAction.value === "delete" ? "destroy" : "restore"}`), { recordIds }, { preserveScroll: true, onFinish: () => { showActionConfirmation.value = false; selectedAction.value = null } })
 }
 </script>
 
@@ -35,6 +35,6 @@ function executeBulkAction() {
 
     <RecordsTable :record="record" :model="model" :abilities="abilities" :fields="fields" :slide-over-edit="slideOverEdit" :query="query" :actions="actions" :create-action="false" @execute-action="requestBulkAction" @create-record="router.visit(route('paidservices.create'))" @slideover-on="(service) => router.visit(route('paidservices.edit', service.id))" />
 
-    <ConfirmDialog v-if="showActionConfirmation" :title="selectedAction === 'restore' ? 'Restaurar serviços seleccionados?' : 'Arquivar serviços seleccionados?'" :description="selectedAction === 'restore' ? 'Os serviços voltarao a estar disponíveis no catálogo comercial.' : 'Os serviços deixam de estar disponíveis para novas selecoes.'" :variant="selectedAction === 'restore' ? 'success' : 'danger'" confirm="Confirmar" cancel="Cancelar" @confirmed="executeBulkAction" @canceled="showActionConfirmation = false" />
+    <ConfirmDialog v-if="showActionConfirmation" :title="selectedAction === 'restore' ? 'Restaurar serviços seleccionados?' : 'Arquivar serviços seleccionados?'" :description="selectedAction === 'restore' ? 'Os serviços voltarão a estar disponíveis no catálogo comercial.' : 'Os serviços deixam de estar disponíveis para novas selecoes.'" :variant="selectedAction === 'restore' ? 'success' : 'danger'" confirm="Confirmar" cancel="Cancelar" @confirmed="executeBulkAction" @canceled="showActionConfirmation = false" />
   </div>
 </template>

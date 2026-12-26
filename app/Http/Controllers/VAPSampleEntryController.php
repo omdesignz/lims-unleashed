@@ -125,8 +125,8 @@ class VAPSampleEntryController extends Controller
         return Department::query()
             ->where(function ($query) use ($keywords) {
                 foreach ($keywords as $keyword) {
-                    $query->orWhere('name', 'like', '%'.$keyword.'%')
-                        ->orWhere('code', 'like', '%'.$keyword.'%');
+                    $query->orWhere('name', 'ilike', '%'.$keyword.'%')
+                        ->orWhere('code', 'ilike', '%'.$keyword.'%');
                 }
             })
             ->orderBy('name')
@@ -831,6 +831,14 @@ class VAPSampleEntryController extends Controller
         ]);
     }
 
+    /** Text a spreadsheet would run as a formula is kept as text. */
+    private function spreadsheetText(mixed $value): string
+    {
+        $text = is_array($value) ? implode(', ', Arr::flatten($value)) : (string) $value;
+
+        return preg_match('/^[\s]*[=+@\-]/u', $text) ? "'".$text : $text;
+    }
+
     private function finalQualityControlDecisionLabel(string $decision): string
     {
         return match ($decision) {
@@ -1126,72 +1134,52 @@ class VAPSampleEntryController extends Controller
 
         $headers = [
             'Content-Type' => 'text/csv',
-            'Content-Disposition' => 'attachment; filename="samples-'.now()->format('Ymd-His').'.csv"',
+            'Content-Disposition' => 'attachment; filename="amostras-'.now()->format('Ymd-His').'.csv"',
         ];
 
         $callback = function () use ($samples) {
             $file = fopen('php://output', 'w');
 
-            // CSV headers
             fputcsv($file, [
-                'ID',
-                'Code',
-                'Name',
-                'Sample Type',
-                'Customer',
-                'Laboratory',
-                'Department',
-                'Warehouse',
-                'Status',
-                'Received Date',
-                'Analysis Start',
-                'Analysis End',
-                'Request Origin',
-                'QC Discipline',
-                'QC Purpose',
-                'QC Decision',
-                'QC Final Decision',
-                'QC Final Decision At',
-                'QC Final Decision By',
-                'QC Final Decision Notes',
-                'Material Category',
-                'Lot',
-                'Batch',
-                'Supplier',
-                'Created At',
-            ]);
+                'ID', 'Código', 'Amostra', 'Tipo de amostra', 'Cliente', 'Laboratório', 'Departamento', 'Local', 'Estado',
+                'Recebida em', 'Início da análise', 'Fim da análise', 'Origem do pedido',
+                'Disciplina do CQ', 'Finalidade do CQ', 'Decisão prevista do CQ', 'Decisão final do CQ',
+                'Decisão final em', 'Decisão final por', 'Notas da decisão final',
+                'Categoria do material', 'Lote', 'Lote de fabrico', 'Fornecedor', 'Registada em',
+            ], escape: '');
 
-            // CSV data
             foreach ($samples as $sample) {
-                fputcsv($file, [
+                $info = $sample->client_submitted_info;
+                $label = fn (string $key, string $default = 'N/D'): string => VAPSampleEntry::INFO_LABELS[$key][data_get($info, $key)] ?? data_get($info, $key, $default);
+                $finalDecision = $sample->qualityControlDecision();
+
+                fputcsv($file, array_map($this->spreadsheetText(...), [
                     $sample->id,
                     $sample->code,
                     $sample->name,
-                    $sample->sample_type,
-                    $sample->customer->name ?? 'N/A',
-                    $sample->lab->name ?? 'N/A',
-                    $sample->department->name ?? 'N/A',
-                    $sample->warehouse->name ?? 'N/A',
-                    $sample->status,
-                    $sample->received_at ? $sample->received_at->format('Y-m-d H:i:s') : 'N/A',
-                    $sample->analysis_start_date ? $sample->analysis_start_date->format('Y-m-d H:i:s') : 'N/A',
-                    $sample->analysis_end_date ? $sample->analysis_end_date->format('Y-m-d H:i:s') : 'N/A',
-                    data_get($sample->client_submitted_info, 'request_origin', 'client'),
-                    data_get($sample->client_submitted_info, 'analysis_discipline', 'N/A'),
-                    data_get($sample->client_submitted_info, 'quality_control_purpose', 'N/A'),
-                    data_get($sample->client_submitted_info, 'qc_decision', 'N/A'),
-                    ($finalDecision = $sample->qualityControlDecision())
-                        ? $this->finalQualityControlDecisionLabel((string) $finalDecision)
-                        : 'N/A',
-                    data_get($sample->client_submitted_info, 'qc_release.decided_at', 'N/A'),
-                    data_get($sample->client_submitted_info, 'qc_release.decided_by_name', 'N/A'),
-                    data_get($sample->client_submitted_info, 'qc_release.notes', 'N/A'),
-                    data_get($sample->client_submitted_info, 'material_category', 'N/A'),
-                    data_get($sample->client_submitted_info, 'lot', 'N/A'),
-                    data_get($sample->client_submitted_info, 'batch', 'N/A'),
-                    data_get($sample->client_submitted_info, 'supplier_name', 'N/A'),
+                    VAPSampleEntry::TYPES[$sample->sample_type] ?? $sample->sample_type,
+                    $sample->customer->name ?? 'N/D',
+                    $sample->lab->name ?? 'N/D',
+                    $sample->department->name ?? 'N/D',
+                    $sample->warehouse->name ?? 'N/D',
+                    VAPSampleEntry::STATUSES[$sample->status] ?? $sample->status,
+                    $sample->received_at?->format('Y-m-d H:i:s') ?? 'N/D',
+                    $sample->analysis_start_date?->format('Y-m-d H:i:s') ?? 'N/D',
+                    $sample->analysis_end_date?->format('Y-m-d H:i:s') ?? 'N/D',
+                    $label('request_origin', 'Cliente'),
+                    $label('analysis_discipline'),
+                    $label('quality_control_purpose'),
+                    $label('qc_decision'),
+                    $finalDecision ? $this->finalQualityControlDecisionLabel((string) $finalDecision) : 'N/D',
+                    data_get($info, 'qc_release.decided_at', 'N/D'),
+                    data_get($info, 'qc_release.decided_by_name', 'N/D'),
+                    data_get($info, 'qc_release.notes', 'N/D'),
+                    $label('material_category'),
+                    data_get($info, 'lot', 'N/D'),
+                    data_get($info, 'batch', 'N/D'),
+                    data_get($info, 'supplier_name', 'N/D'),
                     $sample->created_at->format('Y-m-d H:i:s'),
-                ]);
+                ]), escape: '');
             }
 
             fclose($file);
@@ -1879,8 +1867,8 @@ class VAPSampleEntryController extends Controller
             'collection_product_id' => $sample->collection_product_id,
             'collection_url' => $this->collectionProductWorkflowUrl($sample),
             'analysis_url' => $analysisId ? route('analysis.edit', $analysisId) : null,
-            'previous_status' => $context['previous_status'] ?? 'estado anterior',
-            'status' => $sample->status,
+            'previous_status' => VAPSampleEntry::STATUSES[$context['previous_status'] ?? ''] ?? 'estado anterior',
+            'status' => VAPSampleEntry::STATUSES[$sample->status] ?? $sample->status,
             'decision_label' => $context['decision_label'] ?? 'decisão registada',
             'document_url' => route('vap_samples.show', $sample),
         ]);

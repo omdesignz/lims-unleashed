@@ -14,7 +14,7 @@
     <section class="pl-panel" aria-labelledby="report-filters">
       <header class="pl-panel-head">
         <h2 id="report-filters" class="pl-k">Recorte</h2>
-        <span class="pl-k pl-faint">{{ samples.total || 0 }} amostras</span>
+        <span class="pl-k pl-faint">{{ counted(samples.total || 0, 'amostra') }}</span>
       </header>
       <div class="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-5">
         <Combobox v-model="sampleScopeSelection" title-label="Âmbito" placeholder="Todas as origens" :options="sampleScopeFilterOptions" :load-options="loadSampleScopes" />
@@ -46,7 +46,7 @@
       <article class="pl-panel min-w-0">
         <header class="pl-panel-head">
           <h2 class="pl-k">Estados do ciclo</h2>
-          <span class="pl-k pl-faint">{{ statusChartTotal }} amostras</span>
+          <span class="pl-k pl-faint">{{ counted(statusChartTotal, 'amostra') }}</span>
         </header>
         <div class="p-4">
           <PlanoChart kind="donut" label="Amostras por estado do ciclo" :categories="statusChartLabels" :series="[{ name: 'Amostras', data: statusChartSeries }]" :tones="statusTones" />
@@ -56,7 +56,7 @@
       <article class="pl-panel min-w-0">
         <header class="pl-panel-head">
           <h2 class="pl-k">Recepção no período</h2>
-          <span class="pl-k pl-faint">{{ sampleTimeline.length }} dias</span>
+          <span class="pl-k pl-faint">{{ counted(sampleTimeline.length, 'dia') }}</span>
         </header>
         <div class="p-4">
           <PlanoChart kind="column" label="Amostras recebidas por dia" :categories="sampleTimeline.map((item) => formatDate(item.date))" :series="[{ name: 'Amostras recebidas', data: sampleTimeline.map((item) => Number(item.total) || 0) }]" />
@@ -66,7 +66,7 @@
       <article class="pl-panel min-w-0">
         <header class="pl-panel-head">
           <h2 class="pl-k">Descarte por método</h2>
-          <span class="pl-k pl-faint">{{ discardChartTotal }} registos</span>
+          <span class="pl-k pl-faint">{{ counted(discardChartTotal, 'registo') }}</span>
         </header>
         <div class="p-4">
           <PlanoChart kind="bar" label="Descartes por método" :categories="discardMethodBreakdown.map((item) => item.label)" :series="[{ name: 'Descartes', data: discardMethodBreakdown.map((item) => Number(item.total) || 0) }]" empty-text="Sem descartes neste recorte." />
@@ -200,7 +200,7 @@
           <h2 class="ds-heading text-base">Linha temporal da recepção</h2>
           <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Volume diário no período seleccionado.</p>
         </div>
-        <span class="ds-chip">{{ sampleTimeline.length }} pontos</span>
+        <span class="ds-chip">{{ counted(sampleTimeline.length, 'ponto') }}</span>
       </div>
       <div v-if="sampleTimeline.length" class="grid grid-cols-2 divide-x divide-y divide-[color:var(--ds-border)] sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
         <div v-for="item in sampleTimeline" :key="item.date" class="px-4 py-4">
@@ -220,7 +220,7 @@
         <div class="flex items-start justify-between gap-3 border-b border-[color:var(--ds-border)] px-5 py-4">
           <div>
             <h2 class="ds-heading text-base">Amostras</h2>
-            <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">{{ samples.total || 0 }} registos filtrados.</p>
+            <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">{{ counted(samples.total || 0, 'registo filtrado', 'registos filtrados') }}.</p>
           </div>
           <QueueListIcon class="h-5 w-5 text-primary-700 dark:text-primary-300" />
         </div>
@@ -285,7 +285,7 @@
         <div class="flex items-start justify-between gap-3 border-b border-[color:var(--ds-border)] px-5 py-4">
           <div>
             <h2 class="ds-heading text-base">Descartes</h2>
-            <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">{{ discards.total || 0 }} registos filtrados.</p>
+            <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">{{ counted(discards.total || 0, 'registo filtrado', 'registos filtrados') }}.</p>
           </div>
           <TrashIcon class="h-5 w-5 text-rose-700 dark:text-rose-300" />
         </div>
@@ -354,6 +354,7 @@ import {
   Rows3 as QueueListIcon,
   Trash2 as TrashIcon,
 } from '@lucide/vue'
+import { counted, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 defineOptions({
   layout: Layout,
@@ -675,7 +676,8 @@ function buildUrl(baseUrl, params) {
 function formatDate(value) {
   if (!value) return '-'
 
-  return new Date(value).toLocaleDateString('pt-PT', {
+  return laboratoryTime(value).toLocaleDateString('pt-PT', {
+    timeZone: laboratoryTimeZone,
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -685,7 +687,8 @@ function formatDate(value) {
 function formatDateTime(value) {
   if (!value) return '-'
 
-  return new Date(value).toLocaleString('pt-PT', {
+  return laboratoryTime(value).toLocaleString('pt-PT', {
+    timeZone: laboratoryTimeZone,
     year: 'numeric',
     month: 'short',
     day: 'numeric',

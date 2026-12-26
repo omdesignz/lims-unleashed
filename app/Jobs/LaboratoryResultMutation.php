@@ -3,7 +3,11 @@
 namespace App\Jobs;
 
 use App\Actions\ProcessLaboratoryResults;
+use App\Models\Analysis;
+use App\Models\CounterAnalysis;
+use App\Models\LabCode;
 use App\Models\User;
+use App\Traits\ReportsFailedLaboratoryWork;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -14,7 +18,7 @@ use Throwable;
 
 abstract class LaboratoryResultMutation implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, ReportsFailedLaboratoryWork, SerializesModels;
 
     protected const WORKFLOW = 'analysis';
 
@@ -54,5 +58,12 @@ abstract class LaboratoryResultMutation implements ShouldQueue
     {
         Log::warning('Laboratory result mutation failed.', ['lab_id' => $this->lab_id, 'analysis_id' => $this->analysis_id,
             'user_id' => $this->user_id, 'workflow' => static::WORKFLOW, 'stage' => static::STAGE, 'exception' => $exception::class]);
+
+        $codeId = (static::WORKFLOW === 'counter' ? CounterAnalysis::query() : Analysis::query())->whereKey($this->analysis_id)->value('cl_id');
+        $this->tellWhoAsked($this->user_id, $this->lab_id, match (static::STAGE) {
+            'verify' => 'guardar a verificação dos resultados',
+            'approve' => 'guardar a aprovação dos resultados',
+            default => 'guardar os resultados',
+        }, LabCode::query()->find($codeId), $exception);
     }
 }

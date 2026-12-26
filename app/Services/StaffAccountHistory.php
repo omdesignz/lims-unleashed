@@ -24,6 +24,7 @@ class StaffAccountHistory
                 'updated' => 'actualizou os dados ou acessos de uma conta partilhada',
                 'created' => 'criou uma conta partilhada',
                 'registered' => 'criou a sua conta e aceitou as regras do laboratório',
+                'identity_linked' => 'associou uma conta externa para iniciar sessão',
                 'password_reset' => 'redefiniu a palavra-passe de uma conta partilhada',
                 'archived' => 'arquivou uma conta partilhada',
                 'restored' => 'restaurou uma conta partilhada',

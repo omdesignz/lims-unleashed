@@ -11,7 +11,7 @@ import {
   KeyRound as KeyIcon,
   Lock as LockClosedIcon,
 } from '@lucide/vue'
-import { Link, router, useForm } from '@inertiajs/vue3'
+import { Link, router, useForm, useHttp } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import PasskeyManagementForm from '@/Pages/Profile/Partials/passkey-management-form.vue'
 import Layout from '@/Shared/Layouts/PortalLayout.vue'
@@ -31,13 +31,14 @@ const passwordForm = useForm({
   password_confirmation: '',
 })
 const confirmationForm = useForm({ code: '' })
-const passwordConfirmationForm = useForm({ password: '' })
+const passwordConfirmationForm = useHttp({ password: '' })
 const sessionLogoutForm = useForm({ password: '' })
 
 const twoFactorWorking = ref(false)
 const twoFactorEnabled = ref(Boolean(props.security?.two_factor_enabled))
 const twoFactorConfirmed = ref(Boolean(props.security?.two_factor_confirmed))
 const qrCode = ref(null)
+const setupKey = ref('')
 const recoveryCodes = ref([])
 const passwordConfirmationOpen = ref(false)
 const pendingSensitiveAction = ref(null)
@@ -96,7 +97,7 @@ async function getJson(routeName) {
   })
 
   if (!response.ok) {
-    throw new Error('Não foi possível obter os dados de seguranca. Tente novamente.')
+    throw new Error('Não foi possível obter os dados de segurança. Tente novamente.')
   }
 
   return response.json()
@@ -139,31 +140,31 @@ function closePasswordConfirmation() {
   pendingSensitiveAction.value = null
 }
 
-function confirmPasswordForSensitiveAction() {
-  passwordConfirmationForm.post(route('portal.password.confirm.store'), {
-    preserveScroll: true,
-    onSuccess: async () => {
-      const action = pendingSensitiveAction.value
+async function confirmPasswordForSensitiveAction() {
+  if (passwordConfirmationForm.processing) return
+  passwordConfirmationForm.clearErrors()
 
-      passwordConfirmationOpen.value = false
-      passwordConfirmationForm.reset('password')
-      passwordConfirmationForm.clearErrors()
-      pendingSensitiveAction.value = null
+  let confirmed = false
+  // A page visit would follow the redirect to the portal home and lose the pending action.
+  await passwordConfirmationForm.post(route('portal.password.confirm.store'), {
+    onSuccess: () => { confirmed = true },
+  }).catch(() => passwordConfirmationForm.setError('password', 'Não foi possível confirmar a palavra-passe. Tente novamente.'))
+  if (!confirmed) return
 
-      if (action) {
-        await action()
-      }
-    },
-  })
+  const action = pendingSensitiveAction.value
+  closePasswordConfirmation()
+  await action?.()
 }
 
 async function loadTwoFactorDetails() {
-  const [qr, codes] = await Promise.all([
+  const [qr, codes, key] = await Promise.all([
     getJson('portal.two-factor.qr-code'),
     getJson('portal.two-factor.recovery-codes'),
+    twoFactorConfirmed.value ? null : getJson('portal.two-factor.secret-key'),
   ])
 
   qrCode.value = qr.svg
+  setupKey.value = key?.secretKey ?? ''
   recoveryCodes.value = codes
 }
 
@@ -203,9 +204,11 @@ async function showTwoFactorDetails() {
 
 function confirmTwoFactor() {
   confirmationForm.post(route('portal.two-factor.confirm'), {
+    errorBag: 'confirmTwoFactorAuthentication',
     preserveScroll: true,
     onSuccess: () => {
       twoFactorConfirmed.value = true
+      setupKey.value = ''
       confirmationForm.reset('code')
     },
   })
@@ -240,6 +243,7 @@ function disableTwoFactor() {
       twoFactorEnabled.value = false
       twoFactorConfirmed.value = false
       qrCode.value = null
+      setupKey.value = ''
       recoveryCodes.value = []
     },
     onFinish: () => {
@@ -320,7 +324,7 @@ function logoutOtherSessions() {
       <section class="grid gap-4 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-6">
         <div>
           <h2 class="flex items-center gap-2 text-sm font-bold text-[var(--ds-text)]"><EnvelopeIcon class="h-5 w-5 text-[rgb(var(--primary-700-rgb))]" />Correio electrónico verificado</h2>
-          <p class="ds-copy mt-2 text-sm">Necessário para alertas, recuperação da conta e comunicacoes críticas.</p>
+          <p class="ds-copy mt-2 text-sm">Necessário para alertas, recuperação da conta e comunicações críticas.</p>
         </div>
         <div class="ds-card overflow-hidden">
           <div class="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -340,13 +344,13 @@ function logoutOtherSessions() {
       <section class="grid gap-4 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-6">
         <div>
           <h2 class="flex items-center gap-2 text-sm font-bold text-[var(--ds-text)]"><KeyIcon class="h-5 w-5 text-[rgb(var(--primary-700-rgb))]" />Duplo factor</h2>
-          <p class="ds-copy mt-2 text-sm">Adiciona um código temporario ao inicio de sessão com palavra-passe.</p>
+          <p class="ds-copy mt-2 text-sm">Adiciona um código temporário ao início de sessão com palavra-passe.</p>
         </div>
         <div class="ds-card overflow-hidden">
           <div class="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div>
-              <p class="text-sm font-bold text-[var(--ds-text)]">{{ twoFactorEnabled ? (twoFactorConfirmed ? 'Proteccao activa' : 'Configuração por confirmar') : 'Proteccao inactiva' }}</p>
-              <p class="ds-copy mt-1 text-sm">{{ twoFactorEnabled ? 'A conta exige uma prova adicional de identidade.' : 'Active esta proteccao para reduzir o risco de credenciais comprometidas.' }}</p>
+              <p class="text-sm font-bold text-[var(--ds-text)]">{{ twoFactorEnabled ? (twoFactorConfirmed ? 'Protecção activa' : 'Configuração por confirmar') : 'Protecção inactiva' }}</p>
+              <p class="ds-copy mt-1 text-sm">{{ twoFactorEnabled ? 'A conta exige uma prova adicional de identidade.' : 'Active esta protecção para reduzir o risco de credenciais comprometidas.' }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button v-if="!twoFactorEnabled" type="button" class="ds-button ds-button-primary" :disabled="twoFactorWorking" @click="requestPasswordConfirmation(enableTwoFactor)">Activar 2FA</button>
@@ -358,12 +362,13 @@ function logoutOtherSessions() {
           <div v-if="qrCode || recoveryCodes.length" class="grid gap-px border-t border-[var(--ds-border)] bg-[var(--ds-border)] lg:grid-cols-2">
             <div v-if="qrCode" class="bg-[var(--ds-panel)] p-5 sm:p-6">
               <h3 class="text-sm font-bold text-[var(--ds-text)]">Aplicação autenticadora</h3>
-              <p class="ds-copy mt-1 text-xs">Leia o código e introduza o token de seis digitos.</p>
+              <p class="ds-copy mt-1 text-xs">Leia o código e introduza o token de seis dígitos.</p>
               <div class="mt-4 inline-flex max-w-full overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[rgb(255,255,255)] p-3" v-html="qrCode" />
+              <p v-if="setupKey" class="ds-copy mt-3 text-xs">Se não puder ler o código, introduza esta chave na aplicação: <code class="break-all font-bold text-[var(--ds-text)]">{{ setupKey }}</code></p>
               <form v-if="!twoFactorConfirmed" class="mt-4 flex flex-col gap-2 sm:flex-row" @submit.prevent="confirmTwoFactor">
                 <div class="min-w-0 flex-1">
-                  <label for="two-factor-code" class="sr-only">Código de seis digitos</label>
-                  <BaseInput id="two-factor-code" v-model="confirmationForm.code" type="text" inputmode="numeric" autocomplete="one-time-code" class="ds-field" placeholder="Código de 6 digitos" />
+                  <label for="two-factor-code" class="sr-only">Código de seis dígitos</label>
+                  <BaseInput id="two-factor-code" v-model="confirmationForm.code" type="text" inputmode="numeric" autocomplete="one-time-code" class="ds-field" placeholder="Código de 6 dígitos" />
                   <p v-if="confirmationForm.errors.code" class="ds-field-error mt-1">{{ confirmationForm.errors.code }}</p>
                 </div>
                 <button type="submit" class="ds-button ds-button-primary self-start">Confirmar</button>
@@ -397,7 +402,7 @@ function logoutOtherSessions() {
               </span>
               <div class="min-w-0 flex-1">
                 <p class="break-words text-sm font-bold text-[var(--ds-text)]">{{ session.agent?.platform || 'Dispositivo desconhecido' }} · {{ session.agent?.browser || 'Navegador desconhecido' }}</p>
-                <p class="ds-copy mt-1 text-xs">{{ session.ip_address || 'IP não registado' }} · {{ session.is_current_device ? 'Este dispositivo' : `Ultima actividade ${session.last_active}` }}</p>
+                <p class="ds-copy mt-1 text-xs">{{ session.ip_address || 'IP não registado' }} · {{ session.is_current_device ? 'Este dispositivo' : `Última actividade ${session.last_active}` }}</p>
               </div>
               <span v-if="session.is_current_device" class="ds-chip shrink-0">Actual</span>
             </li>

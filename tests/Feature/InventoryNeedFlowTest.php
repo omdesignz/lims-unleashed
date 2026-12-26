@@ -9,6 +9,7 @@ use App\Models\InventoryItemWarehouse;
 use App\Models\InventoryNeed;
 use App\Models\InventoryNeedItem;
 use App\Models\InventoryUnit;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\VAPLab;
@@ -79,6 +80,12 @@ class InventoryNeedFlowTest extends TestCase
         $warehouse = $this->createWarehouse($user, $lab);
         $supplier = InventoryItemSupplier::query()->create(['name' => 'Procurement supplier', 'currency' => 'AOA']);
 
+        $buyer = User::factory()->create(['is_active' => true]);
+        $buyer->assignRole(Role::create(['name' => 'Compras de teste', 'guard_name' => 'web'])
+            ->givePermissionTo(Permission::findOrCreate('add_iorders', 'web')));
+        $reader = User::factory()->create(['is_active' => true]);
+        DB::table('lab_user')->insert([['lab_id' => $lab->id, 'user_id' => $buyer->id], ['lab_id' => $lab->id, 'user_id' => $reader->id]]);
+
         Notification::fake();
 
         $this->actingAs($user)->post(route('vap-inventory.needs.store'), [
@@ -102,7 +109,8 @@ class InventoryNeedFlowTest extends TestCase
 
         $this->assertSame('submitted', $need->status);
         $this->assertCount(1, $need->items);
-        Notification::assertSentTo($user, OperationalNotification::class);
+        Notification::assertSentTo([$user, $buyer], OperationalNotification::class);
+        Notification::assertNotSentTo($reader, OperationalNotification::class);
         $submittedNotification = Notification::sent($user, OperationalNotification::class)->first();
         $this->assertSame('inventory.need.updated', $submittedNotification->payload['key']);
         $this->assertSame($need->reference, $submittedNotification->payload['context']['need_reference']);

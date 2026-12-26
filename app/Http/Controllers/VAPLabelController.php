@@ -40,7 +40,7 @@ class VAPLabelController extends Controller
             ->when($request->type, function ($query, $type) {
                 $query->where('type', $type);
             })
-            ->when($request->lab_id, function ($query, $labId) {
+            ->when($request->integer('lab_id'), function ($query, $labId) {
                 $query->where('lab_id', $labId);
             })
             ->when($request->status, function ($query, $status) {

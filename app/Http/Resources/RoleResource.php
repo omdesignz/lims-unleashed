@@ -21,13 +21,10 @@ class RoleResource extends JsonResource
             'label' => $this->label,
             'guard_name' => $this->guard_name,
             'deleted' => $this->deleted_at ? true : false,
-            'action_capabilities' => array_fill_keys(['edit', 'delete', 'restore'], app(StaffAccountAccess::class)->isSystemAdministrator($request->user())),
+            'action_capabilities' => array_fill_keys(['edit', 'delete'], app(StaffAccountAccess::class)->isSystemAdministrator($request->user())),
             'links' => [
                 'edit_path' => route('roles.edit', $this->id),
                 'delete_path' => route('roles.destroy', [
-                    'recordIds' => [$this->id],
-                ]),
-                'restore_path' => route('roles.restore', [
                     'recordIds' => [$this->id],
                 ]),
             ],

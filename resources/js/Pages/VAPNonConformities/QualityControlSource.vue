@@ -52,7 +52,7 @@ const point = computed(() => props.source.kind === 'control_point')
       <p class="font-medium">Estado actual do lote · {{ current.label }}</p>
       <p v-if="current.last_decision" class="text-[var(--pl-muted)]">Última decisão registada · {{ current.last_decision }}</p>
       <p v-if="current.pending > 1 || (verified && current.pending)" class="font-medium text-[var(--pl-bad)]">{{ counted(current.pending, 'desvio por verificar', 'desvios por verificar') }} neste lote.</p>
-      <p>{{ current.approved }} de {{ current.results }} resultados aprovados · {{ counted(current.missing, 'parâmetro em falta', 'parâmetros em falta') }} · {{ counted(current.counters, 'contra-análise', 'contra-análises') }}</p>
+      <p>{{ current.approved }} de {{ counted(current.results, 'resultado aprovado', 'resultados aprovados') }} · {{ counted(current.missing, 'parâmetro em falta', 'parâmetros em falta') }} · {{ counted(current.counters, 'contra-análise', 'contra-análises') }}</p>
       <ul v-if="current.changes?.length" class="list-disc space-y-1 pl-4"><li v-for="change in current.changes" :key="change">{{ change }}</li></ul>
     </div>
     <div v-if="followUp" class="border-t border-[var(--pl-line)]">

@@ -105,7 +105,7 @@ class ParameterProfile extends Pivot
      */
     public function formula()
     {
-        return $this->belongsTo(Formula::class, 'formula_id')->withDefault();
+        return $this->belongsTo(Formula::class, 'formula_id')->withTrashed()->withDefault();
     }
 
     /**

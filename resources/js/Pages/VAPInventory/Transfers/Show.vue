@@ -1,6 +1,6 @@
 <script setup>
 import { usePermission } from '@/Composables/usePermissions'
-import { formatQuantity, laboratoryDate } from '@/Utils/presentation.mjs'
+import { formatQuantity, laboratoryDate, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 import { computed, ref } from 'vue'
 import { Link, useForm } from '@inertiajs/vue3'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
@@ -142,7 +142,8 @@ const isReceiveFormValid = computed(() => (
 
 function formatDate(dateString) {
   if (!dateString) return ''
-  return new Date(dateString).toLocaleDateString('pt-PT', {
+  return laboratoryTime(dateString).toLocaleDateString('pt-PT', {
+    timeZone: laboratoryTimeZone,
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -151,7 +152,8 @@ function formatDate(dateString) {
 
 function formatDateTime(dateString) {
   if (!dateString) return '-'
-  return new Date(dateString).toLocaleString('pt-PT', {
+  return laboratoryTime(dateString).toLocaleString('pt-PT', {
+    timeZone: laboratoryTimeZone,
     year: 'numeric',
     month: 'short',
     day: 'numeric',

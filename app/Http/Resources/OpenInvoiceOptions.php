@@ -21,7 +21,7 @@ final class OpenInvoiceOptions
         return response()->json(Invoice::query()
             ->where('lab_id', $labId)->paymentStatus('unpaid')
             ->where('customer_id', $filter['customer_id'])->where('warehouse_id', $filter['warehouse_id'])
-            ->whereHas('warehouse', fn (Builder $site) => $site->where('customer_id', $filter['customer_id'])->whereHas('customer'))
+            ->whereHas('warehouse', fn (Builder $site) => $site->whereNull('deleted_at')->where('customer_id', $filter['customer_id'])->whereHas('customer'))
             ->whereLike('inv_no', '%'.($filter['q'] ?? '').'%')
             ->oldest('date')->orderBy('id')->limit(50)->get(['id', 'inv_no', 'amount_due', 'date']));
     }

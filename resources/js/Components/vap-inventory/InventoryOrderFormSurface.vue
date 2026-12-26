@@ -209,7 +209,7 @@
 
 <script setup>
 import SupplierNotice from '@/Components/vap-inventory/SupplierNotice.vue'
-import { laboratoryDate } from '@/Utils/presentation.mjs'
+import { laboratoryDate, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 import Combobox from '@/Components/combobox.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'
@@ -443,13 +443,14 @@ function formatDate(dateString) {
     return '-'
   }
 
-  const date = new Date(dateString)
+  const date = laboratoryTime(dateString)
 
   if (Number.isNaN(date.getTime())) {
     return '-'
   }
 
   return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: laboratoryTimeZone,
     year: 'numeric',
     month: 'short',
     day: '2-digit',

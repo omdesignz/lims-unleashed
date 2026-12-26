@@ -1179,6 +1179,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::post('messages/{id}/read', 'markAsRead')->name('messages.markAsRead');
         Route::get('messages/{message}/edit', 'edit')->name('messages.edit');
         Route::put('messages/{message}', 'update')->name('messages.update');
+        Route::get('messages/{message}/attachments/{attachment}', 'attachment')->whereNumber(['message', 'attachment'])->name('messages.attachments.show');
         Route::get('messages/destroy', 'destroy')->name('messages.destroy');
         Route::get('messages/restore', 'restore')->name('messages.restore');
         Route::get('messages/getMessage', 'getMessage')->name('messages.getMessage');
@@ -1189,6 +1190,7 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('archived-documents', 'index')->name('archived_documents.index');
         Route::get('archived-documents/create', 'create')->name('archived_documents.create');
         Route::post('archived-documents', 'store')->name('archived_documents.store');
+        Route::get('archived-documents/{document}/file', 'file')->whereNumber('document')->name('archived_documents.file');
         Route::get('archived-documents/{document}/edit', 'edit')->name('archived_documents.edit');
         Route::put('archived-documents/{document}', 'update')->name('archived_documents.update');
         Route::get('archived-documents/destroy', 'destroy')->name('archived_documents.destroy');
@@ -1662,7 +1664,6 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('permissions/{permission}/edit', 'edit')->name('permissions.edit');
         Route::put('permissions/{permission}', 'update')->name('permissions.update');
         Route::post('permissions/destroy', 'destroy')->name('permissions.destroy');
-        Route::post('permissions/restore', 'restore')->name('permissions.restore');
         Route::get('permissions/getPermission', 'getPermission')->name('permissions.getPermission');
     });
 
@@ -1674,7 +1675,6 @@ Route::middleware(['auth', 'account.deactivated', 'verified'])->group(function (
         Route::get('roles/{role}/edit', 'edit')->name('roles.edit');
         Route::put('roles/{role}', 'update')->name('roles.update');
         Route::post('roles/destroy', 'destroy')->name('roles.destroy');
-        Route::post('roles/restore', 'restore')->name('roles.restore');
         Route::get('roles/getRole', 'getRole')->name('roles.getRole');
     });
 
@@ -2561,7 +2561,7 @@ Route::prefix('portal')->name('portal.')->middleware(UseFortifyConfiguration::cl
     Route::middleware('auth:portal')->prefix('security/passkeys')->name('security.passkeys.')->group(function () {
         Route::post('registration-options', [PasskeyController::class, 'registrationOptions'])->name('registration-options');
         Route::post('/', [PasskeyController::class, 'store'])->name('store');
-        Route::delete('/{passkey}', [PasskeyController::class, 'destroy'])->name('destroy');
+        Route::delete('/{accountPasskey}', [PasskeyController::class, 'destroy'])->name('destroy');
     });
 
     // Portal Controller
@@ -2642,12 +2642,14 @@ Route::prefix('api')->group(function () {
     Route::post('/proposals/{proposal:unique_hash}/reject', [VAPPublicProposalController::class, 'decide'])->name('proposals.api.reject');
 });
 
-Route::get('/auth/redirect/{service}', AuthRedirectController::class)->name('auth.redirect');
-Route::get('/auth/callback/{service}', AuthCallbackController::class)->name('auth.callback');
+Route::middleware(['guest', 'throttle:20,1'])->whereIn('service', ['google', 'github', 'microsoft'])->group(function () {
+    Route::get('/auth/redirect/{service}', AuthRedirectController::class)->name('auth.redirect');
+    Route::get('/auth/callback/{service}', AuthCallbackController::class)->name('auth.callback');
+});
 Route::passkeys();
 
 Route::middleware('auth')->prefix('security/passkeys')->name('security.passkeys.')->group(function () {
     Route::post('registration-options', [PasskeyController::class, 'registrationOptions'])->name('registration-options');
     Route::post('/', [PasskeyController::class, 'store'])->name('store');
-    Route::delete('/{passkey}', [PasskeyController::class, 'destroy'])->name('destroy');
+    Route::delete('/{accountPasskey}', [PasskeyController::class, 'destroy'])->name('destroy');
 });

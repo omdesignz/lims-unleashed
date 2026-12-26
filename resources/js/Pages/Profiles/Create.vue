@@ -6,6 +6,7 @@ import { parameterOption } from "@/Support/catalogue.mjs";
 import { createEmptyProfileData, createEmptyProfileParameter } from "@/Components/profiles/profileFormData";
 import Layout from "@/Shared/Layouts/Layout.vue";
 import { Link, router, useForm } from "@inertiajs/vue3";
+import { counted } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -36,7 +37,7 @@ function submit() {
       Base · <strong>{{ baseProfile.name }}</strong>. Reutilizámos os parâmetros activos e as classificações disponíveis.
       Defina o nome, os limites, os métodos e a acreditação deste perfil.
     </p>
-    <p v-if="unavailable" class="ds-field-error" role="alert">Há {{ unavailable }} parâmetros indisponíveis na selecção. Reveja a composição.</p>
+    <p v-if="unavailable" class="ds-field-error" role="alert">Há {{ counted(unavailable, 'parâmetro indisponível', 'parâmetros indisponíveis') }} na selecção. Reveja a composição.</p>
     <section class="ds-card overflow-hidden">
       <ProfileForm :form="form" />
     </section>

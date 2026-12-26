@@ -248,4 +248,13 @@ class QmsModuleTest extends TestCase
         $this->assertSame('CERT-USER-020', data_get($page, 'props.record.personnel_qualifications.0.training_reference'));
         $this->assertSame('Agendar reciclagem interna antes da renovação.', data_get($page, 'props.record.personnel_qualifications.0.notes'));
     }
+
+    public function test_a_qualification_follow_up_is_late_only_after_its_day(): void
+    {
+        $state = fn (int $days): string => (new PersonnelQualification(['authorized_until' => today()->addDays($days)]))->followUpState();
+
+        $this->assertSame('overdue', $state(29));
+        $this->assertSame('due_soon', $state(30));
+        $this->assertSame('scheduled', $state(60));
+    }
 }

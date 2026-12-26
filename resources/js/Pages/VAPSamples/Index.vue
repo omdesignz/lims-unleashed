@@ -627,7 +627,7 @@
             <div class="ds-table-summary flex-col items-stretch px-5 py-4 sm:flex-row sm:items-center">
               <div>
                 <h2 class="ds-heading text-base">Descartes recentes</h2>
-                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">{{ filteredDiscards.length }} registos visíveis.</p>
+                <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">{{ counted(filteredDiscards.length, 'registo visível', 'registos visíveis') }}.</p>
               </div>
               <div class="sm:w-56">
                 <label class="sr-only" for="discard-method-filter">Método de descarte</label>
@@ -790,6 +790,7 @@ import {
   CirclePlus as PlusCircleIcon,
   FileDown as DocumentArrowDownIcon,
 } from '@lucide/vue'
+import { counted } from '@/Utils/presentation.mjs'
 
 const { hasPermission } = usePermission()
 const page = usePage()

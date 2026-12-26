@@ -112,6 +112,7 @@
 import { computed } from 'vue';
 import { trans } from 'laravel-vue-i18n';
 import { usePage } from '@inertiajs/vue3';
+import { laboratoryTime, laboratoryTimeZone } from "@/Utils/presentation.mjs";
 
 const props = defineProps({
   rows: {
@@ -161,13 +162,13 @@ const page = usePage();
 const locale = computed(() => page.props.auth?.user?.language === 'en' ? 'en-US' : 'pt-AO');
 const currency = computed(() => new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'AOA' }));
 const dates = computed(() => new Intl.DateTimeFormat(locale.value, {
-  year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Africa/Luanda',
+  year: 'numeric', month: '2-digit', day: '2-digit', timeZone: laboratoryTimeZone,
 }));
 
 function formatDate(value) {
   if (!value) return '—';
   if (!/^\d{4}-\d{2}-\d{2}/.test(value)) return value;
-  const date = new Date(value);
+  const date = laboratoryTime(value);
   return Number.isNaN(date.getTime()) ? value : dates.value.format(date);
 }
 

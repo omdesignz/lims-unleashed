@@ -16,7 +16,7 @@ const props = defineProps(catalogProps)
     permission-key="contact_categories"
     title="Categorias de contactos"
     kicker="Governação de contactos"
-    description="Funcoes controladas para identificar interlocutores técnicos, financeiros e operacionais."
+    description="Funções controladas para identificar interlocutores técnicos, financeiros e operacionais."
     entity-label="Categoria de contacto"
     new-entity-label="Nova categoria de contacto"
     name-label="Nome"
@@ -25,7 +25,7 @@ const props = defineProps(catalogProps)
     :supports-name="true"
     :code-required="false"
 
-    create-description="Adicione uma funcao de contacto reutilizável nos clientes e locais operacionais."
-    form-description="Identifique a responsabilidade do contacto; o código e opcional e pode apoiar integracoes."
+    create-description="Adicione uma função de contacto reutilizável nos clientes e locais operacionais."
+    form-description="Identifique a responsabilidade do contacto; o código é opcional e pode apoiar integrações."
   />
 </template>

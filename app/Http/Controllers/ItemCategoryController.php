@@ -27,7 +27,7 @@ class ItemCategoryController extends Controller
                     ->withTypeLock()
                     ->when(! $canView, fn ($query) => $query->whereRaw('false'))
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -146,6 +146,10 @@ class ItemCategoryController extends Controller
     {
         abort_if(! auth()->user()->can('delete_item_categories'), 403, '');
 
+        if ($id = request()->route('category')) {
+            request()->merge(['recordIds' => [$id]]);
+        }
+
         request()->validate([
             'recordIds' => ['required', 'array'],
         ]);
@@ -194,8 +198,8 @@ class ItemCategoryController extends Controller
 
             $data = DB::table('item_categories')
                 ->select('item_categories.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('code', 'LIKE', "%$search%")
+                ->whereNull('item_categories.deleted_at')
+                ->whereAny(['name', 'code'], 'ilike', "%$search%")
                 ->get();
         }
 

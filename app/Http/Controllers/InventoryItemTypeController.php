@@ -21,7 +21,7 @@ class InventoryItemTypeController extends Controller
             'record' => InventoryItemTypeResource::collection(
                 InventoryItemType::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -179,8 +179,8 @@ class InventoryItemTypeController extends Controller
             $data = InventoryItemType::query()
                 ->select(['id', 'name', 'description'])
                 ->where(function ($query) use ($search) {
-                    $query->where('description', 'like', "%{$search}%")
-                        ->orWhere('name', 'like', "%{$search}%");
+                    $query->where('description', 'ilike', "%{$search}%")
+                        ->orWhere('name', 'ilike', "%{$search}%");
                 })
                 ->limit(25)
                 ->get();

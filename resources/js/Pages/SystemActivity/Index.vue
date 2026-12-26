@@ -21,6 +21,7 @@ import {
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from "@headlessui/vue";
 import { Link, router, useForm, usePage } from "@inertiajs/vue3";
 import { computed, ref } from "vue";
+import { laboratoryTime, laboratoryTimeZone } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -71,7 +72,7 @@ const totalActivities = computed(() => props.record?.total ?? 0);
 const activeFilters = computed(() => {
   const labels = {
     log_name: "Log",
-    causer_id: "Ator",
+    causer_id: "Autor",
     subject_type: "Entidade",
     event: "Evento",
     property: "Propriedade",
@@ -219,7 +220,8 @@ function formatDateTime(value) {
     return "—";
   }
 
-  return new Date(value).toLocaleString("pt-PT", {
+  return laboratoryTime(value).toLocaleString("pt-PT", {
+    timeZone: laboratoryTimeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -234,7 +236,7 @@ function formatRelativeTime(value) {
     return "";
   }
 
-  const difference = Date.now() - new Date(value).getTime();
+  const difference = Date.now() - laboratoryTime(value).getTime();
   const minutes = Math.floor(difference / 60000);
   const hours = Math.floor(difference / 3600000);
   const days = Math.floor(difference / 86400000);
@@ -255,7 +257,7 @@ function formatRelativeTime(value) {
     return days + " d";
   }
 
-  return new Date(value).toLocaleDateString("pt-PT");
+  return laboratoryTime(value).toLocaleDateString("pt-PT", { timeZone: laboratoryTimeZone });
 }
 
 function subjectName(activity) {
@@ -392,7 +394,7 @@ function confirmDelete() {
           <Combobox v-model="filters.log_name" class="mt-2" :load-options="loadLogNames" placeholder="Todos os logs" />
         </div>
         <div>
-          <label class="ds-field-label">Ator</label>
+          <label class="ds-field-label">Autor</label>
           <Combobox v-model="filters.causer_id" class="mt-2" :load-options="loadCausers" placeholder="Todos os utilizadores" />
         </div>
         <div>
@@ -461,7 +463,7 @@ function confirmDelete() {
             <tr>
               <th class="ds-table-heading px-5 py-3 text-left">Evento</th>
               <th class="ds-table-heading px-4 py-3 text-left">Descrição</th>
-              <th class="ds-table-heading px-4 py-3 text-left">Ator</th>
+              <th class="ds-table-heading px-4 py-3 text-left">Autor</th>
               <th class="ds-table-heading px-4 py-3 text-left">Entidade</th>
               <th class="ds-table-heading px-4 py-3 text-left">Data</th>
               <th class="ds-table-heading px-5 py-3 text-right"><span class="sr-only">Acções</span></th>
@@ -586,7 +588,7 @@ function confirmDelete() {
                   </dl>
 
                   <section>
-                    <p class="ds-kicker">Ator</p>
+                    <p class="ds-kicker">Autor</p>
                     <div class="mt-3 flex items-center gap-3 border-y border-[var(--ds-border)] py-4">
                       <UserGroupIcon class="h-5 w-5 text-[var(--ds-text-soft)]" />
                       <div>

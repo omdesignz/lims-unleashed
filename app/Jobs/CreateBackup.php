@@ -11,7 +11,17 @@ class CreateBackup implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public readonly string $option = '') {}
+    public int $tries = 1;
+
+    public int $timeout = 3600;
+
+    public function __construct(public readonly string $option = '')
+    {
+        // Zipping every stored file outlasts the ordinary workers' time limit.
+        if (config('queue.default') === 'redis') {
+            $this->onConnection('redis-long');
+        }
+    }
 
     public function handle(): void
     {

@@ -369,13 +369,13 @@
 
 <upload v-if="showMoveFileForm" :title="trans('gestlab.general.labels.files.move_file')" :description="trans('gestlab.general.labels.files.move_file_description')" @canceled="showMoveFileForm = false" @confirmed="moveSelectedFiles" confirm="Mover" cancel="Cancelar">
 <div class="mt-2">
-  <Combobox input-label="Pasta de destino" :hasError="moveSelectedFilesForm.errors.folder_id" v-model="moveSelectedFilesForm.folder_id" :load-options="loadFolders"/>
+  <Combobox input-label="Pasta de destino" :error="moveSelectedFilesForm.errors.folder_id" v-model="moveSelectedFilesForm.folder_id" :load-options="loadFolders"/>
 </div>
 </upload>
 
 <upload v-if="showMoveFolderForm" :title="trans('gestlab.general.labels.files.move_folder')" :description="trans('gestlab.general.labels.files.move_folder_description')" @canceled="showMoveFolderForm = false" @confirmed="moveSelectedFolders" confirm="Mover" cancel="Cancelar">
 <div class="mt-2">
-  <Combobox input-label="Pasta de destino" :hasError="moveSelectedFoldersForm.errors.destination_folder_id" v-model="moveSelectedFoldersForm.destination_folder_id" :load-options="loadFolders"/>
+  <Combobox input-label="Pasta de destino" :error="moveSelectedFoldersForm.errors.destination_folder_id" v-model="moveSelectedFoldersForm.destination_folder_id" :load-options="loadFolders"/>
 </div>
 </upload>
 

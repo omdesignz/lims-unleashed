@@ -4,7 +4,7 @@ import { diffLines } from 'diff'
 import { X } from '@lucide/vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import { formatSize, standing } from '@/Support/documents.mjs'
-import { formatDate } from '@/Utils/presentation.mjs'
+import { counted, formatDate } from '@/Utils/presentation.mjs'
 
 /** Every revision kept, newest first: what changed, who approved it, and how two of them differ. */
 const props = defineProps({
@@ -110,7 +110,7 @@ const changes = computed(() => diffResult.value.flatMap((change, index, all) => 
     <div v-if="showComparison" ref="panel" tabindex="-1" class="rv-diff" role="region" aria-label="Comparação de revisões">
       <header><strong>De {{ comparisonVersions.older?.revision_code }} para {{ comparisonVersions.newer?.revision_code }}</strong><button type="button" class="ds-icon-button" aria-label="Fechar comparação" @click="closeComparison"><X aria-hidden="true" class="size-4" /></button></header>
       <p v-if="!diffResult.some(change => change.added || change.removed)" class="p-4 text-sm">O texto é igual.</p>
-      <pre v-else><template v-for="(change, index) in changes" :key="index"><span v-if="change.hidden" class="rv-hidden">{{ change.hidden }} linhas iguais</span><template v-else><span v-for="(line, at) in change.lines" :key="at" :data-kind="change.added ? 'added' : change.removed ? 'removed' : undefined"><i>{{ change.added ? '+' : change.removed ? '−' : ' ' }}</i>{{ line || ' ' }}</span></template></template></pre>
+      <pre v-else><template v-for="(change, index) in changes" :key="index"><span v-if="change.hidden" class="rv-hidden">{{ counted(change.hidden, 'linha igual', 'linhas iguais') }}</span><template v-else><span v-for="(line, at) in change.lines" :key="at" :data-kind="change.added ? 'added' : change.removed ? 'removed' : undefined"><i>{{ change.added ? '+' : change.removed ? '−' : ' ' }}</i>{{ line || ' ' }}</span></template></template></pre>
     </div>
   </section>
 </template>

@@ -816,4 +816,40 @@ class CalibrationTest extends TestCase
         $this->step($first, 'void', $reason)->assertSessionHasErrors('certificate');
         $this->assertSame('measuring', $first->refresh()->status);
     }
+
+    public function test_a_received_order_is_replanned_and_unused_resources_are_put_away(): void
+    {
+        $this->actingAs($this->member());
+        $job = $this->job();
+        $plan = [
+            'revision' => $job->revision, 'calibration_procedure_id' => $job->calibration_procedure_id, 'received_at' => today()->toDateString(),
+            'due_at' => today()->addDays(9)->toDateString(), 'site' => 'customer', 'customer_reference' => 'NE 901', 'conformity_requested' => false, 'interval_agreed' => false,
+        ];
+        $this->put(route('calibration.jobs.update', $job), $plan)->assertSessionHasErrors('site_address');
+        $this->put(route('calibration.jobs.update', $job), [...$plan, 'site_address' => 'Viana'])->assertSessionHasNoErrors();
+        $this->assertSame(['NE 901', 'Viana'], [$job->refresh()->customer_reference, $job->site_address]);
+        $this->put(route('calibration.jobs.update', $job), [...$plan, 'site_address' => 'Viana'])->assertSessionHasErrors('revision');
+
+        $this->post(route('calibration.procedures.retire', $job->procedure))->assertSessionHasNoErrors();
+        $this->assertSame('retired', $job->procedure()->sole()->status);
+
+        $this->delete(route('calibration.instruments.destroy', $job->instrument))->assertSessionHasErrors('instrument');
+        $unused = CalibrationInstrument::factory()->create(['lab_id' => $this->lab->id]);
+        $this->delete(route('calibration.instruments.destroy', $unused))->assertRedirect(route('calibration.instruments.index'))->assertSessionHasNoErrors();
+        $this->assertSoftDeleted($unused);
+    }
+
+    public function test_a_standard_leaves_service_only_with_a_reason(): void
+    {
+        $this->actingAs($this->member());
+        $standard = $this->weights()->refresh();
+        $retired = array_key_last(array_diff_key(CalibrationStandard::STATUSES, ['active' => true]));
+        $values = [...$standard->only(['code', 'name', 'discipline', 'kind', 'unit', 'serial_number']), 'context_lab_id' => $this->lab->id, 'status' => $retired];
+        $save = fn (array $changes) => $this->put(route('calibration.standards.update', $standard), ['revision' => $standard->refresh()->revision(), ...$values, ...$changes]);
+
+        $save([])->assertSessionHasErrors('status_reason');
+        $save(['status_reason' => 'Riscado no transporte.', 'unit' => 'kg'])->assertSessionHasErrors('unit');
+        $save(['status_reason' => 'Riscado no transporte.'])->assertSessionHasNoErrors();
+        $this->assertSame([$retired, 'Riscado no transporte.'], [$standard->refresh()->status, $standard->status_reason]);
+    }
 }

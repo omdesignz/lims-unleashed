@@ -88,8 +88,8 @@ class VAPInventoryAnalyticsController extends Controller
      */
     private function fetchAnalyticsData(array $filters)
     {
-        // Wrap filters in a collection or object for easier access if preferred,
-        // or just access the array keys.
+        validator($filters, ['startDate' => 'nullable|date', 'endDate' => 'nullable|date'])->validate();
+
         $dateRange = $this->getDateRange(
             $filters['dateRange'] ?? '30d',
             $filters['startDate'] ?? null,
@@ -399,7 +399,7 @@ class VAPInventoryAnalyticsController extends Controller
                     'generated_at' => now(),
                 ]);
 
-                return $pdf->download($filename);
+                return PdfResponse::download($pdf, $filename);
 
             case 'csv':
                 $csvData = $this->convertToCsv($data, $request->chartType);
@@ -421,28 +421,28 @@ class VAPInventoryAnalyticsController extends Controller
 
         switch ($chartType) {
             case 'consumption':
-                $rows[] = ['Date', 'Quantity'];
+                $rows[] = ['Data', 'Quantidade'];
                 foreach ($data['consumptionTrend'] as $item) {
                     $rows[] = [$item['date'], $item['quantity']];
                 }
                 break;
 
             case 'stock':
-                $rows[] = ['Category', 'Quantity'];
+                $rows[] = ['Categoria', 'Quantidade'];
                 foreach ($data['stockDistribution'] as $item) {
                     $rows[] = [$item['category'], $item['quantity']];
                 }
                 break;
 
             case 'monthly':
-                $rows[] = ['Month', 'Current Year', 'Previous Year'];
+                $rows[] = ['Mês', 'Ano corrente', 'Ano anterior'];
                 foreach ($data['monthlyComparison'] as $item) {
                     $rows[] = [$item['month'], $item['current'], $item['previous']];
                 }
                 break;
 
             case 'topReagents':
-                $rows[] = ['Reagent', 'Consumption'];
+                $rows[] = ['Reagente', 'Consumo'];
                 foreach ($data['topReagents'] as $item) {
                     $rows[] = [$item['name'], $item['consumption']];
                 }

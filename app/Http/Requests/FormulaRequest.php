@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Services\AdvancedCalculationEngine;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -20,7 +21,7 @@ class FormulaRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -59,8 +60,6 @@ class FormulaRequest extends FormRequest
 
     /**
      * Get custom attributes for validator errors.
-     *
-     * @return array
      */
     public function attributes(): array
     {
@@ -95,38 +94,36 @@ class FormulaRequest extends FormRequest
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
-     * @return void
+     * @param  Validator  $validator
      */
     public function prepareForValidation(): void
     {
         $variables = collect($this->input('variables', []))
             ->filter(fn ($variable) => is_array($variable))
             ->map(function (array $variable) {
-                $name = trim((string) ($variable['name'] ?? ''));
+                $name = $this->text($variable['name'] ?? '');
 
                 return [
                     'name' => $name,
-                    'label' => trim((string) ($variable['label'] ?? $name)),
+                    'label' => $this->text($variable['label'] ?? $name),
                     'value' => $variable['value'] ?? null,
-                    'unit' => trim((string) ($variable['unit'] ?? '')),
+                    'unit' => $this->text($variable['unit'] ?? ''),
                     'type' => $variable['type'] ?? 'number',
-                    'description' => trim((string) ($variable['description'] ?? '')),
+                    'description' => $this->text($variable['description'] ?? ''),
                 ];
             })
             ->values()
             ->all();
 
-        $expression = trim((string) $this->input('expression', ''));
-        $formulaExpression = trim((string) $this->input('formula_expression', ''));
+        $expression = $this->text($this->input('expression'));
+        $formulaExpression = $this->text($this->input('formula_expression'));
 
         if ($formulaExpression === '' && $expression !== '') {
             $formulaExpression = preg_replace('/([a-zA-Z_][a-zA-Z0-9_]*)/', '{$1}', $expression) ?? $expression;
         }
 
         $this->merge([
-            'code' => str($this->input('code', ''))
-                ->trim()
+            'code' => str($this->text($this->input('code')))
                 ->replaceMatches('/[^a-zA-Z0-9_\-]+/', '_')
                 ->trim('_')
                 ->value(),
@@ -137,10 +134,15 @@ class FormulaRequest extends FormRequest
         ]);
     }
 
+    private function text(mixed $value): string
+    {
+        return is_scalar($value) ? trim((string) $value) : '';
+    }
+
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator) {
-            $formulaExpression = (string) $this->input('formula_expression', '');
+            $formulaExpression = $this->text($this->input('formula_expression'));
             $definedVariables = collect($this->input('variables', []))
                 ->pluck('name')
                 ->filter()
@@ -155,7 +157,7 @@ class FormulaRequest extends FormRequest
             if ($missingDefinitions !== []) {
                 $validator->errors()->add(
                     'variables',
-                    'A fórmula referencia variáveis não definidas: ' . implode(', ', $missingDefinitions) . '.'
+                    'A fórmula referencia variáveis não definidas: '.implode(', ', $missingDefinitions).'.'
                 );
             }
 

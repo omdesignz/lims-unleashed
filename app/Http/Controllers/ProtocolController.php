@@ -21,7 +21,7 @@ class ProtocolController extends Controller
             'record' => ProtocolResource::collection(
                 Protocol::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('code', 'like', "%{$search}%");
+                        $query->where('code', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -178,8 +178,8 @@ class ProtocolController extends Controller
 
             $data = DB::table('protocols')
                 ->select('protocols.*')
-                ->where('description', 'LIKE', "%$search%")
-                ->orWhere('code', 'LIKE', "%$search%")
+                ->whereNull('protocols.deleted_at')
+                ->whereAny(['description', 'code'], 'ilike', "%$search%")
                 ->get();
         }
 

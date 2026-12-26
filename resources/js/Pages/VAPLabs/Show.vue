@@ -17,15 +17,17 @@ import {
 } from '@lucide/vue'
 import { Link, router } from '@inertiajs/vue3'
 import { ref } from 'vue'
+import { laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 const props = defineProps({
   lab: Object,
   stats: { type: Object, default: () => ({}) },
   approvalFlows: { type: Object, default: null },
+  canManage: Boolean,
 })
 
 const isDeleteDialogOpen = ref(false)
-const formatDate = (value) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '-'
+const formatDate = (value) => value ? new Intl.DateTimeFormat(undefined, { timeZone: laboratoryTimeZone, dateStyle: 'medium', timeStyle: 'short' }).format(laboratoryTime(value)) : '-'
 
 function deleteLab() {
   router.delete(route('vap-labs.labs.destroy', props.lab.id))
@@ -40,7 +42,7 @@ function deleteLab() {
         <StatusChip tone="ok">{{ $t('gestlab.general.labels.vap_labs.status.active') }}</StatusChip>
       </template>
       <template #actions>
-        <Link :href="route('vap-labs.labs.edit', lab.id)" class="ds-button ds-button-primary"><PencilSquareIcon class="h-4 w-4" />{{ $t('gestlab.general.labels.vap_labs.buttons.edit') }}</Link>
+        <Link v-if="canManage" :href="route('vap-labs.labs.edit', lab.id)" class="ds-button ds-button-primary"><PencilSquareIcon class="h-4 w-4" />{{ $t('gestlab.general.labels.vap_labs.buttons.edit') }}</Link>
       </template>
     </PageHeader>
 
@@ -79,7 +81,7 @@ function deleteLab() {
 
       <aside class="space-y-5">
         <section class="ds-panel overflow-hidden"><header class="border-b border-[var(--ds-border)] px-4 py-3"><p class="ds-kicker">{{ $t('gestlab.general.labels.vap_labs.stats.title') }}</p></header><dl class="divide-y divide-[var(--ds-border)]"><div class="flex justify-between gap-3 px-4 py-3 text-sm"><dt class="font-semibold text-[var(--ds-text-muted)]">{{ $t('gestlab.general.labels.vap_labs.stats.total_equipment') }}</dt><dd class="font-black text-[var(--ds-text)]">{{ stats.total_equipment ?? 0 }}</dd></div><div class="flex justify-between gap-3 px-4 py-3 text-sm"><dt class="font-semibold text-[var(--ds-text-muted)]">{{ $t('gestlab.general.labels.vap_labs.stats.active_tests') }}</dt><dd class="font-black text-[var(--ds-text)]">{{ stats.active_tests ?? 0 }}</dd></div><div class="flex justify-between gap-3 px-4 py-3 text-sm"><dt class="font-semibold text-[var(--ds-text-muted)]">{{ $t('gestlab.general.labels.vap_labs.stats.staff_count') }}</dt><dd class="font-black text-[var(--ds-text)]">{{ stats.staff_count ?? 0 }}</dd></div></dl></section>
-        <section class="ds-panel p-4"><Link :href="route('vap-labs.labs.edit', lab.id)" class="ds-button ds-button-secondary w-full"><PencilSquareIcon class="h-4 w-4" />{{ $t('gestlab.general.labels.vap_labs.buttons.edit_lab') }}</Link><button type="button" class="ds-button ds-button-danger mt-2 w-full" @click="isDeleteDialogOpen = true"><TrashIcon class="h-4 w-4" />{{ $t('gestlab.general.labels.vap_labs.buttons.delete_lab') }}</button><p class="mt-4 text-xs font-semibold text-[var(--ds-text-soft)]">{{ $t('gestlab.general.labels.vap_labs.stats.last_updated') }}: {{ formatDate(lab.updated_at) }}</p></section>
+        <section class="ds-panel p-4"><Link v-if="canManage" :href="route('vap-labs.labs.edit', lab.id)" class="ds-button ds-button-secondary w-full"><PencilSquareIcon class="h-4 w-4" />{{ $t('gestlab.general.labels.vap_labs.buttons.edit_lab') }}</Link><button v-if="canManage" type="button" class="ds-button ds-button-danger mt-2 w-full" @click="isDeleteDialogOpen = true"><TrashIcon class="h-4 w-4" />{{ $t('gestlab.general.labels.vap_labs.buttons.delete_lab') }}</button><p :class="{ 'mt-4': canManage }" class="text-xs font-semibold text-[var(--ds-text-soft)]">{{ $t('gestlab.general.labels.vap_labs.stats.last_updated') }}: {{ formatDate(lab.updated_at) }}</p></section>
       </aside>
     </div>
 

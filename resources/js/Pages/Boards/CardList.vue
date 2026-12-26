@@ -14,6 +14,7 @@ const props = defineProps({
     type: String,
     default: '#0f766e',
   },
+  canManage: Boolean,
 })
 
 const listRef = ref(null)
@@ -87,7 +88,7 @@ function onChange(event) {
               {{ $t('gestlab.general.labels.kanban.add_card') }}
             </button>
           </MenuItem>
-          <MenuItem v-slot="{ active }">
+          <MenuItem v-if="canManage" v-slot="{ active }">
             <Link
               as="button"
               method="delete"

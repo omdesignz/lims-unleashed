@@ -64,10 +64,10 @@ return [
     'edit_matrixes' => 'modificar matrizes',
     'delete_matrixes' => 'remover matrizes',
 
-    'view_profiles' => 'visualizar perfís',
-    'add_profiles' => 'cadastrar perfís',
-    'edit_profiles' => 'modificar perfís',
-    'delete_profiles' => 'remover perfís',
+    'view_profiles' => 'visualizar perfis',
+    'add_profiles' => 'cadastrar perfis',
+    'edit_profiles' => 'modificar perfis',
+    'delete_profiles' => 'remover perfis',
 
     'view_collections' => 'visualizar colheitas processadas',
     'add_collections' => 'cadastrar colheitas processadas',

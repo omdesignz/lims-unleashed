@@ -254,6 +254,7 @@ import Pagination from '@/Components/pagination.vue'
 import Layout from '@/Shared/Layouts/Layout.vue'
 import { planoShellKey } from '@/Support/planoShell'
 import { notificationTarget } from '@/lib/notificationInbox'
+import { laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 
@@ -468,7 +469,7 @@ function notificationSender(notification) {
 }
 
 function formatRelativeTime(dateString) {
-  const elapsed = Math.max(0, Date.now() - new Date(dateString).getTime())
+  const elapsed = Math.max(0, Date.now() - laboratoryTime(dateString).getTime())
   const minutes = Math.floor(elapsed / 60000)
   const hours = Math.floor(elapsed / 3600000)
   const days = Math.floor(elapsed / 86400000)
@@ -480,10 +481,11 @@ function formatRelativeTime(dateString) {
   if (days < 7) return `Há ${days} dias`
 
   return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: laboratoryTimeZone,
     day: '2-digit',
     month: 'short',
     year: 'numeric',
-  }).format(new Date(dateString))
+  }).format(laboratoryTime(dateString))
 }
 
 function notificationTargetLabel(notification) {

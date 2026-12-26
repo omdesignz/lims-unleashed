@@ -14,6 +14,7 @@ import {
   Trash2 as TrashIcon,
 } from "@lucide/vue";
 import { computed, ref } from "vue";
+import { counted, laboratoryTime, laboratoryTimeZone } from "@/Utils/presentation.mjs";
 
 defineOptions({
   layout: Layout,
@@ -32,7 +33,7 @@ const form = useForm({
   worksheets: {
     sheets: Array.isArray(props.worksheet.worksheets?.sheets) && props.worksheet.worksheets.sheets.length
       ? props.worksheet.worksheets.sheets
-      : [{ id: "sheet-1", name: "Sheet 1", data: [[""]] }],
+      : [{ id: "sheet-1", name: "Folha 1", data: [[""]] }],
   },
 });
 
@@ -50,7 +51,7 @@ const scopeSummary = computed(() => [
   { label: "Esperados", value: scopeControl.value.expected_count || 0 },
   { label: "Com resultado", value: scopeControl.value.completed_count || 0 },
   { label: "Em falta", value: scopeControl.value.missing_count || 0 },
-  { label: "Condicionamento", value: scopeControl.value.conditioning_status || "N/A" },
+  { label: "Condicionamento", value: scopeControl.value.conditioning_label || "Não avaliado" },
 ]);
 
 function addSheet() {
@@ -146,7 +147,8 @@ function formatDate(date) {
     return "Sem registo";
   }
 
-  return new Date(date).toLocaleString("pt-PT", {
+  return laboratoryTime(date).toLocaleString("pt-PT", {
+    timeZone: laboratoryTimeZone,
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -161,7 +163,7 @@ function formatDate(date) {
     <PageHeader :trail="[{ title: 'Folhas de trabalho', url: route('worksheets.index') }, { title: form.name || 'Folha de trabalho sem nome' }]" :title="form.name || 'Folha de trabalho sem nome'" lede="Folha de bancada baseada no âmbito controlado da análise e preparada para registo técnico rastreável.">
       <template #badges>
         <span class="ds-chip" :class="statusClasses(scopeControl.status)">{{ scopeControl.status_label || "Sem estado" }}</span>
-        <span class="ds-chip ds-chip-neutral">{{ form.worksheets.sheets.length }} folhas</span>
+        <span class="ds-chip ds-chip-neutral">{{ form.worksheets.sheets.length }} {{ form.worksheets.sheets.length === 1 ? 'folha' : 'folhas' }}</span>
         <span class="ds-chip ds-chip-neutral">{{ formatDate(worksheet.updated_at) }}</span>
       </template>
       <template #actions>
@@ -273,12 +275,12 @@ function formatDate(date) {
               <button type="button" class="ds-icon-button" title="Adicionar linha" aria-label="Adicionar linha" :disabled="!canMutate" @click="addRow">
                 <PlusIcon class="h-4 w-4" />
               </button>
-              <span class="min-w-16 px-2 text-center text-xs font-bold text-[var(--ds-text-muted)]">{{ rowCount }} linhas</span>
+              <span class="min-w-16 px-2 text-center text-xs font-bold text-[var(--ds-text-muted)]">{{ counted(rowCount, 'linha') }}</span>
               <button
                 type="button"
                 class="ds-icon-button"
-                title="Remover ultima linha"
-                aria-label="Remover ultima linha"
+                title="Remover última linha"
+                aria-label="Remover última linha"
                 :disabled="!canMutate || rowCount <= 1"
                 @click="removeLastRow"
               >
@@ -290,12 +292,12 @@ function formatDate(date) {
               <button type="button" class="ds-icon-button" title="Adicionar coluna" aria-label="Adicionar coluna" :disabled="!canMutate" @click="addColumn">
                 <PlusIcon class="h-4 w-4" />
               </button>
-              <span class="min-w-20 px-2 text-center text-xs font-bold text-[var(--ds-text-muted)]">{{ columnCount }} colunas</span>
+              <span class="min-w-20 px-2 text-center text-xs font-bold text-[var(--ds-text-muted)]">{{ counted(columnCount, 'coluna') }}</span>
               <button
                 type="button"
                 class="ds-icon-button"
-                title="Remover ultima coluna"
-                aria-label="Remover ultima coluna"
+                title="Remover última coluna"
+                aria-label="Remover última coluna"
                 :disabled="!canMutate || columnCount <= 1"
                 @click="removeLastColumn"
               >
@@ -346,7 +348,7 @@ function formatDate(date) {
         <footer class="flex flex-col gap-2 border-t border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-4 py-3 text-xs font-semibold text-[var(--ds-text-muted)] sm:flex-row sm:items-center sm:justify-between">
           <span>{{ activeSheet?.name || "Sem folha activa" }} · {{ rowCount }} x {{ columnCount }}</span>
           <span :class="form.isDirty ? 'text-amber-700 dark:text-amber-200' : 'text-emerald-700 dark:text-emerald-200'">
-            {{ form.isDirty ? "Alterações por guardar" : "Worksheet sincronizada" }}
+            {{ form.isDirty ? "Alterações por guardar" : "Folha guardada" }}
           </span>
         </footer>
       </section>

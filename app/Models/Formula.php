@@ -5,10 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Formula extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     public const MENU_NAME = 'formulas';
 
@@ -60,6 +61,7 @@ class Formula extends Model
 
     public function isUsed(): bool
     {
-        return $this->parameters()->exists();
+        return $this->parameters()->exists()
+            || ParameterProfile::query()->where('formula_id', $this->id)->whereNull('deleted_at')->exists();
     }
 }

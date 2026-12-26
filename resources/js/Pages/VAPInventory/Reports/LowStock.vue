@@ -63,7 +63,7 @@
       <section class="pl-panel min-w-0" aria-labelledby="low-stock-items">
         <div class="pl-panel-head">
           <h2 id="low-stock-items" class="pl-k">Itens com existências baixas</h2>
-          <span class="pl-k pl-faint">{{ inventory.total || inventoryRows.length }} registos</span>
+          <span class="pl-k pl-faint">{{ counted(inventory.total || inventoryRows.length, 'registo') }}</span>
         </div>
         <DataTable v-if="inventoryRows.length">
           <thead>
@@ -171,7 +171,7 @@
       <section class="pl-panel min-w-0" aria-labelledby="low-stock-severity">
         <div class="pl-panel-head">
           <h2 id="low-stock-severity" class="pl-k">Severidade da fila</h2>
-          <span class="pl-k pl-faint">{{ severityMixTotal }} itens em atenção</span>
+          <span class="pl-k pl-faint">{{ counted(severityMixTotal, 'item', 'itens') }} em atenção</span>
         </div>
         <div class="min-h-72 p-4">
           <PlanoChart kind="bar" label="Itens por severidade" :categories="charts?.severity_mix?.labels || []" :series="severityMixChartSeries" empty-text="Nenhum item abaixo do mínimo." />
@@ -201,7 +201,7 @@
 
 <script setup>
 import { withUnit } from '@/Support/inventory.mjs'
-import { formatQuantity } from '@/Utils/presentation.mjs'
+import { counted, formatQuantity } from '@/Utils/presentation.mjs'
 import { computed, reactive, watch } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
 import debounce from 'lodash-es/debounce.js'

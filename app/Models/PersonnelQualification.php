@@ -118,7 +118,7 @@ class PersonnelQualification extends Model
             return 'unscheduled';
         }
 
-        if ($followUpDueAt->isPast()) {
+        if ($followUpDueAt->lt(today())) {
             return 'overdue';
         }
 

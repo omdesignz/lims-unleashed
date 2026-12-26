@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class VehicleRequest extends FormRequest
 {
@@ -17,7 +19,7 @@ class VehicleRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -33,7 +35,7 @@ class VehicleRequest extends FormRequest
                 'category_id' => 'required|exists:trans_categories,id',
                 'department_id' => 'required|exists:departments,id',
                 'description' => 'nullable',
-                'number_plate' => 'required|min:1|unique:vehicles,number_plate,' . request()->vehicle,
+                'number_plate' => 'required|min:1|unique:vehicles,number_plate,'.request()->vehicle,
             ];
         }
 
@@ -56,26 +58,26 @@ class VehicleRequest extends FormRequest
     }
 
     /**
- * Get the error messages for the defined validation rules.
- *
- * @return array<string, string>
- */
-public function messages(): array
-{
-    return [];   
-}
+     * Get the error messages for the defined validation rules.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [];
+    }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()
     {
         $this->merge([
-            'category_id' => !is_null(request()->category_id) ? request()->category_id['value'] : null,
-            'department_id' => !is_null(request()->department_id) ? request()->department_id['value'] : null,
+            'category_id' => data_get($this->input('category_id'), 'value'),
+            'department_id' => data_get($this->input('department_id'), 'value'),
         ]);
     }
 }

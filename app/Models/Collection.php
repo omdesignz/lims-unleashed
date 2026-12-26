@@ -6,12 +6,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-
 class Collection extends Model
 {
     use HasFactory, SoftDeletes;
 
-    public CONST MENU_NAME = null;
+    public const MENU_NAME = null;
 
     /**
      * The attributes that are mass assignable.
@@ -28,6 +27,7 @@ class Collection extends Model
     ];
 
     protected $table = 'collections';
+
     protected $dates = ['created_at', 'updated_at', 'deleted_at'];
 
     /**
@@ -39,7 +39,6 @@ class Collection extends Model
         'processed' => 'boolean',
         'recollection' => 'boolean',
     ];
-
 
     /**
      * Collaborations
@@ -68,19 +67,17 @@ class Collection extends Model
      */
     public function warehouse()
     {
-        return $this->belongsTo(Warehouse::class, 'warehouse_id');
+        return $this->belongsTo(Warehouse::class, 'warehouse_id')->withTrashed();
     }
 
     public function customer()
     {
-        return $this->belongsTo(Customer::class);
+        return $this->belongsTo(Customer::class)->withTrashed();
     }
-
-
 
     public function collectionable()
     {
-      return $this->morphTo();
+        return $this->morphTo();
     }
 
     /**
@@ -93,7 +90,6 @@ class Collection extends Model
         return $this->morphOne(Invoice::class, 'invoiceable')->withTrashed();
     }
 
-    
     public function products()
     {
         return $this->hasMany(CollectionProduct::class, 'collection_id');
@@ -101,15 +97,14 @@ class Collection extends Model
 
     public function certificates()
     {
-        return $this->hasManyThrough(QualityCertificate::class, CollectionProduct::class, 'collection_id', 'collection_id', 'id'); 
+        return $this->hasManyThrough(QualityCertificate::class, CollectionProduct::class, 'collection_id', 'collection_id', 'id');
     }
 
-
-    public static function boot() {
+    public static function boot()
+    {
         parent::boot();
-        self::deleting(function($model) { // before delete() method call this
-             $model->collectionable->delete();
+        self::deleting(function ($model) { // before delete() method call this
+            $model->collectionable->delete();
         });
     }
-
 }

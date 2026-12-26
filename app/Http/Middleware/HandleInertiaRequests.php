@@ -322,7 +322,7 @@ class HandleInertiaRequests extends Middleware
             'ratings' => 'Avaliações',
             'printBatchLabels' => 'Etiquetas de lote',
             'variables' => 'Variáveis',
-            'worksheets' => 'Folhas de cálculo',
+            'worksheets' => 'Folhas de trabalho',
             'analytics' => 'Análises',
         ];
 

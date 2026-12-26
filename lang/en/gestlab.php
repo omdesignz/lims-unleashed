@@ -34,7 +34,7 @@ return [
         'notification_verify' => 'Result Verification',
         'notification_approve' => 'Result Validation',
         'notification_sample_already_placed_in_analysis' => 'The selected sample is already in analysis!',
-        'notification_sample_placed_in_analysis' => 'The selected sample has been placed in analysis!',
+        'notification_sample_placed_in_analysis' => 'Request received. The sample will be in analysis shortly.',
         'record_successfully_created' => 'Record stored successfully',
         'record_successfully_updated' => 'Record updated successfully',
         'record_successfully_deleted' => 'Record removed successfully',
@@ -3902,6 +3902,10 @@ return [
                     'available_supervisors' => 'Supervisores disponíveis',
                 ],
                 'messages' => [
+                    'deleted_labs' => [
+                        'title' => 'No deleted laboratories',
+                        'description' => 'Deleted laboratories appear here and can be restored.',
+                    ],
                     'empty_labs' => [
                         'title' => 'None laboratório found',
                         'description' => 'Comece criando o seu primeiro laboratório no system.',
@@ -3938,6 +3942,8 @@ return [
                     'placeholder' => 'Buscar laboratórios...',
                 ],
                 'filters' => [
+                    'label' => 'Laboratory status',
+                    'deleted' => 'Deleted',
                     'all_status' => 'All os status',
                     'active' => 'Ativos',
                     'inactive' => 'Inativos',
@@ -3951,7 +3957,7 @@ return [
                 'modal' => [
                     'delete_lab' => [
                         'title' => 'Confirm exclusão',
-                        'message' => 'Tem certeza que deseja delete este laboratório? esta ação no pode ser desfeita.',
+                        'message' => 'Are you sure you want to delete this laboratory? You can restore it under “Deleted”.',
                     ],
                 ],
                 'buttons' => [
@@ -5561,6 +5567,7 @@ return [
     ],
     'console' => [
         'auth_permission_from_models' => [
+            'permissions_added' => 'Added: :count.',
             'command_description' => 'Create authorization permissions for default models',
             'permissions_successfully_created' => 'Permissões criadas com success!',
             'admin_permissions_successfully_updated' => 'Permissões da função admin modificadas com success!',

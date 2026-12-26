@@ -59,7 +59,7 @@ class InventoryDeliveryRequest extends FormRequest
     public function attributes()
     {
         return [
-            'sales_date' => trans('gestlab.general.labels.ideliveries.date'),
+            'sales_date' => trans('gestlab.general.labels.ideliveries.sales_date'),
             'customer_id' => trans('gestlab.general.labels.ideliveries.customer_id'),
             'items' => trans('gestlab.general.labels.ideliverydetails.items'),
             'items.*.item_id' => trans('gestlab.general.labels.ideliverydetails.item_id'),
@@ -90,18 +90,15 @@ class InventoryDeliveryRequest extends FormRequest
      */
     public function prepareForValidation()
     {
-        // dd(request()->all());
         $this->merge([
-            'customer_id' => ! is_null(request()->customer_id) ? request()->customer_id['value'] : null,
-            'items' => is_null(request()->items) ? [] : collect(request()->items)->map(function ($item) {
-                return [
-                    'item_id' => $item['item_id']['value'],
-                    'warehouse_id' => $item['warehouse_id']['value'],
-                    'qty' => $item['qty'],
-                    'expected_date' => $item['expected_date'],
-                    'actual_date' => $item['actual_date'],
-                ];
-            })->toArray(),
+            'customer_id' => $this->input('customer_id.value'),
+            'items' => collect($this->input('items'))->map(fn ($item): array => [
+                'item_id' => data_get($item, 'item_id.value'),
+                'warehouse_id' => data_get($item, 'warehouse_id.value'),
+                'qty' => data_get($item, 'qty'),
+                'expected_date' => data_get($item, 'expected_date'),
+                'actual_date' => data_get($item, 'actual_date'),
+            ])->all(),
         ]);
     }
 }

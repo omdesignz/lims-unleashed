@@ -90,6 +90,26 @@ test('archive restore uses POST, frozen identifiers, permission and processing g
   assert.doesNotMatch(body(index, 'restoreWorksheet'), /clearErrors|\.get\(/);
 });
 
+test('archiving asks first, posts one frozen identifier and closes the question', () => {
+  const archive = new Function('props', 'archiveForm', 'route', 'toArchive', body(index, 'archiveWorksheet'));
+  const calls = [];
+  const form = { processing: false, recordIds: [], post(...args) { calls.push(args); } };
+  const route = (name) => name;
+  archive({ can_archive: false }, form, route, { value: { id: 7 } });
+  archive({ can_archive: true }, form, route, { value: null });
+  archive({ can_archive: true }, form, route, { value: { id: 7, deleted_at: '2026-09-28' } });
+  archive({ can_archive: true }, { ...form, processing: true }, route, { value: { id: 7 } });
+  assert.equal(calls.length, 0);
+  const chosen = { value: { id: 7 } };
+  archive({ can_archive: true }, form, route, chosen);
+  assert.deepEqual(form.recordIds, [7]);
+  assert.equal(calls[0][0], 'worksheets.destroy');
+  calls[0][1].onFinish();
+  assert.equal(chosen.value, null);
+  assert.match(index, /v-if="can_archive"[\s\S]*?@click="toArchive = worksheet"/);
+  assert.match(index, /<ConfirmDialog[\s\S]*?@confirmed="archiveWorksheet"[\s\S]*?@canceled="toArchive = null"/);
+});
+
 function inputComponent() {
   const { descriptor } = parse(read('Components/base/BaseInput.vue'));
   const code = compileScript(descriptor, { id: 'worksheet-input', inlineTemplate: true }).content
@@ -99,6 +119,8 @@ function inputComponent() {
 }
 
 // The Plano page header, reduced to what the page hands it: title, sentence and slots.
+const withoutPresentation = (code) => code.replace(/import \{[^}]+\} from "@\/Utils\/presentation\.mjs";?\n/, `const laboratoryTime = (value) => new Date(value), laboratoryTimeZone = 'Africa/Luanda', counted = (count, singular) => count + ' ' + singular;\n`);
+
 const pageHeaderStub = {
   props: ['title', 'lede', 'trail', 'crumbs'],
   setup: (props, { slots }) => () => Vue.h('header', [
@@ -108,7 +130,7 @@ const pageHeaderStub = {
 
 async function renderEditor({ editable = false, processing = false, errors = {}, empty = false } = {}) {
   const { descriptor } = parse(editor);
-  const code = compileScript(descriptor, { id: 'worksheet-editor', inlineTemplate: true }).content
+  const code = withoutPresentation(compileScript(descriptor, { id: 'worksheet-editor', inlineTemplate: true }).content)
     .replace(/import Layout[^\n]+\n/, '')
     .replace(/import PageHeader[^\n]+\n/, '')
     .replace(/import \{ (?:Link, )?useForm \} from [^;]+;/, '')
@@ -155,7 +177,7 @@ test('real compiled editor renders readonly, pending, validation, and empty-grid
   assert.match(invalid.html, /aria-describedby="worksheet-name-error"/);
   assert.match(invalid.html, /aria-invalid="true"/);
   const empty = await renderEditor({ editable: true, empty: true });
-  assert.match(empty.html, /Sheet 1/);
+  assert.match(empty.html, /Folha 1/);
   assert.equal(empty.form.worksheets.sheets.length, 1);
 });
 
@@ -179,9 +201,10 @@ test('native Inertia form keeps unsaved workbook cells separate from persisted w
 
 async function renderIndex({ canRestore = true, processing = false, errors = {}, empty = false } = {}) {
   const { descriptor } = parse(index);
-  const code = compileScript(descriptor, { id: 'worksheet-index', inlineTemplate: true }).content
+  const code = withoutPresentation(compileScript(descriptor, { id: 'worksheet-index', inlineTemplate: true }).content)
     .replace(/import Layout[^\n]+\n/, '')
     .replace(/import PageHeader[^\n]+\n/, '')
+    .replace(/import ConfirmDialog[^\n]+\n/, '')
     .replace(/import \{ (?:Link, )?useForm \} from [^;]+;/, '')
     .replace(/import \{([^}]+)\} from "@lucide\/vue";/, (_, icons) => `const {${icons.replace(/ as /g, ': ')}} = iconStubs;`)
     .replace(/import \{([^}]+)\} from ['"]vue['"];?/g, (_, imports) => `const {${imports.replace(/\bas\b/g, ':')}} = Vue;`)
@@ -196,7 +219,7 @@ async function renderIndex({ canRestore = true, processing = false, errors = {},
     return form;
   };
   const Link = { props: ['href'], setup: (props, { slots }) => () => Vue.h('a', { href: props.href }, slots.default?.()) };
-  const component = new Function('Vue', 'Layout', 'Link', 'useForm', 'iconStubs', 'route', 'PageHeader', code)(Vue, {}, Link, useForm, iconStubs, route, pageHeaderStub);
+  const component = new Function('Vue', 'Layout', 'Link', 'useForm', 'iconStubs', 'route', 'PageHeader', 'ConfirmDialog', code)(Vue, {}, Link, useForm, iconStubs, route, pageHeaderStub, { render: () => null });
   const app = Vue.createSSRApp(component, {
     trashed: 'only', can_restore: canRestore,
     worksheets: empty ? [] : [{ id: 7, name: 'Folha arquivada', deleted_at: '2026-09-28', worksheets: { sheets: [] } }],

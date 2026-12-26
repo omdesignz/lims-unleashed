@@ -21,7 +21,7 @@ class CustomerRequestCategoryController extends Controller
             'record' => CustomerRequestCategoryResource::collection(
                 CustomerRequestCategory::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -177,8 +177,8 @@ class CustomerRequestCategoryController extends Controller
 
             $data = DB::table('customer_request_categories')
                 ->select('customer_request_categories.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('description', 'LIKE', "%$search%")
+                ->whereNull('customer_request_categories.deleted_at')
+                ->whereAny(['name', 'description'], 'ilike', "%$search%")
                 ->get();
         }
 

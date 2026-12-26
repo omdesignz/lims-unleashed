@@ -175,6 +175,7 @@ import {
   Pencil as PencilIcon,
   Mail as EnvelopeIcon,
 } from "@lucide/vue";
+import { laboratoryTime, laboratoryTimeZone } from "@/Utils/presentation.mjs";
 
 defineOptions({
   layout: Layout
@@ -202,8 +203,9 @@ const defaultRecipients = computed(() => [
 // Formatting functions
 const formatDate = (dateString) => {
   if (!dateString) return 'N/A';
-  const date = new Date(dateString);
+  const date = laboratoryTime(dateString);
   return date.toLocaleDateString('pt-PT', {
+    timeZone: laboratoryTimeZone,
     year: 'numeric',
     month: 'long',
     day: 'numeric'

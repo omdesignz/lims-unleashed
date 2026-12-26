@@ -67,7 +67,7 @@ class SendOperationalEventNotification
         return [
             'lab_code_id' => $code?->id,
             'collection_product_id' => $event->collectionProductId ?? null,
-            'sample_code' => $code?->code ?? $event->customer?->code ?? $event->customer?->name ?? 'Amostra',
+            'sample_code' => $code?->sampleReference() ?? $event->customer?->code ?? $event->customer?->name ?? 'Amostra',
             'sample_url' => url('/analysis'),
             'results_url' => url('/analysis'),
             'actor_name' => $event->user?->name,

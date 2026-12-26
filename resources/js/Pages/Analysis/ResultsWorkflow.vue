@@ -1,10 +1,12 @@
 <script setup>
 import Layout from "@/Shared/Layouts/Layout.vue";
+import ConfirmDialog from "@/Components/confirm-dialog.vue";
 import PageHeader from "@/Components/plano/PageHeader.vue";
 import ApproveResultComponent from "@/Components/results/ApproveResultComponent.vue";
 import CalculationModal from "@/Components/results/CalculationModal.vue";
 import InsertResultComponent from "@/Components/results/InsertResultComponent.vue";
 import VerifyResultComponent from "@/Components/results/VerifyResultComponent.vue";
+import { usePermission } from "@/Composables/usePermissions.js";
 import { ResultsDataService } from "@/Services/ResultsDataService.js";
 import { computed, onMounted, ref } from "vue";
 import { Link, useForm, usePage } from "@inertiajs/vue3";
@@ -18,6 +20,7 @@ import {
   TriangleAlert as ExclamationTriangleIcon,
   Rows3 as QueueListIcon,
 } from "@lucide/vue";
+import { counted, laboratoryTime, laboratoryTimeZone } from "@/Utils/presentation.mjs";
 
 defineOptions({
   layout: Layout,
@@ -96,6 +99,9 @@ const existingCalculationData = ref({});
 const resultsLoadError = ref("");
 const workflowNotice = ref("");
 const worksheetForm = useForm({});
+const { hasPermission } = usePermission();
+const counterAnalysisForm = useForm({ result_id: null });
+const counterAnalysisResult = ref(null);
 
 const form = useForm({
   action: props.action,
@@ -392,6 +398,21 @@ function createWorksheetDraft() {
   });
 }
 
+/** Only a review of the original result can ask for its confirmation. */
+const reviewBindings = computed(() => ["verify", "approve"].includes(props.action) ? {
+  canRequestCounterAnalysis: props.workflow_kind === "analysis" && hasPermission("add_counter_analysis"),
+  onRequestCounterAnalysis: (result) => { counterAnalysisResult.value = result; },
+} : {});
+
+function requestCounterAnalysis() {
+  if (counterAnalysisForm.processing || !counterAnalysisResult.value) return;
+  counterAnalysisForm.result_id = counterAnalysisResult.value.result_id;
+  counterAnalysisForm.post(route("counteranalysis.store"), {
+    preserveScroll: true,
+    onFinish: () => { counterAnalysisResult.value = null; },
+  });
+}
+
 function openCalculationModal() {
   workflowNotice.value = "";
   calculationParameters.value = separatedResults.value.calculatedParams;
@@ -457,7 +478,8 @@ function formatDateTime(value) {
     return "Não registada";
   }
 
-  return new Date(value).toLocaleString("pt-PT", {
+  return laboratoryTime(value).toLocaleString("pt-PT", {
+    timeZone: laboratoryTimeZone,
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -593,6 +615,8 @@ defineExpose({
       </div>
     </section>
 
+    <p v-if="counterAnalysisForm.errors.result_id" class="ds-field-error" role="alert">{{ counterAnalysisForm.errors.result_id }}</p>
+
     <section v-if="workflowNotice" class="lims-status-strip p-4">
       <p class="text-sm font-bold text-[var(--ds-text)]">{{ workflowNotice }}</p>
     </section>
@@ -663,6 +687,7 @@ defineExpose({
           :record="record"
           :action="action"
           :separated-results="separatedResults"
+          v-bind="reviewBindings"
           @open-calculation="openCalculationModal"
           @submit="submitResults"
         />
@@ -882,7 +907,7 @@ defineExpose({
             <div>
               <h2 class="ds-heading text-sm">Etapa actual: {{ workflowLabel }}</h2>
               <p class="ds-copy mt-1 text-xs">
-                {{ props.results_summary?.total ?? form.results.length }} parâmetros no fluxo.
+                {{ counted(props.results_summary?.total ?? form.results.length, 'parâmetro') }} no fluxo.
               </p>
             </div>
           </div>
@@ -896,6 +921,17 @@ defineExpose({
       :existing-results="existingCalculationData"
       @close="showCalculationModal = false"
       @calculated="handleCalculatedResults"
+    />
+
+    <ConfirmDialog
+      v-if="counterAnalysisResult"
+      title="Solicitar contra-análise"
+      :description="`Será aberta uma nova amostra laboratorial para repetir ${counterAnalysisResult.parameter_id?.name || counterAnalysisResult.parameter_label || 'este parâmetro'}. O resultado original é preservado; as correcções que ainda não confirmou nesta página perdem-se.`"
+      variant="question"
+      confirm="Solicitar"
+      cancel="Cancelar"
+      @canceled="counterAnalysisResult = null"
+      @confirmed="requestCounterAnalysis"
     />
   </div>
 </template>

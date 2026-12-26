@@ -4,7 +4,7 @@ import { Link } from '@inertiajs/vue3'
 import { ArrowUpRight, FileDown, Target } from '@lucide/vue'
 import { comparison, displayScore, percentage, subjects } from '@/Support/satisfaction.mjs'
 import { aim, frequencies } from '@/Support/objectives.mjs'
-import { formatDate } from '@/Utils/presentation.mjs'
+import { counted, formatDate } from '@/Utils/presentation.mjs'
 
 const props = defineProps({
   report: { type: Object, required: true }, type: { type: String, default: '' },
@@ -33,7 +33,7 @@ const available = computed(() => Object.keys(targets).filter(key => !props.objec
       <Link :href="records('all')" class="pl-cell">
         <span class="pl-cell-label">Média por avaliação</span>
         <strong class="pl-cell-value">{{ displayScore(report.average) }}</strong>
-        <span class="pl-muted text-xs">{{ report.total }} respostas · Escala de 1 a 5</span>
+        <span class="pl-muted text-xs">{{ counted(report.total, 'resposta') }} · Escala de 1 a 5</span>
       </Link>
       <Link :href="records('low')" class="pl-cell" :class="{ 'pl-cell-bad': report.low }">
         <span class="pl-cell-label">Pontuação baixa</span>
@@ -43,7 +43,7 @@ const available = computed(() => Object.keys(targets).filter(key => !props.objec
       <Link :href="route('ratings.index', { tab: 'invitations', ...period })" class="pl-cell">
         <span class="pl-cell-label">Taxa de resposta</span>
         <strong class="pl-cell-value">{{ report.issued ? percentage(report.response_rate) : '—' }}</strong>
-        <span class="pl-muted text-xs">{{ report.answered }} de {{ report.issued }} convites</span>
+        <span class="pl-muted text-xs">{{ report.answered }} de {{ counted(report.issued, 'convite') }}</span>
       </Link>
     </div>
     <p class="pl-muted max-w-5xl text-sm leading-6">
@@ -58,7 +58,7 @@ const available = computed(() => Object.keys(targets).filter(key => !props.objec
       <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
         <Link :href="records('low_pending')" class="ds-link py-2">{{ report.low_follow_up.pending }} por acompanhar</Link>
         <Link v-if="report.low_follow_up.overdue" :href="records('low_overdue')" class="ds-link py-2 text-[var(--pl-bad)]">{{ report.low_follow_up.overdue }} em atraso</Link>
-        <Link :href="records('low_closed')" class="ds-link py-2">{{ report.low_follow_up.closed }} encerradas</Link>
+        <Link :href="records('low_closed')" class="ds-link py-2">{{ counted(report.low_follow_up.closed, 'encerrada') }}</Link>
       </div>
     </section>
     <div v-if="report.total" class="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -81,7 +81,7 @@ const available = computed(() => Object.keys(targets).filter(key => !props.objec
             <div class="flex items-start justify-between gap-2"><strong class="wrap-anywhere">{{ row.name }}</strong><strong class="pl-num shrink-0">{{ displayScore(row.average) }} / 5</strong></div>
             <div class="h-1.5 bg-[var(--pl-line)]" aria-hidden="true"><div class="h-full bg-[var(--pl-accent)]" :style="{ width: row.average * 20 + '%' }" /></div>
             <div class="pl-muted flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs">
-              <span>{{ subjects[row.type] }} · {{ row.total }} respostas</span>
+              <span>{{ subjects[row.type] }} · {{ counted(row.total, 'resposta') }}</span>
               <span v-if="row.previous != null">{{ comparison(row.average, row.previous, 'pts') }}</span>
             </div>
             <Link v-if="row.low" :href="records('low', { type: row.type, criterion: row.id, criterion_label: row.name })" class="ds-link flex items-center gap-1 justify-self-start py-1 text-sm">
@@ -100,11 +100,11 @@ const available = computed(() => Object.keys(targets).filter(key => !props.objec
         <header class="pl-panel-head"><h2 class="font-semibold">Serviços avaliados</h2></header>
         <div class="divide-y divide-[var(--pl-line)] text-sm">
           <Link v-for="item in report.subjects" :key="item.type" :href="records('all', { type: item.type })" class="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-[var(--pl-layer)]">
-            <span class="grid gap-1"><strong>{{ subjects[item.type] }}</strong><span class="pl-muted">{{ item.total }} respostas · {{ item.low }} com nota baixa</span></span>
+            <span class="grid gap-1"><strong>{{ subjects[item.type] }}</strong><span class="pl-muted">{{ counted(item.total, 'resposta') }} · {{ item.low }} com nota baixa</span></span>
             <span class="ds-link">{{ percentage(item.satisfaction) }} <ArrowUpRight class="inline size-4" aria-hidden="true" /></span>
           </Link>
           <div class="flex flex-wrap gap-3 p-4">
-            <Link :href="records('requested')" class="ds-link">{{ report.requested }} pedidos de resposta</Link>
+            <Link :href="records('requested')" class="ds-link">{{ counted(report.requested, 'pedido de resposta', 'pedidos de resposta') }}</Link>
             <Link :href="records('linked')" class="ds-link">{{ report.complaints }} com reclamação</Link>
           </div>
         </div>

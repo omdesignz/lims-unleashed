@@ -21,6 +21,34 @@ class VAPSampleEntry extends Model
     use HasFactory;
     use SoftDeletes;
 
+    public const STATUSES = ['POR_INICIAR' => 'Por iniciar', 'EN_PROGRESO' => 'Em análise', 'EN_PAUSA' => 'Em espera', 'COMPLETADO' => 'Concluída', 'CANCELADO' => 'Cancelada'];
+
+    public const TYPES = [
+        'ROTINA' => 'Rotina', 'MATERIA_PRIMA' => 'Matéria-prima', 'RAW_MATERIAL' => 'Matéria-prima',
+        'PRODUTO_ACABADO' => 'Produto acabado', 'ESTABILIDADE' => 'Estabilidade', 'CONTRAPROVA' => 'Contraprova',
+        'COUNTER_ANALYSIS' => 'Contra-análise', 'INTERLABORATORIAL' => 'Interlaboratorial', 'RETENCAO' => 'Retenção', 'AGUA' => 'Água',
+    ];
+
+    /** Wording of the coded answers kept in `client_submitted_info`. */
+    public const INFO_LABELS = [
+        'request_origin' => ['client' => 'Cliente', 'internal' => 'Interna'],
+        'analysis_discipline' => ['microbiology' => 'Microbiologia', 'chemistry' => 'Química / físico-química', 'microbiology_and_chemistry' => 'Microbiologia + química'],
+        'quality_control_purpose' => [
+            'raw_material_release' => 'Libertação de matéria-prima', 'supplier_qualification' => 'Qualificação do fornecedor',
+            'process_validation' => 'Validação do processo', 'stability_follow_up' => 'Acompanhamento de estabilidade',
+            'investigation' => 'Investigação interna', 'other' => 'Outro',
+        ],
+        'qc_decision' => [
+            'hold_until_release' => 'Reter até libertação', 'release_if_compliant' => 'Libertar se conforme',
+            'investigate_before_release' => 'Investigar antes de libertar', 'trend_only' => 'Apenas tendência',
+        ],
+        'material_category' => [
+            'raw_material' => 'Matéria-prima', 'ingredient' => 'Ingrediente', 'packaging_material' => 'Material de embalagem',
+            'intermediate' => 'Produto intermédio', 'finished_product' => 'Produto acabado', 'environmental_control' => 'Controlo ambiental',
+            'culture_medium' => 'Meio de cultura', 'reagent' => 'Reagente', 'other' => 'Outro',
+        ],
+    ];
+
     protected $table = 'sample_entries';
 
     protected $hidden = ['qc_recheck_required_at'];
@@ -252,7 +280,7 @@ class VAPSampleEntry extends Model
     // Relationships
     public function customer(): BelongsTo
     {
-        return $this->belongsTo(Customer::class);
+        return $this->belongsTo(Customer::class)->withTrashed();
     }
 
     public function lab(): BelongsTo
@@ -262,22 +290,22 @@ class VAPSampleEntry extends Model
 
     public function department(): BelongsTo
     {
-        return $this->belongsTo(Department::class);
+        return $this->belongsTo(Department::class)->withTrashed();
     }
 
     public function warehouse(): BelongsTo
     {
-        return $this->belongsTo(Warehouse::class);
+        return $this->belongsTo(Warehouse::class)->withTrashed();
     }
 
     public function packaging(): BelongsTo
     {
-        return $this->belongsTo(PackagingCategory::class, 'packaging_id');
+        return $this->belongsTo(PackagingCategory::class, 'packaging_id')->withTrashed();
     }
 
     public function receivedBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'received_by_id');
+        return $this->belongsTo(User::class, 'received_by_id')->withTrashed();
     }
 
     public function proposal(): BelongsTo

@@ -121,7 +121,7 @@ class Quote extends Model
      */
     public function user()
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return $this->belongsTo(User::class, 'user_id')->withTrashed();
     }
 
     /**
@@ -131,7 +131,7 @@ class Quote extends Model
      */
     public function warehouse()
     {
-        return $this->belongsTo(Warehouse::class);
+        return $this->belongsTo(Warehouse::class)->withTrashed();
     }
 
     /**
@@ -141,7 +141,7 @@ class Quote extends Model
      */
     public function customer()
     {
-        return $this->belongsTo(Customer::class);
+        return $this->belongsTo(Customer::class)->withTrashed();
     }
 
     /**
@@ -161,7 +161,7 @@ class Quote extends Model
      */
     public function discount_category()
     {
-        return $this->belongsTo(DiscountCategory::class, 'discount_type');
+        return $this->belongsTo(DiscountCategory::class, 'discount_type')->withTrashed();
     }
 
     public static function boot()

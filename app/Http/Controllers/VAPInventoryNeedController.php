@@ -59,10 +59,10 @@ class VAPInventoryNeedController extends Controller
         if ($request->filled('search')) {
             $search = (string) $request->string('search');
             $query->where(function ($searchQuery) use ($search) {
-                $searchQuery->where('reference', 'like', "%{$search}%")
-                    ->orWhere('justification', 'like', "%{$search}%")
-                    ->orWhereHas('department', fn ($departmentQuery) => $departmentQuery->where('name', 'like', "%{$search}%"))
-                    ->orWhereHas('lab', fn ($labQuery) => $labQuery->where('name', 'like', "%{$search}%"));
+                $searchQuery->where('reference', 'ilike', "%{$search}%")
+                    ->orWhere('justification', 'ilike', "%{$search}%")
+                    ->orWhereHas('department', fn ($departmentQuery) => $departmentQuery->where('name', 'ilike', "%{$search}%"))
+                    ->orWhereHas('lab', fn ($labQuery) => $labQuery->where('name', 'ilike', "%{$search}%"));
             });
         }
 

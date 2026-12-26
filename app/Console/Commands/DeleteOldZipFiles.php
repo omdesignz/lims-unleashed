@@ -47,7 +47,7 @@ class DeleteOldZipFiles extends Command
                 $lastModified = File::lastModified($file->getRealPath());
 
                 // If the file is older than the given number of days, delete it
-                if (now()->diffInDays($lastModified) >= $days) {
+                if ($lastModified <= now()->subDays((int) $days)->timestamp) {
                     File::delete($file->getRealPath());
                     $this->info("Eliminado: {$file->getFilename()}");
                 }

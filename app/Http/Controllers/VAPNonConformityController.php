@@ -27,13 +27,13 @@ use App\Services\ComplaintConnections;
 use App\Services\CorrectiveActionPlan;
 use App\Services\DocumentQualityLinks;
 use App\Services\EnvironmentalImpacts;
-use App\Services\ProficiencyImpacts;
 use App\Services\EquipmentLinks;
 use App\Services\InventoryLotRegister;
 use App\Services\LaboratoryApprovalChain;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\ManagementReviewDecisions;
 use App\Services\ObjectiveConnections;
+use App\Services\ProficiencyImpacts;
 use App\Services\QualityControlDeviations;
 use App\Services\RiskRegister;
 use App\Services\SampleLaboratoryAccess;
@@ -130,7 +130,7 @@ class VAPNonConformityController extends Controller
 
         $team = $this->team((int) $nonConformity->lab_id);
         $workers = $team->load(['roles.permissions', 'permissions'])->filter(fn (User $member): bool => $member->can('view_occurrences')
-            && $member->canAny(['edit_occurrences', 'resolve_non_conformities']))->modelKeys();
+            && $member->canAny(['edit_occurrences', 'resolve_non_conformities']))->pluck('id')->values()->all();
 
         return Inertia::render('VAPNonConformities/Show', [
             'auditFindings' => $findings->forCase($nonConformity, $request->user()),

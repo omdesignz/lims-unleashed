@@ -85,7 +85,7 @@ class ProficiencyTestController extends Controller
 
         $labels = [
             'status' => ProficiencyTest::STAGES,
-            'outcome' => ['pending' => 'Pendente', 'satisfactory' => 'Satisfatório', 'questionable' => 'Questionável', 'unsatisfactory' => 'Insatisfatório'],
+            'outcome' => ProficiencyTest::OUTCOMES,
             'role' => ['participant' => 'Participante', 'organizer' => 'Organizador'],
         ];
         $charts = [];

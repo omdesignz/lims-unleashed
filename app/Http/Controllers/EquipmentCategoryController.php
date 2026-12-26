@@ -21,7 +21,7 @@ class EquipmentCategoryController extends Controller
             'record' => EquipmentCategoryResource::collection(
                 EquipmentCategory::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -178,8 +178,8 @@ class EquipmentCategoryController extends Controller
 
             $data = DB::table('equipment_categories')
                 ->select('equipment_categories.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('code', 'LIKE', "%$search%")
+                ->whereNull('equipment_categories.deleted_at')
+                ->whereAny(['name', 'code'], 'ilike', "%$search%")
                 ->get();
         }
 

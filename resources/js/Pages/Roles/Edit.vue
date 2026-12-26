@@ -11,6 +11,7 @@ import {
   X as XMarkIcon,
 } from "@lucide/vue";
 import { computed, ref } from "vue";
+import { counted } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -20,7 +21,7 @@ const props = defineProps({
 });
 
 const permissionSearch = ref("");
-const form = useForm("RoleEditor", {
+const form = useForm({
   id: props.record?.id,
   name: props.record?.name ?? "",
   label: props.record?.label ?? "",
@@ -35,7 +36,7 @@ const filteredPermissions = computed(() => {
   }
 
   return props.permissions.filter((permission) =>
-    permission.label?.toLocaleLowerCase().includes(normalizedSearch.value),
+    [permission.label, permission.name].some((text) => text?.toLocaleLowerCase().includes(normalizedSearch.value)),
   );
 });
 const selectedPermissionIds = computed(() => new Set(form.permissions));
@@ -214,7 +215,7 @@ function submit() {
             </div>
 
             <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-[var(--ds-text-muted)]">
-              <span>{{ filteredPermissions.length }} resultados</span>
+              <span>{{ counted(filteredPermissions.length, 'resultado') }}</span>
               <span>{{ selectedVisibleCount }} visíveis seleccionados</span>
               <span>{{ selectedPermissionsCount }} atribuídos no total</span>
             </div>
@@ -233,8 +234,8 @@ function submit() {
                 @change="togglePermission(permission)"
               />
               <span class="min-w-0 flex-1">
-                <span class="block text-sm font-bold text-[var(--ds-text)]">{{ permission.label || `Permissão ${permission.value}` }}</span>
-                <span class="mt-1 block text-xs font-semibold text-[var(--ds-text-soft)]">ID {{ permission.value }}</span>
+                <span class="block text-sm font-bold text-[var(--ds-text)]">{{ permission.label || permission.name }}</span>
+                <span class="mt-1 block text-xs font-semibold text-[var(--ds-text-soft)]">{{ permission.name }}</span>
               </span>
               <span v-if="selectedPermissionIds.has(permission.value)" class="ds-badge ds-badge-success">Atribuída</span>
             </label>
@@ -283,7 +284,7 @@ function submit() {
             <ExclamationTriangleIcon class="mt-1 h-5 w-5 shrink-0" />
             <div>
               <h2 class="text-sm font-bold">Princípio do menor privilégio</h2>
-              <p class="mt-1 text-sm leading-6">Atribua apenas operações exigidas pela responsabilidade. As alterações afetam todos os utilizadores desta função.</p>
+              <p class="mt-1 text-sm leading-6">Atribua apenas operações exigidas pela responsabilidade. As alterações afectam todos os utilizadores desta função.</p>
             </div>
           </div>
         </section>

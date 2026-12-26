@@ -32,7 +32,7 @@ const editorOpen = ref(false);
 const selectedAction = ref(null);
 const showActionConfirmation = ref(false);
 
-const form = useForm("DepartmentEditor", {
+const form = useForm({
   id: null,
   name: "",
   code: "",
@@ -139,7 +139,7 @@ function executeBulkAction() {
     return;
   }
 
-  router.get(route(`departments.${selectedAction.value}`), { recordIds }, {
+  router.get(route(`departments.${selectedAction.value === "delete" ? "destroy" : "restore"}`), { recordIds }, {
     preserveScroll: true,
     onFinish: closeActionConfirmation,
   });

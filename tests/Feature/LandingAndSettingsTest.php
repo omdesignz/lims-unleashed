@@ -22,6 +22,13 @@ class LandingAndSettingsTest extends TestCase
         return $admin;
     }
 
+    public function test_older_addresses_lead_to_the_current_pages(): void
+    {
+        $this->get('/welcome')->assertRedirect('/');
+        $this->get('/equipment-connection-test')->assertRedirect(route('login'));
+        $this->actingAs($this->verifiedAdmin())->get('/equipment-connection-test')->assertRedirect('/integration-hub');
+    }
+
     public function test_guest_can_open_public_landing_page(): void
     {
         Vite::useHotFile(storage_path('framework/testing/no-vite-server'));

@@ -82,6 +82,7 @@ async function loginWithPasskey() {
         <CheckboxInput v-model="form.remember" name="remember" class="ds-checkbox" />
         <span>{{ $t('gestlab.pages.login.remember_input_title') }}</span>
       </label>
+      <p v-if="$page.props.passkeyError && !passkeyProcessing" class="ds-field-error" role="alert">{{ $page.props.passkeyError }}</p>
       <p v-if="!portal && $page.props.errors?.social" class="ds-field-error" role="alert">{{ $page.props.errors.social }}</p>
       <div class="grid gap-3">
         <button type="submit" class="ds-button ds-button-primary w-full" :disabled="busy">

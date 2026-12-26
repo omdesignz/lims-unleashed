@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class ArchivedDocumentRequest extends FormRequest
 {
@@ -17,19 +19,19 @@ class ArchivedDocumentRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules()
     {
         if ($this->isMethod('post')) {
             $rules = [
-                'title' => 'required|string',
+                'title' => 'required|string|max:255',
                 'description' => 'nullable|string',
-                'file' => 'nullable|file',
+                'file' => 'required|file',
             ];
         } else {
             $rules = [
-                'title' => 'required|min:3|unique:archived_documents,title,' . request()->document,
+                'title' => 'required|string|max:255',
                 'description' => 'nullable|string',
                 'file' => 'nullable|file',
             ];
@@ -55,7 +57,7 @@ class ArchivedDocumentRequest extends FormRequest
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

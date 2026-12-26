@@ -20,6 +20,7 @@ import {
   CirclePlus as PlusCircleIcon,
   Variable as VariableIcon,
 } from "@lucide/vue";
+import { counted } from "@/Utils/presentation.mjs";
 
 const props = defineProps({
   form: {
@@ -464,7 +465,7 @@ function removeResult(index) {
       <div>
         <p class="ds-table-heading">Prontidão de submissão</p>
         <p class="ds-copy mt-1 text-xs">
-          {{ insertedCount }} de {{ totalResults }} parâmetros com valor.
+          {{ insertedCount }} de {{ counted(totalResults, 'parâmetro com valor', 'parâmetros com valor') }}.
         </p>
       </div>
       <div class="flex flex-col gap-2 sm:flex-row">

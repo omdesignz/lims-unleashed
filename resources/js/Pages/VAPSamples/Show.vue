@@ -12,6 +12,7 @@ import Journey from '@/Components/plano/Journey.vue'
 import NextStepBar from '@/Components/plano/NextStepBar.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
 import { approvedResultCounts, sampleDate, sampleStatusLabels, sampleStatusTones, sampleText, sampleTypeLabels } from '@/Utils/samplePresentation'
+import { counted } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 const props = defineProps({
@@ -133,7 +134,7 @@ const retentionFields = computed(() => [
                   <tr v-for="analysis in analyses" :key="analysis.id">
                     <td><Link :href="analysis.analysis_url" class="pl-acc font-medium hover:underline">{{ analysis.profile || 'Perfil por associar' }}</Link><span class="pl-num block text-xs text-[var(--pl-muted)]">Análise #{{ analysis.id }}</span></td>
                     <td>{{ analysis.department || 'Não associado' }}</td>
-                    <td><StatusChip :tone="analysis.workflow_stage === 'approved' ? 'ok' : analysis.workflow_stage === 'pending_results' ? 'neutral' : 'wait'">{{ resultStages[analysis.workflow_stage] || 'Estado por definir' }}</StatusChip><span v-if="analysis.results_summary?.total" class="pl-num mt-1 block text-xs text-[var(--pl-muted)]">{{ analysis.results_summary.approved }}/{{ analysis.results_summary.total }} aprovados · {{ analysis.results_summary.with_uncertainty }} com incerteza</span></td>
+                    <td><StatusChip :tone="analysis.workflow_stage === 'approved' ? 'ok' : analysis.workflow_stage === 'pending_results' ? 'neutral' : 'wait'">{{ resultStages[analysis.workflow_stage] || 'Estado por definir' }}</StatusChip><span v-if="analysis.results_summary?.total" class="pl-num mt-1 block text-xs text-[var(--pl-muted)]">{{ analysis.results_summary.approved }}/{{ counted(analysis.results_summary.total, 'aprovado') }} · {{ analysis.results_summary.with_uncertainty }} com incerteza</span></td>
                     <td><div v-for="item in analysis.counter_analysis_items || []" :key="item.result_id"><Link v-if="item.counter_analysis_url" :href="item.counter_analysis_url" class="pl-num pl-acc">#{{ item.counter_analysis_id }}</Link><StatusChip v-else tone="wait">Solicitada</StatusChip><span class="block text-xs text-[var(--pl-muted)]">{{ item.parameter || `Resultado #${item.result_id}` }}</span></div><span v-if="!analysis.counter_analysis_items?.length" class="text-[var(--pl-faint)]">Não solicitada</span></td>
                   </tr>
                 </tbody></DataTable>

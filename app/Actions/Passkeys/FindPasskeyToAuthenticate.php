@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Models\Warehouse;
 use Spatie\LaravelPasskeys\Actions\FindPasskeyToAuthenticateAction;
 use Spatie\LaravelPasskeys\Models\Passkey;
+use Throwable;
+use Webauthn\PublicKeyCredential;
 
 class FindPasskeyToAuthenticate extends FindPasskeyToAuthenticateAction
 {
@@ -28,5 +30,15 @@ class FindPasskeyToAuthenticate extends FindPasskeyToAuthenticateAction
         }
 
         return $passkey;
+    }
+
+    /** An answer that cannot be read is refused like any other unknown key. */
+    public function determinePublicKeyCredential(string $publicKeyCredentialJson): ?PublicKeyCredential
+    {
+        try {
+            return parent::determinePublicKeyCredential($publicKeyCredentialJson);
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

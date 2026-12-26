@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\IntegrationConnector;
 use App\Models\IntegrationDelivery;
 use App\Models\Sample;
 use App\Services\LaboratoryWorkflowOwnership;
@@ -88,11 +89,12 @@ class DeliverIntegrationWebhook implements ShouldQueue
             $delivery->forceFill([
                 'http_status' => $response->status(),
                 'response_excerpt' => Str::limit($response->body(), 2000),
-                'last_error' => $response->successful() ? null : 'O endpoint respondeu com HTTP '.$response->status().'.',
+                'last_error' => $response->successful() ? null : 'O destino respondeu com HTTP '.$response->status().'.',
                 'status' => $response->successful() ? 'delivered' : 'retrying',
                 'delivered_at' => $response->successful() ? now() : null,
                 'next_attempt_at' => $response->successful() ? null : now()->addSeconds($this->retryDelay($delivery->attempts)),
             ])->save();
+            $this->recordHealth($connector, $delivery->last_error);
 
             if (! $response->successful()) {
                 throw new RuntimeException('Integration endpoint returned HTTP '.$response->status().'.');
@@ -104,6 +106,7 @@ class DeliverIntegrationWebhook implements ShouldQueue
                     'last_error' => Str::limit($exception->getMessage(), 2000),
                     'next_attempt_at' => now()->addSeconds($this->retryDelay($delivery->attempts)),
                 ])->save();
+                $this->recordHealth($connector, 'O destino não respondeu.');
             }
 
             throw $exception;
@@ -120,6 +123,20 @@ class DeliverIntegrationWebhook implements ShouldQueue
                 'last_error' => Str::limit($exception?->getMessage() ?? 'A entrega esgotou as tentativas configuradas.', 2000),
                 'next_attempt_at' => null,
             ]);
+    }
+
+    /** What the last delivery says about a connector that only sends: nothing else ever reports on it. */
+    private function recordHealth(IntegrationConnector $connector, ?string $problem): void
+    {
+        if ($connector->direction !== 'outbound') {
+            return;
+        }
+
+        $connector->forceFill([
+            'health_status' => $problem === null ? 'healthy' : 'warning',
+            'health_message' => $problem ?? 'A última entrega foi aceite pelo destino.',
+            ...($problem === null ? ['last_seen_at' => now()] : []),
+        ])->save();
     }
 
     private function retryDelay(int $attempt): int

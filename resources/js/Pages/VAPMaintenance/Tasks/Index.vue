@@ -5,7 +5,7 @@
     <PageHeader title="Tarefas de manutenção" lede="Calibrações, preventivas, fornecedores e custos, numa lista para a rastreabilidade diária.">
       <template #badges>
         <StatusChip :tone="stats?.overdue > 0 ? 'bad' : 'ok'">{{ stats?.overdue > 0 ? `${stats.overdue} atrasadas` : 'Agenda em dia' }}</StatusChip>
-        <span class="ds-chip">{{ taskTotal }} tarefas</span>
+        <span class="ds-chip">{{ counted(taskTotal, 'tarefa') }}</span>
       </template>
       <template #actions>
         <Link :href="route('vap-maintenance.tasks', archived ? {} : { archived: 1 })" class="ds-button ds-button-secondary">
@@ -178,7 +178,7 @@
             <CheckCircleIcon class="h-5 w-5" />
           </span>
           <div>
-            <p class="font-bold text-[var(--ds-text)]">{{ selectedTasks.length }} tarefas seleccionadas</p>
+            <p class="font-bold text-[var(--ds-text)]">{{ counted(selectedTasks.length, 'tarefa seleccionada', 'tarefas seleccionadas') }}</p>
             <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">Aplique alterações em lote apenas a tarefas verificadas.</p>
           </div>
         </div>
@@ -211,7 +211,7 @@
             {{ archived ? 'Arquivo de tarefas' : 'Lista de tarefas' }}
           </h2>
           <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">
-            {{ taskItems.length }} tarefas nesta página, {{ taskTotal }} no total.
+            {{ counted(taskItems.length, 'tarefa') }} nesta página, {{ taskTotal }} no total.
           </p>
         </div>
         <button v-if="can.export && !archived" type="button" class="ds-button ds-button-secondary" @click="exportTasks">
@@ -467,7 +467,7 @@
         <div>
           <p class="ds-kicker">Relatório operacional</p>
           <h2 class="ds-heading mt-2 text-lg">Exportar tarefas</h2>
-          <p class="ds-copy mt-1 text-sm">Prepare uma extração para auditoria, planeamento ou análise de custos.</p>
+          <p class="ds-copy mt-1 text-sm">Prepare uma extracção para auditoria, planeamento ou análise de custos.</p>
         </div>
 
         <div class="mt-6 space-y-6">
@@ -557,7 +557,7 @@
       <div class="p-5 sm:p-6">
         <div>
           <p class="ds-kicker">Ajuste de agenda</p>
-          <h2 class="ds-heading mt-2 text-lg">Reagendar {{ selectedTasks.length }} tarefas</h2>
+          <h2 class="ds-heading mt-2 text-lg">Reagendar {{ counted(selectedTasks.length, 'tarefa') }}</h2>
           <p class="ds-copy mt-1 text-sm">Registe uma nova data de vencimento para o conjunto seleccionado.</p>
         </div>
 
@@ -598,7 +598,7 @@
 <script setup>
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import { useConfirmation } from '@/Composables/useConfirmation'
-import { formatCurrency, formatDate } from '@/Utils/presentation.mjs'
+import { counted, formatCurrency, formatDate } from '@/Utils/presentation.mjs'
 import { maintenancePeriod, maintenanceState } from '../taskPresentation.mjs'
 import { computed, ref, watch } from 'vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'

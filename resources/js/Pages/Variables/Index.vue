@@ -209,7 +209,7 @@ function executeBulkAction() {
     return
   }
 
-  router.get(route(`variables.${selectedAction.value}`), { recordIds }, {
+  router.get(route(`variables.${selectedAction.value === "delete" ? "destroy" : "restore"}`), { recordIds }, {
     preserveScroll: true,
     onFinish: () => {
       selectedAction.value = null

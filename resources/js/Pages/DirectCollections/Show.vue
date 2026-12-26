@@ -114,7 +114,7 @@
               <h3 class="text-sm font-bold text-amber-950 dark:text-amber-100">Âmbito controlado da recepção</h3>
               <p class="mt-1 text-xs leading-5 text-amber-800 dark:text-amber-200">Planeamento analítico e condicionamento herdados da recepção.</p>
             </div>
-            <span class="ds-chip shrink-0">{{ scopeControl.required_parameter_count || 0 }} parâmetros previstos</span>
+            <span class="ds-chip shrink-0">{{ counted(scopeControl.required_parameter_count || 0, 'parâmetro previsto', 'parâmetros previstos') }}</span>
           </div>
 
           <dl class="mt-4 grid gap-3 md:grid-cols-2">
@@ -210,7 +210,7 @@
                 <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Resultados e intervalos de referência associados.</p>
               </div>
             </div>
-            <span class="ds-chip">{{ data.analysis_results.length }} resultados</span>
+            <span class="ds-chip">{{ counted(data.analysis_results.length, 'resultado') }}</span>
           </div>
 
           <div v-if="data.analysis_results.length" class="divide-y divide-[color:var(--ds-border)]">
@@ -355,6 +355,7 @@ import {
   Layers2 as Square2StackIcon,
   Tag as TagIcon,
 } from '@lucide/vue'
+import { counted, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 const { hasRole, hasPermission } = usePermission()
 
@@ -414,7 +415,6 @@ const analysisBreakdown = computed(() => [
   { label: 'Pendentes', value: data.value.pending_analysis || 0, dotClass: 'lims-status-dot-instrument' },
   { label: 'Em curso', value: data.value.in_progress_analysis || 0, dotClass: 'lims-status-dot-hold' },
   { label: 'Concluídas', value: data.value.completed_analysis || 0, dotClass: 'lims-status-dot-release' },
-  { label: 'Críticas', value: data.value.critical_analysis || 0, dotClass: 'lims-status-dot-critical' },
 ])
 
 const sampleIdentityFields = computed(() => [
@@ -535,7 +535,8 @@ const formatDate = (date) => {
     return 'N/D'
   }
 
-  return new Date(date).toLocaleDateString('pt-PT', {
+  return laboratoryTime(date).toLocaleDateString('pt-PT', {
+    timeZone: laboratoryTimeZone,
     year: 'numeric',
     month: 'short',
     day: 'numeric',

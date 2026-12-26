@@ -42,7 +42,7 @@ class UserController extends Controller
             ->whereIn('users.id', DB::table('lab_user')->where('lab_id', $labId)->select('user_id'))
             ->with(['personnelQualifications' => fn ($query) => $query->where('lab_id', $labId)])
             ->when(request()->input('search'), function ($query, $search) {
-                $query->where('name', 'like', "%{$search}%");
+                $query->where('name', 'ilike', "%{$search}%");
             })
             ->when(request()->input('filter'), function ($query, $filter) {
                 if ($filter === 'trashed') {
@@ -273,10 +273,11 @@ class UserController extends Controller
      */
     public function setSignature()
     {
+        request()->validate([
+            'signature' => ['required', 'string', 'regex:~^data:image/(png|jpe?g);base64,[A-Za-z0-9+/]+={0,2}$~'],
+        ]);
 
-        // dd(auth()->user()->id);
-
-        User::findOrFail(auth()->user()->id)->addMediaFromBase64(request()->signature)
+        User::findOrFail(auth()->user()->id)->addMediaFromBase64(request()->signature, 'image/png', 'image/jpeg')
             ->usingFileName(auth()->user()->id.'_signature.png')
             ->toMediaCollection('signature');
 
@@ -293,11 +294,8 @@ class UserController extends Controller
      */
     public function setDashboardHeader()
     {
-
-        // dd(request()->photo);
-
         request()->validate([
-            'photo' => 'required|file|image|max:5120',
+            'photo' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
         User::findOrFail(auth()->user()->id)->addMedia(request()->photo)

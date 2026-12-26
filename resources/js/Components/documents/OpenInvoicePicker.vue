@@ -49,14 +49,14 @@ async function change(field, option) {
   <section class="ds-panel commercial-document-section grid min-w-0 gap-4 p-4 sm:p-5" aria-labelledby="billing-party">
     <h2 id="billing-party" class="font-semibold">Dados de facturação</h2>
     <div class="grid min-w-0 gap-4 sm:grid-cols-2">
-      <Combobox :model-value="form.customer_id" title-label="Cliente" :load-options="loadCustomers" :has-error="form.errors.customer_id"
+      <Combobox :model-value="form.customer_id" title-label="Cliente" :load-options="loadCustomers" :error="form.errors.customer_id"
         placeholder="Pesquisar cliente" @update:model-value="change('customer_id', $event)" />
       <Combobox :key="form.customer_id?.value" :model-value="form.warehouse_id" :load-options="loadWarehouses" title-label="Local"
-        placeholder="Pesquisar local" :disable-input="!form.customer_id" :loading="loadingWarehouses" :has-error="form.errors.warehouse_id"
+        placeholder="Pesquisar local" :disable-input="!form.customer_id" :loading="loadingWarehouses" :error="form.errors.warehouse_id"
         @update:model-value="change('warehouse_id', $event)" />
     </div>
     <Combobox :key="`${form.warehouse_id?.value}/${multiple ? form.items.length : 'one'}`" :model-value="invoice || null"
-      :title-label="multiple ? 'Adicionar factura' : 'Factura de origem'" :has-error="form.errors.invoice_id"
+      :title-label="multiple ? 'Adicionar factura' : 'Factura de origem'" :error="form.errors.invoice_id"
       :disable-input="!form.warehouse_id || limit" :load-options="loadInvoices" no-results-label="Sem facturas em dívida"
       :placeholder="form.warehouse_id ? 'Pesquisar por número de factura' : 'Seleccione o cliente e o local'"
       @update:model-value="change('invoice', $event)" />

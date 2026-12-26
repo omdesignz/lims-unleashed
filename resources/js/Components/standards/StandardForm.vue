@@ -62,7 +62,7 @@ defineProps({
           placeholder="Objecto, sector, matriz ou procedimento ao qual a norma se aplica"
         />
         <p v-if="form.errors.description" class="ds-field-error">{{ form.errors.description }}</p>
-        <p v-else class="ds-field-hint">Evite repetir o código; descreva como a norma e usada no laboratório.</p>
+        <p v-else class="ds-field-hint">Evite repetir o código; descreva como a norma é usada no laboratório.</p>
       </div>
     </section>
   </div>

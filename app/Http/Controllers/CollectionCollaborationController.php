@@ -21,7 +21,7 @@ class CollectionCollaborationController extends Controller
             'record' => CollectionCollaborationResource::collection(
                 CollectionCollaboration::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -178,8 +178,8 @@ class CollectionCollaborationController extends Controller
 
             $data = DB::table('collection_collaborations')
                 ->select('collection_collaborations.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('description', 'LIKE', "%$search%")
+                ->whereNull('collection_collaborations.deleted_at')
+                ->whereAny(['name', 'description'], 'ilike', "%$search%")
                 ->get();
         }
 

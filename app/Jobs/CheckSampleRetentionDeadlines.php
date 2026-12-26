@@ -30,7 +30,7 @@ class CheckSampleRetentionDeadlines implements ShouldQueue
             ->lazyById(100);
 
         foreach ($samples as $sample) {
-            $status = $sample->retention_due_at && $sample->retention_due_at->isPast() ? 'overdue' : 'due_soon';
+            $status = $sample->retention_due_at->lt(today()) ? 'overdue' : 'due_soon';
 
             $sample->forceFill([
                 'retention_status' => $status,

@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Spatie\LaravelPasskeys\Actions\GeneratePasskeyRegisterOptionsAction;
 use Spatie\LaravelPasskeys\Actions\StorePasskeyAction;
 use Spatie\LaravelPasskeys\Models\Concerns\HasPasskeys as HasPasskeysContract;
+use Throwable;
 
 class PasskeyController extends Controller
 {
@@ -43,28 +44,37 @@ class PasskeyController extends Controller
 
         abort_unless($authenticatable instanceof HasPasskeysContract, 403);
 
-        $storePasskeyAction->execute(
-            $authenticatable,
-            $validated['passkey'],
-            $passkeyOptionsJson,
-            $request->getHost(),
-            ['name' => $validated['name']]
-        );
+        try {
+            $storePasskeyAction->execute(
+                $authenticatable,
+                $validated['passkey'],
+                $passkeyOptionsJson,
+                $request->getHost(),
+                ['name' => $validated['name']]
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'message' => 'Não foi possível registar esta chave de acesso. Tente novamente.',
+            ], 422);
+        }
 
         return response()->json([
             'message' => 'Chave de acesso registada com êxito.',
         ]);
     }
 
-    public function destroy(Request $request, Passkey $passkey): JsonResponse
+    /** Laravel's own passkey package binds the name "passkey" to its model, so the route uses another one. */
+    public function destroy(Request $request, Passkey $accountPasskey): JsonResponse
     {
         $authenticatable = $this->authenticatable($request);
 
         abort_unless($authenticatable instanceof HasPasskeysContract, 403);
-        abort_unless($passkey->authenticatable_type === $authenticatable::class, 404);
-        abort_unless((int) $passkey->authenticatable_id === (int) $authenticatable->getKey(), 404);
+        abort_unless($accountPasskey->authenticatable_type === $authenticatable::class, 404);
+        abort_unless((int) $accountPasskey->authenticatable_id === (int) $authenticatable->getKey(), 404);
 
-        $passkey->delete();
+        $accountPasskey->delete();
 
         return response()->json([
             'message' => 'Chave de acesso removida com êxito.',

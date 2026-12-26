@@ -68,11 +68,13 @@ async function getTaxData() {
       },
     });
 
-    if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
-      throw new Error("A autoridade fiscal não devolveu uma resposta válida.");
+    const answer = response.headers.get("content-type")?.includes("application/json") ? await response.json() : null;
+
+    if (!response.ok || !answer) {
+      throw new Error(answer?.errors?.tax_number?.[0] ?? answer?.message ?? "A autoridade fiscal não devolveu uma resposta válida.");
     }
 
-    taxData.value = await response.json();
+    taxData.value = answer;
   } catch (error) {
     searchError.value = error instanceof Error ? error.message : "Não foi possível consultar o NIF.";
   } finally {
@@ -106,7 +108,7 @@ function clearSearch() {
               <MagnifyingGlassIcon class="h-5 w-5 text-[rgb(var(--primary-700-rgb))]" />
               Pesquisar contribuinte
             </h2>
-            <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">Introduza o número de identificação fiscal sem espacos adicionais.</p>
+            <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">Introduza o número de identificação fiscal sem espaços adicionais.</p>
           </header>
 
           <form class="px-5 py-5 sm:px-6" @submit.prevent="getTaxData">
@@ -118,7 +120,7 @@ function clearSearch() {
                   <BaseInput id="tax-number" v-model="taxNumber" type="text" inputmode="numeric" class="ds-field pl-10 font-mono" autocomplete="off" :aria-invalid="Boolean(searchError)" placeholder="Introduza o NIF" />
                 </div>
                 <p v-if="searchError" class="ds-field-error">{{ searchError }}</p>
-                <p v-else class="ds-field-hint">Prima Enter ou use o botao Consultar.</p>
+                <p v-else class="ds-field-hint">Prima Enter ou use o botão Consultar.</p>
               </div>
 
               <div class="flex gap-2 sm:pt-6">
@@ -169,8 +171,8 @@ function clearSearch() {
 
         <div v-else-if="!isLoading && !searchError" class="ds-empty-state py-12 text-center">
           <DocumentMagnifyingGlassIcon class="mx-auto h-10 w-10 text-[var(--ds-text-soft)]" />
-          <h2 class="mt-4 text-sm font-bold text-[var(--ds-text)]">Nenhuma consulta efetuada</h2>
-          <p class="ds-copy mx-auto mt-1 max-w-md text-sm">Os dados legais e fiscais aparecerao aqui depois de consultar um NIF válido.</p>
+          <h2 class="mt-4 text-sm font-bold text-[var(--ds-text)]">Nenhuma consulta efectuada</h2>
+          <p class="ds-copy mx-auto mt-1 max-w-md text-sm">Os dados legais e fiscais aparecerão aqui depois de consultar um NIF válido.</p>
         </div>
       </div>
 

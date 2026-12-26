@@ -66,6 +66,9 @@ class FortifyServiceProvider extends ServiceProvider
         $area = fn (): string => $this->requestIsPortal() ? 'PortalAuth/' : 'Auth/';
         Fortify::loginView(fn (Request $request): Response => Inertia::render($area().'Login', [
             'status' => $request->session()->get('status'),
+            'passkeyError' => $request->session()->has('authenticatePasskey::message')
+                ? 'Não foi possível entrar com esta chave de acesso. Pode entrar com a sua palavra-passe.'
+                : null,
         ]));
         Fortify::registerView(fn (): Response => Inertia::render('Auth/Register', [
             'commitment' => CreateNewUser::COMMITMENT,

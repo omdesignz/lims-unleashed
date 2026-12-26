@@ -7,7 +7,6 @@ use App\Http\Resources\ItemStatusResource;
 use App\Models\ItemStatus;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
-use Spatie\QueryBuilder\QueryBuilder;
 
 class ItemStatusController extends Controller
 {
@@ -18,23 +17,17 @@ class ItemStatusController extends Controller
     {
         abort_if(! auth()->user()->can('view_item_statuses'), 403, '');
 
-        $records = QueryBuilder::for(ItemStatus::class)
+        $records = ItemStatus::query()
             ->with('category')
-            ->allowedFilters(...ItemStatus::getAllowedFilters())
-            ->allowedSorts(...ItemStatus::getAllowedSorts())
-            ->paginate(request()->query('per_page', 10));
+            ->when(request()->input('search'), fn ($query, $search) => $query->whereAny(['name', 'description'], 'ilike', "%{$search}%"))
+            ->when(request()->input('filter') === 'trashed', fn ($query) => $query->withTrashed())
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
 
         return Inertia::render('ItemStatuses/Index', [
             'record' => ItemStatusResource::collection($records),
-            'initialFilters' => request()->query('filter', ['name' => '', 'description' => '', 'created_at' => '', 'globalFilter' => '']),
-            'initialSortField' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? ltrim(request()->query('sort'), '-') : request()->query('sort')) : '',
-            'initialSortDirection' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? 'desc' : 'asc') : 'asc',
-            'initialIncludes' => request()->query('includes', []),
-            'initialGlobalFilter' => request()->query('globalFilter', ''),
-            'per_page' => request()->query('per_page', 2),
             'slideOverEdit' => true,
-            'trashedFilter' => true,
-            'trashedOptions' => ItemStatus::getTrashedOptions(),
             'fields' => ItemStatus::getColumns(),
             'model' => ItemStatus::MENU_NAME,
             'abilities' => method_exists(ItemStatus::class, 'getAbilities') ? collect(ItemStatus::ABILITIES)->map(function ($item) {
@@ -42,7 +35,7 @@ class ItemStatusController extends Controller
             }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
                 return $item.'_'.ItemStatus::MENU_NAME;
             }),
-            'query' => request()->only(['search', 'trashed', 'date', 'orderBy']),
+            'query' => request()->only(['search', 'filter']),
         ]);
     }
 
@@ -173,7 +166,8 @@ class ItemStatusController extends Controller
                 ->select('item_statuses.*')
                 ->where('category_id', '=', request()->category_id)
                 // ->orWhere('category_id', '=', null)
-                ->where('name', 'LIKE', "%$search%")
+                ->whereNull('item_statuses.deleted_at')
+                ->where('name', 'ilike', "%$search%")
                 ->get();
         }
 

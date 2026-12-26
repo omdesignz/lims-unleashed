@@ -7,7 +7,6 @@ use App\Http\Resources\OccurrenceCategoryResource;
 use App\Models\OccurrenceCategory;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
-use Spatie\QueryBuilder\QueryBuilder;
 
 class OccurrenceCategoryController extends Controller
 {
@@ -18,22 +17,16 @@ class OccurrenceCategoryController extends Controller
     {
         abort_if(! auth()->user()->can('view_occurrence_categories'), 403, '');
 
-        $records = QueryBuilder::for(OccurrenceCategory::class)
-            ->allowedFilters(...OccurrenceCategory::getAllowedFilters())
-            ->allowedSorts(...OccurrenceCategory::getAllowedSorts())
-            ->paginate(request()->query('per_page', 10));
+        $records = OccurrenceCategory::query()
+            ->when(request()->input('search'), fn ($query, $search) => $query->whereAny(['name', 'code', 'description'], 'ilike', "%{$search}%"))
+            ->when(request()->input('filter') === 'trashed', fn ($query) => $query->withTrashed())
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
 
         return Inertia::render('OccurrenceCategories/Index', [
             'record' => OccurrenceCategoryResource::collection($records),
-            'initialFilters' => request()->query('filter', ['name' => '', 'description' => '', 'code' => '', 'created_at' => '', 'globalFilter' => '']),
-            'initialSortField' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? ltrim(request()->query('sort'), '-') : request()->query('sort')) : '',
-            'initialSortDirection' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? 'desc' : 'asc') : 'asc',
-            'initialIncludes' => request()->query('includes', []),
-            'initialGlobalFilter' => request()->query('globalFilter', ''),
-            'per_page' => request()->query('per_page', 2),
             'slideOverEdit' => true,
-            'trashedFilter' => true,
-            'trashedOptions' => OccurrenceCategory::getTrashedOptions(),
             'fields' => OccurrenceCategory::getColumns(),
             'model' => OccurrenceCategory::MENU_NAME,
             'abilities' => method_exists(OccurrenceCategory::class, 'getAbilities') ? collect(OccurrenceCategory::ABILITIES)->map(function ($item) {
@@ -41,7 +34,7 @@ class OccurrenceCategoryController extends Controller
             }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
                 return $item.'_'.OccurrenceCategory::MENU_NAME;
             }),
-            'query' => request()->only(['search', 'trashed', 'date', 'orderBy']),
+            'query' => request()->only(['search', 'filter']),
         ]);
     }
 
@@ -170,8 +163,8 @@ class OccurrenceCategoryController extends Controller
 
             $data = DB::table('occurrence_categories')
                 ->select('occurrence_categories.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('code', 'LIKE', "%$search%")
+                ->whereNull('occurrence_categories.deleted_at')
+                ->whereAny(['name', 'code'], 'ilike', "%$search%")
                 ->get();
         }
 

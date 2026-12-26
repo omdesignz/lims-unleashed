@@ -7,7 +7,6 @@ use App\Http\Resources\CustomerCategoryResource;
 use App\Models\CustomerCategory;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
-use Spatie\QueryBuilder\QueryBuilder;
 
 class CustomerCategoryController extends Controller
 {
@@ -18,22 +17,16 @@ class CustomerCategoryController extends Controller
     {
         abort_if(! auth()->user()->can('view_customer_categories'), 403, '');
 
-        $records = QueryBuilder::for(CustomerCategory::class)
-            ->allowedFilters(...CustomerCategory::getAllowedFilters())
-            ->allowedSorts(...CustomerCategory::getAllowedSorts())
-            ->paginate(request()->query('per_page', 10));
+        $records = CustomerCategory::query()
+            ->when(request()->input('search'), fn ($query, $search) => $query->whereAny(['name', 'code', 'description'], 'ilike', "%{$search}%"))
+            ->when(request()->input('filter') === 'trashed', fn ($query) => $query->withTrashed())
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
 
         return Inertia::render('CustomerCategories/Index', [
             'record' => CustomerCategoryResource::collection($records),
-            'initialFilters' => request()->query('filter', ['name' => '', 'description' => '', 'code' => '', 'created_at' => '', 'globalFilter' => '']),
-            'initialSortField' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? ltrim(request()->query('sort'), '-') : request()->query('sort')) : '',
-            'initialSortDirection' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? 'desc' : 'asc') : 'asc',
-            'initialIncludes' => request()->query('includes', []),
-            'initialGlobalFilter' => request()->query('globalFilter', ''),
-            'per_page' => request()->query('per_page', 2),
             'slideOverEdit' => true,
-            'trashedFilter' => true,
-            'trashedOptions' => CustomerCategory::getTrashedOptions(),
             'fields' => CustomerCategory::getColumns(),
             'model' => CustomerCategory::MENU_NAME,
             'abilities' => method_exists(CustomerCategory::class, 'getAbilities') ? collect(CustomerCategory::ABILITIES)->map(function ($item) {
@@ -41,7 +34,7 @@ class CustomerCategoryController extends Controller
             }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
                 return $item.'_'.CustomerCategory::MENU_NAME;
             }),
-            'query' => request()->only(['search', 'trashed', 'date', 'orderBy']),
+            'query' => request()->only(['search', 'filter']),
         ]);
     }
 
@@ -170,8 +163,8 @@ class CustomerCategoryController extends Controller
 
             $data = DB::table('customer_categories')
                 ->select('customer_categories.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('code', 'LIKE', "%$search%")
+                ->whereNull('customer_categories.deleted_at')
+                ->whereAny(['name', 'code'], 'ilike', "%$search%")
                 ->get();
         }
 

@@ -17,6 +17,7 @@ import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseSelect from '@/Components/base/BaseSelect.vue'
 import CheckboxInput from '@/Components/base/CheckboxInput.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
+import { counted, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 defineOptions({
   layout: Layout,
@@ -65,7 +66,7 @@ const workloadMetrics = computed(() => {
     { label: 'Prazo ultrapassado', value: workload.overdue || 0, note: `${workload.without_due_date || 0} sem prazo registado`, tone: workload.overdue ? 'bad' : null },
     { label: 'Sem responsável', value: workload.unassigned || 0, note: 'Trabalho por concluir' },
     { label: 'A meu cargo', value: workload.assigned_to_me || 0, note: 'Trabalho por concluir' },
-    { label: 'Tempo médio até 1.ª emissão', value: workload.average_turnaround_days == null ? '—' : `${workload.average_turnaround_days} d`, note: `${workload.turnaround_count || 0} amostras emitidas nos últimos 30 dias · dias corridos` },
+    { label: 'Tempo médio até 1.ª emissão', value: workload.average_turnaround_days == null ? '—' : `${workload.average_turnaround_days} d`, note: `${counted(workload.turnaround_count || 0, 'amostra emitida', 'amostras emitidas')} nos últimos 30 dias · dias corridos` },
   ]
 })
 
@@ -108,10 +109,11 @@ function formatDate(value) {
   if (!value) return 'Sem data'
 
   return new Intl.DateTimeFormat('pt-AO', {
+    timeZone: laboratoryTimeZone,
     day: '2-digit',
     month: 'short',
     year: 'numeric',
-  }).format(new Date(value))
+  }).format(laboratoryTime(value))
 }
 </script>
 
@@ -166,7 +168,7 @@ function formatDate(value) {
               <StatusChip :tone="stageChipTone(sample.needs_scope_review ? 'hold' : sample.stage.tone)">{{ sample.needs_scope_review ? 'Âmbito por rever' : sample.stage.label }}</StatusChip>
             </div>
             <h3 class="mt-2 break-words font-semibold text-[var(--ds-text)]">{{ sample.name }}</h3>
-            <p class="mt-1 text-sm text-[var(--ds-text-muted)]">{{ sample.origin }} · {{ sample.customer || 'Cliente não registado' }} · {{ sample.analyses_count }} análises</p>
+            <p class="mt-1 text-sm text-[var(--ds-text-muted)]">{{ sample.origin }} · {{ sample.customer || 'Cliente não registado' }} · {{ counted(sample.analyses_count, 'análise') }}</p>
             <p class="mt-1 text-xs text-[var(--ds-text-soft)]">Recebida em {{ formatDate(sample.received_at) }} · {{ sample.received_by || 'Responsável de recepção não registado' }}</p>
             <p class="mt-1 text-xs text-[var(--ds-text-muted)]">Responsável pelo trabalho: {{ sample.owner || 'Por atribuir no dossier' }}</p>
             <p v-if="sample.report_due_on" class="mt-1 text-xs" :class="sample.overdue ? 'font-semibold text-amber-800 dark:text-amber-200' : 'text-[var(--ds-text-muted)]'">Entrega acordada: {{ sample.report_due_on }}{{ sample.overdue ? ' · Prazo ultrapassado' : '' }}</p>

@@ -30,7 +30,7 @@ class InventoryItemWarehouseController extends Controller
                 InventoryItemWarehouse::query()
                     ->where('lab_id', $labId)
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {

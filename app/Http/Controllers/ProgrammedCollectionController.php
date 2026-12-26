@@ -16,6 +16,7 @@ use App\Models\Sample;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\SampleLaboratoryAccess;
 use App\Support\DuplicateSubmissionGuard;
+use App\Support\PdfResponse;
 use App\Support\SpreadsheetDownloadResponder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -48,11 +49,11 @@ class ProgrammedCollectionController extends Controller
                 $this->ownedCollectionProducts(request()->input('filter') === 'trashed')->{$scope}()->with(['owner', 'product', 'code', 'end_result', 'customer', 'warehouse', 'temperature', 'packaging', 'vehicle', 'collection.collectionable', 'quality_certificate', 'code.samples', 'code.completed_analysis', 'code.pending_analysis', 'code.in_progress_analysis', 'sampleEntry' => fn (HasOne $entry): HasOne => $entry->withTrashed()])
                     ->when(request()->input('search'), function (Builder $query, string $search): void {
                         $query->where(function (Builder $matches) use ($search): void {
-                            $matches->where('lot', 'like', "%{$search}%")
-                                ->orWhereRelation('code', 'code', 'like', "%{$search}%")
-                                ->orWhereRelation('product', 'name', 'like', "%{$search}%")
-                                ->orWhereRelation('customer', 'name', 'like', "%{$search}%")
-                                ->orWhereRelation('warehouse', 'address', 'like', "%{$search}%");
+                            $matches->where('lot', 'ilike', "%{$search}%")
+                                ->orWhereRelation('code', 'code', 'ilike', "%{$search}%")
+                                ->orWhereRelation('product', 'name', 'ilike', "%{$search}%")
+                                ->orWhereRelation('customer', 'name', 'ilike', "%{$search}%")
+                                ->orWhereRelation('warehouse', 'address', 'ilike', "%{$search}%");
                         });
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
@@ -333,7 +334,7 @@ class ProgrammedCollectionController extends Controller
         if (request()->q) {
             activity()->log('baixou a Termo de Colheita de Amostras da colheita '.$model->product->description);
 
-            return $pdf->download($model->code->description.'.pdf');
+            return PdfResponse::download($pdf, $model->code->description.'.pdf');
         }
 
         if (! request()->q) {
@@ -341,7 +342,7 @@ class ProgrammedCollectionController extends Controller
                 ->causedBy(auth()->user()->id)
                 ->log('visualizou a Termo de Colheita de Amostras da colheita '.$model->product->description);
 
-            return $pdf->stream($model->code->description.'.pdf');
+            return PdfResponse::inline($pdf, $model->code->description.'.pdf');
         }
     }
 
@@ -465,7 +466,7 @@ class ProgrammedCollectionController extends Controller
             'margin_header' => 10,
             'margin_footer' => 10,
             'title' => 'Folha de Trabalho '.$model->code->description,
-            'author' => auth()->user()->full_name,
+            'author' => auth()->user()->name,
             'watermark' => '',
             'show_watermark' => false,
             'display_mode' => 'fullpage',
@@ -477,7 +478,7 @@ class ProgrammedCollectionController extends Controller
         if (request()->q) {
             activity()->log('baixou a Folha de Trabalho da colheita '.$model->product->description);
 
-            return $pdf->download($model->code->description.'.pdf');
+            return PdfResponse::download($pdf, $model->code->description.'.pdf');
         }
 
         if (! request()->q) {
@@ -485,7 +486,7 @@ class ProgrammedCollectionController extends Controller
                 ->causedBy(auth()->user()->id)
                 ->log('visualizou a Folha de Trabalho da colheita '.$model->product->description);
 
-            return $pdf->stream($model->code->description.'.pdf');
+            return PdfResponse::inline($pdf, $model->code->description.'.pdf');
         }
     }
 
@@ -540,7 +541,6 @@ class ProgrammedCollectionController extends Controller
             || ! $model->collection->warehouse
             || ! $model->product
             || ! $model->product->matrix
-            || ! $model->packaging
             || ! $model->code,
             422,
             'A colheita não tem dados suficientes para gerar este documento.'

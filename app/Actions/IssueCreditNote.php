@@ -70,7 +70,7 @@ class IssueCreditNote
 
         $problem = match (true) {
             $invoice->status_code !== Invoice::STATUS_CODE_NORMAL || DocumentAmount::scaled($invoice->amount_due) === 0 => 'A factura já não tem saldo disponível.',
-            ! $invoice->customer || ! $invoice->warehouse || $invoice->warehouse->customer_id !== $invoice->customer_id => 'O cliente ou o local de facturação já não está disponível.',
+            ! $invoice->customer || $invoice->customer->trashed() || ! $invoice->warehouse || $invoice->warehouse->trashed() || $invoice->warehouse->customer_id !== $invoice->customer_id => 'O cliente ou o local de facturação já não está disponível.',
             ! $consistent || ! $items || $previousTotal + DocumentAmount::scaled($invoice->amount_due) > $gross || $gross !== DocumentAmount::scaled($invoice->total) => 'O detalhe dos artigos não permite reconciliar o saldo. Reveja a factura e as notas anteriores.',
             default => null,
         };

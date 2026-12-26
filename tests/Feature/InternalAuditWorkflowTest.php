@@ -609,4 +609,17 @@ class InternalAuditWorkflowTest extends TestCase
         $this->follow($check, 'complete')->assertRedirect();
         $this->assertTrue($this->row($check)['follow_up']['done']);
     }
+
+    public function test_the_plan_of_an_open_audit_is_corrected_from_its_current_version(): void
+    {
+        $change = [
+            'context_lab_id' => $this->lab->id, 'revision' => $this->audit->revision(), 'title' => 'Emissão e entrega de relatórios', 'kind' => $this->audit->kind,
+            'lead_auditor_id' => $this->operator->id, 'planned_from' => today()->toDateString(), 'planned_until' => today()->addDays(3)->toDateString(),
+        ];
+
+        $this->putJson(route('internal-audits.update', $this->audit), [...$change, 'planned_until' => today()->subDay()->toDateString()])->assertJsonValidationErrors('planned_until');
+        $this->putJson(route('internal-audits.update', $this->audit), $change)->assertRedirect();
+        $this->assertSame('Emissão e entrega de relatórios', $this->audit->refresh()->title);
+        $this->putJson(route('internal-audits.update', $this->audit), [...$change, 'title' => 'Outra'])->assertUnprocessable();
+    }
 }

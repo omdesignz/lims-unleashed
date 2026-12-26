@@ -17,8 +17,6 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
      */
     public function update(User $user, array $input): void
     {
-        // dd($input);
-
         Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'username' => ['nullable', 'string', 'max:255'],
@@ -26,6 +24,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             'phone' => ['nullable', 'numeric'],
             'dob' => ['nullable', 'date'],
             'gender' => ['nullable', 'string', 'max:1'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'email' => [
                 'required',
                 'string',
@@ -33,7 +32,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
                 'max:255',
                 Rule::unique('users')->ignore($user->id),
             ],
-        ], [], ['name' => 'nome', 'email' => 'endereço de correio electrónico', 'username' => 'utilizador', 'id_number' => 'número de contribuinte', 'primary_phone' => 'contacto', 'dob' => 'data de nascimento', 'gender' => 'género']
+        ], [], ['name' => 'nome', 'email' => 'endereço de correio electrónico', 'username' => 'utilizador', 'id_number' => 'número de contribuinte', 'primary_phone' => 'contacto', 'dob' => 'data de nascimento', 'gender' => 'género', 'photo' => 'fotografia']
         )->validateWithBag('updateProfileInformation');
 
         if ($input['email'] !== $user->email &&
@@ -43,21 +42,11 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             $user->forceFill([
                 'name' => $input['name'],
                 'email' => $input['email'],
-                // 'username' => $input['username'],
-                // 'id_number' => $input['id_number'],
-                // 'phone' => $input['phone'],
-                // 'dob' => $input['dob'],
-                // 'gender' => $input['gender'],
-                // 'photo' => $input['photo'],
             ])->save();
+        }
 
-            if ($input['photo']) {
-
-                $user->addMedia($input['photo']) // starting method
-                    ->withCustomProperties(['mime-type' => 'image/jpeg']) // middle method
-                    ->preservingOriginal() // middle method
-                    ->toMediaCollection('avatar'); // finishing method
-            }
+        if ($input['photo'] ?? null) {
+            $user->addMedia($input['photo'])->toMediaCollection('avatar');
         }
     }
 

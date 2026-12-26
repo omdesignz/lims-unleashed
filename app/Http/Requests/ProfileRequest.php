@@ -58,7 +58,7 @@ class ProfileRequest extends FormRequest
             'parameters.*.dilutions' => 'nullable',
             'parameters.*.extra_data' => 'nullable',
             'parameters.*.category_id' => ['bail', 'required', 'integer', Rule::exists('result_categories', 'id')->whereNull('deleted_at')],
-            'parameters.*.formula_id' => ['bail', 'nullable', 'integer', Rule::exists('formulas', 'id')->where('is_active', true)],
+            'parameters.*.formula_id' => ['bail', 'nullable', 'integer', Rule::exists('formulas', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'parameters.*.optimal_analysis_time' => 'nullable',
             'parameters.*.ref_val_origin' => 'nullable',
             'parameters.*.accredited' => 'boolean',

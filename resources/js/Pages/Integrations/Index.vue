@@ -38,6 +38,7 @@ import {
 } from '@headlessui/vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
+import { counted, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 
@@ -63,7 +64,7 @@ const tabs = [
 const directionOptions = [
   { value: 'inbound', label: 'Entrada' },
   { value: 'outbound', label: 'Saída' },
-  { value: 'bidirectional', label: 'Bidirecional' },
+  { value: 'bidirectional', label: 'Bidireccional' },
 ]
 const connectorStatusOptions = [
   { value: 'draft', label: 'Rascunho' },
@@ -439,17 +440,17 @@ function statusLabel(status) {
 }
 
 function directionLabel(direction) {
-  return { inbound: 'Entrada', outbound: 'Saída', bidirectional: 'Bidirecional' }[direction] ?? direction
+  return { inbound: 'Entrada', outbound: 'Saída', bidirectional: 'Bidireccional' }[direction] ?? direction
 }
 
 function formatDateTime(value) {
   if (!value) return 'Sem registo'
-  return new Intl.DateTimeFormat('pt-AO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return new Intl.DateTimeFormat('pt-AO', { timeZone: laboratoryTimeZone, dateStyle: 'medium', timeStyle: 'short' }).format(laboratoryTime(value))
 }
 
 function relativeTime(value) {
   if (!value) return 'Nunca'
-  const seconds = Math.round((new Date(value).getTime() - Date.now()) / 1000)
+  const seconds = Math.round((laboratoryTime(value).getTime() - Date.now()) / 1000)
   const formatter = new Intl.RelativeTimeFormat('pt', { numeric: 'auto' })
   if (Math.abs(seconds) < 60) return formatter.format(seconds, 'second')
   const minutes = Math.round(seconds / 60)
@@ -580,7 +581,7 @@ function relativeTime(value) {
       <section class="ds-panel overflow-hidden">
         <div class="border-b border-[var(--ds-border)] px-5 py-4">
           <h2 class="text-sm font-semibold text-[var(--ds-text)]">Cobertura de protocolos</h2>
-          <p class="mt-1 text-xs text-[var(--ds-text-muted)]">Adaptadores disponíveis no núcleo e no edge relay.</p>
+          <p class="mt-1 text-xs text-[var(--ds-text-muted)]">Adaptadores disponíveis no núcleo e no agente local.</p>
         </div>
         <div class="grid divide-y divide-[var(--ds-border)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4 xl:grid-cols-7">
           <div v-for="adapter in adapterCatalog" :key="adapter.value" class="min-w-0 px-4 py-4">
@@ -599,7 +600,7 @@ function relativeTime(value) {
         <div class="flex flex-col gap-3 border-b border-[var(--ds-border)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 class="text-sm font-semibold text-[var(--ds-text)]">Conectores de equipamento e sistemas</h2>
-            <p class="mt-1 text-xs text-[var(--ds-text-muted)]">{{ connectors.length }} perfis registados.</p>
+            <p class="mt-1 text-xs text-[var(--ds-text-muted)]">{{ counted(connectors.length, 'perfil registado', 'perfis registados') }}.</p>
           </div>
           <div class="flex items-center gap-2">
             <label class="relative min-w-0 flex-1 sm:w-64">
@@ -655,7 +656,7 @@ function relativeTime(value) {
                 </td>
                 <td class="px-4 py-4">
                   <p class="whitespace-nowrap text-xs font-semibold text-[var(--ds-text)]">{{ relativeTime(connector.last_seen_at) }}</p>
-                  <p class="mt-1 whitespace-nowrap text-xs text-[var(--ds-text-soft)]">{{ connector.transmissions_count }} entrada(s) · {{ connector.deliveries_count }} saída(s)</p>
+                  <p class="mt-1 whitespace-nowrap text-xs text-[var(--ds-text-soft)]">{{ counted(connector.transmissions_count, 'entrada', 'entradas') }} · {{ counted(connector.deliveries_count, 'saída', 'saídas') }}</p>
                 </td>
                 <td class="px-5 py-4 text-right"><ChevronRightIcon class="ml-auto h-4 w-4 text-[var(--ds-text-soft)]" /></td>
               </tr>
@@ -688,17 +689,17 @@ function relativeTime(value) {
               <div><dt class="text-xs text-[var(--ds-text-soft)]">Adaptador</dt><dd class="mt-1 text-sm font-semibold text-[var(--ds-text)]">{{ connectorAdapter(selectedConnector)?.label }}</dd></div>
               <div><dt class="text-xs text-[var(--ds-text-soft)]">Direcção</dt><dd class="mt-1 text-sm font-semibold text-[var(--ds-text)]">{{ directionLabel(selectedConnector.direction) }}</dd></div>
               <div><dt class="text-xs text-[var(--ds-text-soft)]">Equipamento</dt><dd class="mt-1 text-sm font-semibold text-[var(--ds-text)]">{{ selectedConnector.equipment?.name || (selectedConnector.equipment_link_unavailable ? 'Associação indisponível' : 'Não associado') }}</dd></div>
-              <div><dt class="text-xs text-[var(--ds-text-soft)]">Edge agent</dt><dd class="mt-1 font-mono text-xs font-semibold text-[var(--ds-text)]">{{ selectedConnector.configuration?.edge_agent_id || 'Não definido' }}</dd></div>
+              <div><dt class="text-xs text-[var(--ds-text-soft)]">Agente local</dt><dd class="mt-1 font-mono text-xs font-semibold text-[var(--ds-text)]">{{ selectedConnector.configuration?.edge_agent_id || 'Não definido' }}</dd></div>
             </dl>
 
             <div v-if="['inbound', 'bidirectional'].includes(selectedConnector.direction)" class="mt-6 border-t border-[var(--ds-border)] pt-5">
               <div class="flex items-center justify-between gap-3">
-                <h3 class="text-xs font-semibold uppercase text-[var(--ds-text-soft)]">Endpoint de ingestão</h3>
-                <button v-if="canManage" type="button" class="text-xs font-semibold text-[rgb(var(--primary-700-rgb))]" @click="rotateToken(selectedConnector)">Rodar token</button>
+                <h3 class="text-xs font-semibold uppercase text-[var(--ds-text-soft)]">Endereço de recepção</h3>
+                <button v-if="canManage" type="button" class="text-xs font-semibold text-[rgb(var(--primary-700-rgb))]" @click="rotateToken(selectedConnector)">Renovar chave</button>
               </div>
               <div class="mt-3 flex items-center gap-2 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-2">
                 <code class="min-w-0 flex-1 truncate text-xs text-[var(--ds-text-muted)]">{{ selectedConnector.ingest_endpoint }}</code>
-                <button type="button" class="ds-icon-button h-8 w-8 shrink-0" title="Copiar endpoint" :aria-label="copiedValue === 'ingest' ? 'Endereço copiado' : 'Copiar endpoint'" @click="copyText(selectedConnector.ingest_endpoint, 'ingest')">
+                <button type="button" class="ds-icon-button h-8 w-8 shrink-0" title="Copiar endereço" :aria-label="copiedValue === 'ingest' ? 'Endereço copiado' : 'Copiar endereço'" @click="copyText(selectedConnector.ingest_endpoint, 'ingest')">
                   <CheckCircleIcon v-if="copiedValue === 'ingest'" class="h-4 w-4 text-emerald-500" />
                   <ClipboardDocumentIcon v-else class="h-4 w-4" />
                 </button>
@@ -707,7 +708,7 @@ function relativeTime(value) {
 
             <div v-if="['outbound', 'bidirectional'].includes(selectedConnector.direction)" class="mt-6 border-t border-[var(--ds-border)] pt-5">
               <h3 class="text-xs font-semibold uppercase text-[var(--ds-text-soft)]">Destino de partilha</h3>
-              <p class="mt-3 break-all font-mono text-xs text-[var(--ds-text-muted)]">{{ selectedConnector.configuration?.endpoint || 'Endpoint não configurado' }}</p>
+              <p class="mt-3 break-all font-mono text-xs text-[var(--ds-text-muted)]">{{ selectedConnector.configuration?.endpoint || 'Endereço não configurado' }}</p>
             </div>
           </div>
 
@@ -844,7 +845,7 @@ function relativeTime(value) {
         <section class="ds-panel overflow-hidden">
           <div class="border-b border-[var(--ds-border)] px-5 py-4">
             <h2 class="text-sm font-semibold text-[var(--ds-text)]">Subscrições de saída</h2>
-            <p class="mt-1 text-xs text-[var(--ds-text-muted)]">Endpoints que recebem eventos assinados.</p>
+            <p class="mt-1 text-xs text-[var(--ds-text-muted)]">Endereços que recebem eventos assinados.</p>
           </div>
           <div v-if="outboundConnectors.length" class="divide-y divide-[var(--ds-border)]">
             <button v-for="connector in outboundConnectors" :key="connector.uuid" type="button" class="block w-full px-5 py-4 text-left transition hover:bg-[var(--ds-panel-subtle)]" @click="selectedConnectorUuid = connector.uuid; activeTab = 'connectors'">
@@ -871,7 +872,7 @@ function relativeTime(value) {
                   <td class="px-5 py-4"><p class="whitespace-nowrap font-mono text-xs font-semibold text-[var(--ds-text)]">{{ delivery.event_type }}</p><p class="mt-1 whitespace-nowrap text-xs text-[var(--ds-text-soft)]">{{ relativeTime(delivery.created_at) }}</p></td>
                   <td class="px-4 py-4 text-xs font-semibold text-[var(--ds-text)]">{{ delivery.connector?.name }}</td>
                   <td class="px-4 py-4"><span :class="statusBadge(delivery.status)" class="inline-flex rounded-full px-2 py-1 text-xs font-semibold ring-1 ring-inset">{{ statusLabel(delivery.status) }}</span></td>
-                  <td class="px-4 py-4"><p class="text-xs font-semibold text-[var(--ds-text)]">{{ delivery.http_status ? `HTTP ${delivery.http_status}` : 'Sem resposta' }}</p><p class="mt-1 whitespace-nowrap text-xs text-[var(--ds-text-soft)]">{{ delivery.attempts }} tentativa(s)</p></td>
+                  <td class="px-4 py-4"><p class="text-xs font-semibold text-[var(--ds-text)]">{{ delivery.http_status ? `HTTP ${delivery.http_status}` : 'Sem resposta' }}</p><p class="mt-1 whitespace-nowrap text-xs text-[var(--ds-text-soft)]">{{ counted(delivery.attempts, 'tentativa', 'tentativas') }}</p></td>
                   <td class="px-5 py-4 text-right"><button v-if="canManage && ['failed', 'retrying'].includes(delivery.status)" type="button" class="ds-icon-button ml-auto" title="Reenviar" @click="retryDelivery(delivery)"><ArrowPathIcon class="h-4 w-4" /></button></td>
                 </tr>
               </tbody>
@@ -912,22 +913,22 @@ function relativeTime(value) {
                   <BaseSelect v-model="connectorForm.direction" label="Direcção" :options="directionOptions" />
                   <BaseSelect v-model="connectorForm.adapter" label="Adaptador" :options="adapterCatalog" />
                   <BaseSelect v-model="connectorForm.status" label="Estado" :options="connectorStatusOptions" />
-                  <BaseInput v-model.number="connectorForm.configuration.timeout_seconds" type="number" label="Timeout" min="2" max="30">
+                  <BaseInput v-model.number="connectorForm.configuration.timeout_seconds" type="number" label="Tempo limite" min="2" max="30">
                     <template #trailing><span class="text-xs">seg</span></template>
                   </BaseInput>
                   <div class="sm:col-span-2"><BaseTextarea v-model="connectorForm.description" label="Descrição operacional" rows="2" class="min-h-20" /></div>
                 </div>
 
                 <div v-if="connectorAdapter(connectorForm)?.edge_required || ['astm_edge','hl7_edge','tcp_edge','serial_edge','opc_ua_edge'].includes(connectorForm.adapter)" class="border-t border-[var(--ds-border)] pt-5">
-                  <div class="flex items-center gap-2"><ServerStackIcon class="h-4 w-4 text-[var(--ds-text-soft)]" /><h3 class="text-sm font-semibold text-[var(--ds-text)]">Edge relay</h3></div>
+                  <div class="flex items-center gap-2"><ServerStackIcon class="h-4 w-4 text-[var(--ds-text-soft)]" /><h3 class="text-sm font-semibold text-[var(--ds-text)]">Agente local</h3></div>
                   <div class="mt-4"><BaseInput v-model="connectorForm.configuration.edge_agent_id" label="Identificador do agente" class="font-mono" placeholder="lab-edge-01" /></div>
                 </div>
 
                 <div v-if="['outbound','bidirectional'].includes(connectorForm.direction)" class="border-t border-[var(--ds-border)] pt-5">
                   <div class="flex items-center gap-2"><CloudArrowUpIcon class="h-4 w-4 text-[var(--ds-text-soft)]" /><h3 class="text-sm font-semibold text-[var(--ds-text)]">Partilha externa</h3></div>
                   <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                    <div class="sm:col-span-2"><BaseInput v-model="connectorForm.configuration.endpoint" type="url" label="Endpoint HTTPS" :error="connectorForm.errors['configuration.endpoint']" class="font-mono" placeholder="https://partner.example/api/results" /></div>
-                    <div class="sm:col-span-2"><BaseInput v-model="connectorForm.credentials.bearer_token" type="password" autocomplete="new-password" :label="editingConnectorUuid ? 'Bearer token · deixe vazio para manter' : 'Bearer token'" /></div>
+                    <div class="sm:col-span-2"><BaseInput v-model="connectorForm.configuration.endpoint" type="url" label="Endereço de entrega (HTTPS)" :error="connectorForm.errors['configuration.endpoint']" class="font-mono" placeholder="https://partner.example/api/results" /></div>
+                    <div class="sm:col-span-2"><BaseInput v-model="connectorForm.credentials.bearer_token" type="password" autocomplete="new-password" :label="editingConnectorUuid ? 'Chave de acesso · deixe vazio para manter' : 'Chave de acesso'" /></div>
                     <label class="flex items-center gap-3 rounded-lg border border-[var(--ds-border)] p-3"><CheckboxInput v-model="connectorForm.event_types" value="lims.analysis.validated" /><span><span class="block text-xs font-semibold text-[var(--ds-text)]">Análise validada</span><span class="mt-1 block font-mono text-xs text-[var(--ds-text-soft)]">lims.analysis.validated</span></span></label>
                   </div>
                 </div>
@@ -978,6 +979,6 @@ function relativeTime(value) {
   </TransitionRoot>
 
   <TransitionRoot as="template" :show="tokenModalOpen">
-    <Dialog as="div" class="relative z-[90]" @close="tokenModalOpen = false"><TransitionChild as="template" enter="ease-out duration-150" enter-from="opacity-0" enter-to="opacity-100" leave="ease-out duration-100" leave-from="opacity-100" leave-to="opacity-0"><div class="fixed inset-0 bg-slate-950/60" /></TransitionChild><div class="fixed inset-0 overflow-y-auto p-4"><div class="flex min-h-full items-center justify-center"><DialogPanel class="ds-floating-panel w-full max-w-xl overflow-hidden"><div class="flex items-start gap-4 border-b border-[var(--ds-border)] px-5 py-5"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"><KeyIcon class="h-5 w-5" /></span><div><DialogTitle class="text-base font-semibold text-[var(--ds-text)]">Token de ingestão</DialogTitle><p class="mt-1 text-xs leading-5 text-[var(--ds-text-muted)]">Esta credencial é apresentada uma única vez.</p></div></div><div class="px-5 py-5"><div class="flex items-center gap-2 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-3"><code class="min-w-0 flex-1 break-all text-xs text-[var(--ds-text)]">{{ revealedToken }}</code><button type="button" class="ds-icon-button shrink-0" title="Copiar token" :aria-label="copiedValue === 'token' ? 'Token copiado' : 'Copiar token'" @click="copyText(revealedToken, 'token')"><CheckCircleIcon v-if="copiedValue === 'token'" class="h-4 w-4 text-emerald-500" /><ClipboardDocumentIcon v-else class="h-4 w-4" /></button></div><p class="mt-3 font-mono text-xs text-[var(--ds-text-soft)]">CONNECTOR · {{ revealedConnectorUuid }}</p></div><div class="flex justify-end border-t border-[var(--ds-border)] px-5 py-4"><button type="button" class="ds-button ds-button-primary" @click="tokenModalOpen = false">Concluir</button></div></DialogPanel></div></div></Dialog>
+    <Dialog as="div" class="relative z-[90]" @close="tokenModalOpen = false"><TransitionChild as="template" enter="ease-out duration-150" enter-from="opacity-0" enter-to="opacity-100" leave="ease-out duration-100" leave-from="opacity-100" leave-to="opacity-0"><div class="fixed inset-0 bg-slate-950/60" /></TransitionChild><div class="fixed inset-0 overflow-y-auto p-4"><div class="flex min-h-full items-center justify-center"><DialogPanel class="ds-floating-panel w-full max-w-xl overflow-hidden"><div class="flex items-start gap-4 border-b border-[var(--ds-border)] px-5 py-5"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"><KeyIcon class="h-5 w-5" /></span><div><DialogTitle class="text-base font-semibold text-[var(--ds-text)]">Chave de recepção</DialogTitle><p class="mt-1 text-xs leading-5 text-[var(--ds-text-muted)]">Esta credencial é apresentada uma única vez.</p></div></div><div class="px-5 py-5"><div class="flex items-center gap-2 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-3"><code class="min-w-0 flex-1 break-all text-xs text-[var(--ds-text)]">{{ revealedToken }}</code><button type="button" class="ds-icon-button shrink-0" title="Copiar chave" :aria-label="copiedValue === 'token' ? 'Chave copiada' : 'Copiar chave'" @click="copyText(revealedToken, 'token')"><CheckCircleIcon v-if="copiedValue === 'token'" class="h-4 w-4 text-emerald-500" /><ClipboardDocumentIcon v-else class="h-4 w-4" /></button></div><p class="mt-3 font-mono text-xs text-[var(--ds-text-soft)]">Conector {{ revealedConnectorUuid }}</p></div><div class="flex justify-end border-t border-[var(--ds-border)] px-5 py-4"><button type="button" class="ds-button ds-button-primary" @click="tokenModalOpen = false">Concluir</button></div></DialogPanel></div></div></Dialog>
   </TransitionRoot>
 </template>

@@ -18,7 +18,7 @@ class BoardController extends Controller
                     ->with('lists')
                     ->where('user_id', auth()->id())
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->latest()
                     ->paginate(10)
@@ -51,6 +51,9 @@ class BoardController extends Controller
 
     public function show(Board $board, ?Card $card = null): Response
     {
+        abort_unless($board->isOpenTo(request()->user()), 403);
+        abort_if($card && $card->board_id !== $board->id, 404);
+
         $board->load([
             'lists.cards' => fn ($query) => $query->orderBy('position'),
         ]);
@@ -58,14 +61,15 @@ class BoardController extends Controller
         return Inertia::render('Boards/Show', [
             'board' => $board,
             'card' => $card,
+            'canManage' => $board->user_id === auth()->id(),
         ]);
     }
 
     public function update(Board $board)
     {
-        request()->validate([
-            'name' => ['required', 'max:255'],
-        ]);
+        abort_unless($board->user_id === auth()->id(), 403);
+
+        request()->validate($this->rules());
 
         $board->update([
             'name' => request('name'),
@@ -85,13 +89,7 @@ class BoardController extends Controller
 
     public function store()
     {
-
-        request()->validate([
-            'name' => ['required'],
-            'bgcolor' => ['required'],
-            'icon' => ['required'],
-            'iconcolor' => ['required'],
-        ]);
+        request()->validate($this->rules());
 
         Board::create([
             'user_id' => auth()->id(),
@@ -116,7 +114,7 @@ class BoardController extends Controller
             'recordIds' => ['required', 'array'],
         ]);
 
-        foreach (Board::find(request('recordIds')) as $record) {
+        foreach (Board::query()->where('user_id', auth()->id())->findOrFail(request('recordIds')) as $record) {
             $record->delete();
         }
 
@@ -126,5 +124,17 @@ class BoardController extends Controller
                 'message' => trans('gestlab.toasts.record_successfully_deleted'),
             ],
         ]);
+    }
+
+    /** @return array<string, list<string>> */
+    private function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'bgcolor' => ['required', 'hex_color'],
+            'iconcolor' => ['required', 'hex_color'],
+            'icon' => ['nullable', 'string', 'max:255'],
+        ];
     }
 }

@@ -217,7 +217,9 @@ class ResultRequest extends FormRequest
      */
     public function messages(): array
     {
-        return [];
+        return collect(['unit_id', 'protocol_id', 'standard_id', 'nwp_id', 'type_id'])
+            ->mapWithKeys(fn (string $field): array => ["results.*.{$field}.required" => 'Falta no perfil analítico: :attribute. Complete o perfil deste parâmetro e volte a abrir esta página para inserir o resultado.'])
+            ->all();
     }
 
     /**
@@ -251,7 +253,7 @@ class ResultRequest extends FormRequest
             'results.*.verified_date' => trans('gestlab.general.labels.results.verified_date'),
             'results.*.approved_date' => trans('gestlab.general.labels.results.approved_date'),
             'results.*.count' => trans('gestlab.general.labels.results.count'),
-            'results.*.status' => trans('gestlab.general.labels.results.status'),
+            'results.*.status' => trans('gestlab.general.labels.results.status.title'),
             'results.*.min_ref_value' => trans('gestlab.general.labels.results.min_ref_value'),
             'results.*.max_ref_value' => trans('gestlab.general.labels.results.max_ref_value'),
             'results.*.ref_val_origin' => trans('gestlab.general.labels.results.ref_val_origin'),
@@ -449,7 +451,7 @@ class ResultRequest extends FormRequest
             }
 
             if (in_array($action, ['verify', 'approve'], true) && blank($this->input('signature')) && blank(optional($this->user())->signature_url)) {
-                $validator->errors()->add('signature', 'É necessária uma assinatura eletrónica para verificar ou aprovar resultados.');
+                $validator->errors()->add('signature', 'É necessária uma assinatura electrónica para verificar ou aprovar resultados. Guarde a sua assinatura no seu perfil e volte a submeter.');
             }
 
             $valueKey = match ($action) {

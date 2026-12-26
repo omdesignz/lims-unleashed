@@ -7,7 +7,6 @@ use App\Http\Resources\OccurrenceStatusResource;
 use App\Models\OccurrenceStatus;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
-use Spatie\QueryBuilder\QueryBuilder;
 
 class OccurrenceStatusController extends Controller
 {
@@ -18,22 +17,16 @@ class OccurrenceStatusController extends Controller
     {
         abort_if(! auth()->user()->can('view_occurrence_statuses'), 403, '');
 
-        $records = QueryBuilder::for(OccurrenceStatus::class)
-            ->allowedFilters(...OccurrenceStatus::getAllowedFilters())
-            ->allowedSorts(...OccurrenceStatus::getAllowedSorts())
-            ->paginate(request()->query('per_page', 10));
+        $records = OccurrenceStatus::query()
+            ->when(request()->input('search'), fn ($query, $search) => $query->whereAny(['name', 'description'], 'ilike', "%{$search}%"))
+            ->when(request()->input('filter') === 'trashed', fn ($query) => $query->withTrashed())
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
 
         return Inertia::render('OccurrenceStatuses/Index', [
             'record' => OccurrenceStatusResource::collection($records),
-            'initialFilters' => request()->query('filter', ['name' => '', 'description' => '', 'created_at' => '', 'globalFilter' => '']),
-            'initialSortField' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? ltrim(request()->query('sort'), '-') : request()->query('sort')) : '',
-            'initialSortDirection' => request()->query('sort') ? (request()->query('sort')[0] === '-' ? 'desc' : 'asc') : 'asc',
-            'initialIncludes' => request()->query('includes', []),
-            'initialGlobalFilter' => request()->query('globalFilter', ''),
-            'per_page' => request()->query('per_page', 2),
             'slideOverEdit' => true,
-            'trashedFilter' => true,
-            'trashedOptions' => OccurrenceStatus::getTrashedOptions(),
             'fields' => OccurrenceStatus::getColumns(),
             'model' => OccurrenceStatus::MENU_NAME,
             'abilities' => method_exists(OccurrenceStatus::class, 'getAbilities') ? collect(OccurrenceStatus::ABILITIES)->map(function ($item) {
@@ -41,7 +34,7 @@ class OccurrenceStatusController extends Controller
             }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
                 return $item.'_'.OccurrenceStatus::MENU_NAME;
             }),
-            'query' => request()->only(['search', 'trashed', 'date', 'orderBy']),
+            'query' => request()->only(['search', 'filter']),
         ]);
     }
 
@@ -170,8 +163,8 @@ class OccurrenceStatusController extends Controller
 
             $data = DB::table('occurrence_statuses')
                 ->select('occurrence_statuses.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('description', 'LIKE', "%$search%")
+                ->whereNull('occurrence_statuses.deleted_at')
+                ->whereAny(['name', 'description'], 'ilike', "%$search%")
                 ->get();
         }
 

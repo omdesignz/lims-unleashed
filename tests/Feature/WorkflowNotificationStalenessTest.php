@@ -68,9 +68,12 @@ class WorkflowNotificationStalenessTest extends TestCase
         app(CheckLaboratoryWorkflowStaleness::class)->handle(app(LaboratoryWorkflowNotifier::class));
 
         Notification::assertSentTo(
-            $warehouse,
+            $admin,
             OperationalNotification::class,
             fn (OperationalNotification $notification): bool => $notification->payload['key'] === 'lab.sample.stale'
+                && str_contains($notification->payload['message'], 'permanece em Por iniciar')
         );
+        // The customer is not told that the laboratory is running late, least of all with a link only staff can open.
+        Notification::assertNotSentTo($warehouse, OperationalNotification::class);
     }
 }

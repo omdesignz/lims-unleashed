@@ -208,12 +208,12 @@ class IntegrationHubController extends Controller
         activity()
             ->causedBy(auth()->user())
             ->performedOn($connector)
-            ->log('Rodou a credencial de ingestão de um conector.');
+            ->log('Renovou a credencial de recepção de um conector.');
 
         return back()
             ->with('integration_token', $token)
             ->with('integration_connector_uuid', $connector->uuid)
-            ->with('toast', $this->toast('Token renovado', 'O token anterior deixou de ser válido.'));
+            ->with('toast', $this->toast('Chave renovada', 'A chave anterior deixou de ser válida.'));
     }
 
     public function test(IntegrationConnector $connector, SampleLaboratoryAccess $laboratory): RedirectResponse
@@ -227,7 +227,7 @@ class IntegrationHubController extends Controller
                 'last_tested_at' => now(),
                 'health_status' => $healthy ? 'ready' : 'warning',
                 'health_message' => $healthy
-                    ? 'Credencial e mapeamento válidos; a aguardar o primeiro heartbeat.'
+                    ? 'Credencial e mapeamento válidos; a aguardar o primeiro sinal do equipamento.'
                     : 'Configure uma credencial e um mapeamento activo antes de ligar o equipamento.',
             ])->save();
         } else {

@@ -20,7 +20,7 @@ test('counter-analysis bulk mutations use POST and suppress repeat clicks until 
   execute();
   execute();
   assert.equal(calls.length, 1);
-  assert.equal(calls[0][0], 'counteranalysis.delete');
+  assert.equal(calls[0][0], 'counteranalysis.destroy');
   assert.deepEqual(calls[0][1], { recordIds: [7] });
   assert.equal(calls[0][2].preserveScroll, true);
   calls[0][2].onFinish();
@@ -65,3 +65,14 @@ test('pending actions expose disabled and busy states without changing layout or
   // The selection bar offers each action as a button; all of them, and "clear", wait while pending.
   assert.equal(selector.match(/:disabled="processing"/g).length, 2);
 });
+
+test('a counter-analysis can be requested from the result under review, once and only for an original analysis', () => {
+  const page = readFileSync(new URL('../../resources/js/Pages/Analysis/ResultsWorkflow.vue', import.meta.url), 'utf8')
+  const review = readFileSync(new URL('../../resources/js/Components/results/ResultReviewSurface.vue', import.meta.url), 'utf8')
+
+  assert.match(review, /v-if="canRequestCounterAnalysis && result\.result_id && !result\.requested_counter_analysis && !result\.has_counter_analysis"/)
+  assert.match(review, /emit\('request-counter-analysis', result\)/)
+  assert.match(page, /props\.workflow_kind === "analysis" && hasPermission\("add_counter_analysis"\)/)
+  assert.match(page, /counterAnalysisForm\.post\(route\("counteranalysis\.store"\)/)
+  assert.match(page, /@confirmed="requestCounterAnalysis"/)
+})

@@ -23,7 +23,7 @@ class TaxTypeController extends Controller
             'record' => TaxTypeResource::collection(
                 TaxType::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {

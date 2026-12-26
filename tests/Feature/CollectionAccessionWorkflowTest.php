@@ -429,6 +429,22 @@ class CollectionAccessionWorkflowTest extends TestCase
             ->assertOk()->assertViewHas('model', fn ($code): bool => $code->id === $local->code->id);
     }
 
+    #[DataProvider('collectionTypes')]
+    public function test_records_keep_naming_a_product_profile_and_department_archived_later(string $type): void
+    {
+        $record = $this->collectionProduct($type, requiresPackaging: true);
+        $analysis = $record->code->analysis()->sole();
+        $name = $record->product->name;
+        [$record->product->delete(), $analysis->profile->delete(), $analysis->department->delete()];
+
+        $this->get(route($type.'collections.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('record.data.0.id', $record->id));
+        $this->get(route($type.'collections.getCollectionLabels', ['id' => $record->id]))->assertOk()->assertSee($name);
+        $this->assertSame($name, $record->fresh()->product->name);
+        $this->assertNotNull($analysis->fresh()->profile);
+        $this->assertNotNull($analysis->fresh()->department);
+    }
+
     public function test_a_bulk_archive_failure_rolls_back_both_intake_roots_and_activity(): void
     {
         $first = $this->collectionProduct('direct', requiresPackaging: true);

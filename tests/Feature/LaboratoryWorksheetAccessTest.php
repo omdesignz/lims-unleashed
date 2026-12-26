@@ -88,6 +88,33 @@ class LaboratoryWorksheetAccessTest extends TestCase
             ->where('worksheet.worksheets.sheets.0.data.0.1', 0)->missing('worksheet.user_id'));
     }
 
+    public function test_progress_follows_the_results_entered_after_the_worksheet_was_created(): void
+    {
+        $local = $this->fixture($this->lab);
+        $worksheet = $this->draft($local);
+        $stored = $worksheet->fresh()->getAttributes();
+        $progress = fn (string $status, int $completed): \Closure => fn (Assert $page): Assert => $page
+            ->where('worksheets.0.worksheets.scope_control.status', $status)
+            ->where('worksheets.0.worksheets.scope_control.completed_count', $completed)
+            ->where('worksheets.0.worksheets.scope_control.conditioning_label', 'Não avaliado')
+            ->where('can_archive', true);
+        $this->get(route('worksheets.index'))->assertOk()->assertInertia($progress('pending', 0));
+
+        Models\Result::query()->create([
+            'sample_id' => $local['sample']->id, 'code_id' => $local['code']->id, 'collection_id' => $local['accession']->id,
+            'profile_id' => $local['profile']->id, 'parameter_id' => $local['parameter']->id, 'parameter_label' => 'Worksheet parameter',
+            'resultable_type' => $local['analysis']->getMorphClass(), 'resultable_id' => $local['analysis']->id,
+            'inserted_value' => '0', 'inserted_date' => now(),
+        ]);
+
+        $this->get(route('worksheets.index'))->assertOk()->assertInertia($progress('complete', 1));
+        $this->get(route('worksheets.show', $worksheet))->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+            ->where('worksheet.worksheets.scope_control.status_label', 'Completo')
+            ->has('worksheet.worksheets.scope_control.missing_parameters', 0)
+            ->where('worksheet.worksheets.sheets.0.data.4.1', 'Não avaliado'));
+        $this->assertSame($stored, $worksheet->fresh()->getAttributes());
+    }
+
     public function test_manual_workbooks_are_server_owned_and_do_not_create_analytical_records(): void
     {
         $before = Models\Analysis::query()->count();

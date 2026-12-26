@@ -81,7 +81,7 @@
       <section class="pl-panel min-w-0" aria-labelledby="value-positions" :aria-busy="loading">
         <div class="pl-panel-head">
           <h2 id="value-positions" class="pl-k">Posições de inventário</h2>
-          <span class="pl-k pl-faint">{{ inventory.total || inventoryRows.length }} registos</span>
+          <span class="pl-k pl-faint">{{ counted(inventory.total || inventoryRows.length, 'registo') }}</span>
         </div>
         <div v-if="loading" class="ds-empty-state m-4 grid justify-items-start gap-2 p-6" role="status">
           <span class="pl-k">A actualizar o relatório…</span>
@@ -156,7 +156,7 @@
                 <span class="pl-num pl-faint w-5 shrink-0 text-xs">{{ String(index + 1).padStart(2, '0') }}</span>
                 <span class="min-w-0">
                   <span class="block truncate font-medium">{{ category.category_name || 'Sem categoria' }}</span>
-                  <span class="block text-xs text-[var(--pl-muted)]">{{ category.unique_items }} itens</span>
+                  <span class="block text-xs text-[var(--pl-muted)]">{{ counted(category.unique_items, 'item', 'itens') }}</span>
                 </span>
               </span>
               <span class="pl-num text-xs">{{ formatCurrency(category.total_value) }}</span>
@@ -248,6 +248,7 @@ import InventoryReportExportButton from '@/Components/vap-inventory/InventoryRep
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import PlanoChart from '@/Components/plano/PlanoChart.vue'
 import { Eye as EyeIcon, X as XMarkIcon } from '@lucide/vue'
+import { counted } from '@/Utils/presentation.mjs'
 
 const props = defineProps({
   inventory: { type: Object, default: () => ({ data: [] }) },

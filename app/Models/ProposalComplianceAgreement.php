@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToPrivateProposal;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -32,6 +33,13 @@ class ProposalComplianceAgreement extends Model
     {
         return [
             AllowedFilter::partial('proposal_id'),
+            AllowedFilter::callback('globalFilter', function (Builder $query, mixed $value): void {
+                $search = '%'.(is_array($value) ? implode(',', $value) : $value).'%';
+
+                $query->where(fn (Builder $query) => $query
+                    ->where('client_ip', 'ilike', $search)
+                    ->orWhereHas('proposal', fn (Builder $query) => $query->withTrashed()->where('proposal_no', 'ilike', $search)));
+            }),
             AllowedFilter::trashed(),
         ];
     }

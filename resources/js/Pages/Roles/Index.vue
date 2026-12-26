@@ -32,7 +32,7 @@ const editorOpen = ref(false);
 const selectedAction = ref(null);
 const showActionConfirmation = ref(false);
 
-const form = useForm("RoleCreate", {
+const form = useForm({
   name: "",
   label: "",
   guard_name: "web",
@@ -43,7 +43,6 @@ const pageRecords = computed(() => props.record?.data || []);
 const actions = computed(() => props.manageGlobalAccess ? [
   { id: null, label: "gestlab.actions.bulk_actions_text" },
   { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
 ] : []);
 
 const confirmationDialogTitle = computed(() =>
@@ -90,12 +89,12 @@ function executeBulkAction() {
     .filter((role) => role.selected)
     .map((role) => role.id);
 
-  if (!recordIds.length || !["delete", "restore"].includes(selectedAction.value)) {
+  if (!recordIds.length || selectedAction.value !== "delete") {
     closeActionConfirmation();
     return;
   }
 
-  router.post(route(selectedAction.value === "delete" ? "roles.destroy" : "roles.restore"), { recordIds }, {
+  router.post(route("roles.destroy"), { recordIds }, {
     preserveScroll: true,
     onFinish: closeActionConfirmation,
   });
@@ -128,8 +127,9 @@ if (props.openCreate) openCreatePanel()
       :slide-over-edit="false"
       :query="query"
       :actions="actions"
-      :action-methods="{ delete: 'post', restore: 'post' }"
+      :action-methods="{ delete: 'post' }"
       :create-action="false"
+      :filter-options="[{ id: null, label: 'gestlab.filter.filter' }]"
       @execute-action="requestBulkAction"
       @create-record="openCreatePanel"
     />
@@ -197,7 +197,7 @@ if (props.openCreate) openCreatePanel()
       v-if="showActionConfirmation"
       :title="confirmationDialogTitle"
       :description="confirmationDialogDescription"
-      :variant="selectedAction === 'restore' ? 'question' : 'danger'"
+      variant="danger"
       confirm="Sim"
       cancel="Não"
       @canceled="closeActionConfirmation"

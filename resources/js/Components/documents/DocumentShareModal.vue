@@ -63,6 +63,12 @@ const submit = () => {
     onSuccess: () => emit('close'),
   })
 }
+
+// The server names the refused address by its place in the list.
+function addressError(field) {
+  const key = Object.keys(form.errors).find(name => name === field || name.startsWith(`${field}.`))
+  return key && form.errors[key]
+}
 </script>
 
 <template>
@@ -103,7 +109,7 @@ const submit = () => {
               label="Destinatários"
               placeholder="email@cliente.ao, financeiro@cliente.ao"
               hint="Separe vários endereços por vírgula."
-              :error="form.errors.recipients || form.errors['recipients.0']"
+              :error="addressError('recipients')"
               autofocus
             />
 
@@ -112,7 +118,7 @@ const submit = () => {
               v-model="form.cc_text"
               label="Cc (opcional)"
               placeholder="supervisor@laboratorio.ao"
-              :error="form.errors.cc"
+              :error="addressError('cc')"
             />
 
             <BaseInput

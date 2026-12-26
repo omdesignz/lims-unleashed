@@ -23,17 +23,14 @@ class BoardResource extends JsonResource
             'icon' => $this->icon,
             'user_id' => $this->user_id,
             'user' => UserResource::make($this->whenLoaded('user'))?->name ?? null,
-            'lists_count'=> $this?->lists?->count() ?? 0,
+            'lists_count' => $this?->lists?->count() ?? 0,
+            'created_at' => $this->created_at?->format('d/m/Y H:i'),
             'deleted' => $this->deleted_at ? true : false,
             'links' => [
-                'edit_path' => route('analysis.edit', $this->id),
                 'delete_path' => route('boards.destroy', [
-                    'recordIds' => [$this->id]
+                    'recordIds' => [$this->id],
                 ]),
-                'restore_path' => route('analysis.restore', [
-                    'recordIds' => [$this->id]
-                ]),
-            ]
+            ],
         ];
     }
 }

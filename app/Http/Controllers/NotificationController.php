@@ -271,6 +271,7 @@ class NotificationController extends Controller
     public function adminIndex(Request $request)
     {
         abort_if(! auth()->user()->hasRole('admin'), 403);
+        $request->validate(['user_id' => 'nullable|integer', 'date_from' => 'nullable|date', 'date_to' => 'nullable|date']);
 
         $query = $this->administrativeNotificationQuery()->with('notifiable')
             ->select('notifications.*')
@@ -306,9 +307,9 @@ class NotificationController extends Controller
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
-                $q->where('users.name', 'like', "%{$search}%")
-                    ->orWhere('users.email', 'like', "%{$search}%")
-                    ->orWhere('notifications.data', 'like', "%{$search}%");
+                $q->where('users.name', 'ilike', "%{$search}%")
+                    ->orWhere('users.email', 'ilike', "%{$search}%")
+                    ->orWhere('notifications.data', 'ilike', "%{$search}%");
             });
         }
 
@@ -489,6 +490,7 @@ class NotificationController extends Controller
     public function adminExport(Request $request)
     {
         abort_if(! auth()->user()->hasRole('admin'), 403);
+        $request->validate(['start_date' => 'nullable|date', 'end_date' => 'nullable|date']);
 
         $query = $this->administrativeNotificationQuery()->with('notifiable')
             ->join('users', 'users.id', '=', 'notifications.notifiable_id')
@@ -603,12 +605,12 @@ class NotificationController extends Controller
         return [
             'welcome' => [
                 'title' => 'Bem-vindo à nossa plataforma',
-                'message' => 'Bem-vindo, {name}. Comece por explorar as funcionalidades disponíveis.',
+                'message' => 'Bem-vindo. Comece por explorar as funcionalidades disponíveis.',
                 'type' => 'success',
             ],
             'maintenance' => [
                 'title' => 'Manutenção agendada',
-                'message' => 'Será realizada uma manutenção agendada em {date}. O sistema poderá ficar temporariamente indisponível.',
+                'message' => 'Será realizada uma manutenção agendada em (indique a data e a hora). O sistema poderá ficar temporariamente indisponível.',
                 'type' => 'warning',
             ],
             'update' => [

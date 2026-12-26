@@ -78,7 +78,7 @@
                   Tarefas recentes
                 </h2>
                 <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">
-                  {{ taskItems.length }} tarefas nesta vista, com prioridade por vencimento e execução.
+                  {{ counted(taskItems.length, 'tarefa') }} nesta vista, com prioridade por vencimento e execução.
                 </p>
               </div>
               <Link :href="route('vap-maintenance.tasks')" class="ds-button ds-button-secondary">
@@ -301,7 +301,7 @@
 <script setup>
 import ConfirmDialog from '@/Components/confirm-dialog.vue'
 import { useConfirmation } from '@/Composables/useConfirmation'
-import { formatCurrency, formatDate } from '@/Utils/presentation.mjs'
+import { counted, formatCurrency, formatDate } from '@/Utils/presentation.mjs'
 import { maintenanceState } from './taskPresentation.mjs'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import PageHeader from '@/Components/plano/PageHeader.vue'

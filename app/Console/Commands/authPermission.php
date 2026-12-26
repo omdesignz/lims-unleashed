@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Permission;
-use App\Models\Role;
+use App\Support\PermissionCatalogue;
 use Illuminate\Console\Command;
 
 class authPermission extends Command
@@ -25,14 +25,14 @@ class authPermission extends Command
     /**
      * Execute the console command.
      */
-    public function handle()
+    public function handle(PermissionCatalogue $catalogue)
     {
         $permissions = $this->generatePermissions();
 
         // check if its remove
         if ($is_remove = $this->option('remove')) {
             // remove permission
-            if (Permission::where('name', 'LIKE', '%'.$this->getNameArgument())->delete()) {
+            if (Permission::whereIn('name', $permissions)->delete()) {
                 $this->warn('Permissões eliminadas: '.implode(', ', $permissions).'.');
             } else {
                 $this->warn('Não foram encontradas permissões.');
@@ -40,23 +40,13 @@ class authPermission extends Command
 
         } else {
             // create permissions
-
-            // dd($permissions);
-
-            foreach ($permissions as $permission) {
-                Permission::firstOrCreate([
-                    'name' => $permission,
-                    'label' => trans('gestlab.actions.'.str()->before($permission, '_')).' '.strtolower(trans('gestlab.menu.'.str()->after($permission, '_'))),
-                ]);
-            }
+            $catalogue->register($permissions);
 
             $this->info('Permissões criadas: '.implode(', ', $permissions).'.');
         }
 
         // sync role for admin
-        if ($role = Role::where('name', 'Admin')->first()) {
-            $role->syncPermissions(Permission::all());
-
+        if ($catalogue->giveAllToAdministrators()) {
             $this->info('Permissões de administração actualizadas.');
         }
     }

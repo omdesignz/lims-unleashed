@@ -8,6 +8,7 @@ import {
   CircleUser as UserCircleIcon,
 } from "@lucide/vue";
 import { computed } from "vue";
+import { laboratoryTime, laboratoryTimeZone } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -23,9 +24,10 @@ function formatDate(value) {
   }
 
   return new Intl.DateTimeFormat("pt-PT", {
+    timeZone: laboratoryTimeZone,
     dateStyle: "medium",
     timeStyle: "short",
-  }).format(new Date(value));
+  }).format(laboratoryTime(value));
 }
 </script>
 

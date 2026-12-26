@@ -250,6 +250,8 @@ class PurchaseOrderIntegrityTest extends TestCase
                 ->where('orders.data.0.supplier.name', $fixture['supplier']->name));
         $this->get(route('iorders.edit', $order))->assertInertia(fn (Assert $page) => $page
             ->component('VAPInventory/Orders/Edit')->where('order.items.0.id', $line->id));
+        $this->get(route('iorders.changeOrderStatus', $order))->assertInertia(fn (Assert $page) => $page
+            ->component('VAPInventory/Orders/Edit')->where('order.items.0.id', $line->id));
         $this->put(route('iorders.update', $order), $this->orderPayload($fixture, $line->id))
             ->assertSessionHasNoErrors()->assertSessionHas('success');
         $this->get(route('iorders.show', $order))->assertInertia(fn (Assert $page) => $page

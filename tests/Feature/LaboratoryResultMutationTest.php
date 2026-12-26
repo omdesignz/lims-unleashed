@@ -8,6 +8,7 @@ use App\Actions\RequestLaboratoryCounterAnalysis;
 use App\Enums\InventoryCategoryType;
 use App\Jobs;
 use App\Models;
+use App\Notifications\OperationalNotification;
 use App\Services\LaboratoryResultSignatures;
 use App\Services\UncertaintyBudgetWorkflow;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -225,6 +227,38 @@ class LaboratoryResultMutationTest extends TestCase
         $this->assertNotSame('Alteração após a suspensão.', $result->fresh()->insertion_notes);
     }
 
+    public function test_reviewers_see_whether_a_result_already_had_a_counter_analysis(): void
+    {
+        [$root] = $this->fixture($this->lab);
+        $this->rows($root, 'verify');
+        $result = Models\Result::query()->where('sample_id', $root->sample_id)->firstOrFail();
+        $flag = fn (string $action): ?bool => collect($this->actingAs($this->operator)->withSession(['active_lab_id' => $this->lab->id])
+            ->getJson(route('results.getDefaultResultsData', ['sample_id' => $root->sample_id, 'action' => $action]))->assertOk()->json())
+            ->firstWhere('result_id', $result->id)['has_counter_analysis'] ?? null;
+
+        $this->assertFalse($flag('verify'));
+        $counter = app(RequestLaboratoryCounterAnalysis::class)->execute($this->lab->id, $result->id, $this->operator->id);
+        $this->assertTrue($flag('verify'));
+        $counter->delete();
+        $this->assertTrue($flag('verify'));
+        $result->update(['verified_value' => '1.5', 'verified_date' => now()]);
+        $this->assertTrue($flag('approve'));
+    }
+
+    public function test_counter_analysis_results_are_submitted_from_the_page_at_every_stage(): void
+    {
+        foreach (['analyze' => 'inserted_date', 'verify' => 'verified_date', 'approve' => 'approved_date'] as $stage => $date) {
+            [$root] = $this->fixture($this->lab, true);
+            $rows = $this->rows($root, $stage);
+            $this->actingAs($this->operator)->withSession(['active_lab_id' => $this->lab->id])
+                ->post(route('results.storeCounterAnalysisResults'), ['action' => $stage, 'sample_id' => $root->sample_id, 'results' => $rows, 'signature' => self::SIGNATURE])
+                ->assertRedirect(route('counteranalysis.index'))->assertSessionHasNoErrors();
+            $results = Models\Result::query()->where('sample_id', $root->sample_id)->get();
+            $this->assertCount(count($rows), $results, $stage);
+            $this->assertTrue($results->every(fn (Models\Result $result): bool => $result->{$date} !== null), $stage);
+        }
+    }
+
     public function test_budget_rejects_mismatched_selection_and_records_a_justified_manual_replacement(): void
     {
         [$root, $product] = $this->fixture($this->lab);
@@ -334,6 +368,47 @@ class LaboratoryResultMutationTest extends TestCase
         $this->post(route('results.store'), ['action' => 'analyze', 'sample_id' => $root->sample_id, 'results' => $payload])
             ->assertRedirect()->assertSessionHasNoErrors();
         Bus::assertDispatched(Jobs\InsertAnalysisResults::class);
+    }
+
+    public function test_a_sample_received_before_its_profile_was_complete_is_released_when_the_profile_is_completed(): void
+    {
+        $missing = ['protocol_id' => null, 'protocol_label' => null, 'standard_id' => null, 'standard_label' => null,
+            'nwp_id' => null, 'nwp_label' => null, 'category_id' => null, 'category_label' => null];
+        [$root, , $entry] = $this->fixture($this->lab, definition: $missing);
+        $issued = $entry->fresh()->client_submitted_info;
+        $form = fn (): array => $this->actingAs($this->operator)->withSession(['active_lab_id' => $this->lab->id])
+            ->getJson(route('results.getDefaultResultsData', ['sample_id' => $root->sample_id, 'action' => 'analyze']))->assertOk()
+            ->collect()->map(fn (array $row): array => array_replace($row, ['inserted_value' => '1.25']))->all();
+        Bus::fake([Jobs\InsertAnalysisResults::class]);
+        $submit = fn (): TestResponse => $this->post(route('results.store'), ['action' => 'analyze', 'sample_id' => $root->sample_id, 'results' => $form()]);
+
+        $submit()->assertSessionHasErrors(['results.0.protocol_id' => 'Falta no perfil analítico: Metodologia. Complete o perfil deste parâmetro e volte a abrir esta página para inserir o resultado.',
+            'results.0.standard_id', 'results.0.nwp_id', 'results.0.type_id']);
+
+        $references = [];
+        foreach (['protocol' => Models\Protocol::class, 'standard' => Models\Standard::class, 'nwp' => Models\NormativeWorkProcedure::class] as $key => $class) {
+            $references[$key] = $class::query()->create(['code' => fake()->unique()->bothify('LATE-########')]);
+        }
+        $category = Models\ResultCategory::query()->create(['name' => fake()->unique()->bothify('Late category #######')]);
+        $otherUnit = Models\Unit::query()->create(['code' => fake()->unique()->bothify('LATE-UNIT-#######')]);
+        foreach ($root->profile->parameters as $parameter) {
+            $root->profile->parameters()->updateExistingPivot($parameter->id, [
+                ...collect($references)->mapWithKeys(fn ($reference, string $key): array => [$key.'_id' => $reference->id])->all(),
+                'category_id' => $category->id, 'unit_id' => $otherUnit->id, 'unit_label' => $otherUnit->code,
+            ]);
+        }
+
+        $submit()->assertSessionHasNoErrors();
+        Bus::assertDispatched(Jobs\InsertAnalysisResults::class);
+        $this->job(Jobs\InsertAnalysisResults::class, $root, $this->rows($root->fresh(), 'analyze'))->handle(app(ProcessLaboratoryResults::class));
+        $result = Models\Result::query()->where('sample_id', $root->sample_id)->firstOrFail();
+        foreach ($references as $key => $reference) {
+            $this->assertSame([$reference->id, $reference->code], [$result->{$key.'_id'}, $result->{$key.'_label'}]);
+        }
+        $this->assertSame([$category->id, $category->name], [$result->type_id, $result->category_label]);
+        // What was issued with the sample still wins over the catalogue, and is never rewritten.
+        $this->assertSame(data_get($issued, 'required_parameters.0.profile_definitions.0.unit_id'), $result->unit_id);
+        $this->assertSame($issued, $entry->fresh()->client_submitted_info);
     }
 
     public function test_review_forms_keep_issued_parameter_metadata_after_catalogue_changes(): void
@@ -749,6 +824,28 @@ class LaboratoryResultMutationTest extends TestCase
             ['lab_id' => $this->lab->id, 'analysis_id' => $root->id, 'user_id' => $this->operator->id,
                 'workflow' => 'analysis', 'stage' => 'analyze', 'exception' => RuntimeException::class]);
         $job->failed(new RuntimeException('Sensitive result content must not be logged here.'));
+    }
+
+    #[DataProvider('jobs')]
+    public function test_whoever_submitted_is_told_when_the_work_could_not_be_done(string $class, string $stage, bool $counter, bool $individual): void
+    {
+        [$root] = $this->fixture($this->lab, $counter);
+        $job = $this->job($class, $root, $this->rows($root, $stage));
+
+        Notification::fake();
+        $job->failed(new RuntimeException('Internal detail'));
+        $job->failed(ValidationException::withMessages(['results' => 'O equipamento está fora do prazo de calibração.']));
+        $job->failed(new HttpException(422, 'O utilizador não possui qualificação activa para executar esta etapa.'));
+
+        $messages = Notification::sent($this->operator, OperationalNotification::class)
+            ->map(fn (OperationalNotification $notice): string => $notice->toArray($this->operator)['message'])->values()->all();
+        $this->assertCount(3, $messages);
+        $source = $root instanceof Models\CounterAnalysis ? $root->requested_result->sample->collection : $root->code;
+        $this->assertStringContainsString('da amostra '.$source->code, $messages[0]);
+        $this->assertStringContainsString('Tente novamente', $messages[0]);
+        $this->assertStringNotContainsString('Internal detail', $messages[0]);
+        $this->assertStringEndsWith('O equipamento está fora do prazo de calibração.', $messages[1]);
+        $this->assertStringEndsWith('O utilizador não possui qualificação activa para executar esta etapa.', $messages[2]);
     }
 
     #[DataProvider('jobs')]

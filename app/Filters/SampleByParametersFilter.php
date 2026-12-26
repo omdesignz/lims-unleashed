@@ -20,7 +20,7 @@ class SampleByParametersFilter implements Filter
         if (! empty($value)) {
             $query->where(function (Builder $query) use ($value) {
                 foreach ($this->parameterIDs as $field) {
-                    $query->orWhere($field, 'like', '%'.$value.'%');
+                    $query->orWhere($field, 'ilike', '%'.$value.'%');
                 }
             });
         }

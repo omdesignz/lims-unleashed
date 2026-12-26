@@ -10,7 +10,7 @@ import {
   Check as CheckIcon,
   Eye as EyeIcon,
 } from '@lucide/vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 
 const props = defineProps({
   template: {
@@ -173,18 +173,38 @@ function applyLabelData() {
   activeSection.value = 'design'
 }
 
+const sectionOf = field => {
+  if (!field.startsWith('template_data')) return 'identity'
+  return /\.(has_)?(qr_code|barcode|logo)/.test(field) ? 'traceability' : 'design'
+}
+
+// The browser cannot point at a required field in a closed section, so open it first.
+let revealing = false
+async function revealInvalid(event) {
+  const section = event.target.closest('[data-section]')?.dataset.section
+  const first = event.currentTarget.querySelector('[data-section] :invalid')
+  if (!section || revealing || section === activeSection.value || event.target !== first) return
+  event.preventDefault()
+  revealing = true
+  activeSection.value = section
+  await nextTick()
+  event.target.reportValidity()
+  revealing = false
+}
+
 function submit() {
+  const options = { onError: errors => { activeSection.value = sectionOf(Object.keys(errors)[0]) } }
   if (isEditing.value) {
-    form.put(route('vap_labels.label-templates.update', props.template.id))
+    form.put(route('vap_labels.label-templates.update', props.template.id), options)
     return
   }
 
-  form.post(route('vap_labels.label-templates.store'))
+  form.post(route('vap_labels.label-templates.store'), options)
 }
 </script>
 
 <template>
-  <form class="pl-page space-y-6" @submit.prevent="submit">
+  <form class="pl-page space-y-6" @submit.prevent="submit" @invalid.capture="revealInvalid">
     <PageHeader :trail="[{ title: 'Modelos de etiqueta', url: route('vap_labels.label-templates.index') }, { title: isEditing ? $t('gestlab.general.labels.vap_labels.templates.edit_title') : $t('gestlab.general.labels.vap_labels.templates.create_title') }]" :title="isEditing ? $t('gestlab.general.labels.vap_labels.templates.edit_title') : $t('gestlab.general.labels.vap_labels.templates.create_title')" :lede="isEditing ? $t('gestlab.general.labels.vap_labels.templates.edit_description') : $t('gestlab.general.labels.vap_labels.templates.create_description')" />
 
     <nav class="flex overflow-x-auto border-t border-[var(--ds-border)] px-3 sm:px-5" aria-label="Etapas do modelo de etiqueta">
@@ -202,7 +222,7 @@ function submit() {
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div class="space-y-6">
-        <section v-show="activeSection === 'identity'" class="ds-panel overflow-hidden">
+        <section v-show="activeSection === 'identity'" data-section="identity" class="ds-panel overflow-hidden">
           <div class="ds-table-summary px-5 py-4">
             <div>
               <p class="ds-kicker">Identidade do modelo</p>
@@ -252,7 +272,7 @@ function submit() {
           </div>
         </section>
 
-        <section v-show="activeSection === 'design'" class="ds-panel overflow-hidden">
+        <section v-show="activeSection === 'design'" data-section="design" class="ds-panel overflow-hidden">
           <div class="ds-table-summary px-5 py-4">
             <div>
               <p class="ds-kicker">Conteúdo e design</p>
@@ -261,18 +281,18 @@ function submit() {
           </div>
           <div class="grid gap-4 p-5 md:grid-cols-2">
             <BaseTextarea v-model="form.template_data.content" class="md:col-span-2" :label="$t('gestlab.general.labels.vap_labels.content')" :error="form.errors['template_data.content']" rows="5" required />
-            <BaseInput v-model="form.template_data.width" type="number" min="1" max="1000" step="0.1" :label="$t('gestlab.general.labels.vap_labels.width')" />
-            <BaseInput v-model="form.template_data.height" type="number" min="1" max="1000" step="0.1" :label="$t('gestlab.general.labels.vap_labels.height')" />
+            <BaseInput v-model="form.template_data.width" :error="form.errors['template_data.width']" type="number" min="1" max="1000" step="0.1" :label="$t('gestlab.general.labels.vap_labels.width')" required />
+            <BaseInput v-model="form.template_data.height" :error="form.errors['template_data.height']" type="number" min="1" max="1000" step="0.1" :label="$t('gestlab.general.labels.vap_labels.height')" required />
 
             <label v-for="control in [{ field: 'background_color', label: $t('gestlab.general.labels.vap_labels.background_color') }, { field: 'text_color', label: $t('gestlab.general.labels.vap_labels.text_color') }, { field: 'border_color', label: $t('gestlab.general.labels.vap_labels.border_color') }]" :key="control.field" class="ds-field-group">
               <span class="ds-field-label">{{ control.label }}</span>
-              <span class="flex gap-2">
+              <span class="flex items-start gap-2">
                 <ColorInput v-model="form.template_data[control.field]" type="color" class="h-10 w-12 shrink-0 cursor-pointer rounded-md border border-[var(--ds-border)] bg-[var(--ds-panel)] p-1" />
-                <BaseInput v-model="form.template_data[control.field]" type="text" class="ds-field font-mono" />
+                <BaseInput v-model="form.template_data[control.field]" :error="form.errors[`template_data.${control.field}`]" type="text" class="ds-field font-mono" />
               </span>
             </label>
 
-            <BaseSelect v-model="form.template_data.text_alignment" :label="$t('gestlab.general.labels.vap_labels.text_alignment')">
+            <BaseSelect v-model="form.template_data.text_alignment" :error="form.errors['template_data.text_alignment']" :label="$t('gestlab.general.labels.vap_labels.text_alignment')">
               <option value="left">Esquerda</option>
               <option value="center">Centro</option>
               <option value="right">Direita</option>
@@ -290,7 +310,7 @@ function submit() {
           </div>
         </section>
 
-        <section v-show="activeSection === 'traceability'" class="ds-panel overflow-hidden">
+        <section v-show="activeSection === 'traceability'" data-section="traceability" class="ds-panel overflow-hidden">
           <div class="ds-table-summary px-5 py-4">
             <div>
               <p class="ds-kicker">Rastreabilidade</p>
@@ -301,23 +321,23 @@ function submit() {
             <div class="grid gap-4 p-5 md:grid-cols-[12rem_minmax(0,1fr)]">
               <label class="flex items-center gap-3 text-sm font-bold text-[var(--ds-text)]"><CheckboxInput v-model="form.template_data.has_qr_code" type="checkbox" class="ds-checkbox" /> Código QR</label>
               <div v-if="form.template_data.has_qr_code" class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
-                <BaseInput v-model="form.template_data.qr_code_content" label="Conteúdo QR" />
-                <BaseInput v-model="form.template_data.qr_code_size" type="number" min="1" max="80" label="Tamanho (mm)" />
+                <BaseInput v-model="form.template_data.qr_code_content" :error="form.errors['template_data.qr_code_content']" label="Conteúdo QR" />
+                <BaseInput v-model="form.template_data.qr_code_size" :error="form.errors['template_data.qr_code_size']" type="number" min="1" max="50" label="Tamanho (mm)" />
               </div>
             </div>
             <div class="grid gap-4 p-5 md:grid-cols-[12rem_minmax(0,1fr)]">
               <label class="flex items-center gap-3 text-sm font-bold text-[var(--ds-text)]"><CheckboxInput v-model="form.template_data.has_barcode" type="checkbox" class="ds-checkbox" /> Código de barras</label>
               <div v-if="form.template_data.has_barcode" class="grid gap-3 sm:grid-cols-2">
-                <BaseInput v-model="form.template_data.barcode_content" label="Conteúdo" />
-                <BaseInput v-model="form.template_data.barcode_width" type="number" min="1" max="80" label="Largura (mm)" />
-                <BaseInput v-model="form.template_data.barcode_height" type="number" min="1" max="80" label="Altura (mm)" />
+                <BaseInput v-model="form.template_data.barcode_content" :error="form.errors['template_data.barcode_content']" label="Conteúdo" />
+                <BaseInput v-model="form.template_data.barcode_width" :error="form.errors['template_data.barcode_width']" type="number" min="1" max="50" label="Largura (mm)" />
+                <BaseInput v-model="form.template_data.barcode_height" :error="form.errors['template_data.barcode_height']" type="number" min="1" max="50" label="Altura (mm)" />
               </div>
             </div>
             <div class="grid gap-4 p-5 md:grid-cols-[12rem_minmax(0,1fr)]">
               <span class="text-sm font-bold text-[var(--ds-text)]">Logótipo</span>
               <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
-                <BaseInput v-model="form.template_data.logo_path" label="Caminho do ficheiro PNG ou JPEG público (até 2 MB)" placeholder="/storage/media/logo.png" />
-                <BaseInput v-model="form.template_data.logo_size" type="number" min="1" max="80" label="Tamanho (mm)" />
+                <BaseInput v-model="form.template_data.logo_path" :error="form.errors['template_data.logo_path']" label="Caminho do ficheiro PNG ou JPEG público (até 2 MB)" placeholder="/storage/media/logo.png" />
+                <BaseInput v-model="form.template_data.logo_size" :error="form.errors['template_data.logo_size']" type="number" min="1" max="50" label="Tamanho (mm)" />
               </div>
             </div>
           </div>

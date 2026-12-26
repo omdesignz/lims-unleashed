@@ -100,7 +100,7 @@
       <section class="pl-panel min-w-0" aria-labelledby="consumption-events" :aria-busy="loading">
         <div class="pl-panel-head">
           <h2 id="consumption-events" class="pl-k">Eventos de consumo</h2>
-          <span class="pl-k pl-faint">{{ consumptions.total || consumptionRows.length }} registos</span>
+          <span class="pl-k pl-faint">{{ counted(consumptions.total || consumptionRows.length, 'registo') }}</span>
         </div>
         <div v-if="loading" class="ds-empty-state m-4 grid justify-items-start gap-2 p-6" role="status">
           <span class="pl-k">A actualizar o relatório…</span>

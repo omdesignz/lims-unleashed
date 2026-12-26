@@ -9,6 +9,7 @@ import { Link, useForm } from "@inertiajs/vue3";
 import { DialogTitle } from "@headlessui/vue";
 import { sampleDate } from "@/Utils/samplePresentation";
 import { historyText, limitsText, unusual } from "@/Support/certificates.mjs";
+import { counted } from "@/Utils/presentation.mjs";
 
 /**
  * Validating a certificate signs every result behind it, so the validator sees each
@@ -107,7 +108,7 @@ function submit() {
       <section class="pl-panel" tabindex="0" aria-labelledby="certificate-results">
         <div class="pl-panel-head">
           <h3 id="certificate-results" class="pl-k">{{ validated ? "Resultados do boletim" : "Resultados a validar" }}</h3>
-          <span class="pl-k pl-faint pl-num">{{ release.approved ?? 0 }} / {{ release.results ?? results.length }} aprovados</span>
+          <span class="pl-k pl-faint pl-num">{{ release.approved ?? 0 }} / {{ counted(release.results ?? results.length, 'aprovado') }}</span>
         </div>
         <DataTable v-if="results.length">
           <thead>

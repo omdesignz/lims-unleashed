@@ -166,7 +166,7 @@ return [
     |
     */
 
-    'memory_limit' => 64,
+    'memory_limit' => 128,
 
     /*
     |--------------------------------------------------------------------------
@@ -188,9 +188,21 @@ return [
             'maxProcesses' => 10,
             'maxTime' => 0,
             'maxJobs' => 0,
-            'memory' => 128,
+            'memory' => 96,
             'tries' => 3,
             'timeout' => 150,
+            'nice' => 0,
+        ],
+        'supervisor-long' => [
+            'connection' => 'redis-long',
+            'queue' => ['long'],
+            'balance' => false,
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 96,
+            'tries' => 1,
+            'timeout' => 3600,
             'nice' => 0,
         ],
     ],

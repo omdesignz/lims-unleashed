@@ -18,12 +18,11 @@ function mapCertificate(certificate) {
     reference: certificate.code || certificate.lab_code,
     date: certificate.validated_at || certificate.created_at,
     total: null,
-    status: released ? "Validado" : "Em preparacao",
+    status: released ? "Validado" : "Em preparação",
     tone: released ? "success" : "warning",
     description: certificate.product,
     details: [
       { label: "Código laboratorial", value: certificate.lab_code },
-      { label: "Validado por", value: certificate.validated_by_user },
     ],
   };
 }

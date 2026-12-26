@@ -10,6 +10,7 @@ const props = defineProps({ receivers: { type: Array, default: () => [] } })
 const form = useForm({ receiver_id: '', message: '', attachments: [] })
 const selectedReceiver = computed(() => props.receivers.find((receiver) => receiver.id === Number(form.receiver_id) || receiver.id === form.receiver_id))
 const selectedFiles = computed(() => Array.from(form.attachments || []))
+const attachmentError = computed(() => Object.entries(form.errors).find(([field]) => /^attachments(\.|$)/.test(field))?.[1])
 const handleFiles = (event) => { form.attachments = event.target.files }
 const submit = () => form.post(route('messages.store'))
 </script>
@@ -24,7 +25,7 @@ const submit = () => form.post(route('messages.store'))
         <div class="space-y-5 p-5 sm:p-6">
           <div class="ds-field-group"><label for="receiver" class="ds-field-label">Destinatário <span class="ds-field-required">*</span></label><BaseSelect id="receiver" v-model="form.receiver_id" class="ds-field" :aria-invalid="Boolean(form.errors.receiver_id)"><option value="">Seleccione o destinatário</option><option v-for="receiver in receivers" :key="receiver.id" :value="receiver.id">{{ receiver.name }} - {{ receiver.email }}</option></BaseSelect><p v-if="form.errors.receiver_id" class="ds-field-error">{{ form.errors.receiver_id }}</p></div>
           <div class="ds-field-group"><label for="message" class="ds-field-label">Mensagem <span class="ds-field-required">*</span></label><textarea id="message" v-model="form.message" rows="8" class="ds-field resize-y" :aria-invalid="Boolean(form.errors.message)" placeholder="Indique a instrução, contexto e acção esperada." /><p v-if="form.errors.message" class="ds-field-error">{{ form.errors.message }}</p></div>
-          <div class="ds-field-group"><label for="attachments" class="ds-field-label">Anexos <span class="font-normal text-[var(--ds-text-soft)]">(opcional)</span></label><FileInput id="attachments" type="file" multiple class="ds-field" accept=".jpg,.jpeg,.png,.pdf,.docx,.mp3,.wav" @change="handleFiles" /><p class="ds-field-help">JPG, PNG, PDF, DOCX, MP3 ou WAV. Maximo de 2 MB por ficheiro.</p><p v-if="form.errors.attachments" class="ds-field-error">{{ form.errors.attachments }}</p></div>
+          <div class="ds-field-group"><label for="attachments" class="ds-field-label">Anexos <span class="font-normal text-[var(--ds-text-soft)]">(opcional)</span></label><FileInput id="attachments" type="file" multiple class="ds-field" accept=".jpg,.jpeg,.png,.pdf,.docx,.mp3,.wav" @change="handleFiles" /><p class="ds-field-help">JPG, PNG, PDF, DOCX, MP3 ou WAV. Máximo de 2 MB por ficheiro.</p><p v-if="attachmentError" class="ds-field-error" role="alert">{{ attachmentError }}</p></div>
         </div>
         <footer class="flex flex-col-reverse gap-2 border-t border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-5 py-4 sm:flex-row sm:justify-end"><Link :href="route('messages.index')" class="ds-button ds-button-ghost">Cancelar</Link><button type="submit" class="ds-button ds-button-primary" :disabled="form.processing"><PaperAirplaneIcon class="h-4 w-4" />{{ form.processing ? 'A enviar...' : 'Enviar mensagem' }}</button></footer>
       </section>

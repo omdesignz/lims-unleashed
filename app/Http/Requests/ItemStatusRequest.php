@@ -2,11 +2,13 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class ItemStatusRequest extends FormRequest
 {
-     /**
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -17,7 +19,7 @@ class ItemStatusRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -25,13 +27,13 @@ class ItemStatusRequest extends FormRequest
             $rules = [
                 'name' => 'required|min:1|unique:item_statuses,name',
                 'description' => 'nullable',
-                'category_id' => 'nullable|exists:item_categories,id'
+                'category_id' => 'nullable|exists:item_categories,id',
             ];
         } else {
             $rules = [
-                'name' => 'required|min:1|unique:item_statuses,name,' . request()->status,
+                'name' => 'required|min:1|unique:item_statuses,name,'.request()->status,
                 'description' => 'nullable',
-                'category_id' => 'nullable|exists:item_categories,id'
+                'category_id' => 'nullable|exists:item_categories,id',
 
             ];
         }
@@ -56,13 +58,13 @@ class ItemStatusRequest extends FormRequest
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()
     {
         $this->merge([
-            'category_id' => !is_null(request()->category_id) ? request()->category_id['value'] : null,
-        ]);   
+            'category_id' => data_get($this->input('category_id'), 'value'),
+        ]);
     }
 }

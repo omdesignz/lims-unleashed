@@ -88,7 +88,7 @@ class SaveIntegrationConnector
                 if ($connectorId === null && $token !== null) {
                     $mapping = $this->initialMapping($expected, $userId);
                 }
-                $description = $connectorId === null ? 'Criou um conector no Integration Hub.' : 'Atualizou a configuração de um conector do Integration Hub.';
+                $description = $connectorId === null ? 'Criou um conector no Integration Hub.' : 'Actualizou a configuração de um conector do Integration Hub.';
                 $auditExpected = null;
                 $audit = activity()->causedBy($operator)->performedOn($expected)->withProperties(['lab_id' => $labId])
                     ->tap(function (ISOActivityLog $entry) use ($description, &$auditExpected): void {

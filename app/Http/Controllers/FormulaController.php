@@ -6,6 +6,7 @@ use App\Http\Requests\FormulaRequest;
 use App\Http\Resources\FormulaResource;
 use App\Models\Formula;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class FormulaController extends Controller
@@ -24,9 +25,9 @@ class FormulaController extends Controller
                     ->when(request()->input('search'), function ($query, $search) {
                         $query->where(function ($searchQuery) use ($search) {
                             $searchQuery
-                                ->where('name', 'like', "%{$search}%")
-                                ->orWhere('code', 'like', "%{$search}%")
-                                ->orWhere('category', 'like', "%{$search}%");
+                                ->where('name', 'ilike', "%{$search}%")
+                                ->orWhere('code', 'ilike', "%{$search}%")
+                                ->orWhere('category', 'ilike', "%{$search}%");
                         });
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
@@ -180,9 +181,15 @@ class FormulaController extends Controller
         ]);
 
         // Find and delete the record
-        foreach (Formula::findOrFail(request('recordIds')) as $record) {
-            $record->delete();
-        }
+        DB::transaction(function (): void {
+            foreach (Formula::findOrFail(request('recordIds')) as $record) {
+                if ($record->isUsed()) {
+                    throw ValidationException::withMessages(['recordIds' => "A fórmula “{$record->name}” está associada a parâmetros ou perfis. Retire-a dessas configurações antes de a arquivar."]);
+                }
+
+                $record->delete();
+            }
+        });
 
         return redirect()->back()->with([
             'toast' => [
@@ -224,7 +231,8 @@ class FormulaController extends Controller
 
             $data = DB::table('formulas')
                 ->select('formulas.*')
-                ->where('name', 'LIKE', "%$search%")
+                ->whereNull('formulas.deleted_at')
+                ->where('name', 'ilike', "%$search%")
                 ->get();
         }
 

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc'
+import * as Vue from 'vue'
+import { renderToString } from '@vue/server-renderer'
 import toast from '../../resources/js/Stores/toast.js'
 import { assessmentSummary, dismissStepMessage, remainingAssessments, triageDeadline, journeyOf, nextIntervention, readiness, textToWhys, whysToText } from '../../resources/js/Support/nonConformity.mjs'
 
@@ -214,4 +216,19 @@ test('opening another step removes the previous confirmation only for the curren
   dismissStepMessage(7)
   assert.deepEqual(toast.items.map(item => item.dedupeKey), ['nc-step-9', 'new-message'])
   toast.clear()
+})
+
+test('a case opens from an occurrence, a repeat or a stock item, whose sources carry no kind', async () => {
+  const parts = Object.fromEntries(['Create', 'NonConformityForm'].map(name => [name, parse(read(name)).descriptor]))
+  const render = new Function('Vue', compileTemplate({ id: 'Create', source: parts.Create.template.content, compilerOptions: { mode: 'function' } }).code)(Vue)
+  const existing = { number: 'NC-1', url: '/nc/1' }
+  const shown = async source => {
+    const app = Vue.createSSRApp({ setup: () => ({ prefill: { source: { ...source, existing } }, route: name => '/' + name, $page: { props: { errors: {} } } }), render })
+    app.config.warnHandler = () => {}
+    app.component('Link', { props: ['href'], render() { return Vue.h('a', { href: this.href }, this.$slots.default?.()) } })
+    return renderToString(app)
+  }
+  assert.match(await shown({ label: 'Ocorrência 2026/001', url: '/occurrences/1' }), /Voltar à origem/)
+  assert.match(await shown({ kind: 'supplier_order', label: 'Encomenda', url: '/orders/1' }), /Voltar ao fornecedor/)
+  assert.doesNotMatch(parts.NonConformityForm.template.content, /source\.kind\.startsWith/)
 })

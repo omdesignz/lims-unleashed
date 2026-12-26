@@ -120,7 +120,7 @@ class VAPInventoryTransferController extends Controller
         $canCancel = $transfer->received_date === null;
 
         return Inertia::render('VAPInventory/Transfers/Show', [
-            'transfer' => $transfer,
+            'transfer' => $transfer->append(['is_overdue', 'days_overdue']),
             'sourceStock' => $balances->get($transfer->source_id),
             'destinationStock' => $balances->get($transfer->destination_id),
             'canReceive' => $canReceive && $request->user()->can('edit_itransfers'),

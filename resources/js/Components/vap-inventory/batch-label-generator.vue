@@ -52,6 +52,7 @@
 <script setup>
 import { Printer as PrinterIcon } from '@lucide/vue'
 import { computed, ref } from 'vue'
+import { laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 const batches = ref([])
 const selectedIds = ref([])
@@ -76,13 +77,14 @@ function formatDate(dateString) {
     return '-'
   }
 
-  const date = new Date(dateString)
+  const date = laboratoryTime(dateString)
 
   if (Number.isNaN(date.getTime())) {
     return '-'
   }
 
   return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: laboratoryTimeZone,
     day: '2-digit',
     month: 'short',
     year: 'numeric',

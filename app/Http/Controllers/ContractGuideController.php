@@ -8,6 +8,7 @@ use App\Models\ContractGuide;
 use App\Models\ContractGuideItem;
 use App\Settings\GeneralSettings;
 use App\Support\PdfResponse;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,7 @@ class ContractGuideController extends Controller
                 ContractGuide::query()
                     ->with('warehouse', 'customer')
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('guide_no', 'like', "%{$search}%");
+                        $query->where('guide_no', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -126,6 +127,7 @@ class ContractGuideController extends Controller
 
         // Find the record
         $record = ContractGuide::with('items.product', 'items.country', 'customer', 'warehouse', 'user', 'collection')->findOrFail($id);
+        $available = static fn (?Model $reference): ?Model => $reference?->trashed() ? null : $reference;
 
         // Return Inertia View with record data
         return Inertia::render('ContractGuides/Edit', [
@@ -149,27 +151,27 @@ class ContractGuideController extends Controller
                 ],
                 'customer_id' => [
                     'value' => $record->customer_id,
-                    'label' => $record->customer?->name ?? 'Cliente indisponível',
+                    'label' => $available($record->customer)?->name ?? 'Cliente indisponível',
                 ],
                 'user_id' => [
                     'value' => $record->user_id,
-                    'label' => $record->user?->name ?? 'Utilizador indisponível',
+                    'label' => $available($record->user)?->name ?? 'Utilizador indisponível',
                 ],
                 'warehouse_id' => [
                     'value' => $record->warehouse_id,
-                    'label' => $record->warehouse?->address ?? 'Local indisponível',
+                    'label' => $available($record->warehouse)?->address ?? 'Local indisponível',
                 ],
-                'items' => $record->items->map(function (ContractGuideItem $item): array {
+                'items' => $record->items->map(function (ContractGuideItem $item) use ($available): array {
                     return [
                         'id' => $item->id ?? null,
                         'guide_id' => $item->guide_id ?? null,
                         'product_id' => [
                             'value' => $item->product_id,
-                            'label' => $item->product?->name ?? 'Produto indisponível',
+                            'label' => $available($item->product)?->name ?? 'Produto indisponível',
                         ],
                         'country_id' => [
                             'value' => $item->country_id,
-                            'label' => $item->country?->name ?? 'País indisponível',
+                            'label' => $available($item->country)?->name ?? 'País indisponível',
                         ],
                         'bl' => $item->bl ?? null,
                         'lot' => $item->lot ?? null,
@@ -291,7 +293,8 @@ class ContractGuideController extends Controller
 
             $data = DB::table('contract_guides')
                 ->select('contract_guides.*')
-                ->where('guide_no', 'LIKE', "%$search%")
+                ->whereNull('contract_guides.deleted_at')
+                ->where('guide_no', 'ilike', "%$search%")
                 ->get();
         }
 
@@ -305,7 +308,7 @@ class ContractGuideController extends Controller
         $data = ContractGuide::query()
             ->select(['id', 'guide_no', 'date'])
             ->when($search !== '', function ($query) use ($search): void {
-                $query->where('guide_no', 'LIKE', "%{$search}%");
+                $query->where('guide_no', 'ilike', "%{$search}%");
             })
             ->latest('id')
             ->limit(25)

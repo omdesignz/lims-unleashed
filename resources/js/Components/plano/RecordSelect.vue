@@ -27,7 +27,7 @@ const lost = computed(() => !props.multiple && props.modelValue !== null && !sel
 
 <template>
   <div class="min-w-0">
-    <Combobox :title-label="label" :placeholder="placeholder || 'Escolher'" :multiple="multiple" :options="options" :has-error="error || false" :disable-input="disabled" :model-value="selected"
+    <Combobox :title-label="label" :placeholder="placeholder || 'Escolher'" :multiple="multiple" :options="options" :error="error" :disable-input="disabled" :model-value="selected"
       @update:model-value="emit('update:modelValue', multiple ? ($event ?? []).map(option => option.value) : $event?.value ?? null)" />
     <p v-if="lost" class="ds-field-error">O registo associado já não está disponível. Escolha outro ou <button type="button" class="underline" @click="emit('update:modelValue', null)">remova a associação</button>.</p>
   </div>

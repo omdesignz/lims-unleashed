@@ -21,6 +21,7 @@ import {
 } from '@lucide/vue'
 import { Link, router, useForm } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import { laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 
@@ -112,8 +113,8 @@ function formatDate(value) {
     return 'Não definido'
   }
 
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'Não definido' : new Intl.DateTimeFormat('pt-PT', { dateStyle: 'medium' }).format(date)
+  const date = laboratoryTime(value)
+  return Number.isNaN(date.getTime()) ? 'Não definido' : new Intl.DateTimeFormat('pt-PT', { timeZone: laboratoryTimeZone, dateStyle: 'medium' }).format(date)
 }
 
 function statusClass(status) {

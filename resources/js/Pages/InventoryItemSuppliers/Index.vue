@@ -134,7 +134,6 @@ if (props.initialRecord) openEditDrawer(props.initialRecord.data ?? props.initia
       </template>
     </PageHeader>
 
-    <p v-if="$page.props.errors?.recordIds" role="alert" class="ds-field-error">{{ $page.props.errors.recordIds }}</p>
     <RecordsTable
       :action-methods="{ delete: 'delete', restore: 'post' }"
       :record="record"

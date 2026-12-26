@@ -13,6 +13,7 @@ import { disciplines, disposition, purposes, stageNames } from '@/Support/intern
 import { lotStates, sampleState } from '@/Support/rawMaterialControl.mjs'
 import { withUnit } from '@/Support/inventory.mjs'
 import { sampleDate } from '@/Utils/samplePresentation'
+import { counted } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 const props = defineProps({
@@ -158,7 +159,7 @@ function openSample(id) {
                 <span v-if="sample.pending_deviations" class="font-medium text-[var(--pl-bad)]">{{ sample.pending_deviations }} {{ sample.pending_deviations === 1 ? 'desvio por verificar' : 'desvios por verificar' }}</span>
                 <span v-if="sample.progress.total || sample.progress.stage === 'counter'" class="flex flex-wrap gap-x-1 font-medium">
                   <span v-if="sample.progress.stage !== 'approved'">{{ stageNames[sample.progress.stage] }}</span>
-                  <span v-if="sample.progress.total" class="pl-num text-[var(--pl-muted)]">{{ sample.progress.stage === 'approved' ? '' : '· ' }}{{ sample.progress.approved }} / {{ sample.progress.total }} aprovados</span>
+                  <span v-if="sample.progress.total" class="pl-num text-[var(--pl-muted)]">{{ sample.progress.stage === 'approved' ? '' : '· ' }}{{ sample.progress.approved }} / {{ counted(sample.progress.total, 'aprovado') }}</span>
                 </span>
               </span>
               <ChevronRight class="size-4" aria-hidden="true" />

@@ -11,10 +11,10 @@ class CustomFilters implements Filter
     {
         if (str_starts_with($value, 'begins_with(')) {
             $value = str_replace(['begins_with(', ')'], '', $value);
-            $query->where($property, 'like', "$value%");
+            $query->where($property, 'ilike', "$value%");
         } elseif (str_starts_with($value, 'ends_with(')) {
             $value = str_replace(['ends_with(', ')'], '', $value);
-            $query->where($property, 'like', "%$value");
+            $query->where($property, 'ilike', "%$value");
         } elseif (str_starts_with($value, 'different_than(')) {
             $value = str_replace(['different_than(', ')'], '', $value);
             $query->where($property, '!=', $value);

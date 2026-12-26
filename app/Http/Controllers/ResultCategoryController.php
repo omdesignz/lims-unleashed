@@ -21,7 +21,7 @@ class ResultCategoryController extends Controller
             'record' => ResultCategoryResource::collection(
                 ResultCategory::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {

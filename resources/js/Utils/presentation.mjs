@@ -28,6 +28,11 @@ export function laboratoryInstant(value) {
   return Number.isFinite(instant.getTime()) ? instant : null
 }
 
+/** A Date for display formatters: laboratory wall time when unzoned, otherwise whatever the browser can read. */
+export function laboratoryTime(value) {
+  return laboratoryInstant(value) ?? new Date(value)
+}
+
 export function laboratoryDate(value, includeTime = false) {
   const instant = laboratoryInstant(value)
   if (!instant) return ''

@@ -18,6 +18,7 @@ import { decisionNames, decisionOptions, decisionTones, gateTones, missingByProf
 import { usePermission } from '@/Composables/usePermissions'
 import { budgetLabel, plain } from '@/Support/uncertainty.mjs'
 import { sampleDate } from '@/Utils/samplePresentation'
+import { counted } from '@/Utils/presentation.mjs'
 
 const { hasPermission } = usePermission()
 const props = defineProps({
@@ -219,7 +220,7 @@ function submitQcDecision() {
             <p class="text-[var(--pl-muted)]">{{ event.decided_by_name || 'Autor por identificar' }} · {{ sampleDate(event.decided_at, true) }}</p>
             <p v-if="event.notes" class="whitespace-pre-line">{{ event.notes }}</p>
             <p v-if="event.reference">Referência · {{ event.reference }}</p>
-            <p v-if="event.gate_totals_at_decision" class="text-[var(--pl-muted)]">{{ event.lot ? 'Lote ' + event.lot + ' · ' : '' }}{{ event.gate_totals_at_decision.approved }} de {{ resultTotal(event.gate_totals_at_decision) }} resultados aprovados</p>
+            <p v-if="event.gate_totals_at_decision" class="text-[var(--pl-muted)]">{{ event.lot ? 'Lote ' + event.lot + ' · ' : '' }}{{ event.gate_totals_at_decision.approved }} de {{ counted(resultTotal(event.gate_totals_at_decision), 'resultado aprovado', 'resultados aprovados') }}</p>
           </li>
         </ol>
       </details>

@@ -13,6 +13,7 @@ import {
 } from "@lucide/vue";
 import { Link } from "@inertiajs/vue3";
 import { computed } from "vue";
+import { counted } from "@/Utils/presentation.mjs";
 
 const props = defineProps({
   form: { type: Object, required: true },
@@ -80,7 +81,7 @@ const loadItems = useInventoryCatalogueOptions()
       </div>
       <div class="pl-cell">
         <dt class="pl-k pl-muted"><TruckIcon class="h-4 w-4" aria-hidden="true" /> Quantidades</dt>
-        <dd class="pl-cell-text">{{ validQuantityCount }}/{{ form.items.length }} linhas válidas</dd>
+        <dd class="pl-cell-text">{{ validQuantityCount }}/{{ counted(form.items.length, 'linha válida', 'linhas válidas') }}</dd>
       </div>
     </dl>
 

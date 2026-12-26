@@ -89,7 +89,7 @@ function updateCustomer(customer) {
           <p v-if="form.errors.warehouse_id" class="ds-field-error">{{ form.errors.warehouse_id }}</p>
           <p v-else class="ds-field-hint inline-flex items-center gap-2">
             <MapPinIcon class="h-3.5 w-3.5" />
-            O local determina o contexto logistico e de amostragem do pedido.
+            O local determina o contexto logístico e de amostragem do pedido.
           </p>
         </div>
       </div>

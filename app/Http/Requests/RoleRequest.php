@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Role;
 use App\Services\StaffAccountAccess;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class RoleRequest extends FormRequest
@@ -31,16 +33,23 @@ class RoleRequest extends FormRequest
     {
         if ($this->isMethod('post')) {
             $rules = [
-                'name' => 'required|min:1|unique:roles,name',
-                'label' => 'nullable',
-                'guard_name' => 'nullable',
+                'name' => 'required|string|max:255|unique:roles,name',
+                'label' => 'nullable|string|max:255',
+                'guard_name' => ['sometimes', 'required', Rule::in(['web', 'portal'])],
+                'permissions' => 'nullable|array',
+                'permissions.*' => 'integer|exists:permissions,id',
             ];
         } else {
             $rules = [
-                'name' => 'required|min:1|unique:roles,name,'.request()->role,
-                'label' => 'nullable',
-                'guard_name' => 'nullable',
+                'name' => [
+                    'required', 'string', 'max:255', Rule::unique('roles', 'name')->ignore($this->route('role')),
+                    // Access to the whole system hangs on this name.
+                    Rule::when(Role::query()->whereKey($this->route('role'))->value('name') === 'admin', [Rule::in(['admin'])]),
+                ],
+                'label' => 'nullable|string|max:255',
+                'guard_name' => ['sometimes', 'required', Rule::in(['web', 'portal'])],
                 'permissions' => 'nullable|array|min:1',
+                'permissions.*' => 'integer|exists:permissions,id',
 
             ];
         }

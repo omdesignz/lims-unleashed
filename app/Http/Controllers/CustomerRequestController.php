@@ -231,7 +231,7 @@ class CustomerRequestController extends Controller
 
             $data = CustomerRequest::query()->forLaboratory($this->access->activeLabId())
                 ->select(['id', 'description'])
-                ->where('description', 'LIKE', "%$search%")
+                ->where('description', 'ilike', "%$search%")
                 ->get();
         }
 

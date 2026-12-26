@@ -37,8 +37,8 @@ class ProficiencyTestNotifier
         }
 
         $message = $becameUnsatisfactory
-            ? sprintf('%s teve resultado insatisfatório e deve gerar análise de causa/acção corretiva.', $test->round_reference)
-            : sprintf('%s mudou para estado %s com resultado %s.', $test->round_reference, $test->status, $test->outcome);
+            ? 'O resultado foi insatisfatório e exige análise de causa e acção correctiva.'
+            : 'Consulte a ronda para ver o que mudou.';
 
         $this->send(
             $test,
@@ -51,7 +51,7 @@ class ProficiencyTestNotifier
     {
         $this->send(
             $test,
-            sprintf('%s deve ser acompanhado até %s.', $test->round_reference, $test->deadlineDate()?->format('d/m/Y') ?? 'data em aberto'),
+            sprintf('Prazo: %s.', $test->deadlineDate()?->format('d/m/Y') ?? 'data em aberto'),
             'due-soon:'.$test->id.':'.now()->format('Ymd'),
             now()->addHours(18)
         );
@@ -61,7 +61,7 @@ class ProficiencyTestNotifier
     {
         $this->send(
             $test,
-            sprintf('%s ultrapassou o prazo e requer revisão operacional.', $test->round_reference),
+            'O prazo foi ultrapassado e requer acção imediata.',
             'overdue:'.$test->id.':'.now()->format('Ymd'),
             now()->addHours(18)
         );
@@ -75,8 +75,8 @@ class ProficiencyTestNotifier
         $this->send(
             $test,
             $hasCriticalResult
-                ? sprintf('%s tem resultados insatisfatórios e requer acção corretiva documentada.', $test->round_reference)
-                : sprintf('%s recebeu novos resultados e está pronto para revisão técnica.', $test->round_reference),
+                ? 'Há resultados insatisfatórios que exigem uma acção correctiva documentada.'
+                : 'Recebeu novos resultados e está pronto para revisão técnica.',
             'results-updated:'.$test->id.':'.$test->updated_at?->format('YmdHi')
         );
     }
@@ -135,8 +135,8 @@ class ProficiencyTestNotifier
         $this->templates->notify($targets, 'quality.proficiency_test.updated', [
             'lab_id' => (int) $test->lab_id,
             'document_number' => $test->round_reference,
-            'status' => $test->status,
-            'outcome' => $test->outcome ?: 'pendente',
+            'status' => ProficiencyTest::STAGES[$test->status] ?? $test->status,
+            'outcome' => mb_strtolower(ProficiencyTest::OUTCOMES[$test->outcome ?: 'pending'] ?? $test->outcome),
             'detail' => $detail,
             'document_url' => route('proficiency_tests.show', $test),
         ]);

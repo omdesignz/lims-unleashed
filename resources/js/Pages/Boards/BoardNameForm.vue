@@ -3,7 +3,7 @@ import { Check as CheckIcon, Pencil as PencilIcon, X as XMarkIcon } from '@lucid
 import { useForm } from '@inertiajs/vue3'
 import { nextTick, ref } from 'vue'
 
-const props = defineProps({ board: Object })
+const props = defineProps({ board: Object, canManage: Boolean })
 
 const isEditing = ref(false)
 const input = ref(null)
@@ -41,7 +41,7 @@ function submit() {
   <div class="min-w-0">
     <div v-if="!isEditing" class="group flex min-w-0 items-center gap-2">
       <h1 class="ds-heading truncate text-xl">{{ form.name || $t('gestlab.general.labels.kanban.board_id') }}</h1>
-      <button type="button" class="ds-icon-button h-8 w-8 shrink-0" :title="$t('gestlab.general.buttons.edit')" @click="edit">
+      <button v-if="canManage" type="button" class="ds-icon-button h-8 w-8 shrink-0" :title="$t('gestlab.general.buttons.edit')" @click="edit">
         <PencilIcon class="h-4 w-4" />
       </button>
     </div>

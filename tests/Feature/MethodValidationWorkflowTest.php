@@ -701,4 +701,21 @@ class MethodValidationWorkflowTest extends TestCase
         $this->assertStringContainsString('confirmar', $this->dossier($method)['validation']['budget_issue']);
         $this->assertSame($frozen, $method->refresh()->approval['budget']);
     }
+
+    public function test_a_characteristic_leaves_the_plan_only_while_it_is_being_planned(): void
+    {
+        $method = $this->plan(['programme' => [
+            ['characteristic' => 'repeatability', 'limit_max' => '5,0', 'minimum_count' => 3],
+            ['characteristic' => 'trueness', 'limit_max' => '5,0', 'minimum_count' => 3],
+        ]]);
+        $study = $method->studies()->latest('id')->firstOrFail();
+        $remove = fn (): TestResponse => $this->deleteJson(route('method-validations.studies.destroy', [$method, $study]), [
+            'context_lab_id' => $this->lab->id, 'revision' => $study->revision(), 'parent_revision' => $method->refresh()->revision(),
+        ]);
+
+        $remove()->assertRedirect();
+        $this->assertSoftDeleted($study);
+        $this->assertSame(1, $method->studies()->count());
+        $remove()->assertNotFound();
+    }
 }

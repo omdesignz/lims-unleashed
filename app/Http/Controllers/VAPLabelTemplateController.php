@@ -19,9 +19,9 @@ class VAPLabelTemplateController extends Controller
         $query = (clone $baseQuery)
             ->when($request->search, function ($query, $search) {
                 $query->where(function ($searchQuery) use ($search) {
-                    $searchQuery->where('name', 'like', "%{$search}%")
-                        ->orWhere('description', 'like', "%{$search}%")
-                        ->orWhere('category', 'like', "%{$search}%");
+                    $searchQuery->where('name', 'ilike', "%{$search}%")
+                        ->orWhere('description', 'ilike', "%{$search}%")
+                        ->orWhere('category', 'ilike', "%{$search}%");
                 });
             })
             ->when($request->category, function ($query, $category) {

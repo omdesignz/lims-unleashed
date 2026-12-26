@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class ReagentConsumptionRequest extends FormRequest
 {
@@ -17,7 +19,7 @@ class ReagentConsumptionRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules()
     {
@@ -69,15 +71,15 @@ class ReagentConsumptionRequest extends FormRequest
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()
     {
         $this->merge([
             'date' => now()->format('Y-m-d'),
-            'reagent_id' => !is_null(request()->reagent_id) ? request()->reagent_id['value'] : null,
-            'user_id' => !is_null(request()->user_id) ? request()->user_id['value'] : null,
+            'reagent_id' => data_get($this->input('reagent_id'), 'value'),
+            'user_id' => data_get($this->input('user_id'), 'value'),
         ]);
     }
 }

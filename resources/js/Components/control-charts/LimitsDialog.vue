@@ -69,7 +69,7 @@ const submit = () => !stale.value && proposal.value && !form.processing && form.
         <template v-else>
           <div class="min-w-0 overflow-x-auto">
             <DataTable :stack="false" class="cc-compare">
-              <thead><tr><th scope="col"><span class="sr-only">Limite</span></th><th scope="col">Agora</th><th scope="col">Com {{ chosen.length }} pontos</th></tr></thead>
+              <thead><tr><th scope="col"><span class="sr-only">Limite</span></th><th scope="col">Agora</th><th scope="col">Com {{ counted(chosen.length, 'ponto') }}</th></tr></thead>
               <tbody><tr v-for="[name, now, then] in rows" :key="name"><th scope="row">{{ name }}</th><td>{{ figure(now) }}</td><td><b>{{ figure(then) }}</b></td></tr></tbody>
               <tfoot>
                 <tr><th scope="row">Fora de controlo</th><td>{{ limits ? currentOut : '—' }}</td><td><b>{{ impact.out }}</b></td></tr>

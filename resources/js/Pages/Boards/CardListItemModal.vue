@@ -25,7 +25,6 @@ const form = useForm({
   title: props.card?.title ?? '',
   description: props.card?.description ?? '',
   members: mapMembers(props.card),
-  redirectUrl: props.card ? `/boards/${props.card.board_id}` : '',
 })
 
 watch(() => props.card, (card) => {
@@ -36,7 +35,6 @@ watch(() => props.card, (card) => {
   form.title = card.title
   form.description = card.description ?? ''
   form.members = mapMembers(card)
-  form.redirectUrl = `/boards/${card.board_id}`
   form.clearErrors()
 })
 
@@ -156,6 +154,7 @@ async function loadUsers(query, setOptions) {
                     <div class="ds-field-group sm:col-span-2">
                       <label for="card-description" class="ds-field-label">{{ $t('gestlab.general.labels.kanban.cards.description') }}</label>
                       <textarea id="card-description" v-model="form.description" rows="4" class="ds-field resize-y" />
+                      <p v-if="form.errors.description" class="ds-field-error">{{ form.errors.description }}</p>
                     </div>
                   </section>
 
@@ -180,12 +179,13 @@ async function loadUsers(query, setOptions) {
                           <div class="min-w-0">
                             <p class="truncate text-sm font-bold text-[var(--ds-text)]">{{ member.user_id.label }}</p>
                             <p v-if="member.email" class="truncate text-xs font-semibold text-[var(--ds-text-muted)]">{{ member.email }}</p>
+                            <p v-if="form.errors[`members.${index}.user_id.value`]" class="ds-field-error">{{ form.errors[`members.${index}.user_id.value`] }}</p>
                           </div>
                         </div>
                         <Combobox
                           v-else
                           v-model="member.user_id"
-                          :has-error="false"
+                          :error="form.errors[`members.${index}.user_id.value`]"
                           :load-options="loadUsers"
                           :placeholder="$t('gestlab.general.labels.kanban.cards.user_id')"
                         />

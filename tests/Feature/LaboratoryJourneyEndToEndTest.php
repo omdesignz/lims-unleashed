@@ -183,6 +183,10 @@ class LaboratoryJourneyEndToEndTest extends TestCase
                 'restore_scope' => 'SELECTIVE', 'selected_fields' => ['obs']],
             'context_lab_id' => $this->lab->id, 'expected_version' => $certificate->fresh()->revisionKey(),
         ];
+        $this->get(route('qualitycertificates.revisions.audit-trail', $certificate))->assertOk();
+        $this->get(route('qualitycertificates.revisions.export', $certificate))->assertOk();
+        $this->getJson(route('qualitycertificates.revisions.compare', [$certificate, $first]))->assertOk();
+        $this->getJson(route('qualitycertificates.iso-revisions.approvers', $certificate))->assertOk();
         $this->post(route('qualitycertificates.iso-revisions.restore', [$certificate, $second]), $restore)->assertSessionHasErrors('restore_reason');
         $this->post(route('qualitycertificates.iso-revisions.restore', [$certificate, $first]), $restore)->assertSessionHasNoErrors();
         $third = $certificate->currentRevision()->sole();
@@ -198,6 +202,7 @@ class LaboratoryJourneyEndToEndTest extends TestCase
         DB::table('quality_certificate_revisions')->where('id', $first->id)->update(['snapshot_data' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
         $restore['expected_version'] = $certificate->fresh()->revisionKey();
         $this->post(route('qualitycertificates.iso-revisions.restore', [$certificate, $first]), $restore)->assertSessionHasErrors('restore_reason');
+        $this->post(route('qualitycertificates.revisions.restore', [$certificate, $first]), $restore)->assertSessionHasErrors('restore_reason');
         $this->assertSame('Versão A', $certificate->fresh()->obs);
         $this->artisan('iso:audit', ['--certificate' => $certificate->id])->expectsOutputToContain('Revisões a investigar · 1')->assertFailed();
         $this->assertSame('2.1', QualityCertificateRevision::calculateVersion(3, '2.0'));

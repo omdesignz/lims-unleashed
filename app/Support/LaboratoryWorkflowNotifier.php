@@ -36,7 +36,7 @@ class LaboratoryWorkflowNotifier
             [
                 'result_id' => $result->id,
                 'parameter_name' => $result->parameter_label ?? ('Parâmetro #'.$result->parameter_id),
-                'sample_code' => $result->code_label ?? ('Amostra #'.$result->sample_id),
+                'sample_code' => $this->sampleCode($entry, $result),
                 'document_url' => route('counteranalysis.index'),
             ],
             $sender,
@@ -71,6 +71,7 @@ class LaboratoryWorkflowNotifier
         ], $sender, $recipients, 'linked-sample:'.$sampleEntry->id, false, 6);
     }
 
+    /** The three overdue reminders are for the laboratory alone: customers follow their samples in the portal. */
     public function notifyStaleSample(VAPSampleEntry $sampleEntry, User $sender): void
     {
         $sampleEntry = $this->ownership->resolve(['sample_entry_id' => $sampleEntry->id]);
@@ -80,14 +81,14 @@ class LaboratoryWorkflowNotifier
         }
 
         $recipients = $this->mergeRecipients(
-            collect([$sampleEntry->warehouse, $sampleEntry->receivedBy]),
+            collect([$sampleEntry->receivedBy]),
             $this->usersWithPermission('view_analysis', $sampleEntry->lab_id)
         );
 
         $this->sendOperationalNotification('lab.sample.stale', [
             'sample_entry_id' => $sampleEntry->id,
             'sample_code' => $sampleEntry->code ?: $sampleEntry->name,
-            'status' => $sampleEntry->status,
+            'status' => VAPSampleEntry::STATUSES[$sampleEntry->status] ?? $sampleEntry->status,
             'last_updated_at' => optional($sampleEntry->updated_at)->format('d/m/Y H:i') ?? 'data desconhecida',
             'document_url' => route('vap_samples.show', $sampleEntry),
         ], $sender, $recipients, 'stale-sample:'.$sampleEntry->id.':'.now()->format('Ymd'), false);
@@ -112,15 +113,12 @@ class LaboratoryWorkflowNotifier
             'lab.results.stale',
             [
                 'result_id' => $result->id,
-                'sample_code' => $result->code_label ?? ('Amostra #'.$result->sample_id),
+                'sample_code' => $this->sampleCode($entry, $result),
                 'stage' => $stage === 'verify' ? 'verificação' : 'aprovação',
                 'document_url' => route('analysis.index'),
             ],
             $sender,
-            $this->mergeRecipients(
-                $this->usersWithPermission($permission, $entry->lab_id),
-                collect([$entry->warehouse])
-            ),
+            $this->usersWithPermission($permission, $entry->lab_id),
             'stale-result:'.$stage.':'.$result->id.':'.now()->format('Ymd')
         );
     }
@@ -139,16 +137,18 @@ class LaboratoryWorkflowNotifier
             'lab.counter_analysis.stale',
             [
                 'counter_analysis_id' => $counterAnalysis->id,
-                'sample_code' => $result?->code_label ?? ('Amostra #'.$counterAnalysis->sample_id),
+                'sample_code' => $this->sampleCode($entry, $result),
                 'document_url' => route('counteranalysis.index'),
             ],
             $sender,
-            $this->mergeRecipients(
-                $this->usersWithPermission('view_counter_analysis', $entry->lab_id),
-                collect([$entry->warehouse])
-            ),
+            $this->usersWithPermission('view_counter_analysis', $entry->lab_id),
             'stale-counter-analysis:'.$counterAnalysis->id.':'.now()->format('Ymd')
         );
+    }
+
+    private function sampleCode(VAPSampleEntry $entry, ?Result $result): string
+    {
+        return $result?->code_label ?: ($entry->code ?: $entry->name);
     }
 
     private function usersWithPermission(string $permission, int $labId): Collection

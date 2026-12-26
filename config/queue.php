@@ -71,6 +71,16 @@ return [
             'after_commit' => false,
         ],
 
+        // Work that may take up to an hour. Nothing else may pick it up again before then.
+        'redis-long' => [
+            'driver' => 'redis',
+            'connection' => 'default',
+            'queue' => 'long',
+            'retry_after' => 3700,
+            'block_for' => null,
+            'after_commit' => false,
+        ],
+
     ],
 
     /*

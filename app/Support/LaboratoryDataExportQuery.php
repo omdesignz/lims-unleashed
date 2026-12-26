@@ -266,14 +266,14 @@ class LaboratoryDataExportQuery
                 $like = '%'.$search.'%';
 
                 $query->where(function (Builder $query) use ($like): void {
-                    $query->where('samples.code', 'like', $like)
-                        ->orWhere('lab_codes.code', 'like', $like)
-                        ->orWhere('sample_entries.code', 'like', $like)
-                        ->orWhere('customers.name', 'like', $like)
-                        ->orWhere('products.name', 'like', $like)
-                        ->orWhere('profiles.name', 'like', $like)
-                        ->orWhere('issued_parameter.code', 'like', $like)
-                        ->orWhere('issued_parameter.name', 'like', $like);
+                    $query->where('samples.code', 'ilike', $like)
+                        ->orWhere('lab_codes.code', 'ilike', $like)
+                        ->orWhere('sample_entries.code', 'ilike', $like)
+                        ->orWhere('customers.name', 'ilike', $like)
+                        ->orWhere('products.name', 'ilike', $like)
+                        ->orWhere('profiles.name', 'ilike', $like)
+                        ->orWhere('issued_parameter.code', 'ilike', $like)
+                        ->orWhere('issued_parameter.name', 'ilike', $like);
                 });
             });
     }
@@ -298,16 +298,16 @@ class LaboratoryDataExportQuery
                 $like = '%'.$search.'%';
 
                 $query->where(function (Builder $query) use ($like): void {
-                    $query->where('samples.code', 'like', $like)
-                        ->orWhere('results.code_label', 'like', $like)
-                        ->orWhere('sample_entries.code', 'like', $like)
-                        ->orWhere('customers.name', 'like', $like)
-                        ->orWhere('results.product_label', 'like', $like)
-                        ->orWhere('results.parameter_label', 'like', $like)
+                    $query->where('samples.code', 'ilike', $like)
+                        ->orWhere('results.code_label', 'ilike', $like)
+                        ->orWhere('sample_entries.code', 'ilike', $like)
+                        ->orWhere('customers.name', 'ilike', $like)
+                        ->orWhere('results.product_label', 'ilike', $like)
+                        ->orWhere('results.parameter_label', 'ilike', $like)
                         ->orWhere('results.uncertainty_snapshot->reference', 'ilike', $like)
-                        ->orWhere('results.inserted_value', 'like', $like)
-                        ->orWhere('results.verified_value', 'like', $like)
-                        ->orWhere('results.approved_value', 'like', $like);
+                        ->orWhere('results.inserted_value', 'ilike', $like)
+                        ->orWhere('results.verified_value', 'ilike', $like)
+                        ->orWhere('results.approved_value', 'ilike', $like);
                 });
             });
     }

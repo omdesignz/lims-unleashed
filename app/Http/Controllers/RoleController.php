@@ -8,6 +8,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Services\StaffAccountAccess;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class RoleController extends Controller
@@ -23,7 +24,7 @@ class RoleController extends Controller
             'record' => RoleResource::collection(
                 Role::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->latest()
                     ->paginate(10)
@@ -77,7 +78,7 @@ class RoleController extends Controller
         // Persiste data to DB
         $record = Role::create($request->safe()->except(['permissions']));
 
-        $record->permissions()->sync(collect($request->permissions)->pluck('permission_id')->unique()->toArray());
+        $record->permissions()->sync(collect($request->permissions)->unique()->toArray());
 
         return to_route('roles.edit', $record->id)->with([
             'toast' => [
@@ -124,6 +125,7 @@ class RoleController extends Controller
             'permissions' => collect(Permission::all())->map(function ($item) {
                 return [
                     'value' => $item['id'],
+                    'name' => $item['name'],
                     'label' => $item['label'],
                 ];
             })->toArray(),
@@ -170,38 +172,26 @@ class RoleController extends Controller
             'recordIds' => ['required', 'array'],
         ]);
         // Find and delete the record
-        foreach (Role::withTrashed()->findOrFail(request('recordIds')) as $record) {
-            $record->delete();
-        }
+        DB::transaction(function (): void {
+            foreach (Role::findOrFail(request('recordIds')) as $record) {
+                $name = $record->label ?: $record->name;
+
+                if ($record->name === 'admin') {
+                    throw ValidationException::withMessages(['recordIds' => 'A função de administrador do sistema não pode ser eliminada.']);
+                }
+
+                if ($record->users()->exists()) {
+                    throw ValidationException::withMessages(['recordIds' => "A função “{$name}” está atribuída a contas. Retire-a dessas contas antes de a eliminar."]);
+                }
+
+                $record->delete();
+            }
+        });
 
         return redirect()->back()->with([
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
                 'message' => trans('gestlab.toasts.record_successfully_deleted'),
-            ],
-        ]);
-    }
-
-    /**
-     * restore the specified resource from storage.
-     */
-    public function restore()
-    {
-        app(StaffAccountAccess::class)->authorizeSystem(request()->user(), 'restore_roles');
-        abort_if(! auth()->user()->can('restore_roles'), 403, '');
-
-        request()->validate([
-            'recordIds' => ['required', 'array'],
-        ]);
-        // Find and restore the record
-        foreach (Role::withTrashed()->findOrFail(request('recordIds')) as $record) {
-            $record->restore();
-        }
-
-        return redirect()->back()->with([
-            'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
             ],
         ]);
     }
@@ -215,9 +205,9 @@ class RoleController extends Controller
 
             $data = DB::table('roles')
                 ->select('roles.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('guard_name', 'LIKE', "%$search%")
-                ->orWhere('label', 'LIKE', "%$search%")
+                ->where('name', 'ilike', "%$search%")
+                ->orWhere('guard_name', 'ilike', "%$search%")
+                ->orWhere('label', 'ilike', "%$search%")
                 ->get();
         }
 

@@ -38,7 +38,7 @@
     $summary .= '<p class="doc-text">Pedidos de resposta · '.$report['requested'].' &nbsp; &nbsp; Avaliações com reclamação · '.$report['complaints'].'</p>';
     if ($report['low']) {
         $summary .= '<p class="doc-text"><strong>Seguimento das pontuações baixas na emissão</strong> · '.$work['pending'].' por acompanhar, '
-            .$work['overdue'].' em atraso e '.$work['closed'].' encerradas.</p>';
+            .$work['overdue'].' em atraso e '.$work['closed'].($work['closed'] === 1 ? ' encerrada' : ' encerradas').'.</p>';
     }
     $trend = $criteria = $sources = '';
     if ($report['total']) {

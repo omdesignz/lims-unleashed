@@ -7,6 +7,7 @@ import Pagination from '@/Components/pagination.vue'
 import { networkStockFilters, formatNetworkQuantity, networkAvailabilityLabel } from '@/Support/networkStock'
 import PageHeader from '@/Components/plano/PageHeader.vue'
 import StatusChip from '@/Components/plano/StatusChip.vue'
+import { counted, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 const props = defineProps({ network: Object, labs: Array, warehouses: Array, stock: Object, filters: Object, networkOverview: Boolean, asOf: String })
@@ -23,7 +24,7 @@ const warehouseOptions = computed(() => [
 ])
 const exportUrl = computed(() => route('lab-network.export', { network: props.network.id, ...props.filters, page: undefined }))
 const hasFilters = computed(() => Object.values(networkStockFilters(props.filters)).some(Boolean))
-const formatTime = value => value ? new Intl.DateTimeFormat('pt-AO', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : 'Sem data registada'
+const formatTime = value => value ? new Intl.DateTimeFormat('pt-AO', { timeZone: laboratoryTimeZone, dateStyle: 'short', timeStyle: 'short' }).format(laboratoryTime(value)) : 'Sem data registada'
 const formatDate = value => value ? value.split('-').reverse().join('/') : 'Não registada'
 
 watch(() => props.filters, filters => Object.assign(form, networkStockFilters(filters)))
@@ -74,7 +75,7 @@ function closeDetails() {
       <article v-for="lab in labs" :key="lab.id" class="pl-network-card">
         <div><h3 class="text-base font-semibold">{{ lab.name }}</h3><p>{{ lab.id === network.main_lab_id ? 'Sede da rede' : network.name }}</p></div>
         <div><span class="pl-num">{{ lab.active_samples }}</span><p>Amostras activas · intervalo</p></div>
-        <p class="pl-num text-xs text-[var(--pl-muted)]">{{ lab.positions }} posições de existências · {{ lab.stock_alerts }} alertas de reposição</p>
+        <p class="pl-num text-xs text-[var(--pl-muted)]">{{ lab.positions }} posições de existências · {{ counted(lab.stock_alerts, 'alerta de reposição', 'alertas de reposição') }}</p>
         <button type="button" class="ds-button ds-button-quiet" :disabled="form.processing" @click="consultLab(lab.id)">Consultar existências <ArrowRight aria-hidden="true" /></button>
       </article>
     </section>

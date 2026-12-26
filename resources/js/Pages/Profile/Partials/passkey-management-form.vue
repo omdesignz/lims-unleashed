@@ -4,6 +4,7 @@ import { RefreshCw as ArrowPathIcon, Fingerprint as FingerPrintIcon, Trash2 as T
 import { startRegistration } from "@simplewebauthn/browser";
 import { ref } from "vue";
 import ConfirmDialog from "@/Components/confirm-dialog.vue";
+import { laboratoryTime, laboratoryTimeZone } from "@/Utils/presentation.mjs";
 
 const props = defineProps({
   passkeys: { type: Array, default: () => [] },
@@ -34,11 +35,11 @@ function formatDate(value) {
     return "N/D";
   }
 
-  const date = new Date(value);
+  const date = laboratoryTime(value);
 
   return Number.isNaN(date.getTime())
     ? "N/D"
-    : new Intl.DateTimeFormat("pt-PT", { dateStyle: "medium", timeStyle: "short" }).format(date);
+    : new Intl.DateTimeFormat("pt-PT", { timeZone: laboratoryTimeZone, dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
 async function registerPasskey() {

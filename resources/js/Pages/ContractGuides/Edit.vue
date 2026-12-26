@@ -16,7 +16,7 @@ function normalizedDate(value) {
   return laboratoryDate(value) || null;
 }
 
-const form = useForm("ContractGuideEdit", {
+const form = useForm({
   id: guide.id,
   obs: guide.obs ?? "",
   guide_no: guide.guide_no ?? "",

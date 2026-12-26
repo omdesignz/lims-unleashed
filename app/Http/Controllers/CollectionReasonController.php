@@ -21,7 +21,7 @@ class CollectionReasonController extends Controller
             'record' => CollectionReasonResource::collection(
                 CollectionReason::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -182,8 +182,8 @@ class CollectionReasonController extends Controller
 
             $data = DB::table('collection_reasons')
                 ->select('collection_reasons.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('code', 'LIKE', "%$search%")
+                ->whereNull('collection_reasons.deleted_at')
+                ->whereAny(['name', 'code'], 'ilike', "%$search%")
                 ->get();
         }
 

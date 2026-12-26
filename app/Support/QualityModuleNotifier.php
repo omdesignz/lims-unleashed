@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\DB;
 
 class QualityModuleNotifier
 {
+    private const STATES = ['opened' => 'aberta', 'in_progress' => 'em tratamento', 'resolved' => 'resolvida', 'closed' => 'encerrada'];
+
+    private const SEVERITIES = ['critical' => 'crítica', 'high' => 'alta', 'medium' => 'média', 'low' => 'baixa'];
+
     public function __construct(private readonly NotificationTemplateService $templates) {}
 
     public function notifyRatingSubmitted(Rating $rating): void
@@ -126,7 +130,7 @@ class QualityModuleNotifier
             'quality.nonconformity.updated',
             [
                 ...$this->nonConformityContext($nonConformity),
-                'status' => $becameCritical ? 'crítica' : (['opened' => 'aberta', 'in_progress' => 'em tratamento'][$nonConformity->status] ?? $nonConformity->status),
+                'status' => $becameCritical ? 'crítica' : (self::STATES[$nonConformity->status] ?? $nonConformity->status),
             ],
             'nc-updated:'.$nonConformity->id.':'.$nonConformity->workflow_revision
         );
@@ -223,8 +227,8 @@ class QualityModuleNotifier
         return [
             'lab_id' => $nonConformity->lab_id,
             'document_number' => $nonConformity->nc_number,
-            'severity' => $nonConformity->severity,
-            'status' => $nonConformity->status,
+            'severity' => self::SEVERITIES[$nonConformity->severity] ?? $nonConformity->severity,
+            'status' => self::STATES[$nonConformity->status] ?? $nonConformity->status,
             'document_url' => route('vap_non_conformities.show', $nonConformity),
         ];
     }

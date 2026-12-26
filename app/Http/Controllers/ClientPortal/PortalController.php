@@ -7,7 +7,6 @@ use App\Exports\CollectionParametersSheetExport;
 use App\Http\Requests\ComplaintWorkRequest;
 use App\Http\Requests\Portal\StorePortalCustomerRequest;
 use App\Http\Resources\CollectionProductResource;
-use App\Http\Resources\CustomerRequestCategoryResource;
 use App\Http\Resources\CustomerRequestResource;
 use App\Http\Resources\PortalDocumentResource;
 use App\Http\Resources\WarehouseResource;
@@ -39,6 +38,7 @@ use App\Support\ReportStudioPdfRenderer;
 use App\Support\SpreadsheetDownloadResponder;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -177,11 +177,10 @@ class PortalController extends Controller
         return $query->latest('updated_at')->orderByDesc('id');
     }
 
-    private function portalRequestCategories()
+    /** @return Collection<int, CustomerRequestCategory> */
+    private function portalRequestCategories(): Collection
     {
-        return CustomerRequestCategoryResource::collection(
-            CustomerRequestCategory::query()->orderBy('name')->get()
-        );
+        return CustomerRequestCategory::query()->orderBy('name')->get(['id', 'name']);
     }
 
     private function portalCollectionBaseQuery(): Builder
@@ -209,10 +208,10 @@ class PortalController extends Controller
             ->where('customer_id', $site->customer_id)
             ->when(request()->input('search'), function ($query, $search) {
                 $query->where(function ($nested) use ($search) {
-                    $nested->where('lot', 'like', "%{$search}%")
-                        ->orWhere('comercial_brand', 'like', "%{$search}%")
-                        ->orWhereRelation('code', 'code', 'like', "%{$search}%")
-                        ->orWhereRelation('product', 'name', 'like', "%{$search}%");
+                    $nested->where('lot', 'ilike', "%{$search}%")
+                        ->orWhere('comercial_brand', 'ilike', "%{$search}%")
+                        ->orWhereRelation('code', 'code', 'ilike', "%{$search}%")
+                        ->orWhereRelation('product', 'name', 'ilike', "%{$search}%");
                 });
             })
             ->when(request()->input('status_filter'), function ($query, $status) use ($available) {
@@ -280,7 +279,7 @@ class PortalController extends Controller
         $category = CustomerRequestCategory::query()
             ->where(function ($query) use ($terms) {
                 foreach ($terms as $term) {
-                    $query->orWhere('name', 'like', '%'.$term.'%');
+                    $query->orWhere('name', 'ilike', '%'.$term.'%');
                 }
             })
             ->orderBy('name')
@@ -553,7 +552,7 @@ class PortalController extends Controller
                     ->with('warehouse', 'customer')
                     ->where('warehouse_id', auth()->guard('portal')->user()->id)
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('inv_no', 'like', "%{$search}%");
+                        $query->where('inv_no', 'ilike', "%{$search}%");
                     })
                     ->orderByDesc('id')
                     ->paginate(10)
@@ -587,7 +586,7 @@ class PortalController extends Controller
                     ->with('warehouse', 'customer')
                     ->where('warehouse_id', auth()->guard('portal')->user()->id)
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('rec_no', 'like', "%{$search}%");
+                        $query->where('rec_no', 'ilike', "%{$search}%");
                     })
                     ->orderByDesc('id')
                     ->paginate(10)
@@ -717,7 +716,7 @@ class PortalController extends Controller
                     ->with('warehouse', 'customer')
                     ->where('warehouse_id', auth()->guard('portal')->user()->id)
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('guide_no', 'like', "%{$search}%");
+                        $query->where('guide_no', 'ilike', "%{$search}%");
                     })
                     ->orderByDesc('id')
                     ->paginate(10)
@@ -755,7 +754,7 @@ class PortalController extends Controller
                     ->with(['warehouse', 'customer', 'invoice' => fn (BelongsTo $invoice): BelongsTo => $invoice->withTrashed()])
                     ->where('warehouse_id', auth()->guard('portal')->user()->id)
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('note_no', 'like', "%{$search}%");
+                        $query->where('note_no', 'ilike', "%{$search}%");
                     })
                     ->orderByDesc('id')
                     ->paginate(10)
@@ -797,7 +796,7 @@ class PortalController extends Controller
                     ->with('warehouse', 'customer')
                     ->where('warehouse_id', auth()->guard('portal')->user()->id)
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('quote_no', 'like', "%{$search}%");
+                        $query->where('quote_no', 'ilike', "%{$search}%");
                     })
                     ->orderByDesc('id')
                     ->paginate(10)
@@ -839,8 +838,8 @@ class PortalController extends Controller
                     ->with('lab_code', 'product')
                     ->when(request()->input('search'), function ($query, $search) {
                         $query->where(fn (Builder $match): Builder => $match
-                            ->where('code', 'like', "%{$search}%")
-                            ->orWhereRelation('lab_code', 'code', 'like', "%{$search}%"));
+                            ->where('code', 'ilike', "%{$search}%")
+                            ->orWhereRelation('lab_code', 'code', 'ilike', "%{$search}%"));
                     })
                     ->orderByDesc('id')
                     ->paginate(10)
@@ -904,23 +903,27 @@ class PortalController extends Controller
 
     public function exportRequests(): StreamedResponse
     {
-        $filename = 'portal-requests-'.now()->format('Y-m-d').'.csv';
+        $filename = 'pedidos-'.now()->format('Y-m-d').'.csv';
         $requests = $this->filteredRequests()->get();
 
         return response()->streamDownload(function () use ($requests): void {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, ['Reference', 'Title', 'Type', 'Status', 'Priority', 'Preferred Date', 'Submitted At']);
+            fputcsv($handle, ['Referência', 'Assunto', 'Tipo', 'Estado', 'Prioridade', 'Data preferida', 'Enviado em'], escape: '');
+
+            $types = array_column(CustomerRequest::PORTAL_SERVICES, 'label', 'type');
+            $states = ['pending' => 'Pendente', 'in_progress' => 'Em tratamento', 'completed' => 'Concluído', 'cancelled' => 'Cancelado'];
+            $priorities = ['low' => 'Baixa', 'normal' => 'Normal', 'high' => 'Alta'];
 
             foreach ($requests as $request) {
-                fputcsv($handle, [
+                fputcsv($handle, array_map(fn (?string $value): string => preg_match('/^[\s]*[=+@\-]/u', (string) $value) ? "'".$value : (string) $value, [
                     $request->reference,
                     $request->title,
-                    $request->request_type,
-                    $request->portal_status,
-                    $request->priority,
-                    optional($request->preferred_date)->format('Y-m-d'),
-                    optional($request->submitted_at ?? $request->created_at)->format('Y-m-d H:i:s'),
-                ]);
+                    $types[$request->request_type] ?? $request->request_type,
+                    $states[$request->portal_status] ?? $request->portal_status,
+                    $priorities[$request->priority] ?? $request->priority,
+                    $request->preferred_date?->format('Y-m-d'),
+                    ($request->submitted_at ?? $request->created_at)?->format('Y-m-d H:i:s'),
+                ]), escape: '');
             }
 
             fclose($handle);
@@ -1129,7 +1132,7 @@ class PortalController extends Controller
 
             $data = DB::table('invoices')
                 ->select('invoices.*')
-                ->where('inv_no', 'LIKE', "%$search%")
+                ->where('inv_no', 'ilike', "%$search%")
                 ->get();
         }
 

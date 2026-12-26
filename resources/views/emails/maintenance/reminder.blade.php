@@ -21,5 +21,5 @@ Abrir painel de manutenção
 @endforeach
 
 Obrigado,<br>
-Sistema de manutenção {{ config('app.name') }}
+Sistema de manutenção {{ \App\Support\WhiteLabelMessageDefaults::current()->appName() }}
 @endcomponent

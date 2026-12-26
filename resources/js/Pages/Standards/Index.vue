@@ -120,7 +120,7 @@ function executeBulkAction() {
   }
 
   router.get(
-    route(`standards.${selectedAction.value}`),
+    route(`standards.${selectedAction.value === "delete" ? "destroy" : "restore"}`),
     { recordIds },
     {
       preserveScroll: true,

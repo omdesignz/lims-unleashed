@@ -38,7 +38,7 @@ class CreditNoteController extends Controller
                     ->withCount('activitiesAsSubject as revision_count')
                     ->withMax('activitiesAsSubject as last_revision_at', 'created_at')
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('note_no', 'like', "%{$search}%");
+                        $query->where('note_no', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -177,7 +177,7 @@ class CreditNoteController extends Controller
         $data = CreditNote::query()
             ->select(['id', 'note_no', 'date', 'total'])
             ->when($search !== '', function ($query) use ($search): void {
-                $query->where('note_no', 'LIKE', "%{$search}%");
+                $query->where('note_no', 'ilike', "%{$search}%");
             })
             ->latest('id')
             ->limit(25)

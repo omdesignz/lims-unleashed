@@ -28,6 +28,7 @@ use App\Models\Warehouse;
 use App\Services\Integrations\IntegrationPublisher;
 use App\Support\SampleEntryCollectionFlowService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -36,6 +37,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 use RuntimeException;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
+use Throwable;
 
 class IntegrationHubTest extends TestCase
 {
@@ -493,6 +495,35 @@ class IntegrationHubTest extends TestCase
         $this->assertNotNull($delivery->delivered_at);
     }
 
+    public function test_a_sending_connector_shows_how_its_last_delivery_went(): void
+    {
+        $connector = IntegrationConnector::factory()->create([
+            'direction' => 'outbound', 'health_status' => 'unknown',
+            'configuration' => ['endpoint' => 'https://partner.example/v1/results'],
+        ]);
+        $delivery = IntegrationDelivery::factory()->for($connector, 'connector')->create(['event_type' => 'lims.connector.test']);
+        $answers = [
+            [fn () => Http::response('', 503), 'warning', 'O destino respondeu com HTTP 503.'],
+            [fn () => throw new ConnectionException('cURL error 7'), 'warning', 'O destino não respondeu.'],
+            [fn () => Http::response('', 204), 'healthy', 'A última entrega foi aceite pelo destino.'],
+        ];
+        $answer = null;
+        Http::fake(function () use (&$answer) {
+            return $answer();
+        });
+
+        foreach ($answers as [$answer, $health, $message]) {
+            try {
+                app()->call([new DeliverIntegrationWebhook($delivery->fresh()), 'handle']);
+            } catch (Throwable) {
+                $this->assertSame('warning', $health);
+            }
+            $this->assertSame([$health, $message], [$connector->fresh()->health_status, $connector->fresh()->health_message]);
+        }
+        $this->assertNotNull($connector->fresh()->last_seen_at);
+        $this->assertSame(['delivered', 3], [$delivery->fresh()->status, $delivery->fresh()->attempts]);
+    }
+
     public function test_manual_retry_only_queues_failed_or_retrying_deliveries_once(): void
     {
         Queue::fake();
@@ -797,5 +828,18 @@ class IntegrationHubTest extends TestCase
                 ],
             ],
         ];
+    }
+
+    public function test_the_agent_reports_that_it_is_alive_with_its_own_token_only(): void
+    {
+        $connector = IntegrationConnector::factory()->create(['last_seen_at' => null]);
+        $token = $connector->rotateIngestToken();
+        $report = ['agent_version' => '2.1', 'queue_depth' => 0];
+
+        $this->postJson(route('api.integrations.heartbeat', $connector), $report)->assertUnauthorized();
+        $this->assertNull($connector->refresh()->last_seen_at);
+        $this->withToken($token)->postJson(route('api.integrations.heartbeat', $connector), $report)->assertOk()->assertJsonPath('status', 'accepted');
+        $this->assertSame('healthy', $connector->refresh()->health_status);
+        $this->assertStringContainsString('v2.1', $connector->health_message);
     }
 }

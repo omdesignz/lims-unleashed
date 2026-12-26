@@ -60,7 +60,7 @@ const deleteNotification = () => {
   <div class="pl-page space-y-5">
     <Head title="Detalhe da notificação" />
     <NotificationAdminHeader
-      title="Detalhe da notificacao"
+      title="Detalhe da notificação"
       :description="`Registo auditável ${notification.id} e respectivo estado de leitura.`"
     >
       <template #actions>
@@ -128,7 +128,7 @@ const deleteNotification = () => {
             </div>
             <div class="py-3">
               <dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Origem</dt>
-              <dd class="mt-1 text-sm font-semibold text-[var(--ds-text)]">{{ notification.is_admin_notification ? 'Administracao' : 'Sistema' }}</dd>
+              <dd class="mt-1 text-sm font-semibold text-[var(--ds-text)]">{{ notification.is_admin_notification ? 'Administração' : 'Sistema' }}</dd>
             </div>
           </dl>
 
@@ -158,7 +158,7 @@ const deleteNotification = () => {
 
     <ConfirmDialog
       v-if="showDeleteConfirmation"
-      title="Eliminar esta notificacao?"
+      title="Eliminar esta notificação?"
       description="O registo será removido do histórico do destinatário. Esta acção não pode ser anulada."
       confirm="Eliminar"
       cancel="Cancelar"

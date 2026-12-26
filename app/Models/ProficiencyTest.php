@@ -35,6 +35,14 @@ class ProficiencyTest extends Model implements HasMedia, QualityRecord
         'closed' => 'Fechado',
     ];
 
+    /** @var array<string, string> */
+    public const OUTCOMES = [
+        'pending' => 'Pendente',
+        'satisfactory' => 'Satisfatório',
+        'questionable' => 'Questionável',
+        'unsatisfactory' => 'Insatisfatório',
+    ];
+
     public const ACTION_NEEDED = 'Escreva o que foi feito sobre o resultado antes de fechar a ronda.';
 
     public const DEADLINE_SQL = 'COALESCE(submission_deadline_at, scheduled_at, date)';

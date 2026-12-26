@@ -108,5 +108,8 @@ class CommercialQuotePickerTest extends TestCase
         $this->getJson(route('labcodes.getCode', ['q' => 'PICKER-', 'warehouse_id' => -1]))
             ->assertUnprocessable()->assertJsonValidationErrors('warehouse_id');
         $this->assertNotSame($peerCode->collection_id, $localCode->collection_id);
+        $product->delete();
+        $this->getJson(route('labcodes.getWarehouseUninvoicedProducts', ['warehouse_id' => $site->id]))->assertOk()->assertJsonCount(0);
+        $this->getJson(route('labcodes.getCodeProducts', ['code_id' => $localCode->id]))->assertNotFound();
     }
 }

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MessageController extends Controller
 {
@@ -27,7 +28,7 @@ class MessageController extends Controller
                 Message::query()
                     ->with('attachments', 'sender', 'receiver')
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('message', 'like', "%{$search}%");
+                        $query->where('message', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -87,7 +88,10 @@ class MessageController extends Controller
         abort_if(! auth()->user()->can('add_'.Message::MENU_NAME), 403, '');
 
         DB::transaction(function () use ($request, $templates): void {
-            $record = Message::create($request->safe()->except(['attachments']));
+            $record = Message::create([
+                ...$request->safe()->except(['attachments']),
+                'sender_id' => $request->user()->id,
+            ]);
 
             if ($request->hasFile('attachments')) {
                 foreach ($request->file('attachments') as $file) {
@@ -148,6 +152,7 @@ class MessageController extends Controller
                     'message_id' => $item->message_id ?? null,
                     'file_path' => $item->file_path,
                     'file_type' => $item->file_type,
+                    'url' => route('messages.attachments.show', [$item->message_id, $item->id]),
                 ];
             }),
         ]);
@@ -209,12 +214,6 @@ class MessageController extends Controller
         ]);
         // Find and delete the record
         foreach (Message::withTrashed()->findOrFail(request('recordIds')) as $record) {
-
-            foreach ($record->attachments as $attachment) {
-                Storage::delete($attachment->file_path);
-                $attachment->delete();
-            }
-
             $record->delete();
         }
 
@@ -249,8 +248,23 @@ class MessageController extends Controller
         ]);
     }
 
+    /**
+     * Open one file sent with a message.
+     */
+    public function attachment(int $message, int $attachment): StreamedResponse
+    {
+        abort_if(! auth()->user()->can('view_'.Message::MENU_NAME), 403, '');
+
+        $file = Message::findOrFail($message)->attachments()->findOrFail($attachment);
+        abort_unless(Storage::exists($file->file_path), 404);
+
+        return Storage::response($file->file_path, headers: ['X-Content-Type-Options' => 'nosniff']);
+    }
+
     public function getMessage()
     {
+        abort_if(! auth()->user()->can('view_'.Message::MENU_NAME), 403, '');
+
         $data = [];
 
         if (request()->has('q')) {
@@ -258,7 +272,8 @@ class MessageController extends Controller
 
             $data = DB::table('messages')
                 ->select('messages.*')
-                ->where('message', 'LIKE', "%$search%")
+                ->whereNull('messages.deleted_at')
+                ->where('message', 'ilike', "%$search%")
                 ->get();
         }
 

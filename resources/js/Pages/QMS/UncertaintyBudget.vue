@@ -216,7 +216,7 @@ const step = computed(() => {
                 <details v-if="row.value != null || row.description || row.control" class="mt-1 text-xs">
                   <summary class="w-fit cursor-pointer font-medium text-[var(--pl-muted)]">Ver estimativa</summary>
                   <div class="mt-2 grid gap-1 wrap-anywhere">
-                    <p v-if="row.replicates">{{ row.replicates.length }} leituras · {{ row.readings_per_result || '?' }} por resultado<br>{{ row.replicates.map(plain).join(' · ') }}</p>
+                    <p v-if="row.replicates">{{ counted(row.replicates.length, 'leitura') }} · {{ row.readings_per_result || '?' }} por resultado<br>{{ row.replicates.map(plain).join(' · ') }}</p>
                     <p v-if="row.input_standard != null">u = {{ plain(row.value) }} ÷ {{ plain(Number(row.divisor.toPrecision(6))) }} = {{ figure(row.input_standard) }} {{ row.is_relative ? '%' : row.input_unit || budget.unit }}</p>
                     <p v-if="row.coefficient != null">Sensibilidade · {{ plain(row.coefficient) }}<template v-if="row.output_unit && row.input_unit && !sameUnit(row.input_unit, row.output_unit)"> {{ row.output_unit }}/{{ row.input_unit }}</template></p>
                     <p v-if="row.control">{{ row.control.count }} {{ row.control.kind === 'chart' ? 'pontos' : 'fichas' }}<template v-if="row.control.first && row.control.last"> · {{ formatDate(row.control.first) }} a {{ formatDate(row.control.last) }}</template></p>

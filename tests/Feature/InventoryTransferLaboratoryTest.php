@@ -156,6 +156,8 @@ class InventoryTransferLaboratoryTest extends TestCase
             ->has('transfers.data', 1)->where('transfers.data.0.id', $received->id));
         $this->get(route('vap-inventory.transfers.index', ['status' => 'sent']))->assertInertia(fn (Assert $page) => $page
             ->has('transfers.data', 1)->whereNot('transfers.data.0.id', $received->id));
+        $this->get(route('itransfers.edit', $received->id))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('VAPInventory/Transfers/Show')->where('transfer.id', $received->id));
     }
 
     public function test_cancel_returns_stock_once_and_peer_cannot_read_or_mutate_transfer(): void

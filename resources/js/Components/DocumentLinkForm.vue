@@ -67,7 +67,7 @@ function submit() {
       <BaseSelect v-if="fromFile" v-model="form.source_type" label="Origem">
         <option v-for="(label, value) in panel.types" :key="value" :value="value">{{ label }}</option>
       </BaseSelect>
-      <Combobox :key="form.source_type" v-model="form.choice" :load-options="choices" :title-label="fromFile ? 'Registo da qualidade' : 'Documento em vigor'" :placeholder="fromFile ? 'Procurar por referência ou assunto' : 'Procurar por número ou título'" :has-error="form.errors.choice || false" required />
+      <Combobox :key="form.source_type" v-model="form.choice" :load-options="choices" :title-label="fromFile ? 'Registo da qualidade' : 'Documento em vigor'" :placeholder="fromFile ? 'Procurar por referência ou assunto' : 'Procurar por número ou título'" :error="form.errors.choice" required />
       <p v-if="form.choice && document" class="text-sm">{{ document.revision }} · A ligação guarda esta revisão, mesmo quando for substituída.</p>
       <fieldset v-if="form.source_type !== 'audit'" class="pl-choices">
         <legend class="ds-field-label mb-2">Finalidade</legend>

@@ -10,6 +10,7 @@ use App\Notifications\OperationalNotification;
 use App\Services\LaboratoryWorkflowOwnership;
 use App\Services\ProposalNotificationOwnership;
 use App\Settings\GeneralSettings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -84,7 +85,7 @@ class NotificationTemplateService
         $definition = $this->catalog->definitions()[$key] ?? null;
         $permission = $definition['audience_permission'] ?? null;
 
-        if (! $permission || ! Permission::query()->where('name', $permission)->where('guard_name', 'web')->exists()) {
+        if (! $permission) {
             return 0;
         }
 
@@ -103,9 +104,12 @@ class NotificationTemplateService
 
         $labId = $entry ? (int) $entry->lab_id : ($hasLabContext ? $explicitLabId : null);
 
+        $registered = Permission::query()->where('name', $permission)->where('guard_name', 'web')->exists();
         $users = ($labId ? $this->ownership->eligibleUsers($labId) : User::query())
             ->with('notificationPreferences')
-            ->permission($permission)
+            ->where(fn (Builder $allowed): Builder => $allowed->when($registered, fn (Builder $holders): Builder => $holders->permission($permission))
+                // Administrators hold every permission without it being listed on their role, or even registered.
+                ->orWhereHas('roles', fn (Builder $role): Builder => $role->where('name', 'admin')->where('guard_name', 'web')))
             ->where('is_active', true)
             ->when($excludeUserId, fn ($query) => $query->whereKeyNot($excludeUserId))
             ->get();

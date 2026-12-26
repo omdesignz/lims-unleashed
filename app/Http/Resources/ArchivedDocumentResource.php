@@ -19,16 +19,17 @@ class ArchivedDocumentResource extends JsonResource
             'title' => $this->title,
             'description' => $this->description,
             'file_path' => $this->file_path,
+            'file_url' => $this->deleted_at ? null : route('archived_documents.file', $this->id),
             'deleted' => $this->deleted_at ? true : false,
             'links' => [
                 'edit_path' => route('archived_documents.edit', $this->id),
                 'delete_path' => route('archived_documents.destroy', [
-                    'recordIds' => [$this->id]
+                    'recordIds' => [$this->id],
                 ]),
                 'restore_path' => route('archived_documents.restore', [
-                    'recordIds' => [$this->id]
+                    'recordIds' => [$this->id],
                 ]),
-            ]
+            ],
         ];
     }
 }

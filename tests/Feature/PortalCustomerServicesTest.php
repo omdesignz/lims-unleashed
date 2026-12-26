@@ -229,6 +229,19 @@ class PortalCustomerServicesTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['service', 'title']);
     }
 
+    public function test_the_request_form_offers_each_current_category_by_name(): void
+    {
+        $category = CustomerRequestCategory::query()->create(['name' => 'Água de consumo']);
+        $archived = CustomerRequestCategory::query()->create(['name' => 'Antiga']);
+        $archived->delete();
+        $this->actingAs($this->portalWarehouse(), 'portal');
+
+        $categories = $this->get(route('portal.requests.index', ['new' => 1]))->assertOk()->viewData('page')['props']['request_categories'];
+        $this->assertTrue(array_is_list($categories));
+        $this->assertContains(['id' => $category->id, 'name' => 'Água de consumo'], $categories);
+        $this->assertNotContains($archived->id, array_column($categories, 'id'));
+    }
+
     public function test_portal_profile_options_do_not_truncate_large_catalogues_or_include_archived_records(): void
     {
         $code = Str::upper(Str::random(5));
@@ -526,6 +539,10 @@ class PortalCustomerServicesTest extends TestCase
 
         $response->assertOk();
         $this->assertStringContainsString('text/csv', (string) $response->headers->get('content-type'));
+        $csv = $response->streamedContent();
+        $this->assertStringContainsString('Referência,Assunto,Tipo,Estado', $csv);
+        $this->assertStringContainsString($title, $csv);
+        $this->assertStringContainsString('Pendente', $csv);
     }
 
     public function test_language_can_be_swapped_from_the_portal_session(): void

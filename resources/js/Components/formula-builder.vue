@@ -126,7 +126,7 @@
           <div class="font-medium">{{ formula.name }}</div>
           <div class="text-sm text-gray-600 mt-1">{{ formula.formula_expression }}</div>
           <div class="text-xs text-gray-500 mt-2">
-            {{ formula.variables.length }} variáveis
+            {{ counted(formula.variables.length, 'variável', 'variáveis') }}
           </div>
         </div>
       </div>
@@ -137,6 +137,7 @@
 <script setup>
 import axios from '@/lib/http'
 import { ref, computed, watch } from 'vue'
+import { counted } from '@/Utils/presentation.mjs'
 
 const formulaParts = ref([])
 const manualFormula = ref('')

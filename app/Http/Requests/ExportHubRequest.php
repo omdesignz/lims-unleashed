@@ -131,7 +131,7 @@ class ExportHubRequest extends FormRequest
     private function canAccessHub(): bool
     {
         $permissions = collect(app(ExportHubCatalog::class)->directDatasets())->pluck('permission')
-            ->push('view_analysis', 'view_results', 'view_iitems', 'view_maintenance_tasks', 'view_occurrences', 'view_samples');
+            ->push('view_analysis', 'view_results', 'view_iitems', 'view_iequipments', 'view_maintenance_tasks', 'view_occurrences', 'view_samples');
 
         return $permissions->contains(fn (string $permission): bool => $this->user()?->can($permission) ?? false);
     }

@@ -108,54 +108,39 @@ class VAPSampleDiscardController extends Controller
      */
     public function export(Request $request)
     {
+        $filters = $request->validate(['start_date' => 'nullable|date', 'end_date' => 'nullable|date', 'method' => 'nullable|string|max:255']);
         $discards = $this->laboratoryAccess->discards()->with(['sample' => fn (BelongsTo $query) => $query->withTrashed(), 'discardedBy', 'lab', 'department'])
-            ->when($request->has('start_date'), function ($query) use ($request) {
-                $query->where('created_at', '>=', $request->start_date);
-            })
-            ->when($request->has('end_date'), function ($query) use ($request) {
-                $query->where('created_at', '<=', $request->end_date);
-            })
-            ->when($request->has('method'), function ($query) use ($request) {
-                $query->where('discard_method', $request->method);
-            })
+            ->when($filters['start_date'] ?? null, fn ($query, string $date) => $query->whereDate('discarded_at', '>=', $date))
+            ->when($filters['end_date'] ?? null, fn ($query, string $date) => $query->whereDate('discarded_at', '<=', $date))
+            ->when($filters['method'] ?? null, fn ($query, string $method) => $query->where('discard_method', $method))
             ->get();
 
         $headers = [
             'Content-Type' => 'text/csv',
-            'Content-Disposition' => 'attachment; filename="discards-'.now()->format('Ymd-His').'.csv"',
+            'Content-Disposition' => 'attachment; filename="eliminacoes-'.now()->format('Ymd-His').'.csv"',
         ];
 
         $callback = function () use ($discards) {
             $file = fopen('php://output', 'w');
 
-            // CSV headers
             fputcsv($file, [
-                'ID',
-                'Sample Code',
-                'Sample Name',
-                'Discard Method',
-                'Quantity',
-                'Discarded At',
-                'Discarded By',
-                'Lab',
-                'Department',
-                'Created At',
-            ]);
+                'ID', 'Código da amostra', 'Amostra', 'Método de eliminação', 'Quantidade',
+                'Eliminada em', 'Eliminada por', 'Laboratório', 'Departamento', 'Registada em',
+            ], escape: '');
 
-            // CSV data
             foreach ($discards as $discard) {
-                fputcsv($file, [
+                fputcsv($file, array_map(fn (mixed $value): string => preg_match('/^[\s]*[=+@\-]/u', (string) $value) ? "'".$value : (string) $value, [
                     $discard->id,
-                    $discard->sample->code ?? 'N/A',
-                    $discard->sample->name ?? 'N/A',
+                    $discard->sample->code ?? 'N/D',
+                    $discard->sample->name ?? 'N/D',
                     $discard->discard_method,
                     $discard->qty,
                     $discard->discarded_at->format('Y-m-d H:i:s'),
-                    $discard->discardedBy->name ?? 'N/A',
-                    $discard->lab->name ?? 'N/A',
-                    $discard->department->name ?? 'N/A',
+                    $discard->discardedBy->name ?? 'N/D',
+                    $discard->lab->name ?? 'N/D',
+                    $discard->department->name ?? 'N/D',
                     $discard->created_at->format('Y-m-d H:i:s'),
-                ]);
+                ]), escape: '');
             }
 
             fclose($file);

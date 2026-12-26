@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Services\StaffAccountAccess;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class PermissionRequest extends FormRequest
@@ -31,15 +32,15 @@ class PermissionRequest extends FormRequest
     {
         if ($this->isMethod('post')) {
             $rules = [
-                'name' => 'required|min:1|unique:permissions,name',
-                'label' => 'nullable',
-                'guard_name' => 'nullable',
+                'name' => 'required|string|max:255|unique:permissions,name',
+                'label' => 'nullable|string|max:255',
+                'guard_name' => ['sometimes', 'required', Rule::in(['web', 'portal'])],
             ];
         } else {
             $rules = [
-                'name' => 'required|min:1|unique:permissions,name,'.request()->permission,
-                'label' => 'nullable',
-                'guard_name' => 'nullable',
+                'name' => 'required|string|max:255|unique:permissions,name,'.request()->permission,
+                'label' => 'nullable|string|max:255',
+                'guard_name' => ['sometimes', 'required', Rule::in(['web', 'portal'])],
 
             ];
         }

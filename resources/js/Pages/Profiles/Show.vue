@@ -19,6 +19,7 @@ import {
   Scale as ScaleIcon,
 } from "@lucide/vue";
 import { computed } from "vue";
+import { counted } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -60,7 +61,7 @@ const metrics = computed(() => [
   {
     label: "Contabilizados",
     value: countedParameters.value,
-    detail: "incluidos no resultado final",
+    detail: "incluídos no resultado final",
     icon: CalculatorIcon,
   },
 ]);
@@ -178,7 +179,7 @@ function isCounted(parameter) {
             <div>
               <h2 class="flex items-center gap-2 text-base font-bold text-[var(--ds-text)]">
                 <BeakerIcon class="h-5 w-5 text-[rgb(var(--primary-700-rgb))]" /> Composição analítica </h2>
-              <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]"> Métodos, unidades, formulas e critérios aplicados a cada ensaio. </p>
+              <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]"> Métodos, unidades, fórmulas e critérios aplicados a cada ensaio. </p>
             </div>
             <span class="ds-chip mt-3 sm:mt-0">{{ parameters.length }} ensaio(s)</span>
           </div>
@@ -265,12 +266,12 @@ function isCounted(parameter) {
               </dl>
 
               <div v-if="parameter.pivot?.dilutions" class="mt-4 rounded-lg bg-[var(--ds-panel-subtle)] px-4 py-3 ring-1 ring-[var(--ds-border)]">
-                <p class="ds-field-label">Diluicoes / analitos</p>
+                <p class="ds-field-label">Diluições / analitos</p>
                 <p class="mt-2 text-sm font-semibold text-[var(--ds-text-muted)]">{{ formatCollection(parameter.pivot.dilutions) }}</p>
               </div>
 
               <div v-if="dilutionSteps(parameter).length" class="mt-4">
-                <p class="ds-field-label">Etapas de diluicao</p>
+                <p class="ds-field-label">Etapas de diluição</p>
                 <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   <div v-for="(dilution, dilutionIndex) in dilutionSteps(parameter)" :key="dilutionIndex" class="flex items-center justify-between gap-3 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2 text-xs font-semibold text-[var(--ds-text-muted)]">
                     <span>Quantidade: {{ displayValue(dilution.quantity, "-") }}</span>
@@ -324,7 +325,7 @@ function isCounted(parameter) {
             </p>
             <p class="flex items-start gap-2 text-sm font-semibold text-[var(--ds-text-muted)]">
               <span :class="['lims-status-dot mt-1', configuredMethods === parameters.length ? 'lims-status-dot-release' : 'lims-status-dot-hold']" />
-              {{ configuredMethods }} de {{ parameters.length }} ensaios com método associado </p>
+              {{ configuredMethods }} de {{ counted(parameters.length, 'ensaio') }} com método associado </p>
             <p class="flex items-start gap-2 text-sm font-semibold text-[var(--ds-text-muted)]">
               <span :class="['lims-status-dot mt-1', category.department_id ? 'lims-status-dot-release' : 'lims-status-dot-critical']" />
               {{ category.department_id ? "Departamento responsável definido" : "Departamento responsável em falta" }}

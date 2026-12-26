@@ -225,7 +225,7 @@ function handleParameterSelect(selected) {
           v-if="!isReadOnly"
           v-model="result.unit_id"
           class="mt-2"
-          :has-error="form.errors['results.' + index + '.unit_id']"
+          :error="form.errors['results.' + index + '.unit_id']"
           :load-options="loadUnits"
           placeholder="Seleccione a unidade"
         />

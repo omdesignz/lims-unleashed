@@ -2,11 +2,13 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class EquipmentCategoryRequest extends FormRequest
 {
-     /**
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -17,7 +19,7 @@ class EquipmentCategoryRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -30,7 +32,7 @@ class EquipmentCategoryRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'name' => 'required|min:1|unique:equipment_categories,name,' . request()->parent,
+                'name' => 'required|min:1|unique:equipment_categories,name,'.request()->parent,
                 'description' => 'nullable',
                 'code' => 'required|min:1',
                 'parent_id' => 'nullable|integer',
@@ -58,13 +60,13 @@ class EquipmentCategoryRequest extends FormRequest
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()
     {
         $this->merge([
-            'parent_id' => !is_null(request()->parent_id) ? request()->parent_id['value'] : null
+            'parent_id' => data_get($this->input('parent_id'), 'value'),
         ]);
     }
 }

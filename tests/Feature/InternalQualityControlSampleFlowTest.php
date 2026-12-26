@@ -284,7 +284,7 @@ class InternalQualityControlSampleFlowTest extends TestCase
             $exportResponse->assertOk();
             $exportCsv = $exportResponse->streamedContent();
 
-            $this->assertStringContainsString('QC Final Decision', $exportCsv);
+            $this->assertStringContainsString('Decisão final do CQ', $exportCsv);
             $this->assertStringContainsString('Em quarentena', $exportCsv);
             $this->assertStringContainsString('BATCH-CQ-001', $exportCsv);
 

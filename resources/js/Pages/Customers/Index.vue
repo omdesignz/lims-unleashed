@@ -51,7 +51,7 @@ function executeBulkAction() {
     return;
   }
 
-  router.get(route(`customers.${selectedAction.value}`), { recordIds }, {
+  router.get(route(`customers.${selectedAction.value === "delete" ? "destroy" : "restore"}`), { recordIds }, {
     preserveScroll: true,
     onFinish: () => {
       showActionConfirmation.value = false;
@@ -63,7 +63,7 @@ function executeBulkAction() {
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader title="Clientes" lede="Contas ligadas a propostas, locais de recolha, amostras, certificados e cobranca.">
+    <PageHeader title="Clientes" lede="Contas ligadas a propostas, locais de recolha, amostras, certificados e cobrança.">
       <template #actions>
         <Link v-if="hasPermission('export_customers')" :href="route('exports.index', { dataset: 'customers' })" class="ds-button ds-button-secondary">
           <ArrowDownTrayIcon class="h-4 w-4" />

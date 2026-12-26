@@ -105,6 +105,7 @@ import Layout from '@/Shared/Layouts/Layout.vue'
 import { Link, router } from '@inertiajs/vue3'
 import { computed, reactive } from 'vue'
 import { ArrowRight as ArrowRightIcon, X as XMarkIcon } from '@lucide/vue'
+import { laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 
@@ -198,7 +199,7 @@ const statusTone = (status) => ({
   fulfilled: 'done',
 }[status] ?? 'neutral')
 
-const formatDate = (value) => value ? new Date(value).toLocaleDateString('pt-PT') : '—'
+const formatDate = (value) => value ? laboratoryTime(value).toLocaleDateString('pt-PT', { timeZone: laboratoryTimeZone }) : '—'
 
 const queueUrgencyLabel = (need) => {
   if (!need?.needed_by_date) {

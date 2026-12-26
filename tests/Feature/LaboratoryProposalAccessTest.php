@@ -260,6 +260,10 @@ class LaboratoryProposalAccessTest extends TestCase
         $peerAgreement = $peer->complianceAgreement()->create(['confidentiality' => false, 'impartiality' => false, 'nondisclosure' => false]);
         $this->actingAs($user)->getJson(route('proposalcomplianceagreements.getProposalComplianceAgreement', ['q' => '']))
             ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $localAgreement->id);
+        foreach ([$local->proposal_no => 1, 'sem-correspondencia' => 0] as $search => $count) {
+            $this->get(route('proposalcomplianceagreements.index', ['filter' => ['globalFilter' => $search]]))
+                ->assertOk()->assertInertia(fn ($page) => $page->has('record.data', $count));
+        }
         $this->putJson('/proposalcomplianceagreements/'.$localAgreement->id, [
             'proposal_id' => $peer->id, 'confidentiality' => true, 'impartiality' => true,
             'nondisclosure' => true, 'acknowledged_at' => true, 'client_ip' => '127.0.0.1',

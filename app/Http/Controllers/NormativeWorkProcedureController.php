@@ -21,7 +21,7 @@ class NormativeWorkProcedureController extends Controller
             'record' => NormativeWorkProcedureResource::collection(
                 NormativeWorkProcedure::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('code', 'like', "%{$search}%");
+                        $query->where('code', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -178,8 +178,8 @@ class NormativeWorkProcedureController extends Controller
 
             $data = DB::table('nwps')
                 ->select('nwps.*')
-                ->where('description', 'LIKE', "%$search%")
-                ->orWhere('code', 'LIKE', "%$search%")
+                ->whereNull('nwps.deleted_at')
+                ->whereAny(['description', 'code'], 'ilike', "%$search%")
                 ->get();
         }
 

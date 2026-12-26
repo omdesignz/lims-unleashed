@@ -131,7 +131,7 @@
       <h2 class="mt-4 text-base font-black text-[var(--ds-text)]">
         Nenhuma categoria encontrada
       </h2>
-      <p class="mx-auto mt-2 max-w-md text-sm font-medium leading-6 text-[var(--ds-text-muted)]"> Crie categorias para separar calibração interna, calibração externa, manutenção preventiva e verificacoes. </p>
+      <p class="mx-auto mt-2 max-w-md text-sm font-medium leading-6 text-[var(--ds-text-muted)]"> Crie categorias para separar calibração interna, calibração externa, manutenção preventiva e verificações. </p>
       <button
         v-if="can.create && !archived"
         type="button"
@@ -144,7 +144,7 @@
     </section>
 
     <section v-if="categoryItems.length > 0" class="ds-table-summary flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-sm font-semibold text-[var(--ds-text-muted)]"> Biblioteca de manutenção pronta para planos preventivos e calibracoes. </p>
+      <p class="text-sm font-semibold text-[var(--ds-text-muted)]"> Biblioteca de manutenção pronta para planos preventivos e calibrações. </p>
       <Pagination
         :links="categories.links"
         :from="categories.from"
@@ -160,7 +160,7 @@
         <div class="flex items-start justify-between gap-4 border-b border-[var(--ds-border)] pb-4">
           <div>
             <p class="text-xs font-black uppercase tracking-[0.16em] text-[var(--ds-text-soft)]">
-              Biblioteca metrologica
+              Biblioteca metrológica
             </p>
             <h2 class="mt-2 text-lg font-black text-[var(--ds-text)]">
               {{ editingCategory ? 'Editar categoria' : 'Nova categoria de manutenção' }}
@@ -264,6 +264,7 @@ import Modal from '@/Components/modal.vue'
 import Pagination from '@/Components/pagination.vue'
 import { commercialDocumentThemeClasses } from '@/Composables/useCommercialDocumentTheme'
 import { useRecordArchive } from '@/Composables/useRecordArchive'
+import { laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 const { decision, confirm } = useConfirmation()
 const props = defineProps({
@@ -323,7 +324,8 @@ const formatDate = (dateString) => {
     return ''
   }
 
-  return new Date(dateString).toLocaleDateString('pt-PT', {
+  return laboratoryTime(dateString).toLocaleDateString('pt-PT', {
+    timeZone: laboratoryTimeZone,
     year: 'numeric',
     month: 'short',
     day: 'numeric',

@@ -530,7 +530,7 @@ class SampleEntryCollectionEntrypointTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('CounterAnalysis/Index')
-                ->where('entrypoint.analysis_url', route('analysis.index', ['category' => 'insert']))
+                ->where('entrypoint.analysis_url', route('analysis.index', ['category' => 'verify']))
             );
 
         $this->actingAs($user)
@@ -540,7 +540,7 @@ class SampleEntryCollectionEntrypointTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('counteranalysis.create'))
-            ->assertRedirect(route('analysis.index', ['category' => 'insert']))
+            ->assertRedirect(route('analysis.index', ['category' => 'verify']))
             ->assertSessionHas('toast.message', 'Solicite a contra-análise a partir de um resultado existente.');
     }
 

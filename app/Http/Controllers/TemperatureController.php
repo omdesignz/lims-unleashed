@@ -21,7 +21,7 @@ class TemperatureController extends Controller
             'record' => TemperatureResource::collection(
                 Temperature::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -182,8 +182,8 @@ class TemperatureController extends Controller
 
             $data = DB::table('temperatures')
                 ->select('temperatures.*')
-                ->where('name', 'LIKE', "%$search%")
-                ->orWhere('description', 'LIKE', "%$search%")
+                ->whereNull('temperatures.deleted_at')
+                ->whereAny(['name', 'description'], 'ilike', "%$search%")
                 ->get();
         }
 

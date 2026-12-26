@@ -30,8 +30,8 @@ class ReportStudioController extends Controller
             ->with(['createdBy:id,name', 'updatedBy:id,name'])
             ->when($request->input('search'), function ($query, $search) {
                 $query->where(function ($nested) use ($search) {
-                    $nested->where('name', 'like', "%{$search}%")
-                        ->orWhere('description', 'like', "%{$search}%");
+                    $nested->where('name', 'ilike', "%{$search}%")
+                        ->orWhere('description', 'ilike', "%{$search}%");
                 });
             })
             ->when($request->input('studio_type'), function ($query, $studioType) {

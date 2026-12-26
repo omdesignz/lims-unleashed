@@ -80,6 +80,8 @@ const query = reactive({
 });
 
 const actionId = ref(null);
+// Why the server refused to archive or restore, when it did.
+const refusal = computed(() => page.props.errors?.recordIds ?? page.props.errors?.record ?? "");
 const recordId = ref(null);
 const recordUrl = ref(null);
 const showDeleteConfirmation = ref(false);
@@ -268,6 +270,7 @@ function processAction(currentActionId) {
       />
 
       <select-filter
+        v-if="filters.length > 1"
         :filters="filters"
         :model-value="query.filter"
         @execute="changeFilter"
@@ -289,6 +292,8 @@ function processAction(currentActionId) {
         {{ $t("gestlab.general.buttons.new_record") }}
       </button>
     </form>
+
+    <p v-if="refusal" role="alert" class="ds-field-error">{{ refusal }}</p>
 
     <section class="pl-panel" :aria-label="$t('gestlab.general.titles.records_list')" :aria-busy="actionProcessing || isProcessingAction">
       <DataTable v-if="record.data.length" class="pl-stack-table">

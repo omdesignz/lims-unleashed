@@ -22,6 +22,7 @@ import {
   Users as UsersIcon,
 } from '@lucide/vue'
 import { computed, ref } from 'vue'
+import { counted } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 
@@ -241,11 +242,11 @@ const submit = () => {
           <p class="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--ds-text-muted)]">{{ form.message || 'A mensagem será apresentada aqui enquanto escreve.' }}</p>
           <dl class="mt-6 divide-y divide-[var(--ds-border)] border-y border-[var(--ds-border)]">
             <div class="flex items-center justify-between gap-4 py-3"><dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Emissor</dt><dd class="truncate text-sm font-bold text-[var(--ds-text)]">{{ senderAlias }}</dd></div>
-            <div class="flex items-center justify-between gap-4 py-3"><dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Alcance estimado</dt><dd class="text-sm font-black tabular-nums text-[var(--ds-text)]">{{ estimatedRecipients }} utilizadores</dd></div>
+            <div class="flex items-center justify-between gap-4 py-3"><dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Alcance estimado</dt><dd class="text-sm font-black tabular-nums text-[var(--ds-text)]">{{ counted(estimatedRecipients, 'utilizador', 'utilizadores') }}</dd></div>
             <div class="flex items-center justify-between gap-4 py-3"><dt class="text-xs font-bold uppercase text-[var(--ds-text-soft)]">Processamento</dt><dd class="flex items-center gap-2 text-sm font-bold text-[var(--ds-text)]"><ClockIcon class="h-4 w-4" /> Em segundo plano</dd></div>
           </dl>
 
-          <div v-if="showValidation && !isFormValid" class="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"> Complete os campos obrigatorios e confirme os destinatários antes de enviar. </div>
+          <div v-if="showValidation && !isFormValid" class="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"> Complete os campos obrigatórios e confirme os destinatários antes de enviar. </div>
           <div v-if="form.hasErrors" role="alert" class="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">{{ form.errors.request || 'Não foi possível emitir a mensagem. Reveja os campos assinalados.' }}</div>
         </div>
         <footer class="border-t border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] p-4">

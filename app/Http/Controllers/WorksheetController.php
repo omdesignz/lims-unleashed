@@ -8,11 +8,14 @@ use App\Actions\SetWorksheetArchived;
 use App\Http\Requests\ArchiveWorksheetsRequest;
 use App\Http\Requests\SaveWorksheetRequest;
 use App\Http\Resources\WorksheetResource;
+use App\Models\Worksheet;
+use App\Services\AnalysisWorksheetScope;
 use App\Services\LaboratoryWorksheetAccess;
 use App\Services\SampleLaboratoryAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,6 +24,7 @@ class WorksheetController extends Controller
     public function __construct(
         private readonly SampleLaboratoryAccess $laboratory,
         private readonly LaboratoryWorksheetAccess $worksheets,
+        private readonly AnalysisWorksheetScope $scope,
     ) {}
 
     public function index(Request $request): Response
@@ -34,8 +38,9 @@ class WorksheetController extends Controller
             ->latest('updated_at')->latest('id')->get();
 
         return Inertia::render('Worksheets/Index', [
-            'worksheets' => WorksheetResource::collection($records)->resolve($request),
+            'worksheets' => $this->present($records, $request),
             'trashed' => $validated['trashed'] ?? '',
+            'can_archive' => $operator->can('delete_worksheets'),
             'can_restore' => $operator->can('restore_worksheets'),
         ]);
     }
@@ -72,7 +77,7 @@ class WorksheetController extends Controller
         $record = $this->worksheets->records($labId)->findOrFail($this->recordId($worksheet));
 
         return Inertia::render('Worksheets/Edit', [
-            'worksheet' => WorksheetResource::make($record)->resolve($request),
+            'worksheet' => $this->present(collect([$record]), $request)[0],
             'can_edit' => $operator->can('edit_worksheets'),
         ]);
     }
@@ -108,6 +113,24 @@ class WorksheetController extends Controller
             'title' => trans('gestlab.toasts.notification'),
             'message' => 'Folha de trabalho analítica disponível com base no âmbito controlado da análise.',
         ]);
+    }
+
+    /**
+     * @param  Collection<int, Worksheet>  $worksheets
+     * @return list<array<string, mixed>>
+     */
+    private function present(Collection $worksheets, Request $request): array
+    {
+        $progress = $this->scope->progress($worksheets);
+
+        return $worksheets->map(function (Worksheet $worksheet) use ($progress, $request): array {
+            $record = WorksheetResource::make($worksheet)->resolve($request);
+            if (isset($progress[$worksheet->id])) {
+                $record['worksheets']['scope_control'] = $progress[$worksheet->id];
+            }
+
+            return $record;
+        })->values()->all();
     }
 
     private function recordId(string $value): int

@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class InventoryUnitRequest extends FormRequest
 {
-     /**
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -17,7 +20,7 @@ class InventoryUnitRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -28,7 +31,7 @@ class InventoryUnitRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'code' => 'required|min:1|unique:i_units,code,' . request()->iunit,
+                'code' => ['required', 'min:1', Rule::unique('i_units', 'code')->ignore($this->route('iunit') ?? $this->route('unit'))],
                 'description' => 'nullable',
 
             ];
@@ -53,7 +56,7 @@ class InventoryUnitRequest extends FormRequest
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

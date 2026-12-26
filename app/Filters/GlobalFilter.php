@@ -16,11 +16,13 @@ class GlobalFilter implements Filter
 
     public function __invoke(Builder $query, mixed $value, string $property): void
     {
+        // A comma in the text arrives already split into parts.
+        $value = is_array($value) ? implode(',', $value) : $value;
 
         if (! empty($value)) {
             $query->where(function (Builder $query) use ($value) {
                 foreach ($this->searchableFields as $field) {
-                    $query->orWhere($field, 'like', '%'.$value.'%');
+                    $query->orWhere($field, 'ilike', '%'.$value.'%');
                 }
             });
         }

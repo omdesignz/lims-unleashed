@@ -85,12 +85,12 @@ class VAPProposalItem extends Model
 
     public function discount(): BelongsTo
     {
-        return $this->belongsTo(DiscountCategory::class);
+        return $this->belongsTo(DiscountCategory::class)->withTrashed();
     }
 
     public function unit(): BelongsTo
     {
-        return $this->belongsTo(Unit::class);
+        return $this->belongsTo(Unit::class)->withTrashed();
     }
 
     public function tax(): BelongsTo

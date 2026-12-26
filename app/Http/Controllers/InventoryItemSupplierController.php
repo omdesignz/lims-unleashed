@@ -185,8 +185,8 @@ class InventoryItemSupplierController extends Controller
         $data = InventoryItemSupplier::query()
             ->select('i_suppliers.*')
             ->where(function ($query) use ($search) {
-                $query->where('name', 'LIKE', "%{$search}%")
-                    ->orWhere('address', 'LIKE', "%{$search}%");
+                $query->where('name', 'ilike', "%{$search}%")
+                    ->orWhere('address', 'ilike', "%{$search}%");
             })
             ->orderBy('name')
             ->limit(25)

@@ -56,7 +56,7 @@ function executeBulkAction() {
   }
 
   isSubmitting.value = true;
-  router.post(route(`counteranalysis.${selectedAction.value}`), { recordIds }, {
+  router.post(route(`counteranalysis.${selectedAction.value === "delete" ? "destroy" : "restore"}`), { recordIds }, {
     preserveScroll: true,
     onFinish: () => {
       isSubmitting.value = false;

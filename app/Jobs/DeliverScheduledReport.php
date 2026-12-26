@@ -22,7 +22,7 @@ class DeliverScheduledReport implements ShouldQueue
 
     public int $tries = 3;
 
-    public int $timeout = 180;
+    public int $timeout = 120;
 
     /** @var list<int> */
     public array $backoff = [60, 300];

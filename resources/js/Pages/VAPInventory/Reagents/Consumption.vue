@@ -1,5 +1,5 @@
 <script setup>
-import { counted } from '@/Utils/presentation.mjs'
+import { counted, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 import { withUnit } from '@/Support/inventory.mjs'
 import { Search } from '@lucide/vue'
 import BaseInput from '@/Components/base/BaseInput.vue'
@@ -145,13 +145,14 @@ function formatDate(dateString) {
     return '-'
   }
 
-  const date = new Date(dateString)
+  const date = laboratoryTime(dateString)
 
   if (Number.isNaN(date.getTime())) {
     return '-'
   }
 
   return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: laboratoryTimeZone,
     day: '2-digit',
     month: 'short',
     year: 'numeric',

@@ -1290,6 +1290,7 @@ class LimsWriteSmokeTest extends TestCase
                     'requested_profile_ids' => [$profile->id],
                     'conditioning_status' => 'restricted',
                     'packaging_condition' => 'Seal broken but sample accepted',
+                    'collected_qty' => '12 L',
                 ],
             ])
             ->assertRedirect();
@@ -1304,6 +1305,7 @@ class LimsWriteSmokeTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('DirectCollections/Show')
+                ->where('record.data.collected_qty', '12 L')
                 ->where('record.data.scope_control.conditioning_status', 'restricted')
                 ->where('record.data.scope_control.required_parameter_count', $profile->parameters->unique('id')->count())
                 ->where('record.data.scope_control.packaging_condition', 'Seal broken but sample accepted')
@@ -2631,7 +2633,7 @@ class LimsWriteSmokeTest extends TestCase
 
         $sampleExport->assertOk();
         $this->assertStringContainsString('text/csv', (string) $sampleExport->headers->get('content-type'));
-        $this->assertStringContainsString('Code', $sampleExport->streamedContent());
+        $this->assertStringContainsString('Tipo de amostra', $sampleExport->streamedContent());
 
         $discardableSample = $sample;
 
@@ -2662,11 +2664,13 @@ class LimsWriteSmokeTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $discardPdfOutput);
 
         $discardExport = $this->actingAs($user)
-            ->get(route('vap_samples.discards.export', ['method' => 'Autoclave']));
+            ->get(route('vap_samples.discards.export', ['method' => 'Autoclave', 'start_date' => today()->toDateString(), 'end_date' => today()->toDateString()]));
 
         $discardExport->assertOk();
         $this->assertStringContainsString('text/csv', (string) $discardExport->headers->get('content-type'));
-        $this->assertStringContainsString('Discard Method', $discardExport->streamedContent());
+        $discardCsv = $discardExport->streamedContent();
+        $this->assertStringContainsString('Método de eliminação', $discardCsv);
+        $this->assertStringContainsString($discardableSample->code, $discardCsv);
     }
 
     public function test_verified_admin_can_create_and_export_iso_revision_history(): void

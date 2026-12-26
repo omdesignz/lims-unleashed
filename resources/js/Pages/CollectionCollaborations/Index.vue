@@ -8,5 +8,5 @@ const props = defineProps(catalogProps)
 </script>
 
 <template>
-  <ReferenceCatalogManager v-bind="props" route-prefix="collectioncollaborations" route-parameter="collaboration" permission-key="collaboration_categories" title="Colaboracoes de recolha" kicker="Pre-analítica" description="Papeis controlados para equipas e entidades envolvidas na recolha de amostras." entity-label="Colaboracao de recolha" new-entity-label="Nova colaboracao" name-label="Nome" description-label="Responsabilidade" :supports-name="true" :supports-code="false" />
+  <ReferenceCatalogManager v-bind="props" route-prefix="collectioncollaborations" route-parameter="collaboration" permission-key="collaboration_categories" title="Colaborações de recolha" kicker="Pré-analítica" description="Papéis controlados para equipas e entidades envolvidas na recolha de amostras." entity-label="Colaboração de recolha" new-entity-label="Nova colaboração" name-label="Nome" description-label="Responsabilidade" :supports-name="true" :supports-code="false" />
 </template>

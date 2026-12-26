@@ -94,7 +94,7 @@
     <section v-if="filters.view === 'detailed'" class="pl-panel min-w-0" aria-labelledby="movement-ledger" :tabindex="transactionRows.length ? 0 : undefined" :aria-busy="loading">
       <div class="pl-panel-head">
         <h2 id="movement-ledger" class="pl-k">Livro de movimentos</h2>
-        <span class="pl-k pl-faint">{{ transactions.total || transactionRows.length }} registos</span>
+        <span class="pl-k pl-faint">{{ counted(transactions.total || transactionRows.length, 'registo') }}</span>
       </div>
       <div v-if="loading" class="ds-empty-state m-4 grid justify-items-start gap-2 p-6" role="status">
         <span class="pl-k">A actualizar movimentos…</span>
@@ -146,7 +146,7 @@
     <section v-else class="pl-panel min-w-0" aria-labelledby="movement-daily-summary" :aria-busy="loading">
       <div class="pl-panel-head">
         <h2 id="movement-daily-summary" class="pl-k">Resumo por dia</h2>
-        <span class="pl-k pl-faint">{{ summaryRows.length }} dias</span>
+        <span class="pl-k pl-faint">{{ counted(summaryRows.length, 'dia') }}</span>
       </div>
       <div v-if="loading" class="ds-empty-state m-4 grid justify-items-start gap-2 p-6" role="status">
         <span class="pl-k">A consolidar o período…</span>
@@ -180,7 +180,7 @@
 </template>
 
 <script setup>
-import { counted } from '@/Utils/presentation.mjs'
+import { counted, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 import { movementReason } from '@/Support/inventory.mjs'
 import { Search } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
@@ -296,18 +296,19 @@ const typeMixTotal = computed(() => typeMixChartSeries.value.reduce((total, valu
 const dailyActivityDays = computed(() => props.charts?.daily_activity?.labels?.length || 0)
 function formatDate(value) {
   if (!value) return 'N/D'
-  return new Intl.DateTimeFormat('pt-AO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value))
+  return new Intl.DateTimeFormat('pt-AO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: laboratoryTimeZone }).format(laboratoryTime(value))
 }
 
 function formatDateTime(value) {
   if (!value) return 'N/D'
   return new Intl.DateTimeFormat('pt-AO', {
+    timeZone: laboratoryTimeZone,
     day: '2-digit',
     month: 'short',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-  }).format(new Date(value))
+  }).format(laboratoryTime(value))
 }
 
 function formatQuantity(value) {

@@ -121,6 +121,8 @@ class MediaController extends Controller
         $this->administrator();
         $media = GestlabMedia::withTrashed()->findOrFail($id);
 
+        abort_unless(Storage::disk($media->disk)->exists($media->path), 404, 'O ficheiro já não existe no armazenamento.');
+
         return Storage::disk($media->disk)->download($media->path, $media->file_name, ['X-Content-Type-Options' => 'nosniff']);
     }
 

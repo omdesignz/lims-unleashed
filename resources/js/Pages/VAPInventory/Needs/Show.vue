@@ -114,7 +114,7 @@
         <section v-if="canConvertToOrder" class="pl-panel" aria-labelledby="need-conversion-title">
           <div class="pl-panel-head">
             <h2 id="need-conversion-title" class="pl-k">Conversão em pedido de compra</h2>
-            <span class="pl-k pl-faint">{{ approvedLineCount }} linhas aprovadas</span>
+            <span class="pl-k pl-faint">{{ counted(approvedLineCount, 'linha aprovada', 'linhas aprovadas') }}</span>
           </div>
           <div class="pl-form-grid p-4">
             <div class="ds-field-group pl-span-2">
@@ -196,7 +196,7 @@
 
 <script setup>
 import SupplierNotice from '@/Components/vap-inventory/SupplierNotice.vue'
-import { laboratoryDate } from '@/Utils/presentation.mjs'
+import { counted, laboratoryDate, laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 import BaseInput from '@/Components/base/BaseInput.vue'
 import BaseTextarea from '@/Components/base/BaseTextarea.vue'
 import Combobox from '@/Components/combobox.vue'
@@ -462,6 +462,6 @@ function formatMoney(value) {
   return new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'AOA' }).format(numericValue)
 }
 
-const formatDateTime = (value) => (value ? new Date(value).toLocaleString('pt-PT') : '—')
-const formatDate = (value) => (value ? new Date(value).toLocaleDateString('pt-PT') : '—')
+const formatDateTime = (value) => (value ? laboratoryTime(value).toLocaleString('pt-PT', { timeZone: laboratoryTimeZone }) : '—')
+const formatDate = (value) => (value ? laboratoryTime(value).toLocaleDateString('pt-PT', { timeZone: laboratoryTimeZone }) : '—')
 </script>

@@ -217,6 +217,7 @@ class User extends Authenticatable implements HasMedia, HasPasskeysContract, Mus
             ->acceptsMimeTypes([
                 'image/jpeg',
                 'image/png',
+                'image/webp',
             ])
             ->useFallbackUrl('/images/avatar-1.jpg')
             ->useFallbackPath(public_path('/images/avatar-1.jpg'))
@@ -234,6 +235,7 @@ class User extends Authenticatable implements HasMedia, HasPasskeysContract, Mus
             ->acceptsMimeTypes([
                 'image/jpeg',
                 'image/png',
+                'image/webp',
             ])
             ->singleFile();
 

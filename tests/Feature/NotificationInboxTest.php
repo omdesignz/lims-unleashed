@@ -239,4 +239,16 @@ class NotificationInboxTest extends TestCase
             'read_at' => null,
         ]);
     }
+
+    public function test_a_notification_can_be_marked_as_unread_again_by_its_owner_only(): void
+    {
+        $user = $this->verifiedUser();
+        $notification = $this->createNotification($user);
+        $this->actingAs($user)->post(route('notifications.read', $notification))->assertRedirect();
+        $this->assertNotNull($notification->fresh()->read_at);
+
+        $this->actingAs($this->verifiedUser())->post(route('notifications.unread', $notification))->assertForbidden();
+        $this->actingAs($user)->post(route('notifications.unread', $notification))->assertRedirect();
+        $this->assertNull($notification->fresh()->read_at);
+    }
 }

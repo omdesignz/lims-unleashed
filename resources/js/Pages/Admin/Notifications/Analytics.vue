@@ -15,6 +15,7 @@ import {
   Users as UserGroupIcon,
 } from '@lucide/vue'
 import { computed, ref } from 'vue'
+import { laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 
@@ -55,13 +56,13 @@ const totalTypes = computed(() => typeDistribution.value.reduce((total, [, count
 
 const metrics = computed(() => [
   { label: 'Mensagens emitidas', value: props.stats.total_sent ?? 0, context: 'No período seleccionado', icon: ChartBarSquareIcon },
-  { label: 'Mensagens lidas', value: props.stats.total_read ?? 0, context: 'Confirmacoes registadas', icon: CheckCircleIcon },
+  { label: 'Mensagens lidas', value: props.stats.total_read ?? 0, context: 'Confirmações registadas', icon: CheckCircleIcon },
   { label: 'Taxa de leitura', value: `${props.stats.read_rate ?? 0}%`, context: 'Alcance confirmado', icon: UserGroupIcon },
-  { label: 'Tempo medio', value: props.stats.avg_read_time ?? 'N/A', context: 'Da emissão a leitura', icon: ClockIcon },
+  { label: 'Tempo médio', value: props.stats.avg_read_time ?? 'N/A', context: 'Da emissão a leitura', icon: ClockIcon },
 ])
 
-const formatDate = (value) => new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: 'short' }).format(new Date(value))
-const formatRangeDate = (value) => value ? new Intl.DateTimeFormat('pt-PT', { dateStyle: 'medium' }).format(new Date(value)) : '-'
+const formatDate = (value) => new Intl.DateTimeFormat('pt-PT', { timeZone: laboratoryTimeZone, day: '2-digit', month: 'short' }).format(laboratoryTime(value))
+const formatRangeDate = (value) => value ? new Intl.DateTimeFormat('pt-PT', { timeZone: laboratoryTimeZone, dateStyle: 'medium' }).format(laboratoryTime(value)) : '-'
 
 const updatePeriod = () => {
   router.get(route('admin.notifications.analytics'), { period: selectedPeriod.value }, { preserveState: true, replace: true })

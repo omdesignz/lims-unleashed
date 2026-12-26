@@ -667,6 +667,15 @@ class InventoryLotWorkflowTest extends TestCase
         $this->assertFalse($this->detail($lot)['permissions']['consume']);
     }
 
+    public function test_a_reagent_can_also_be_issued_from_its_own_item_address(): void
+    {
+        $batch = $this->receive();
+        $this->post(route('vap-inventory.items.reagents.consume', $this->item), [
+            'warehouse_id' => $this->warehouse->id, 'used_by' => 'Analista', 'batch_id' => $batch->id, 'quantity_used' => '0.1250', 'date' => today()->toDateString(),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(0.125, (float) ReagentConsumption::query()->where('reagent_id', $this->item->id)->sole()->quantity_used);
+    }
+
     public function test_non_consumable_materials_and_equipment_cannot_be_issued_as_consumables(): void
     {
         $lot = $this->receive();

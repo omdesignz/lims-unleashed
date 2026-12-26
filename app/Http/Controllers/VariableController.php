@@ -2,31 +2,28 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Http\Requests\VariableRequest;
 use App\Http\Resources\VariableResource;
-use Illuminate\Support\Facades\DB;
 use App\Models\Formula;
 use App\Models\Variable;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class VariableController extends Controller
 {
-
     /**
      * Display a listing of the resource.
-     *
      */
     public function index()
     {
-        abort_if(!auth()->user()->can('view_variables'), 403, '');
+        abort_if(! auth()->user()->can('view_variables'), 403, '');
 
         return Inertia::render('Variables/Index', [
             'record' => VariableResource::collection(
                 Variable::query()
                     ->when(request()->input('search'), function ($query, $search) {
-                        $query->where('name', 'like', "%{$search}%")
-                            ->orWhere('value', 'like', "%{$search}%");
+                        $query->where('name', 'ilike', "%{$search}%")
+                            ->orWhere('value', 'ilike', "%{$search}%");
                     })
                     ->when(request()->input('filter'), function ($query, $filter) {
                         if ($filter === 'trashed') {
@@ -42,22 +39,22 @@ class VariableController extends Controller
             'fields' => [
                 [
                     'name' => trans('gestlab.general.labels.countries.name'),
-                    'value' => 'name'
+                    'value' => 'name',
                 ],
                 [
                     'name' => trans('gestlab.general.labels.variables.value'),
-                    'value' => 'value'
+                    'value' => 'value',
                 ],
                 [
                     'name' => trans('gestlab.general.labels.variables.formula_id'),
-                    'value' => 'formula'
+                    'value' => 'formula',
                 ],
             ],
             'model' => Variable::MENU_NAME,
             'abilities' => method_exists(Variable::class, 'getAbilities') ? collect(Variable::ABILITIES)->map(function ($item) {
-                return $item . '_' . Variable::MENU_NAME;
+                return $item.'_'.Variable::MENU_NAME;
             }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
-                return $item . '_' . Variable::MENU_NAME;
+                return $item.'_'.Variable::MENU_NAME;
             }),
             'query' => request()->only(['search', 'filter']),
             'formulas' => Formula::query()
@@ -72,22 +69,20 @@ class VariableController extends Controller
 
     /**
      * Show the form for creating a new resource.
-     *
      */
     public function create()
     {
-        abort_if(!auth()->user()->can('add_variables'), 403, '');
+        abort_if(! auth()->user()->can('add_variables'), 403, '');
 
         return to_route('variables.index');
     }
 
     /**
      * Store a newly created resource in storage.
-     *
      */
     public function store(VariableRequest $request)
     {
-        abort_if(!auth()->user()->can('add_variables'), 403, '');
+        abort_if(! auth()->user()->can('add_variables'), 403, '');
 
         // Persiste data to DB
         Variable::create($request->validated());
@@ -96,13 +91,12 @@ class VariableController extends Controller
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
                 'message' => trans('gestlab.toasts.record_successfully_created'),
-            ]
+            ],
         ]);
     }
 
     /**
      * Display the specified resource.
-     *
      */
     public function show($id)
     {
@@ -111,22 +105,20 @@ class VariableController extends Controller
 
     /**
      * Show the form for editing the specified resource.
-     *
      */
     public function edit($id)
     {
-        abort_if(!auth()->user()->can('edit_variables'), 403, '');
+        abort_if(! auth()->user()->can('edit_variables'), 403, '');
 
         return to_route('variables.index');
     }
 
     /**
      * Update the specified resource in storage.
-     *
      */
     public function update(VariableRequest $request, $id)
     {
-        abort_if(!auth()->user()->can('edit_variables'), 403, '');
+        abort_if(! auth()->user()->can('edit_variables'), 403, '');
 
         // Find the record
         $record = Variable::findOrFail($id);
@@ -137,23 +129,22 @@ class VariableController extends Controller
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
                 'message' => trans('gestlab.toasts.record_successfully_updated'),
-            ]
+            ],
         ]);
     }
 
     /**
      * Remove the specified resource from storage.
-     *
      */
     public function destroy()
     {
-        abort_if(!auth()->user()->can('delete_variables'), 403, '');
+        abort_if(! auth()->user()->can('delete_variables'), 403, '');
 
         request()->validate([
-            'recordIds' => ['required', 'array']
+            'recordIds' => ['required', 'array'],
         ]);
         // Find and delete the record
-        foreach (Variable::withTrashed()->findOrFail(request('recordIds')) as $record) {
+        foreach (Variable::findOrFail(request('recordIds')) as $record) {
             $record->delete();
         }
 
@@ -161,20 +152,19 @@ class VariableController extends Controller
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
                 'message' => trans('gestlab.toasts.record_successfully_deleted'),
-            ]
+            ],
         ]);
     }
 
     /**
      * restore the specified resource from storage.
-     *
      */
     public function restore()
     {
-        abort_if(!auth()->user()->can('restore_variables'), 403, '');
+        abort_if(! auth()->user()->can('restore_variables'), 403, '');
 
         request()->validate([
-            'recordIds' => ['required', 'array']
+            'recordIds' => ['required', 'array'],
         ]);
         // Find and restore the record
         foreach (Variable::withTrashed()->findOrFail(request('recordIds')) as $record) {
@@ -185,10 +175,9 @@ class VariableController extends Controller
             'toast' => [
                 'title' => trans('gestlab.toasts.notification'),
                 'message' => trans('gestlab.toasts.record_successfully_restored'),
-            ]
+            ],
         ]);
     }
-
 
     public function getVariable()
     {
@@ -199,7 +188,8 @@ class VariableController extends Controller
 
             $data = DB::table('variables')
                 ->select('variables.*')
-                ->where('name', 'LIKE', "%{$search}%")
+                ->whereNull('variables.deleted_at')
+                ->where('name', 'ilike', "%{$search}%")
                 ->get();
         }
 

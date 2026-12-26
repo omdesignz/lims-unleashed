@@ -111,4 +111,19 @@ class ResponsibilityMatrixTest extends TestCase
         $this->assertStringStartsWith('%PDF', $response->getContent());
         $this->actingAs($this->colleague)->get(route('responsibility-matrix.pdf'))->assertForbidden();
     }
+
+    public function test_an_activity_is_corrected_and_archived_from_its_current_version(): void
+    {
+        $entry = ResponsibilityMatrixEntry::factory()->create(['lab_id' => $this->lab->id, 'activity' => 'Emitir relatórios'])->refresh();
+        $opened = $entry->revision();
+        $change = ['context_lab_id' => $this->lab->id, 'revision' => $opened, 'process_area' => 'Ensaios', 'activity' => 'Aprovar relatórios', 'responsible_user_id' => $this->manager->id];
+
+        $this->put(route('responsibility-matrix.update', $entry), $change)->assertSessionHasNoErrors();
+        $this->assertSame('Aprovar relatórios', $entry->refresh()->activity);
+        $this->put(route('responsibility-matrix.update', $entry), [...$change, 'activity' => 'Outra'])->assertSessionHasErrors('revision');
+        $this->actingAs($this->colleague)->delete(route('responsibility-matrix.destroy', $entry), ['context_lab_id' => $this->lab->id, 'revision' => $entry->revision()])->assertForbidden();
+
+        $this->actingAs($this->manager)->delete(route('responsibility-matrix.destroy', $entry), ['context_lab_id' => $this->lab->id, 'revision' => $entry->revision()])->assertSessionHasNoErrors();
+        $this->assertSoftDeleted($entry);
+    }
 }

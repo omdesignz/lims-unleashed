@@ -12,6 +12,7 @@ import {
 import { Link, router, useForm } from "@inertiajs/vue3";
 import { trans } from "laravel-vue-i18n";
 import { computed, ref } from "vue";
+import { counted } from "@/Utils/presentation.mjs";
 
 const props = defineProps({
   openCreate: Boolean,
@@ -174,7 +175,7 @@ if (props.initialRecord) openEditDrawer(props.initialRecord.data ?? props.initia
     <PageHeader :title="config.title" :lede="config.description">
       <template #actions>
         <span class="inline-flex items-center rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-3 py-2 text-xs font-bold text-[var(--ds-text-muted)]">
-          {{ totalRecords }} registos · {{ representedParents }} grupos
+          {{ counted(totalRecords, 'registo') }} · {{ representedParents }} grupos
         </span>
         <Link :href="route(config.counterpartRoute)" class="ds-button ds-button-secondary">{{ config.counterpartLabel }}</Link>
       </template>

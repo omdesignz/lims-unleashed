@@ -90,12 +90,11 @@ class InventoryNeedWorkflowNotifier
     private function procurementRecipients()
     {
         return User::query()
+            ->where('is_active', true)
             ->whereNotNull('email_verified_at')
-            ->where(function ($query) {
-                $query->whereHas('roles', fn ($roleQuery) => $roleQuery->where('name', 'admin'))
-                    ->orWhereHas('permissions', fn ($permissionQuery) => $permissionQuery->whereIn('name', ['add_iorders', 'edit_iorders']));
-            })
-            ->get();
+            ->with(['roles.permissions', 'permissions'])
+            ->get()
+            ->filter(fn (User $member): bool => $member->canAny(['add_iorders', 'edit_iorders']));
     }
 
     private function requesterRecipients(InventoryNeed $need)

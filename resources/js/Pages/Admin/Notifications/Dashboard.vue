@@ -19,6 +19,7 @@ import {
   Users as UserGroupIcon,
 } from '@lucide/vue'
 import { computed } from 'vue'
+import { counted } from '@/Utils/presentation.mjs'
 
 defineOptions({ layout: Layout })
 
@@ -62,7 +63,7 @@ const readRate = computed(() => Math.min(Number(props.stats.read_rate ?? 0), 100
   <div class="pl-page space-y-5">
     <Head title="Visão geral de notificações" />
     <NotificationAdminHeader
-      title="Visao geral"
+      title="Visão geral"
       description="Acompanhe alcance, leitura e distribuição das mensagens operacionais do laboratório."
     >
       <template #actions>
@@ -153,7 +154,7 @@ const readRate = computed(() => Math.min(Number(props.stats.read_rate ?? 0), 100
               <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] text-xs font-black text-[var(--ds-text)]">{{ index + 1 }}</span>
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-bold text-[var(--ds-text)]">{{ sender.name }}</p>
-                <p class="text-xs font-semibold text-[var(--ds-text-muted)]">{{ sender.count }} mensagens</p>
+                <p class="text-xs font-semibold text-[var(--ds-text-muted)]">{{ counted(sender.count, 'mensagem', 'mensagens') }}</p>
               </div>
             </li>
           </ol>

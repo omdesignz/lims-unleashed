@@ -93,6 +93,7 @@ class CollectionProductResource extends JsonResource
             'product_id' => $this->product_id,
             'product' => ProductResource::make($this->whenLoaded('product'))?->name ?? null,
             'qty' => $this->qty,
+            'collected_qty' => $this->collected_qty,
             'lot' => $this->lot,
             'bl' => $this->bl,
             'type' => $collectionType,

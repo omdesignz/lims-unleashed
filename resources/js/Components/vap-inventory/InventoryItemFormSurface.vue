@@ -368,7 +368,7 @@
             </button>
           </div>
         </div>
-        <p v-if="errorFor('documents')" class="ds-field-error" role="alert">{{ errorFor('documents') }}</p>
+        <p v-if="documentError" class="ds-field-error" role="alert">{{ documentError }}</p>
       </div>
     </section>
 
@@ -579,6 +579,8 @@ const packagingDimensions = [
 ]
 
 const errorFor = (field) => props.form.errors?.[field] || props.errors?.[field] || ''
+// A refused file is named by its position: `documents.0`.
+const documentError = computed(() => Object.entries({ ...props.errors, ...props.form.errors }).find(([field]) => /^documents(\.|$)/.test(field))?.[1])
 
 const readableFileSize = (size) => {
   const units = ['Bytes', 'KB', 'MB', 'GB', 'TB']

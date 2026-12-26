@@ -83,6 +83,7 @@
 import { ref, computed } from 'vue'
 import { router } from '@inertiajs/vue3'
 import Pagination from '@/Components/pagination.vue'
+import { laboratoryTime, laboratoryTimeZone } from '@/Utils/presentation.mjs'
 
 const props = defineProps({
   revisions: Object,
@@ -116,7 +117,7 @@ const revisionBadgeClass = (revision) => {
 }
 
 const formatDate = (date) => {
-  return new Date(date).toLocaleString('pt-AO')
+  return laboratoryTime(date).toLocaleString('pt-AO', { timeZone: laboratoryTimeZone })
 }
 
 const viewRevision = (revision) => {

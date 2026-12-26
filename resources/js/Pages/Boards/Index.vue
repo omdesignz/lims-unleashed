@@ -273,7 +273,7 @@ function deleteBoard() {
                 <span class="block text-xs font-semibold text-[var(--ds-text-muted)]">{{ $t('gestlab.general.labels.kanban.select_icon') }}</span>
               </span>
             </button>
-            <p v-if="form.errors.icon" class="ds-field-error">{{ form.errors.icon }}</p>
+            <p v-for="field in ['icon', 'bgcolor', 'iconcolor'].filter((name) => form.errors[name])" :key="field" class="ds-field-error">{{ form.errors[field] }}</p>
           </div>
         </form>
 

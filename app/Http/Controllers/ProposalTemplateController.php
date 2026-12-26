@@ -22,7 +22,7 @@ class ProposalTemplateController extends Controller
             ->withExists('proposals')
             ->allowedFilters(...ProposalTemplate::getAllowedFilters())
             ->allowedSorts(...ProposalTemplate::getAllowedSorts())
-            ->paginate(request()->query('per_page', 10));
+            ->paginate(max(1, min(100, request()->integer('per_page', 10))));
 
         return Inertia::render('ProposalTemplates/Index', [
             'record' => ProposalTemplateResource::collection($records),
@@ -75,7 +75,7 @@ class ProposalTemplateController extends Controller
     public function getProposalTemplate(Request $request): JsonResponse
     {
         $search = trim($request->string('q')->value());
-        $records = filled($search) ? VAPProposalTemplate::query()->where('name', 'like', "%{$search}%")
+        $records = filled($search) ? VAPProposalTemplate::query()->where('name', 'ilike', "%{$search}%")
             ->orderBy('name')->limit(50)->get(['id', 'name']) : collect();
 
         return response()->json($records);

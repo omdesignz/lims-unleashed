@@ -22,6 +22,7 @@ import {
 import { Link, router } from "@inertiajs/vue3";
 import { trans } from "laravel-vue-i18n";
 import { computed, ref } from "vue";
+import { counted } from "@/Utils/presentation.mjs";
 
 defineOptions({ layout: Layout });
 
@@ -222,7 +223,7 @@ function executeAction() {
         <div v-if="scopeDashboard.attentionRows.length" class="divide-y divide-[var(--ds-border)]">
           <Link v-for="row in scopeDashboard.attentionRows" :key="row.id" :href="route('directcollections.show', { collection: row.id })" class="block px-5 py-3 transition hover:bg-[var(--ds-panel-subtle)]">
             <div class="flex items-start justify-between gap-3">
-              <div><p class="text-sm font-semibold text-[var(--ds-text)]">{{ row.cl }} · {{ row.product }}</p><p class="mt-1 text-xs text-[var(--ds-text-muted)]">{{ row.pending_analysis || 0 }} análises pendentes</p></div>
+              <div><p class="text-sm font-semibold text-[var(--ds-text)]">{{ row.cl }} · {{ row.product }}</p><p class="mt-1 text-xs text-[var(--ds-text-muted)]">{{ counted(row.pending_analysis || 0, 'análise pendente', 'análises pendentes') }}</p></div>
               <span class="rounded-full px-2 py-1 text-xs font-semibold" :class="row.scope_control?.conditioning_status === 'restricted' ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-[var(--ds-panel-muted)] text-[var(--ds-text-muted)]'">{{ conditioningLabels[row.scope_control?.conditioning_status] || "Sem avaliação" }}</span>
             </div>
           </Link>
