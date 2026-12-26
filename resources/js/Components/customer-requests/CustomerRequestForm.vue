@@ -57,7 +57,7 @@ function updateCustomer(customer) {
             v-model="form.category_id"
             :has-error="Boolean(form.errors.category_id)"
             :load-options="loadCategories"
-            :title-label="$t('gestlab.general.labels.customer_requests.category_id')"
+            :title-label="$t('lims.general.labels.customer_requests.category_id')"
             placeholder="Pesquisar categoria"
           />
           <p v-if="form.errors.category_id" class="ds-field-error">{{ form.errors.category_id }}</p>
@@ -69,7 +69,7 @@ function updateCustomer(customer) {
             :disable-input="Boolean(form.id)"
             :has-error="Boolean(form.errors.customer_id)"
             :load-options="loadCustomers"
-            :title-label="$t('gestlab.general.labels.customer_requests.customer_id')"
+            :title-label="$t('lims.general.labels.customer_requests.customer_id')"
             placeholder="Pesquisar cliente"
             @update:model-value="updateCustomer"
           />
@@ -83,7 +83,7 @@ function updateCustomer(customer) {
             :has-error="Boolean(form.errors.warehouse_id)"
             :load-options="loadWarehouses"
             :disable-input="Boolean(form.id) || !form.customer_id"
-            :title-label="$t('gestlab.general.labels.customer_requests.warehouse_id')"
+            :title-label="$t('lims.general.labels.customer_requests.warehouse_id')"
             :placeholder="form.customer_id ? 'Pesquisar local do cliente' : 'Seleccione primeiro o cliente'"
           />
           <p v-if="form.errors.warehouse_id" class="ds-field-error">{{ form.errors.warehouse_id }}</p>
@@ -104,7 +104,7 @@ function updateCustomer(customer) {
 
       <div class="ds-field-group">
         <label for="customer-request-description" class="ds-field-label">
-          {{ $t('gestlab.general.labels.customer_requests.description') }}
+          {{ $t('lims.general.labels.customer_requests.description') }}
           <span class="ds-field-required">*</span>
         </label>
         <textarea
@@ -129,7 +129,7 @@ function updateCustomer(customer) {
       <div class="grid gap-5 lg:grid-cols-2">
         <div class="ds-field-group">
           <label for="customer-request-contact" class="ds-field-label">
-            {{ $t('gestlab.general.labels.customer_requests.contact') }}
+            {{ $t('lims.general.labels.customer_requests.contact') }}
             <span class="ds-field-required">*</span>
           </label>
           <div class="relative">
@@ -149,7 +149,7 @@ function updateCustomer(customer) {
 
         <div class="ds-field-group">
           <label for="customer-request-email" class="ds-field-label">
-            {{ $t('gestlab.general.labels.customer_requests.email') }}
+            {{ $t('lims.general.labels.customer_requests.email') }}
             <span class="ds-field-required">*</span>
           </label>
           <div class="relative">

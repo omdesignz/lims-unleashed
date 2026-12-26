@@ -4,11 +4,11 @@
       <template #actions>
         <Link :href="route('vap_labels.label-templates.index')" class="ds-button ds-button-secondary">
           <DocumentDuplicateIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('gestlab.general.labels.vap_labels.templates.title') }}
+          {{ $t('lims.general.labels.vap_labels.templates.title') }}
         </Link>
         <Link :href="route('vap_labels.labels.create')" class="ds-button ds-button-primary">
           <PlusIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('gestlab.general.labels.vap_labels.create_label') }}
+          {{ $t('lims.general.labels.vap_labels.create_label') }}
         </Link>
       </template>
     </PageHeader>
@@ -41,19 +41,19 @@
               <div class="min-w-0">
                 <Link :href="openUrl(label)" class="block truncate text-sm font-bold text-[var(--pl-fg)] hover:text-[var(--pl-accent-text)]">{{ label.name }}</Link>
                 <p class="mt-1 text-xs text-[var(--pl-muted)]">
-                  {{ $t(`gestlab.general.labels.vap_labels.types.${label.type}`) }} · {{ Number(label.width) }} × {{ Number(label.height) }} mm
+                  {{ $t(`lims.general.labels.vap_labels.types.${label.type}`) }} · {{ Number(label.width) }} × {{ Number(label.height) }} mm
                   <template v-if="label.has_qr_code"> · QR</template>
                   <template v-if="label.has_barcode"> · Código de barras</template>
                 </p>
                 <p class="mt-1 text-xs text-[var(--pl-muted)]">{{ printedLine(label) }}</p>
               </div>
-              <StatusChip :tone="label.is_active ? 'ok' : 'neutral'">{{ label.is_active ? $t('gestlab.general.labels.vap_labels.active') : $t('gestlab.general.labels.vap_labels.inactive') }}</StatusChip>
+              <StatusChip :tone="label.is_active ? 'ok' : 'neutral'">{{ label.is_active ? $t('lims.general.labels.vap_labels.active') : $t('lims.general.labels.vap_labels.inactive') }}</StatusChip>
             </div>
             <div class="mt-auto flex flex-wrap items-center gap-1">
               <Link v-if="label.is_active && picking" :href="openUrl(label)" class="ds-button ds-button-primary mr-auto">Usar esta etiqueta</Link>
               <button v-else-if="label.is_active" type="button" class="ds-button ds-button-secondary mr-auto" @click="openPrinting([label])"><PrinterIcon aria-hidden="true" /> Imprimir</button>
-              <Link :href="route('vap_labels.labels.edit', label.id)" class="ds-table-action" :title="$t('gestlab.general.labels.vap_labels.buttons.edit')">
-                <PencilIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ $t('gestlab.general.labels.vap_labels.buttons.edit') }}</span>
+              <Link :href="route('vap_labels.labels.edit', label.id)" class="ds-table-action" :title="$t('lims.general.labels.vap_labels.buttons.edit')">
+                <PencilIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ $t('lims.general.labels.vap_labels.buttons.edit') }}</span>
               </Link>
               <button type="button" class="ds-table-action" title="Duplicar" @click="duplicateLabel(label)">
                 <CopyIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">Duplicar</span>
@@ -61,8 +61,8 @@
               <button type="button" class="ds-table-action" :title="label.is_active ? 'Desactivar' : 'Activar'" @click="toggleStatus(label)">
                 <PowerIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ label.is_active ? 'Desactivar' : 'Activar' }}</span>
               </button>
-              <button type="button" class="ds-table-action ds-table-action-danger" :title="$t('gestlab.general.labels.vap_labels.delete_label')" @click="confirmDelete(label)">
-                <TrashIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ $t('gestlab.general.labels.vap_labels.delete_label') }}</span>
+              <button type="button" class="ds-table-action ds-table-action-danger" :title="$t('lims.general.labels.vap_labels.delete_label')" @click="confirmDelete(label)">
+                <TrashIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ $t('lims.general.labels.vap_labels.delete_label') }}</span>
               </button>
             </div>
           </div>
@@ -112,10 +112,10 @@
 
     <confirm-dialog
       v-if="showDeleteConfirmation"
-      :title="$t('gestlab.general.labels.vap_labels.delete_label')"
-      :description="$t('gestlab.general.labels.vap_labels.confirm_delete_label_irreversible')"
-      :cancel="$t('gestlab.general.buttons.cancel')"
-      :confirm="$t('gestlab.general.labels.vap_labels.buttons.delete_label')"
+      :title="$t('lims.general.labels.vap_labels.delete_label')"
+      :description="$t('lims.general.labels.vap_labels.confirm_delete_label_irreversible')"
+      :cancel="$t('lims.general.buttons.cancel')"
+      :confirm="$t('lims.general.labels.vap_labels.buttons.delete_label')"
       variant="danger"
       @confirmed="deleteLabel"
       @canceled="resetDeleteConfirmation"
@@ -187,14 +187,14 @@ const labelRows = computed(() => Array.isArray(props.labels?.data) ? props.label
 const paginationLinks = computed(() => Array.isArray(props.labels?.links) ? props.labels.links : [])
 const totalRecords = computed(() => Number(props.labels?.total ?? labelRows.value.length))
 const hasActiveFilters = computed(() => Object.values(filters.value).some((value) => String(value ?? '').trim() !== ''))
-const resultSummary = computed(() => trans('gestlab.general.labels.vap_labels.index.result_summary', { count: totalRecords.value }))
+const resultSummary = computed(() => trans('lims.general.labels.vap_labels.index.result_summary', { count: totalRecords.value }))
 
 const typeCounts = computed(() => Object.fromEntries((props.stats?.by_type ?? []).map((row) => [row.type, Number(row.count)])))
 const typeOptions = computed(() => [
   { key: '', label: 'Todas', value: Number(props.stats?.total ?? 0) },
   ...['sample', 'equipment', 'material', 'custom'].map((type) => ({
     key: type,
-    label: trans(`gestlab.general.labels.vap_labels.types.${type}`),
+    label: trans(`lims.general.labels.vap_labels.types.${type}`),
     value: typeCounts.value[type] ?? 0,
   })),
 ])

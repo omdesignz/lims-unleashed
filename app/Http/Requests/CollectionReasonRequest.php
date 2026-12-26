@@ -52,10 +52,10 @@ class CollectionReasonRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.collection_reasons.name'),
-            'code' => trans('gestlab.general.labels.collection_reasons.code'),
-            'description' => trans('gestlab.general.labels.collection_reasons.description'),
-            'department_id' => trans('gestlab.general.labels.collection_reasons.department_id'),
+            'name' => trans('lims.general.labels.collection_reasons.name'),
+            'code' => trans('lims.general.labels.collection_reasons.code'),
+            'description' => trans('lims.general.labels.collection_reasons.description'),
+            'department_id' => trans('lims.general.labels.collection_reasons.department_id'),
         ];
     }
 

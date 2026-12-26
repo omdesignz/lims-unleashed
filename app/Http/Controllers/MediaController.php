@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\MediaStudioUploadRequest;
-use App\Http\Resources\GestlabMediaResource;
-use App\Models\GestlabMedia;
+use App\Http\Resources\LibraryMediaResource;
+use App\Models\LibraryMedia;
 use App\Models\User;
 use App\Services\StaffAccountAccess;
 use App\Support\ReportStudioAssetLibrary;
@@ -37,17 +37,17 @@ class MediaController extends Controller
         $filters = $request->validate([
             'term' => ['nullable', 'string', 'max:255'],
             'month' => ['nullable', 'date_format:d-m-Y'],
-            'fileType' => ['nullable', 'string', Rule::in([...array_keys(GestlabMedia::TYPES), 'other'])],
+            'fileType' => ['nullable', 'string', Rule::in([...array_keys(LibraryMedia::TYPES), 'other'])],
         ]);
 
         return Inertia::render('Media/Index', [
-            'record' => GestlabMediaResource::collection(GestlabMedia::with('author:id,name')
+            'record' => LibraryMediaResource::collection(LibraryMedia::with('author:id,name')
                 ->type($filters['fileType'] ?? null)->month($filters['month'] ?? null)
                 ->search($filters['term'] ?? null)->latest('id')->paginate(10)->appends($filters)),
-            'fileTypes' => GestlabMedia::select('mime_type')->distinct()->get()->map(fn (GestlabMedia $media): array => [
-                'value' => $media->file_type, 'label' => trans('gestlab.general.labels.files.types.'.$media->file_type),
+            'fileTypes' => LibraryMedia::select('mime_type')->distinct()->get()->map(fn (LibraryMedia $media): array => [
+                'value' => $media->file_type, 'label' => trans('lims.general.labels.files.types.'.$media->file_type),
             ])->unique('value')->values(),
-            'months' => GestlabMedia::selectRaw("date_trunc('month', created_at) as month")
+            'months' => LibraryMedia::selectRaw("date_trunc('month', created_at) as month")
                 ->whereNotNull('created_at')->distinct()->orderByDesc('month')->pluck('month')
                 ->map(function (string $value): array {
                     $month = CarbonImmutable::parse($value)->locale(app()->getLocale());
@@ -68,7 +68,7 @@ class MediaController extends Controller
     public function studio(int $id, ReportStudioAssetLibrary $assetLibrary): JsonResponse
     {
         $this->administrator();
-        $media = GestlabMedia::query()->type('image')->findOrFail($id);
+        $media = LibraryMedia::query()->type('image')->findOrFail($id);
 
         return response()->json(['asset' => $assetLibrary->assetForMedia($media)])
             ->header('Cache-Control', 'private, no-store');
@@ -83,8 +83,8 @@ class MediaController extends Controller
             ? ($validated['studio_asset_kind'] ?? ReportStudioAssetLibrary::DEFAULT_STUDIO_UPLOAD_KIND) : null;
         $path = null;
         try {
-            $media = DB::transaction(function () use ($file, $kind, $actor, &$path): GestlabMedia {
-                $media = GestlabMedia::query()->create([
+            $media = DB::transaction(function () use ($file, $kind, $actor, &$path): LibraryMedia {
+                $media = LibraryMedia::query()->create([
                     'name' => $file->getClientOriginalName(), 'file_name' => Str::uuid().'.'.($file->extension() ?: 'image'),
                     'mime_type' => $file->getMimeType(), 'size' => $file->getSize(), 'author_id' => $actor->id,
                     'disk' => 'local', 'studio_asset_kind' => $kind,
@@ -119,7 +119,7 @@ class MediaController extends Controller
     public function download(int $id): StreamedResponse
     {
         $this->administrator();
-        $media = GestlabMedia::withTrashed()->findOrFail($id);
+        $media = LibraryMedia::withTrashed()->findOrFail($id);
 
         abort_unless(Storage::disk($media->disk)->exists($media->path), 404, 'O ficheiro já não existe no armazenamento.');
 

@@ -35,22 +35,22 @@ class CountryController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.countries.name'),
+                    'name' => trans('lims.general.labels.countries.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.countries.code'),
+                    'name' => trans('lims.general.labels.countries.code'),
                     'value' => 'code',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.countries.phone_code'),
+                    'name' => trans('lims.general.labels.countries.phone_code'),
                     'value' => 'phone_code',
                 ],
             ],
             'model' => Country::MENU_NAME,
             'abilities' => method_exists(Country::class, 'getAbilities') ? collect(Country::ABILITIES)->map(function ($item) {
                 return $item.'_'.Country::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Country::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -79,8 +79,8 @@ class CountryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -121,8 +121,8 @@ class CountryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -144,8 +144,8 @@ class CountryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -167,8 +167,8 @@ class CountryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

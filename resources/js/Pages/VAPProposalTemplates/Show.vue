@@ -1,11 +1,11 @@
 <template>
   <div class="pl-page space-y-6" data-template="dossier">
-    <PageHeader :trail="[{ title: $t('gestlab.general.labels.vap_proposal_templates.title'), url: route('vap-proposals.templates.index') }, { title: template.name }]"
+    <PageHeader :trail="[{ title: $t('lims.general.labels.vap_proposal_templates.title'), url: route('vap-proposals.templates.index') }, { title: template.name }]"
       :title="template.name" :lede="template.description">
       <template #badges>
         <span class="ds-chip">{{ getCategoryLabel(template.category) }}</span>
         <span class="ds-badge" :class="templateActive ? 'ds-badge-success' : 'ds-badge-neutral'">
-          {{ templateActive ? $t('gestlab.general.labels.vap_proposal_templates.active') : $t('gestlab.general.labels.vap_proposal_templates.inactive') }}
+          {{ templateActive ? $t('lims.general.labels.vap_proposal_templates.active') : $t('lims.general.labels.vap_proposal_templates.inactive') }}
         </span>
       </template>
       <template #actions>
@@ -20,11 +20,11 @@
 
     <dl class="pl-cells">
       <div v-if="lab" class="pl-cell">
-        <dt class="pl-k pl-muted">{{ $t('gestlab.general.labels.vap_proposal_templates.used') }}</dt>
+        <dt class="pl-k pl-muted">{{ $t('lims.general.labels.vap_proposal_templates.used') }}</dt>
         <dd class="pl-cell-value">{{ template.proposals_count }}</dd>
       </div>
       <div v-if="lab" class="pl-cell">
-        <dt class="pl-k pl-muted">{{ $t('gestlab.general.labels.vap_proposal_templates.acceptance_rate') }}</dt>
+        <dt class="pl-k pl-muted">{{ $t('lims.general.labels.vap_proposal_templates.acceptance_rate') }}</dt>
         <dd class="pl-cell-value">{{ acceptanceRate(template.accepted_proposals_count, template.proposals_count) }}</dd>
       </div>
       <div class="pl-cell">
@@ -48,7 +48,7 @@
         <div v-if="showRawView" class="grid gap-3 p-4">
           <textarea :value="template.content" :aria-label="label('raw_content')" rows="16" readonly class="ds-field w-full font-mono text-sm"></textarea>
           <button type="button" class="ds-button ds-button-secondary justify-self-end" @click="copy(template.content)">
-            <DocumentDuplicateIcon class="size-4" aria-hidden="true" />{{ copied ? $t('gestlab.general.buttons.copied') : $t('gestlab.general.buttons.copy') }}
+            <DocumentDuplicateIcon class="size-4" aria-hidden="true" />{{ copied ? $t('lims.general.buttons.copied') : $t('lims.general.buttons.copy') }}
           </button>
         </div>
         <DocumentPreview v-else :title="label('content')" :content="template.content" />
@@ -91,9 +91,9 @@
           </dl>
         </details>
         <div v-if="hasPermission('delete_proposal_templates')">
-          <p v-if="template.proposals_count" class="ds-copy">{{ $t('gestlab.general.labels.vap_proposal_templates.show.cannot_delete', { count: template.proposals_count }) }}</p>
+          <p v-if="template.proposals_count" class="ds-copy">{{ $t('lims.general.labels.vap_proposal_templates.show.cannot_delete', { count: template.proposals_count }) }}</p>
           <button v-else type="button" @click="confirmDelete" :disabled="statusProcessing || archive.processing.value" class="ds-button ds-button-ghost">
-            <ArchiveIcon class="size-4" aria-hidden="true" />{{ $t('gestlab.general.labels.vap_proposal_templates.delete') }}
+            <ArchiveIcon class="size-4" aria-hidden="true" />{{ $t('lims.general.labels.vap_proposal_templates.delete') }}
           </button>
         </div>
       </aside>
@@ -109,7 +109,7 @@
       <dl class="pl-cells mb-4">
         <div v-for="(count, key) in { accepted: template.accepted_proposals_count, pending: template.pending_proposals_count, rejected: template.rejected_proposals_count, expired: template.expired_proposals_count }"
           :key="key" class="pl-cell">
-          <dt class="pl-k pl-muted">{{ key === 'expired' ? $t('gestlab.general.labels.vap_proposals.status.expired') : label(key) }}</dt>
+          <dt class="pl-k pl-muted">{{ key === 'expired' ? $t('lims.general.labels.vap_proposals.status.expired') : label(key) }}</dt>
           <dd class="pl-cell-value">{{ count }}</dd>
         </div>
       </dl>
@@ -130,16 +130,16 @@
   <ConfirmationModal
     v-if="showDeleteModal"
     variant="warning"
-    :title="$t('gestlab.general.labels.vap_proposal_templates.show.delete_confirm_title')"
+    :title="$t('lims.general.labels.vap_proposal_templates.show.delete_confirm_title')"
     :disabled="archive.processing.value"
-    :confirm="archive.processing.value ? 'A arquivar…' : $t('gestlab.general.buttons.confirm')"
+    :confirm="archive.processing.value ? 'A arquivar…' : $t('lims.general.buttons.confirm')"
     keep-open-on-confirm
     @canceled="cancelDelete"
     @confirmed="deleteTemplate"
   >
     <template #default>
       <p class="text-sm text-slate-600 dark:text-slate-300">
-        {{ $t('gestlab.general.labels.vap_proposal_templates.show.delete_confirm_message', { name: template.name }) }}
+        {{ $t('lims.general.labels.vap_proposal_templates.show.delete_confirm_message', { name: template.name }) }}
       </p>
       <p v-if="archive.processing.value" class="ds-copy mt-3 text-sm" role="status">A arquivar o modelo…</p>
       <p v-if="archive.failed.value" class="mt-3 text-sm text-red-700 dark:text-red-300" role="alert">{{ archive.message.value }}</p>
@@ -149,10 +149,10 @@
   <!-- STATUS CONFIRMATION MODAL -->
   <ConfirmationModal
     v-if="showStatusModal"
-    :title="pendingStatus?.is_active ? $t('gestlab.general.labels.vap_proposal_templates.show.status_modal_activate_title') : $t('gestlab.general.labels.vap_proposal_templates.show.status_modal_deactivate_title')"
+    :title="pendingStatus?.is_active ? $t('lims.general.labels.vap_proposal_templates.show.status_modal_activate_title') : $t('lims.general.labels.vap_proposal_templates.show.status_modal_deactivate_title')"
     :variant="pendingStatus?.is_active ? 'success' : 'warning'"
     :disabled="statusProcessing"
-    :confirm="statusProcessing ? 'A actualizar…' : $t('gestlab.general.buttons.confirm')"
+    :confirm="statusProcessing ? 'A actualizar…' : $t('lims.general.buttons.confirm')"
     keep-open-on-confirm
     @canceled="cancelStatusToggle"
     @confirmed="toggleTemplateStatus"
@@ -161,8 +161,8 @@
       <p class="text-sm text-slate-600 dark:text-slate-300">
         {{
           pendingStatus?.is_active
-            ? $t('gestlab.general.labels.vap_proposal_templates.show.status_modal_activate_content')
-            : $t('gestlab.general.labels.vap_proposal_templates.show.status_modal_deactivate_content')
+            ? $t('lims.general.labels.vap_proposal_templates.show.status_modal_activate_content')
+            : $t('lims.general.labels.vap_proposal_templates.show.status_modal_deactivate_content')
         }}
       </p>
       <p v-if="statusProcessing" class="ds-copy mt-3 text-sm" role="status">A actualizar o estado…</p>
@@ -208,7 +208,7 @@ const page = usePage()
 const lab = computed(() => page.props.laboratory?.active_lab)
 const { hasPermission } = usePermission()
 const exporter = useFileDownload()
-const label = key => trans('gestlab.general.labels.vap_proposal_templates.show.' + key)
+const label = key => trans('lims.general.labels.vap_proposal_templates.show.' + key)
 const showRawView = ref(false)
 const showDeleteModal = ref(false)
 const showStatusModal = ref(false)
@@ -230,25 +230,25 @@ const archive = useRecordArchive({
   },
 })
 const { copied, copy } = useClipboardFeedback({
-  success: trans('gestlab.general.labels.vap_proposal_templates.show.notifications.copy_success'),
-  failure: trans('gestlab.general.labels.vap_proposal_templates.show.notifications.copy_error'),
+  success: trans('lims.general.labels.vap_proposal_templates.show.notifications.copy_success'),
+  failure: trans('lims.general.labels.vap_proposal_templates.show.notifications.copy_error'),
 })
 
 const statusBadges = {
-  PENDING: { class: 'ds-badge-warning', text: trans('gestlab.general.labels.vap_proposals.status.pending') },
-  SENT: { class: 'ds-badge-info', text: trans('gestlab.general.labels.vap_proposals.status.sent') },
-  VIEWED: { class: 'ds-badge-info', text: trans('gestlab.general.labels.vap_proposals.status.viewed') },
-  ACCEPTED: { class: 'ds-badge-success', text: trans('gestlab.general.labels.vap_proposals.status.accepted') },
-  REJECTED: { class: 'ds-badge-danger', text: trans('gestlab.general.labels.vap_proposals.status.rejected') },
-  REVISED: { class: 'ds-badge-warning', text: trans('gestlab.general.labels.vap_proposals.status.revised') },
-  EXPIRED: { class: 'ds-badge-neutral', text: trans('gestlab.general.labels.vap_proposals.status.expired') },
+  PENDING: { class: 'ds-badge-warning', text: trans('lims.general.labels.vap_proposals.status.pending') },
+  SENT: { class: 'ds-badge-info', text: trans('lims.general.labels.vap_proposals.status.sent') },
+  VIEWED: { class: 'ds-badge-info', text: trans('lims.general.labels.vap_proposals.status.viewed') },
+  ACCEPTED: { class: 'ds-badge-success', text: trans('lims.general.labels.vap_proposals.status.accepted') },
+  REJECTED: { class: 'ds-badge-danger', text: trans('lims.general.labels.vap_proposals.status.rejected') },
+  REVISED: { class: 'ds-badge-warning', text: trans('lims.general.labels.vap_proposals.status.revised') },
+  EXPIRED: { class: 'ds-badge-neutral', text: trans('lims.general.labels.vap_proposals.status.expired') },
 }
 
 const templateVariables = computed(() => [...new Set(props.template.content?.match(/\{[\w.-]+\}/g) ?? [])].sort())
 const availableVariables = computed(() => {
   const merged = { ...props.variables }
   for (const key of templateVariables.value) {
-    merged[key] ??= trans('gestlab.general.labels.vap_proposal_templates.show.custom_variable', { name: key.slice(1, -1) })
+    merged[key] ??= trans('lims.general.labels.vap_proposal_templates.show.custom_variable', { name: key.slice(1, -1) })
   }
   return merged
 })
@@ -297,7 +297,7 @@ async function toggleTemplateStatus() {
         showStatusModal.value = false
         pendingStatus.value = null
         confirmedStatus.value = { ...intent }
-        toast.success(payload.is_active ? trans('gestlab.general.labels.vap_proposal_templates.show.notifications.activated') : trans('gestlab.general.labels.vap_proposal_templates.show.notifications.deactivated'))
+        toast.success(payload.is_active ? trans('lims.general.labels.vap_proposal_templates.show.notifications.activated') : trans('lims.general.labels.vap_proposal_templates.show.notifications.deactivated'))
         try {
           router.reload({ only: ['template'],
             onSuccess: () => {
@@ -313,11 +313,11 @@ async function toggleTemplateStatus() {
           reportStatusRefreshFailure()
         }
       },
-      onError: errors => { statusError.value = Object.values(errors).flat().join(' ') || trans('gestlab.general.labels.vap_proposal_templates.show.notifications.status_error') },
+      onError: errors => { statusError.value = Object.values(errors).flat().join(' ') || trans('lims.general.labels.vap_proposal_templates.show.notifications.status_error') },
       onHttpException: response => {
         statusError.value = [403, 404].includes(response.status)
           ? 'O modelo ou a autorização já não está disponível. Actualize a página.'
-          : trans('gestlab.general.labels.vap_proposal_templates.show.notifications.status_error')
+          : trans('lims.general.labels.vap_proposal_templates.show.notifications.status_error')
         return false
       },
       onNetworkError: () => {
@@ -327,7 +327,7 @@ async function toggleTemplateStatus() {
       onCancel: () => { statusError.value = 'Operação interrompida. Tente novamente para aplicar a mesma decisão.' },
     })
   } catch {
-    if (!statusError.value) statusError.value = trans('gestlab.general.labels.vap_proposal_templates.show.notifications.status_request_error')
+    if (!statusError.value) statusError.value = trans('lims.general.labels.vap_proposal_templates.show.notifications.status_request_error')
   } finally {
     statusSubmitting.value = false
   }
@@ -336,7 +336,7 @@ async function toggleTemplateStatus() {
 function confirmDelete() {
   if (statusProcessing.value || archive.processing.value || showStatusModal.value || showDeleteModal.value) return
   if (props.template.proposals_count > 0) {
-    toast.warning(trans('gestlab.general.labels.vap_proposal_templates.show.notifications.cannot_delete_in_use'))
+    toast.warning(trans('lims.general.labels.vap_proposal_templates.show.notifications.cannot_delete_in_use'))
     return
   }
   pendingDeleteId.value = props.template.id

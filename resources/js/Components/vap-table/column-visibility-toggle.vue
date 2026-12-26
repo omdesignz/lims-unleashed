@@ -5,11 +5,11 @@
         'ds-button ds-button-secondary h-10',
         props.compact ? 'w-12 px-0' : 'gap-2 px-4',
       ]"
-      :title="$t('gestlab.general.labels.columns')"
+      :title="$t('lims.general.labels.columns')"
     >
       <EyeIcon class="h-5 w-5 text-[rgb(var(--primary-800-rgb))] dark:text-[rgb(var(--primary-200-rgb))]" aria-hidden="true" />
       <span :class="props.compact ? 'sr-only' : ''">
-        {{ $t('gestlab.general.labels.columns') }}
+        {{ $t('lims.general.labels.columns') }}
       </span>
     </MenuButton>
 
@@ -24,7 +24,7 @@
       <MenuItems class="ds-card absolute inset-x-0 z-20 mt-2 overflow-hidden focus:outline-none sm:left-auto sm:w-80">
         <div class="ds-surface-subtle border-b px-4 py-4">
           <p class="ds-kicker">
-            {{ $t('gestlab.general.labels.columns') }}
+            {{ $t('lims.general.labels.columns') }}
           </p>
           <p class="mt-1 text-sm font-semibold text-[var(--ds-text)] dark:text-[var(--ds-panel)]">
             {{ visibleColumnsCount }} / {{ props.columns.length }}

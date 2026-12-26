@@ -218,7 +218,7 @@ class Proposal extends Model
     {
         return [
             [
-                'name' => trans('gestlab.general.labels.proposals.proposal_no'),
+                'name' => trans('lims.general.labels.proposals.proposal_no'),
                 'value' => 'proposal_no',
                 'filter_field' => 'proposal_no',
                 'sortable' => true,
@@ -228,7 +228,7 @@ class Proposal extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.proposals.customer_id'),
+                'name' => trans('lims.general.labels.proposals.customer_id'),
                 'value' => 'customer',
                 'filter_field' => 'customer_id',
                 'filterable' => true,
@@ -244,7 +244,7 @@ class Proposal extends Model
                 ],
             ],
             [
-                'name' => trans('gestlab.general.labels.proposals.service_location'),
+                'name' => trans('lims.general.labels.proposals.service_location'),
                 'value' => 'service_location',
                 'filter_field' => 'service_location',
                 'filterable' => true,
@@ -253,7 +253,7 @@ class Proposal extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.created_at'),
+                'name' => trans('lims.general.labels.created_at'),
                 'value' => 'created_at',
                 'filter_field' => 'created_at',
                 'sortable' => true,
@@ -263,7 +263,7 @@ class Proposal extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.actions.edit'),
+                'name' => trans('lims.actions.edit'),
                 'value' => 'actions',
                 'filter_field' => 'actions',
                 'filterable' => false,
@@ -277,8 +277,8 @@ class Proposal extends Model
     public static function getTrashedOptions(): array
     {
         return [
-            ['value' => 'only', 'text' => trans('gestlab.general.labels.trashed_only')],
-            ['value' => 'with', 'text' => trans('gestlab.general.labels.trashed_with')],
+            ['value' => 'only', 'text' => trans('lims.general.labels.trashed_only')],
+            ['value' => 'with', 'text' => trans('lims.general.labels.trashed_with')],
         ];
     }
 }

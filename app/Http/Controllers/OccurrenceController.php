@@ -36,11 +36,11 @@ class OccurrenceController extends Controller
             'slideOverEdit' => false,
             'fields' => collect(['occurrence_no', 'issue_description', 'date_reported', 'implementation_date', 'date_resolved'])
                 ->map(fn (string $field): array => [
-                    'name' => trans('gestlab.general.labels.occurrences.'.$field),
+                    'name' => trans('lims.general.labels.occurrences.'.$field),
                     'value' => $field,
                 ])->all(),
             'model' => Occurrence::MENU_NAME,
-            'abilities' => collect(config('gestlab.default_abilities'))
+            'abilities' => collect(config('lims.default_abilities'))
                 ->map(fn (string $ability): string => $ability.'_'.Occurrence::MENU_NAME),
             'query' => $request->only(['search', 'filter', 'date', 'stage']),
         ]);
@@ -59,8 +59,8 @@ class OccurrenceController extends Controller
         $occurrence = $save->execute($this->laboratoryAccess->activeLabId(), $request->user()->id, $request->validated());
 
         return redirect()->route('occurrences.show', $occurrence)->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans('gestlab.toasts.record_successfully_created'),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans('lims.toasts.record_successfully_created'),
         ]);
     }
 
@@ -89,8 +89,8 @@ class OccurrenceController extends Controller
         $save->execute($this->laboratoryAccess->activeLabId(), $request->user()->id, $request->validated(), $occurrence->id);
 
         return redirect()->route('occurrences.show', $occurrence)->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans('gestlab.toasts.record_successfully_updated'),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans('lims.toasts.record_successfully_updated'),
         ]);
     }
 
@@ -117,8 +117,8 @@ class OccurrenceController extends Controller
     private function archiveResponse(string $message): RedirectResponse
     {
         return redirect()->back()->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans('gestlab.toasts.'.$message),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans('lims.toasts.'.$message),
         ]);
     }
 }

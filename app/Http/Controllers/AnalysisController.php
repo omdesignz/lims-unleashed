@@ -131,7 +131,7 @@ class AnalysisController extends Controller
             'model' => Analysis::MENU_NAME,
             'abilities' => method_exists(Analysis::class, 'getAbilities')
                 ? collect(Analysis::ABILITIES)->map(fn ($item) => $item.'_'.Analysis::MENU_NAME)
-                : collect(config('gestlab.default_abilities'))->map(fn ($item) => $item.'_'.Analysis::MENU_NAME),
+                : collect(config('lims.default_abilities'))->map(fn ($item) => $item.'_'.Analysis::MENU_NAME),
             'query' => array_merge(
                 $request->only(['search', 'trashed', 'date', 'orderBy', 'globalFilter']),
                 $filters,
@@ -149,7 +149,7 @@ class AnalysisController extends Controller
 
         return to_route('vap_samples.index')->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'As novas análises devem começar pela entrada de amostra para manter a rastreabilidade completa.',
             ],
         ]);
@@ -213,7 +213,7 @@ class AnalysisController extends Controller
         if ($record->end_date !== null) {
             return redirect()->route('analysis.index', ['category' => 'archived'])
                 ->with('toast', [
-                    'title' => trans('gestlab.toasts.notification'),
+                    'title' => trans('lims.toasts.notification'),
                     'message' => 'Esta análise está concluída (resultados validados) e não pode ser modificada.',
                 ]);
         }
@@ -359,8 +359,8 @@ class AnalysisController extends Controller
             'entry_origin' => [
                 'source' => $sampleEntryId ? 'sample_entry' : 'legacy_analysis',
                 'label' => $sampleEntryId
-                    ? trans('gestlab.general.labels.analysis.sample_entry')
-                    : trans('gestlab.general.labels.analysis.legacy_record'),
+                    ? trans('lims.general.labels.analysis.sample_entry')
+                    : trans('lims.general.labels.analysis.legacy_record'),
                 'is_sample_entry_first' => (bool) $sampleEntryId,
                 'collection_product_id' => $collectionProduct?->id,
                 'collection_type' => $collectionType,
@@ -515,8 +515,8 @@ class AnalysisController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -530,8 +530,8 @@ class AnalysisController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

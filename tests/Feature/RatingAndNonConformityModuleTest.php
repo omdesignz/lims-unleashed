@@ -164,7 +164,7 @@ class RatingAndNonConformityModuleTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('RateForm')
                 ->where('rateableId', 0)
-                ->where('rateableLabel', trans('gestlab.rating.subjects.service')));
+                ->where('rateableLabel', trans('lims.rating.subjects.service')));
 
         $this->actingAs($user)
             ->post(route('rating.store', ['rateableType' => 'service']), [
@@ -399,16 +399,16 @@ class RatingAndNonConformityModuleTest extends TestCase
             ->get(route('vap_non_conformities.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('breadcrumbs.0.title', trans('gestlab.general.labels.vap_non_conformities.title'))
+                ->where('breadcrumbs.0.title', trans('lims.general.labels.vap_non_conformities.title'))
                 ->where('breadcrumbs.0.current', true));
 
         $this->actingAs($user)
             ->get(route('vap_non_conformities.show', $nonConformity))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('breadcrumbs.0.title', trans('gestlab.general.labels.vap_non_conformities.title'))
+                ->where('breadcrumbs.0.title', trans('lims.general.labels.vap_non_conformities.title'))
                 ->where('breadcrumbs.0.current', false)
-                ->where('breadcrumbs.1.title', trans('gestlab.general.labels.vap_non_conformities.details_title'))
+                ->where('breadcrumbs.1.title', trans('lims.general.labels.vap_non_conformities.details_title'))
                 ->where('breadcrumbs.1.current', true));
     }
 

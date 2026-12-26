@@ -49,9 +49,9 @@ class ItemStatusRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.item_statuses.name'),
-            'description' => trans('gestlab.general.labels.item_statuses.description'),
-            'category_id' => trans('gestlab.general.labels.item_statuses.category_id'),
+            'name' => trans('lims.general.labels.item_statuses.name'),
+            'description' => trans('lims.general.labels.item_statuses.description'),
+            'category_id' => trans('lims.general.labels.item_statuses.category_id'),
         ];
     }
 

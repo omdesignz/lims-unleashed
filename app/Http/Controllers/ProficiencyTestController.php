@@ -176,8 +176,8 @@ class ProficiencyTestController extends Controller
 
         return to_route('proficiency_tests.show', $test)->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
     }
@@ -229,8 +229,8 @@ class ProficiencyTestController extends Controller
         $this->notifier->notifyUpdated($test, $before);
 
         return back()->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans('gestlab.toasts.record_successfully_updated'),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans('lims.toasts.record_successfully_updated'),
         ]);
     }
 
@@ -240,7 +240,7 @@ class ProficiencyTestController extends Controller
         $this->notifier->notifyResultsUpdated($test);
 
         return redirect()->route('proficiency_tests.show', $test)->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
+            'title' => trans('lims.toasts.notification'),
             'message' => 'Resultados do ensaio de proficiência actualizados.',
         ]);
     }
@@ -293,7 +293,7 @@ class ProficiencyTestController extends Controller
         $this->notifier->notifyResultsUpdated($test);
 
         return redirect()->route('proficiency_tests.show', $test)->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
+            'title' => trans('lims.toasts.notification'),
             'message' => 'Resultados importados para a ronda de proficiência.',
         ]);
     }
@@ -398,8 +398,8 @@ class ProficiencyTestController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -414,8 +414,8 @@ class ProficiencyTestController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

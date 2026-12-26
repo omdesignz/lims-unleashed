@@ -41,15 +41,15 @@ const form = useForm({
 const pageRecords = computed(() => props.record?.data || []);
 
 const actions = computed(() => props.manageGlobalAccess ? [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
 ] : []);
 
 const confirmationDialogTitle = computed(() =>
-  trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`),
+  trans(`lims.actions.confirmation_dialog_title.${selectedAction.value}`),
 );
 const confirmationDialogDescription = computed(() =>
-  trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`),
+  trans(`lims.actions.confirmation_dialog_description.${selectedAction.value}`),
 );
 
 function resetEditor() {
@@ -105,7 +105,7 @@ if (props.openCreate) openCreatePanel()
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.roles.page_title')" lede="Funções que agrupam permissões e definem responsabilidade operacional no LIMS.">
+    <PageHeader :title="$t('lims.general.labels.roles.page_title')" lede="Funções que agrupam permissões e definem responsabilidade operacional no LIMS.">
       <template #actions>
         <button
           v-if="manageGlobalAccess && hasPermission('add_roles')"
@@ -129,7 +129,7 @@ if (props.openCreate) openCreatePanel()
       :actions="actions"
       :action-methods="{ delete: 'post' }"
       :create-action="false"
-      :filter-options="[{ id: null, label: 'gestlab.filter.filter' }]"
+      :filter-options="[{ id: null, label: 'lims.filter.filter' }]"
       @execute-action="requestBulkAction"
       @create-record="openCreatePanel"
     />

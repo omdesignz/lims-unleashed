@@ -44,7 +44,7 @@ class CriteriaRating extends Model
     {
         return [
             [
-                'name' => trans('gestlab.rating.labels.name'),
+                'name' => trans('lims.rating.labels.name'),
                 'value' => 'name',
                 'filterable' => true,
                 'type' => 'string',
@@ -52,7 +52,7 @@ class CriteriaRating extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.rating.labels.description'),
+                'name' => trans('lims.rating.labels.description'),
                 'value' => 'description',
                 'filterable' => true,
                 'type' => 'string',
@@ -60,7 +60,7 @@ class CriteriaRating extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.rating.labels.type'),
+                'name' => trans('lims.rating.labels.type'),
                 'value' => 'type',
                 'filterable' => true,
                 'type' => 'string',
@@ -68,7 +68,7 @@ class CriteriaRating extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.created_at'),
+                'name' => trans('lims.general.labels.created_at'),
                 'value' => 'created_at',
                 'filterable' => true,
                 'type' => 'date',
@@ -76,7 +76,7 @@ class CriteriaRating extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.actions.edit'),
+                'name' => trans('lims.actions.edit'),
                 'value' => 'actions',
                 'filterable' => false,
                 'type' => 'actions',

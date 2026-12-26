@@ -68,13 +68,13 @@ const invitationForm = useForm({ recipient_email: "", details: null });
 const loadingCatalogue = ref(false);
 const inviting = ref(false);
 const filters = [
-  { id: null, label: "gestlab.filter.filter" },
+  { id: null, label: "lims.filter.filter" },
   { id: "unread", label: "Mensagens por ler" },
   { id: "complaints", label: "Reclamações" },
   { id: "review", label: "Análises por aprovar" },
   { id: "correction", label: "Aguarda o cliente" },
   { id: "receipt", label: "Amostras por receber" },
-  { id: "trashed", label: "gestlab.filter.excluded" },
+  { id: "trashed", label: "lims.filter.excluded" },
 ];
 
 function prepareAnalysis(enabled) {
@@ -104,19 +104,19 @@ const panelDescription = computed(() => form.id
   : "Registe uma nova necessidade para triagem comercial e laboratorial.");
 
 const confirmationDialogTitle = computed(() => {
-  return trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`);
+  return trans(`lims.actions.confirmation_dialog_title.${selectedAction.value}`);
 });
 
 const confirmationDialogDescription = computed(() => {
-  return trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`);
+  return trans(`lims.actions.confirmation_dialog_description.${selectedAction.value}`);
 });
 
 const pageRecords = computed(() => props.record?.data || []);
 
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 
 function openCreatePanel() {
@@ -194,7 +194,7 @@ function executeBulkAction() {
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.customer_requests.page_title')" lede="Consulte os pedidos e responda aos clientes do laboratório activo.">
+    <PageHeader :title="$t('lims.general.labels.customer_requests.page_title')" lede="Consulte os pedidos e responda aos clientes do laboratório activo.">
       <template #actions>
         <button v-if="hasPermission('add_customer_requests')" type="button" class="ds-button ds-button-secondary"
           :aria-expanded="inviting" aria-controls="service-invitation" @click="inviting = !inviting">
@@ -302,7 +302,7 @@ function executeBulkAction() {
       <template #action_buttons>
         <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" class="ds-button ds-button-secondary" @click="closePanel">
-            {{ $t('gestlab.general.buttons.cancel') }}
+            {{ $t('lims.general.buttons.cancel') }}
           </button>
           <button
             type="submit"

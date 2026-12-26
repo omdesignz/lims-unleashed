@@ -48,16 +48,16 @@ const signedCount = computed(() => complianceRecords.value.filter(item => item.a
 const completeCount = computed(() => complianceRecords.value.filter(item => item.confidentiality && item.impartiality && item.nondisclosure).length)
 const pendingCount = computed(() => Math.max(complianceRecords.value.length - signedCount.value, 0))
 const actions = computed(() => [
-  { id: null, label: 'gestlab.actions.bulk_actions_text' },
-  ...(hasPermission('delete_proposals') ? [{ id: 'delete', label: 'gestlab.actions.delete' }] : []),
-  ...(hasPermission('restore_proposals') ? [{ id: 'restore', label: 'gestlab.actions.restore' }] : []),
+  { id: null, label: 'lims.actions.bulk_actions_text' },
+  ...(hasPermission('delete_proposals') ? [{ id: 'delete', label: 'lims.actions.delete' }] : []),
+  ...(hasPermission('restore_proposals') ? [{ id: 'restore', label: 'lims.actions.restore' }] : []),
 ])
 const filters = [
-  { id: null, label: trans('gestlab.filter.none') },
-  { id: 'trashed', label: trans('gestlab.filter.excluded') },
+  { id: null, label: trans('lims.filter.none') },
+  { id: 'trashed', label: trans('lims.filter.excluded') },
 ]
-const confirmationDialogTitle = computed(() => trans('gestlab.actions.confirmation_dialog_title.' + action.value))
-const confirmationDialogDescription = computed(() => trans('gestlab.actions.confirmation_dialog_description.' + action.value))
+const confirmationDialogTitle = computed(() => trans('lims.actions.confirmation_dialog_title.' + action.value))
+const confirmationDialogDescription = computed(() => trans('lims.actions.confirmation_dialog_description.' + action.value))
 
 function requestArchive(operation, ids) {
   if (archive.processing.value || !['delete', 'restore'].includes(operation) || !ids?.length) return
@@ -74,7 +74,7 @@ function confirmAction() {
 </script>
 <template>
 <div class="pl-page proposal-compliance-page space-y-6" :class="commercialDocumentThemeClasses">
-  <PageHeader :title="$t('gestlab.general.labels.proposal_compliance_agreements.page_title')" lede="Monitorize a aceitação formal das propostas, os compromissos de confidencialidade, imparcialidade e não divulgação, mantendo evidência rastreável do consentimento do cliente." />
+  <PageHeader :title="$t('lims.general.labels.proposal_compliance_agreements.page_title')" lede="Monitorize a aceitação formal das propostas, os compromissos de confidencialidade, imparcialidade e não divulgação, mantendo evidência rastreável do consentimento do cliente." />
 
   <dl class="pl-cells">
     <div class="pl-cell"><dt class="pl-k pl-muted">Registos</dt><dd class="pl-cell-value">{{ complianceRecords.length }}</dd></div>

@@ -48,9 +48,9 @@ class ArchivedDocumentRequest extends FormRequest
     public function attributes()
     {
         return [
-            'title' => trans('gestlab.general.labels.archived_documents.title'),
-            'description' => trans('gestlab.general.labels.archived_documents.description'),
-            'file' => trans('gestlab.general.labels.archived_documents.file'),
+            'title' => trans('lims.general.labels.archived_documents.title'),
+            'description' => trans('lims.general.labels.archived_documents.description'),
+            'file' => trans('lims.general.labels.archived_documents.file'),
         ];
     }
 

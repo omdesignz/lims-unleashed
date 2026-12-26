@@ -35,18 +35,18 @@ class NormativeWorkProcedureController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.nwps.code'),
+                    'name' => trans('lims.general.labels.nwps.code'),
                     'value' => 'code',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.nwps.description'),
+                    'name' => trans('lims.general.labels.nwps.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => NormativeWorkProcedure::MENU_NAME,
             'abilities' => method_exists(NormativeWorkProcedure::class, 'getAbilities') ? collect(NormativeWorkProcedure::ABILITIES)->map(function ($item) {
                 return $item.'_'.NormativeWorkProcedure::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.NormativeWorkProcedure::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -75,8 +75,8 @@ class NormativeWorkProcedureController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -117,8 +117,8 @@ class NormativeWorkProcedureController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -140,8 +140,8 @@ class NormativeWorkProcedureController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -163,8 +163,8 @@ class NormativeWorkProcedureController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

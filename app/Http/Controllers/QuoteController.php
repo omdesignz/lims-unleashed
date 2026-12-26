@@ -52,30 +52,30 @@ class QuoteController extends Controller
             'slideOverEdit' => false,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.quotes.date'),
+                    'name' => trans('lims.general.labels.quotes.date'),
                     'value' => 'date',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.quotes.quote_no'),
+                    'name' => trans('lims.general.labels.quotes.quote_no'),
                     'value' => 'quote_no',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.quotes.customer_id'),
+                    'name' => trans('lims.general.labels.quotes.customer_id'),
                     'value' => 'customer',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.quotes.warehouse_id'),
+                    'name' => trans('lims.general.labels.quotes.warehouse_id'),
                     'value' => 'warehouse',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.quotes.total'),
+                    'name' => trans('lims.general.labels.quotes.total'),
                     'value' => 'total',
                 ],
             ],
             'model' => Quote::MENU_NAME,
             'abilities' => method_exists(Quote::class, 'getAbilities') ? collect(Quote::ABILITIES)->map(function ($item) {
                 return $item.'_'.Quote::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Quote::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -107,7 +107,7 @@ class QuoteController extends Controller
 
         $response = $request->user()->fresh()->can('view_quotes') ? to_route('quotes.show', $record->id) : to_route('quotes.create');
 
-        return $response->with('toast', ['title' => trans('gestlab.toasts.notification'), 'message' => trans('gestlab.toasts.record_successfully_created')]);
+        return $response->with('toast', ['title' => trans('lims.toasts.notification'), 'message' => trans('lims.toasts.record_successfully_created')]);
     }
 
     /**
@@ -148,7 +148,7 @@ class QuoteController extends Controller
     {
         $record = $action->execute($request->user()->id, (int) $request->attributes->get('proposal_laboratory_id'), $request->safe(), $id);
 
-        return to_route('quotes.edit', $record->id)->with('toast', ['title' => trans('gestlab.toasts.notification'), 'message' => trans('gestlab.toasts.record_successfully_updated')]);
+        return to_route('quotes.edit', $record->id)->with('toast', ['title' => trans('lims.toasts.notification'), 'message' => trans('lims.toasts.record_successfully_updated')]);
     }
 
     /**
@@ -161,8 +161,8 @@ class QuoteController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -177,8 +177,8 @@ class QuoteController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }
@@ -197,7 +197,7 @@ class QuoteController extends Controller
             : to_route('quotes.show', $request->integer('quote_id'));
 
         return $response->with([
-            'toast' => ['title' => trans('gestlab.toasts.notification'), 'message' => trans('gestlab.toasts.record_successfully_created')],
+            'toast' => ['title' => trans('lims.toasts.notification'), 'message' => trans('lims.toasts.record_successfully_created')],
         ]);
     }
 

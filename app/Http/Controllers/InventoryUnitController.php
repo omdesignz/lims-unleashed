@@ -34,18 +34,18 @@ class InventoryUnitController extends Controller
             'openCreate' => $openCreate,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.iunits.code'),
+                    'name' => trans('lims.general.labels.iunits.code'),
                     'value' => 'code',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.iunits.description'),
+                    'name' => trans('lims.general.labels.iunits.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => InventoryUnit::MENU_NAME,
             'abilities' => method_exists(InventoryUnit::class, 'getAbilities') ? collect(InventoryUnit::ABILITIES)->map(function ($item) {
                 return $item.'_'.InventoryUnit::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.InventoryUnit::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -84,8 +84,8 @@ class InventoryUnitController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -126,8 +126,8 @@ class InventoryUnitController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -153,8 +153,8 @@ class InventoryUnitController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -176,8 +176,8 @@ class InventoryUnitController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

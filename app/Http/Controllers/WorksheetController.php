@@ -110,7 +110,7 @@ class WorksheetController extends Controller
         $worksheet = $create->execute($this->laboratory->activeLabId(), (int) $request->user()->id, $this->recordId($analysis));
 
         return to_route('worksheets.show', $worksheet)->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
+            'title' => trans('lims.toasts.notification'),
             'message' => 'Folha de trabalho analítica disponível com base no âmbito controlado da análise.',
         ]);
     }
@@ -144,6 +144,6 @@ class WorksheetController extends Controller
     /** @return array{title: string, message: string} */
     private function toast(string $message): array
     {
-        return ['title' => trans('gestlab.toasts.notification'), 'message' => trans('gestlab.toasts.'.$message)];
+        return ['title' => trans('lims.toasts.notification'), 'message' => trans('lims.toasts.'.$message)];
     }
 }

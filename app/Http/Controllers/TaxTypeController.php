@@ -37,22 +37,22 @@ class TaxTypeController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.tax_types.name'),
+                    'name' => trans('lims.general.labels.tax_types.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.tax_types.percent'),
+                    'name' => trans('lims.general.labels.tax_types.percent'),
                     'value' => 'percent',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.tax_types.description'),
+                    'name' => trans('lims.general.labels.tax_types.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => TaxType::MENU_NAME,
             'abilities' => method_exists(TaxType::class, 'getAbilities') ? collect(TaxType::ABILITIES)->map(function ($item) {
                 return $item.'_'.TaxType::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.TaxType::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -81,8 +81,8 @@ class TaxTypeController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -123,8 +123,8 @@ class TaxTypeController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -146,8 +146,8 @@ class TaxTypeController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -169,8 +169,8 @@ class TaxTypeController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

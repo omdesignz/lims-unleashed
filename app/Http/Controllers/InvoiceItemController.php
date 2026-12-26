@@ -14,8 +14,8 @@ class InvoiceItemController extends Controller
         $correctObservation->execute($request->user()->id, (int) $request->attributes->get('proposal_laboratory_id'), InvoiceItem::class, $id, $request->validated('obs'));
 
         return back()->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans('gestlab.toasts.record_successfully_updated'),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans('lims.toasts.record_successfully_updated'),
         ]);
     }
 }

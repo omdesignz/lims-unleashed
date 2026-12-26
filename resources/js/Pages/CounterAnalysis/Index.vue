@@ -28,12 +28,12 @@ const showActionConfirmation = ref(false);
 const isSubmitting = ref(false);
 const rows = computed(() => props.record?.data ?? []);
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
-const confirmationTitle = computed(() => trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`));
-const confirmationDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`));
+const confirmationTitle = computed(() => trans(`lims.actions.confirmation_dialog_title.${selectedAction.value}`));
+const confirmationDescription = computed(() => trans(`lims.actions.confirmation_dialog_description.${selectedAction.value}`));
 
 function requestBulkAction(action) {
   if (isSubmitting.value) return;

@@ -67,34 +67,34 @@ class InventoryController extends Controller
                 : null,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.inventory.item_id'),
+                    'name' => trans('lims.general.labels.inventory.item_id'),
                     'value' => 'item',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.inventory.category_id'),
+                    'name' => trans('lims.general.labels.inventory.category_id'),
                     'value' => 'category',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.inventory.qty_available'),
+                    'name' => trans('lims.general.labels.inventory.qty_available'),
                     'value' => 'qty_available',
                 ],
                 // [
-                //     'name' => trans('gestlab.general.labels.inventory.min_stock_level'),
+                //     'name' => trans('lims.general.labels.inventory.min_stock_level'),
                 //     'value' => 'min_stock_level'
                 // ],
                 [
-                    'name' => trans('gestlab.general.labels.inventory.warehouse_id'),
+                    'name' => trans('lims.general.labels.inventory.warehouse_id'),
                     'value' => 'warehouse',
                 ],
                 // [
-                //     'name' => trans('gestlab.general.labels.inventory.reorder_point'),
+                //     'name' => trans('lims.general.labels.inventory.reorder_point'),
                 //     'value' => 'reorder_point'
                 // ],
             ],
             'model' => Inventory::MENU_NAME,
             'abilities' => method_exists(Inventory::class, 'getAbilities') ? collect(Inventory::ABILITIES)->map(function ($item) {
                 return $item.'_'.Inventory::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Inventory::MENU_NAME;
             }),
             'query' => request()->only(['search', 'filter']),
@@ -121,8 +121,8 @@ class InventoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
     }
@@ -178,8 +178,8 @@ class InventoryController extends Controller
         $mutatePositions->execute($this->laboratoryAccess->activeLabId(), $request->user()->id, [(int) $id], 'update', $request->validated());
 
         return redirect()->back()->with(['toast' => [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans('gestlab.toasts.record_successfully_updated'),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans('lims.toasts.record_successfully_updated'),
         ]]);
     }
 
@@ -188,8 +188,8 @@ class InventoryController extends Controller
         $mutatePositions->execute($this->laboratoryAccess->activeLabId(), $request->user()->id, $request->validated('recordIds'), 'archive');
 
         return redirect()->back()->with(['toast' => [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans('gestlab.toasts.record_successfully_deleted'),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans('lims.toasts.record_successfully_deleted'),
         ]]);
     }
 
@@ -198,8 +198,8 @@ class InventoryController extends Controller
         $mutatePositions->execute($this->laboratoryAccess->activeLabId(), $request->user()->id, $request->validated('recordIds'), 'restore');
 
         return redirect()->back()->with(['toast' => [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans('gestlab.toasts.record_successfully_restored'),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans('lims.toasts.record_successfully_restored'),
         ]]);
     }
 
@@ -283,8 +283,8 @@ class InventoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated').'. Quantidade disponível: '.$data->usable_quantity.'.',
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated').'. Quantidade disponível: '.$data->usable_quantity.'.',
             ],
         ]);
     }
@@ -326,8 +326,8 @@ class InventoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated').'. Quantidade disponível: '.$data->usable_quantity.'.',
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated').'. Quantidade disponível: '.$data->usable_quantity.'.',
             ],
         ]);
 

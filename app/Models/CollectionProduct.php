@@ -339,7 +339,7 @@ class CollectionProduct extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.cl'),
+                'name' => trans('lims.general.labels.direct_collections.cl'),
                 'value' => 'cl',
                 'filter_field' => 'code.code',
                 'filterable' => true,
@@ -348,7 +348,7 @@ class CollectionProduct extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.analysis.sample_entry'),
+                'name' => trans('lims.general.labels.analysis.sample_entry'),
                 'value' => 'entry_lineage',
                 'filter_field' => 'sampleEntry.code',
                 'filterable' => false,
@@ -357,7 +357,7 @@ class CollectionProduct extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.status'),
+                'name' => trans('lims.general.labels.status'),
                 'value' => 'tracking_label',
                 'filter_field' => 'tracking_label',
                 'filterable' => false,
@@ -366,7 +366,7 @@ class CollectionProduct extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.product_id'),
+                'name' => trans('lims.general.labels.direct_collections.product_id'),
                 'value' => 'product',
                 'filter_field' => 'product.name',
                 'filterable' => false,
@@ -381,7 +381,7 @@ class CollectionProduct extends Model
                 ],
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.collection_date'),
+                'name' => trans('lims.general.labels.direct_collections.collection_date'),
                 'value' => 'collection_date',
                 'filter_field' => 'collection_date',
                 'filterable' => true,
@@ -390,7 +390,7 @@ class CollectionProduct extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.customer_id'),
+                'name' => trans('lims.general.labels.direct_collections.customer_id'),
                 'value' => 'customer',
                 'filter_field' => 'customer.name',
                 'filterable' => true,
@@ -405,7 +405,7 @@ class CollectionProduct extends Model
                 ],
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.warehouse_id'),
+                'name' => trans('lims.general.labels.direct_collections.warehouse_id'),
                 'value' => 'warehouse',
                 'filter_field' => 'warehouse',
                 'filterable' => false,
@@ -414,7 +414,7 @@ class CollectionProduct extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.lot'),
+                'name' => trans('lims.general.labels.direct_collections.lot'),
                 'value' => 'lot',
                 'filter_field' => 'lot',
                 'filterable' => true,
@@ -423,7 +423,7 @@ class CollectionProduct extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.bl'),
+                'name' => trans('lims.general.labels.direct_collections.bl'),
                 'value' => 'bl',
                 'filter_field' => 'bl',
                 'filterable' => true,
@@ -432,7 +432,7 @@ class CollectionProduct extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.qty'),
+                'name' => trans('lims.general.labels.direct_collections.qty'),
                 'value' => 'qty',
                 'filter_field' => 'qty',
                 'filterable' => true,
@@ -441,7 +441,7 @@ class CollectionProduct extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.comercial_brand'),
+                'name' => trans('lims.general.labels.direct_collections.comercial_brand'),
                 'value' => 'comercial_brand',
                 'filter_field' => 'comercial_brand',
                 'filterable' => true,
@@ -450,7 +450,7 @@ class CollectionProduct extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.result_id'),
+                'name' => trans('lims.general.labels.direct_collections.result_id'),
                 'value' => 'result',
                 'filter_field' => 'result',
                 'filterable' => false,
@@ -459,7 +459,7 @@ class CollectionProduct extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.actions.edit'),
+                'name' => trans('lims.actions.edit'),
                 'value' => 'actions',
                 'filter_field' => 'actions',
                 'filterable' => false,
@@ -470,7 +470,7 @@ class CollectionProduct extends Model
         ];
         // return [
         //         [
-        //             'name' => trans('gestlab.general.labels.direct_collections.description'),
+        //             'name' => trans('lims.general.labels.direct_collections.description'),
         //             'value' => 'description',
         //             'filter_field' => 'description',
         //             'filterable' => true,
@@ -479,7 +479,7 @@ class CollectionProduct extends Model
         //             'filter' => '',
         //         ],
         //         [
-        //             'name' => trans('gestlab.general.labels.direct_collections.col_date'),
+        //             'name' => trans('lims.general.labels.direct_collections.col_date'),
         //             'value' => 'col_date',
         //             'filter_field' => 'col_date',
         //             'filterable' => true,
@@ -488,7 +488,7 @@ class CollectionProduct extends Model
         //             'filter' => '',
         //         ],
         //         [
-        //             'name' => trans('gestlab.general.labels.created_at'),
+        //             'name' => trans('lims.general.labels.created_at'),
         //             'value' => 'created_at',
         //             'filter_field' => 'created_at',
         //             'filterable' => true,
@@ -497,7 +497,7 @@ class CollectionProduct extends Model
         //             'filter' => '',
         //         ],
         //         [
-        //             'name' => trans('gestlab.actions.edit'),
+        //             'name' => trans('lims.actions.edit'),
         //             'value' => 'actions',
         //             'filter_field' => 'actions',
         //             'filterable' => false,
@@ -511,8 +511,8 @@ class CollectionProduct extends Model
     public static function getTrashedOptions(): array
     {
         return [
-            ['value' => 'only', 'text' => trans('gestlab.general.labels.trashed_only')],
-            ['value' => 'with', 'text' => trans('gestlab.general.labels.trashed_with')],
+            ['value' => 'only', 'text' => trans('lims.general.labels.trashed_only')],
+            ['value' => 'with', 'text' => trans('lims.general.labels.trashed_with')],
         ];
     }
 }

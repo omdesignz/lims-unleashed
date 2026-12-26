@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Middleware\AuthenticateAgent;
-use App\Mcp\Servers\GestlabServer;
+use App\Mcp\Servers\LaboratoryServer;
 use App\Support\Agents\AgentAccess;
 use Laravel\Mcp\Facades\Mcp;
 
@@ -15,6 +15,6 @@ use Laravel\Mcp\Facades\Mcp;
 |
 */
 
-Mcp::web(AgentAccess::PATH, GestlabServer::class)
+Mcp::web(AgentAccess::PATH, LaboratoryServer::class)
     ->middleware(['throttle:agents', AuthenticateAgent::class])
     ->name('agents.mcp');

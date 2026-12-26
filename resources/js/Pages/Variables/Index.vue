@@ -143,13 +143,13 @@ const panelTitle = computed(() => form.id ? `Editar variável ${form.name}` : 'N
 const panelDescription = computed(() => form.id
   ? 'Actualize o valor ou a associação da variável controlada.'
   : 'Registe uma constante reutilizável para os cálculos laboratoriais.')
-const confirmationTitle = computed(() => trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`))
-const confirmationDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`))
+const confirmationTitle = computed(() => trans(`lims.actions.confirmation_dialog_title.${selectedAction.value}`))
+const confirmationDescription = computed(() => trans(`lims.actions.confirmation_dialog_description.${selectedAction.value}`))
 
 const actions = [
-  { id: null, label: 'gestlab.actions.bulk_actions_text' },
-  { id: 'delete', label: 'gestlab.actions.delete' },
-  { id: 'restore', label: 'gestlab.actions.restore' },
+  { id: null, label: 'lims.actions.bulk_actions_text' },
+  { id: 'delete', label: 'lims.actions.delete' },
+  { id: 'restore', label: 'lims.actions.restore' },
 ]
 
 function resetForm() {

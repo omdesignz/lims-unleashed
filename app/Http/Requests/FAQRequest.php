@@ -47,8 +47,8 @@ class FAQRequest extends FormRequest
     public function attributes()
     {
         return [
-            'description' => trans('gestlab.general.labels.faqs.description'),
-            'category_id' => trans('gestlab.general.labels.faqs.category_id'),
+            'description' => trans('lims.general.labels.faqs.description'),
+            'category_id' => trans('lims.general.labels.faqs.category_id'),
         ];
     }
 

@@ -2,11 +2,13 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class TransportCategoryRequest extends FormRequest
 {
-     /**
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -17,7 +19,7 @@ class TransportCategoryRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -28,7 +30,7 @@ class TransportCategoryRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'name' => 'required|min:3|unique:trans_categories,name,' . request()->category,
+                'name' => 'required|min:3|unique:trans_categories,name,'.request()->category,
                 'description' => 'nullable',
 
             ];
@@ -45,15 +47,15 @@ class TransportCategoryRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.trans_categories.name'),
-            'description' => trans('gestlab.general.labels.trans_categories.description'),
+            'name' => trans('lims.general.labels.trans_categories.name'),
+            'description' => trans('lims.general.labels.trans_categories.description'),
         ];
     }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

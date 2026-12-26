@@ -51,14 +51,14 @@ class SubmitRating
         $expected = collect($criteria)->pluck('id')->map(fn ($id): string => (string) $id)->sort()->values()->all();
         $submitted = collect(array_keys($validated['criteria']))->map(fn ($id): string => (string) $id)->sort()->values()->all();
         if ($expected === [] || $expected !== $submitted) {
-            throw ValidationException::withMessages(['criteria' => __('gestlab.rating.criteria_mismatch')]);
+            throw ValidationException::withMessages(['criteria' => __('lims.rating.criteria_mismatch')]);
         }
         $identity = [
             'lab_id' => $labId, 'rateable_type' => $type, 'rateable_id' => $id,
             'rater_type' => $rater->getMorphClass(), 'rater_id' => $rater->id, 'channel' => $channel,
         ];
         if ($channel === 'internal' && Rating::withTrashed()->where($identity)->exists()) {
-            throw ValidationException::withMessages(['criteria' => __('gestlab.rating.already_rated')]);
+            throw ValidationException::withMessages(['criteria' => __('lims.rating.already_rated')]);
         }
         $rating = Rating::query()->create([
             ...$identity, 'user_id' => $rater instanceof User ? $rater->id : null, 'rating_request_id' => $invitation?->id,

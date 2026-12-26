@@ -49,10 +49,10 @@ class MessageRequest extends FormRequest
     public function attributes()
     {
         return [
-            'receiver_id' => trans('gestlab.general.labels.messages.receiver_id'),
-            'message' => trans('gestlab.general.labels.messages.message'),
-            'attachments' => trans('gestlab.general.labels.messages.attachments'),
-            'attachments.*' => trans('gestlab.general.labels.messages.attachments'),
+            'receiver_id' => trans('lims.general.labels.messages.receiver_id'),
+            'message' => trans('lims.general.labels.messages.message'),
+            'attachments' => trans('lims.general.labels.messages.attachments'),
+            'attachments.*' => trans('lims.general.labels.messages.attachments'),
         ];
     }
 

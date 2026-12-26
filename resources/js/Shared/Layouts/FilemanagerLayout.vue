@@ -65,16 +65,16 @@
               <transition enter-active-class="transition ease-out duration-100" enter-from-class="transform opacity-0 scale-[0.97]" enter-to-class="transform opacity-100 scale-100" leave-active-class="transition ease-out duration-100" leave-from-class="transform opacity-100 scale-100" leave-to-class="transform opacity-0 scale-[0.97]">
                 <MenuItems class="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
                   <MenuItem v-slot="{ active }">
-                    <a href="#" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-900 hover:text-white" @click="showCreateFolderForm = true">{{ $t('gestlab.general.labels.files.create_folder') }}</a>
+                    <a href="#" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-900 hover:text-white" @click="showCreateFolderForm = true">{{ $t('lims.general.labels.files.create_folder') }}</a>
                   </MenuItem>
                   <MenuItem v-slot="{ active }">
-                    <a href="#" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-900 hover:text-white" @click="uploadType = 'file', showUploadForm = true">{{ $t('gestlab.general.labels.files.upload_file') }}</a>
+                    <a href="#" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-900 hover:text-white" @click="uploadType = 'file', showUploadForm = true">{{ $t('lims.general.labels.files.upload_file') }}</a>
                   </MenuItem>
                   <MenuItem v-slot="{ active }">
-                    <a href="#" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-900 hover:text-white" @click="uploadType = 'folder', showUploadForm = true">{{ $t('gestlab.general.labels.files.upload_folder') }}</a>
+                    <a href="#" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-900 hover:text-white" @click="uploadType = 'folder', showUploadForm = true">{{ $t('lims.general.labels.files.upload_folder') }}</a>
                   </MenuItem>
                   <MenuItem v-slot="{ active }">
-                    <a target="_blank" :href="route('files.downloadZip', {file_ids: [2], folder_ids: [1]})" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-900 hover:text-white" @click="uploadType = 'folder', showUploadForm = true">{{ $t('gestlab.general.labels.files.upload_folder') }}</a>
+                    <a target="_blank" :href="route('files.downloadZip', {file_ids: [2], folder_ids: [1]})" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-900 hover:text-white" @click="uploadType = 'folder', showUploadForm = true">{{ $t('lims.general.labels.files.upload_folder') }}</a>
                   </MenuItem>
                 </MenuItems>
               </transition>
@@ -142,7 +142,7 @@
             <div class="my-6 flex items-center">
               <span
                 class="rounded-full bg-blue-900 px-3 py-1 text-xs font-medium text-white dark:bg-gray-700 dark:text-gray-200"
-                >{{ $t('gestlab.general.labels.files.folders') }}</span
+                >{{ $t('lims.general.labels.files.folders') }}</span
               >
               <span
                 aria-hidden="true"
@@ -181,7 +181,7 @@
               <div class="my-6 flex items-center" v-if="props.folder && props.folder.files.length > 0">
               <span
                 class="rounded-full bg-blue-900 px-3 py-1 text-xs font-medium text-white dark:bg-gray-700 dark:text-gray-200"
-                >{{ $t('gestlab.general.labels.files.files') }}</span
+                >{{ $t('lims.general.labels.files.files') }}</span
               >
               <span
                 aria-hidden="true"
@@ -233,25 +233,25 @@
                   </div>
                   <dl class="-my-3 divide-y divide-gray-100 px-6 py-4 text-sm leading-6 default-cursor-pointer" @click="toggleSelectedFile(file)">
                     <div class="flex justify-between gap-x-4 py-3">
-                      <dt class="text-gray-500">{{ $t('gestlab.general.labels.files.size') }}</dt>
+                      <dt class="text-gray-500">{{ $t('lims.general.labels.files.size') }}</dt>
                       <dd class="text-gray-700">
                         {{ readableFileSize(file.size) }}
                       </dd>
                     </div>
                     <div class="flex justify-between gap-x-4 py-3">
-                      <dt class="text-gray-500">{{ $t('gestlab.general.labels.files.mime_type') }}</dt>
+                      <dt class="text-gray-500">{{ $t('lims.general.labels.files.mime_type') }}</dt>
                       <dd class="text-gray-700">
                         {{ file.extension }}
                       </dd>
                     </div>
                     <div class="flex justify-between gap-x-4 py-3">
-                      <dt class="text-gray-500">{{ $t('gestlab.general.labels.files.user_id') }}</dt>
+                      <dt class="text-gray-500">{{ $t('lims.general.labels.files.user_id') }}</dt>
                       <dd class="text-gray-700">
                         {{ file.user.name }}
                       </dd>
                     </div>
                     <div class="flex justify-between gap-x-4 py-3">
-                      <dt class="text-gray-500">{{ $t('gestlab.general.labels.files.created_at') }}</dt>
+                      <dt class="text-gray-500">{{ $t('lims.general.labels.files.created_at') }}</dt>
                       <dd class="text-gray-700">
                         {{ file.created_at }}
                       </dd>
@@ -276,7 +276,7 @@
           <div class="mt-10 grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6">
 
             <div class="col-span-full" v-if="uploadType === 'file'">
-              <label for="cover-photo" class="block text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.files.files') }}</label>
+              <label for="cover-photo" class="block text-sm font-medium leading-6 text-gray-900">{{ $t('lims.general.labels.files.files') }}</label>
               <div
                   @drop.prevent="onDroppedFiles"
                   @dragover.prevent="dragging = true"
@@ -287,18 +287,18 @@
                   <DocumentPlusIcon class="mx-auto h-12 w-12 text-gray-300" aria-hidden="true" />
                   <div class="mt-4 flex text-sm leading-6 text-gray-600">
                     <label for="files" class="relative cursor-pointer rounded-full bg-blue-900 font-semibold text-white focus-within:outline-none focus-within:ring-2 focus-within:ring-blue-900 focus-within:ring-offset-2 hover:text-white hover:bg-blue-800 px-2">
-                      <span @click="files.click()">{{ $t('gestlab.general.labels.files.upload_file') }}</span>
+                      <span @click="files.click()">{{ $t('lims.general.labels.files.upload_file') }}</span>
                       <FileInput ref="files" @input="onSelectedFiles" type="file" name="files" multiple class="sr-only" />
                     </label>
-                    <p class="pl-1">{{ $t('gestlab.general.labels.files.or') }} {{ $t('gestlab.general.labels.files.drag_file') }}</p>
+                    <p class="pl-1">{{ $t('lims.general.labels.files.or') }} {{ $t('lims.general.labels.files.drag_file') }}</p>
                   </div>
-                  <p class="text-xs leading-5 text-gray-600">PNG, JPG, GIF, DOCUMENTOS {{ $t('gestlab.general.labels.files.up_to') }} 10MB</p>
+                  <p class="text-xs leading-5 text-gray-600">PNG, JPG, GIF, DOCUMENTOS {{ $t('lims.general.labels.files.up_to') }} 10MB</p>
                 </div>
               </div>
             </div>
 
             <div class="col-span-full" v-else>
-              <label for="cover-photo" class="block text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.files.files') }}</label>
+              <label for="cover-photo" class="block text-sm font-medium leading-6 text-gray-900">{{ $t('lims.general.labels.files.files') }}</label>
               <div
                   @drop.prevent="handleFiles"
                   @dragover.prevent="dragging = true"
@@ -309,12 +309,12 @@
                   <FolderIcon class="mx-auto h-12 w-12 text-gray-300" aria-hidden="true" />
                   <div class="mt-4 flex text-sm leading-6 text-gray-600">
                     <label for="folders" class="relative cursor-pointer rounded-full bg-blue-900 font-semibold text-white focus-within:outline-none focus-within:ring-2 focus-within:ring-blue-900 focus-within:ring-offset-2 hover:text-white hover:bg-blue-800 px-2">
-                      <span @click="folders.click()">{{ $t('gestlab.general.labels.files.upload_file') }}</span>
+                      <span @click="folders.click()">{{ $t('lims.general.labels.files.upload_file') }}</span>
                       <FileInput type="file" ref="folders" name="folders" webkitdirectory multiple @change="handleFiles" class="sr-only" />
                     </label>
-                    <p class="pl-1">{{ $t('gestlab.general.labels.files.or') }} {{ $t('gestlab.general.labels.files.drag_file') }}</p>
+                    <p class="pl-1">{{ $t('lims.general.labels.files.or') }} {{ $t('lims.general.labels.files.drag_file') }}</p>
                   </div>
-                  <p class="text-xs leading-5 text-gray-600">PNG, JPG, GIF, DOCUMENTOS {{ $t('gestlab.general.labels.files.up_to') }} 10MB</p>
+                  <p class="text-xs leading-5 text-gray-600">PNG, JPG, GIF, DOCUMENTOS {{ $t('lims.general.labels.files.up_to') }} 10MB</p>
                 </div>
               </div>
             </div>
@@ -355,31 +355,31 @@
   </div>
 </upload>
 
-<upload v-if="showCreateFolderForm" :title="trans('gestlab.general.labels.files.create_folder')" :description="trans('gestlab.general.labels.files.create_folder_description')" @canceled="showCreateFolderForm = false" @confirmed="createFolder" confirm="Criar" cancel="Cancelar">
+<upload v-if="showCreateFolderForm" :title="trans('lims.general.labels.files.create_folder')" :description="trans('lims.general.labels.files.create_folder_description')" @canceled="showCreateFolderForm = false" @confirmed="createFolder" confirm="Criar" cancel="Cancelar">
   <BaseInput type="text" v-model="name" placeholder="nome" class="block mt-2 w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
 </upload>
 
-<upload v-if="showRenameFolderForm" :title="trans('gestlab.general.labels.files.update_folder')" :description="trans('gestlab.general.labels.files.update_folder_description')" @canceled="showRenameFolderForm = false, name=''" @confirmed="renameFolderForm" confirm="Mudar o nome" cancel="Cancelar">
+<upload v-if="showRenameFolderForm" :title="trans('lims.general.labels.files.update_folder')" :description="trans('lims.general.labels.files.update_folder_description')" @canceled="showRenameFolderForm = false, name=''" @confirmed="renameFolderForm" confirm="Mudar o nome" cancel="Cancelar">
   <BaseInput type="text" v-model="name" placeholder="nome" class="block mt-2 w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
 </upload>
 
-<upload v-if="showRenameFileForm" :title="trans('gestlab.general.labels.files.update_file')" :description="trans('gestlab.general.labels.files.update_file_description')" @canceled="showRenameFileForm = false, name='', file_id=null" @confirmed="renameFileForm" confirm="Mudar o nome" cancel="Cancelar">
+<upload v-if="showRenameFileForm" :title="trans('lims.general.labels.files.update_file')" :description="trans('lims.general.labels.files.update_file_description')" @canceled="showRenameFileForm = false, name='', file_id=null" @confirmed="renameFileForm" confirm="Mudar o nome" cancel="Cancelar">
   <BaseInput type="text" v-model="name" placeholder="nome" class="block mt-2 w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-900 sm:text-sm sm:leading-6" />
 </upload>
 
-<upload v-if="showMoveFileForm" :title="trans('gestlab.general.labels.files.move_file')" :description="trans('gestlab.general.labels.files.move_file_description')" @canceled="showMoveFileForm = false" @confirmed="moveSelectedFiles" confirm="Mover" cancel="Cancelar">
+<upload v-if="showMoveFileForm" :title="trans('lims.general.labels.files.move_file')" :description="trans('lims.general.labels.files.move_file_description')" @canceled="showMoveFileForm = false" @confirmed="moveSelectedFiles" confirm="Mover" cancel="Cancelar">
 <div class="mt-2">
   <Combobox input-label="Pasta de destino" :error="moveSelectedFilesForm.errors.folder_id" v-model="moveSelectedFilesForm.folder_id" :load-options="loadFolders"/>
 </div>
 </upload>
 
-<upload v-if="showMoveFolderForm" :title="trans('gestlab.general.labels.files.move_folder')" :description="trans('gestlab.general.labels.files.move_folder_description')" @canceled="showMoveFolderForm = false" @confirmed="moveSelectedFolders" confirm="Mover" cancel="Cancelar">
+<upload v-if="showMoveFolderForm" :title="trans('lims.general.labels.files.move_folder')" :description="trans('lims.general.labels.files.move_folder_description')" @canceled="showMoveFolderForm = false" @confirmed="moveSelectedFolders" confirm="Mover" cancel="Cancelar">
 <div class="mt-2">
   <Combobox input-label="Pasta de destino" :error="moveSelectedFoldersForm.errors.destination_folder_id" v-model="moveSelectedFoldersForm.destination_folder_id" :load-options="loadFolders"/>
 </div>
 </upload>
 
-<upload v-if="showShareFolderForm" :title="trans('gestlab.general.labels.files.share_folder')" :description="trans('gestlab.general.labels.files.share_folder_description')" @canceled="showShareFolderForm = false" @confirmed="shareFolder" confirm="Partilhar" cancel="Cancelar" size="sm:max-w-xl">
+<upload v-if="showShareFolderForm" :title="trans('lims.general.labels.files.share_folder')" :description="trans('lims.general.labels.files.share_folder_description')" @canceled="showShareFolderForm = false" @confirmed="shareFolder" confirm="Partilhar" cancel="Cancelar" size="sm:max-w-xl">
   
   <!-- Share with Users -->
   <div class="mt-4">
@@ -591,12 +591,12 @@ const uploading = ref(false);
 
 const uploadFormTitle = computed(() => {
   // return 'Upload ' + uploadType.value
-  return uploadType.value == 'file' ? trans('gestlab.general.labels.files.upload_file') : trans('gestlab.general.labels.files.upload_folder')
+  return uploadType.value == 'file' ? trans('lims.general.labels.files.upload_file') : trans('lims.general.labels.files.upload_folder')
 })
 
 const uploadFormDescription = computed(() => {
   // return 'Upload ' + uploadType.value + ' to this folder'
-  return uploadType.value == 'file' ? trans('gestlab.general.labels.files.upload_file_description') : trans('gestlab.general.labels.files.upload_folder_description')
+  return uploadType.value == 'file' ? trans('lims.general.labels.files.upload_file_description') : trans('lims.general.labels.files.upload_folder_description')
 })
 
 const navigateToFolder = (folder) => {

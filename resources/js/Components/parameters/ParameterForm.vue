@@ -226,26 +226,26 @@ function updateTaxType(taxType) {
 
       <div class="grid gap-5 lg:grid-cols-2">
         <div class="ds-field-group">
-          <label for="parameter-name" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.name') }} <span class="ds-field-required">*</span></label>
+          <label for="parameter-name" class="ds-field-label">{{ $t('lims.general.labels.parameters.name') }} <span class="ds-field-required">*</span></label>
           <BaseInput id="parameter-name" v-model="form.name" type="text" class="ds-field" :aria-invalid="Boolean(form.errors.name)" placeholder="Nome analítico completo" />
           <p v-if="form.errors.name" class="ds-field-error">{{ form.errors.name }}</p>
         </div>
 
         <div class="ds-field-group">
-          <label for="parameter-code" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.code') }}</label>
+          <label for="parameter-code" class="ds-field-label">{{ $t('lims.general.labels.parameters.code') }}</label>
           <BaseInput id="parameter-code" v-model="form.code" type="text" class="ds-field font-mono" :aria-invalid="Boolean(form.errors.code)" placeholder="Abreviação controlada" />
           <p v-if="form.errors.code" class="ds-field-error">{{ form.errors.code }}</p>
         </div>
 
         <div class="ds-field-group lg:col-span-2">
-          <label for="parameter-description" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.description') }}</label>
+          <label for="parameter-description" class="ds-field-label">{{ $t('lims.general.labels.parameters.description') }}</label>
           <textarea id="parameter-description" v-model="form.description" rows="2" class="ds-field resize-y" :aria-invalid="Boolean(form.errors.description)" placeholder="Matriz, principio do ensaio ou observações de utilização" />
           <p v-if="form.errors.description" class="ds-field-error">{{ form.errors.description }}</p>
         </div>
       </div>
 
       <div class="mt-5 overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)]">
-        <ToggleField v-model="form.active" id="parameter-active" :label="$t('gestlab.general.labels.parameters.active')" description="Disponibiliza o parâmetro para novos perfis e fluxos analíticos." />
+        <ToggleField v-model="form.active" id="parameter-active" :label="$t('lims.general.labels.parameters.active')" description="Disponibiliza o parâmetro para novos perfis e fluxos analíticos." />
       </div>
       <p v-if="form.profiles_count" class="mt-3 border-l-2 border-[var(--pl-accent)] pl-3 text-sm" role="status">
         Utilizado em {{ form.profiles_count }} {{ form.profiles_count === 1 ? 'perfil' : 'perfis' }}.
@@ -287,7 +287,7 @@ function updateTaxType(taxType) {
       <p v-if="form.errors.result_is_qualitative" class="ds-field-error mt-2">{{ form.errors.result_is_qualitative }}</p>
 
       <div v-if="!form.result_is_qualitative" class="mt-5 overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)]">
-        <ToggleField v-model="form.requires_calculation" id="parameter-calculated" :label="$t('gestlab.general.labels.parameters.requires_calculation')" description="Calcula o resultado a partir de entradas declaradas e de uma expressão controlada." />
+        <ToggleField v-model="form.requires_calculation" id="parameter-calculated" :label="$t('lims.general.labels.parameters.requires_calculation')" description="Calcula o resultado a partir de entradas declaradas e de uma expressão controlada." />
       </div>
       <div v-if="!form.result_is_qualitative && !form.requires_calculation" class="mt-4 flex flex-wrap items-end gap-4">
         <div class="ds-field-group max-w-48">
@@ -316,7 +316,7 @@ function updateTaxType(taxType) {
             :model-value="selectedFormula"
             :has-error="Boolean(form.errors.formula_id)"
             :load-options="loadFormulas"
-            :title-label="$t('gestlab.general.labels.parameters.formula_id')"
+            :title-label="$t('lims.general.labels.parameters.formula_id')"
             placeholder="Seleccionar fórmula activa"
             @update:model-value="selectFormula"
           />
@@ -324,14 +324,14 @@ function updateTaxType(taxType) {
         </div>
 
         <div class="ds-field-group">
-          <label for="parameter-decimals" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.decimal_places') }}</label>
+          <label for="parameter-decimals" class="ds-field-label">{{ $t('lims.general.labels.parameters.decimal_places') }}</label>
           <BaseInput id="parameter-decimals" v-model.number="form.decimal_places" type="number" min="0" max="8" class="ds-field" :aria-invalid="Boolean(form.errors.decimal_places)" />
           <p v-if="form.errors.decimal_places" class="ds-field-error">{{ form.errors.decimal_places }}</p>
         </div>
       </div>
 
       <div class="mt-5 ds-field-group">
-        <label for="parameter-expression" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.formula_expression') }}</label>
+        <label for="parameter-expression" class="ds-field-label">{{ $t('lims.general.labels.parameters.formula_expression') }}</label>
         <textarea
           id="parameter-expression"
           v-model="form.formula_expression"
@@ -402,21 +402,21 @@ function updateTaxType(taxType) {
 
       <div class="grid gap-5 lg:grid-cols-2">
         <div class="ds-field-group">
-          <label for="parameter-time" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.optimal_analysis_time') }}</label>
+          <label for="parameter-time" class="ds-field-label">{{ $t('lims.general.labels.parameters.optimal_analysis_time') }}</label>
           <BaseInput id="parameter-time" v-model="form.optimal_analysis_time" type="text" class="ds-field" :aria-invalid="Boolean(form.errors.optimal_analysis_time)" placeholder="Ex.: 24h ou 3 dias úteis" />
           <p v-if="form.errors.optimal_analysis_time" class="ds-field-error">{{ form.errors.optimal_analysis_time }}</p>
         </div>
 
         <div class="ds-field-group">
-          <label for="parameter-price" class="ds-field-label">{{ $t('gestlab.general.labels.parameters.price') }} <span class="ds-field-required">*</span></label>
+          <label for="parameter-price" class="ds-field-label">{{ $t('lims.general.labels.parameters.price') }} <span class="ds-field-required">*</span></label>
           <BaseInput id="parameter-price" v-model.number="form.price" type="number" min="0" step="0.01" class="ds-field" :aria-invalid="Boolean(form.errors.price)" />
           <p v-if="form.errors.price" class="ds-field-error">{{ form.errors.price }}</p>
         </div>
       </div>
 
       <div class="mt-5 overflow-hidden rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] divide-y divide-[var(--ds-border)]">
-        <ToggleField v-model="form.charge_tax" id="parameter-charge-tax" :label="$t('gestlab.general.labels.parameters.charge_tax')" description="Aplica a categoria fiscal seleccionada ao preço do parâmetro." />
-        <ToggleField v-model="form.withhold_tax" id="parameter-withhold-tax" :label="$t('gestlab.general.labels.parameters.withhold_tax')" description="Marca o serviço para retenção fiscal quando aplicável." />
+        <ToggleField v-model="form.charge_tax" id="parameter-charge-tax" :label="$t('lims.general.labels.parameters.charge_tax')" description="Aplica a categoria fiscal seleccionada ao preço do parâmetro." />
+        <ToggleField v-model="form.withhold_tax" id="parameter-withhold-tax" :label="$t('lims.general.labels.parameters.withhold_tax')" description="Marca o serviço para retenção fiscal quando aplicável." />
       </div>
 
       <div class="mt-5 ds-field-group">
@@ -425,7 +425,7 @@ function updateTaxType(taxType) {
           :model-value="form.tax_id"
           :has-error="Boolean(form.errors.tax_id)"
           :load-options="loadTaxTypes"
-          :title-label="$t('gestlab.general.labels.parameters.tax_id')"
+          :title-label="$t('lims.general.labels.parameters.tax_id')"
           placeholder="Seleccionar taxa"
           @update:model-value="updateTaxType"
         />
@@ -434,7 +434,7 @@ function updateTaxType(taxType) {
           v-model="form.exemption_id"
           :has-error="Boolean(form.errors.exemption_id)"
           :load-options="loadExemptions"
-          :title-label="$t('gestlab.general.labels.parameters.exemption_id')"
+          :title-label="$t('lims.general.labels.parameters.exemption_id')"
           placeholder="Seleccionar motivo de isenção"
         />
         <p v-if="form.errors.tax_id" class="ds-field-error">{{ form.errors.tax_id }}</p>

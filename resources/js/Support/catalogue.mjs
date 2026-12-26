@@ -51,10 +51,10 @@ export function catalogueFilters(page) {
     parameters: { id: "inactive", label: "Inactivos" },
   };
   return [
-    { id: null, label: "gestlab.filter.filter" },
+    { id: null, label: "lims.filter.filter" },
     { id: "unlinked", label: { matrixes: "Sem produtos", profiles: "Sem matrizes", parameters: "Sem perfis" }[page] },
     ...(unavailable[page] ? [unavailable[page]] : []),
-    { id: "trashed", label: "gestlab.filter.excluded" },
+    { id: "trashed", label: "lims.filter.excluded" },
   ];
 }
 

@@ -65,7 +65,7 @@ class PermissionCatalogue
             ->filter(fn (string $model): bool => class_exists($model) && defined($model.'::MENU_NAME') && filled($model::MENU_NAME))
             ->flatMap(fn (string $model): array => array_map(
                 fn (string $ability): string => $ability.'_'.$model::MENU_NAME,
-                defined($model.'::ABILITIES') ? $model::ABILITIES : config('gestlab.default_abilities'),
+                defined($model.'::ABILITIES') ? $model::ABILITIES : config('lims.default_abilities'),
             ))
             ->merge(self::ADDITIONAL)
             ->unique()
@@ -77,10 +77,10 @@ class PermissionCatalogue
      */
     public function label(string $name): string
     {
-        $subject = 'gestlab.menu.'.Str::after($name, '_');
+        $subject = 'lims.menu.'.Str::after($name, '_');
         $words = Lang::has($subject) ? trans($subject) : str_replace('_', ' ', Str::after($name, '_'));
 
-        return trans('gestlab.actions.'.Str::before($name, '_')).' '.collect(explode(' ', $words))
+        return trans('lims.actions.'.Str::before($name, '_')).' '.collect(explode(' ', $words))
             ->map(fn (string $word): string => preg_match('/\p{Lu}{2}/u', $word) ? $word : Str::lower($word))
             ->implode(' ');
     }

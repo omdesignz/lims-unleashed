@@ -50,8 +50,8 @@ class SystemGeneralSettingsController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -72,7 +72,7 @@ class SystemGeneralSettingsController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'O logótipo dos documentos foi actualizado.',
             ],
         ]);
@@ -86,7 +86,7 @@ class SystemGeneralSettingsController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'O logótipo dos documentos foi removido.',
             ],
         ]);

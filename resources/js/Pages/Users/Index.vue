@@ -104,18 +104,18 @@ const genderOptions = [
 ];
 
 const actions = computed(() => [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ].filter((action) => !action.id || props.accountCapabilities[action.id]));
 
 const confirmationDialogTitle = computed(() =>
   selectedAction.value === 'removeMembership' ? 'Remover adesão ao laboratório' :
-  trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`),
+  trans(`lims.actions.confirmation_dialog_title.${selectedAction.value}`),
 );
 const confirmationDialogDescription = computed(() =>
   selectedAction.value === 'removeMembership' ? 'Este membro deixará de ter acesso a este laboratório. A conta partilhada, a adesão a outros laboratórios e a evidência de qualificações serão preservadas.' :
-  trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`),
+  trans(`lims.actions.confirmation_dialog_description.${selectedAction.value}`),
 );
 const confirmationVariant = computed(() =>
   ["delete", "ban", "removeMembership"].includes(selectedAction.value) ? "danger" : "question",
@@ -199,8 +199,8 @@ function archiveRecord(action, ids) {
 
 <template>
   <div class="pl-page space-y-6">
-    <Head :title="$t('gestlab.general.labels.users.page_title')" />
-    <PageHeader :title="$t('gestlab.general.labels.users.page_title')" lede="Equipa, acessos e evidência de competência para executar, verificar e aprovar trabalho laboratorial.">
+    <Head :title="$t('lims.general.labels.users.page_title')" />
+    <PageHeader :title="$t('lims.general.labels.users.page_title')" lede="Equipa, acessos e evidência de competência para executar, verificar e aprovar trabalho laboratorial.">
       <template #actions>
         <button v-if="accountCapabilities.join" type="button" class="ds-button ds-button-secondary whitespace-nowrap" @click="membershipPanelOpen = true">
           <PlusIcon class="h-4 w-4" />

@@ -28,11 +28,11 @@ class authPermissionFromModels extends Command
     {
         $added = $catalogue->register();
 
-        $this->info(trans('gestlab.console.auth_permission_from_models.permissions_successfully_created'));
-        $this->line(trans('gestlab.console.auth_permission_from_models.permissions_added', ['count' => $added]));
+        $this->info(trans('lims.console.auth_permission_from_models.permissions_successfully_created'));
+        $this->line(trans('lims.console.auth_permission_from_models.permissions_added', ['count' => $added]));
 
         if ($catalogue->giveAllToAdministrators()) {
-            $this->info(trans('gestlab.console.auth_permission_from_models.admin_permissions_successfully_updated'));
+            $this->info(trans('lims.console.auth_permission_from_models.admin_permissions_successfully_updated'));
         }
 
         return self::SUCCESS;

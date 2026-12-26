@@ -57,13 +57,13 @@ class DepartmentRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.departments.name'),
-            'email' => trans('gestlab.general.labels.departments.email'),
-            'code' => trans('gestlab.general.labels.departments.code'),
-            'description' => trans('gestlab.general.labels.departments.description'),
-            'extension' => trans('gestlab.general.labels.departments.extension'),
-            'contact' => trans('gestlab.general.labels.departments.contact'),
-            'supervisor_id' => trans('gestlab.general.labels.departments.supervisor_id'),
+            'name' => trans('lims.general.labels.departments.name'),
+            'email' => trans('lims.general.labels.departments.email'),
+            'code' => trans('lims.general.labels.departments.code'),
+            'description' => trans('lims.general.labels.departments.description'),
+            'extension' => trans('lims.general.labels.departments.extension'),
+            'contact' => trans('lims.general.labels.departments.contact'),
+            'supervisor_id' => trans('lims.general.labels.departments.supervisor_id'),
         ];
     }
 

@@ -65,9 +65,9 @@ class RoleRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.roles.name'),
-            'label' => trans('gestlab.general.labels.roles.label'),
-            'permissions' => trans('gestlab.general.labels.roles.permissions'),
+            'name' => trans('lims.general.labels.roles.name'),
+            'label' => trans('lims.general.labels.roles.label'),
+            'permissions' => trans('lims.general.labels.roles.permissions'),
         ];
     }
 

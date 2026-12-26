@@ -71,8 +71,8 @@ class WarehouseController extends Controller
         });
 
         return back()->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans($id ? 'gestlab.toasts.record_successfully_updated' : 'gestlab.toasts.record_successfully_created'),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans($id ? 'lims.toasts.record_successfully_updated' : 'lims.toasts.record_successfully_created'),
         ]);
     }
 
@@ -155,8 +155,8 @@ class WarehouseController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -168,7 +168,7 @@ class WarehouseController extends Controller
 
         if (! $warehouse->email) {
             return redirect()->back()->withErrors([
-                'email' => trans('gestlab.general.labels.warehouses.email_required_for_password_reset'),
+                'email' => trans('lims.general.labels.warehouses.email_required_for_password_reset'),
             ]);
         }
 
@@ -178,7 +178,7 @@ class WarehouseController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => trans($status),
             ],
         ]);
@@ -222,8 +222,8 @@ class WarehouseController extends Controller
         });
 
         return back()->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans($restore ? 'gestlab.toasts.record_successfully_restored' : 'gestlab.toasts.record_successfully_deleted'),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans($restore ? 'lims.toasts.record_successfully_restored' : 'lims.toasts.record_successfully_deleted'),
         ]);
     }
 

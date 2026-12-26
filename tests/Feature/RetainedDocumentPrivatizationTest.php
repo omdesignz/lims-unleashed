@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\GestlabMedia;
 use App\Models\InventoryItemDocumentMedia;
+use App\Models\LibraryMedia;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
@@ -28,7 +28,7 @@ class RetainedDocumentPrivatizationTest extends IsolatedPostgresTestCase
         Storage::disk('public')->put($path, 'retained catalogue evidence');
         $conversion = dirname($path).'/conversions/preview.png';
         Storage::disk('public')->put($conversion, 'retained conversion');
-        $generic = GestlabMedia::query()->create(['name' => 'Retained PDF', 'file_name' => 'private.pdf', 'mime_type' => 'application/pdf', 'size' => 9, 'disk' => 'public']);
+        $generic = LibraryMedia::query()->create(['name' => 'Retained PDF', 'file_name' => 'private.pdf', 'mime_type' => 'application/pdf', 'size' => 9, 'disk' => 'public']);
         Storage::disk('public')->put($generic->path, 'retained generic evidence');
         $signature = User::factory()->create()->addMedia(UploadedFile::fake()->image('signature.png'))->toMediaCollection('signature', 'public');
         $signatureBytes = Storage::disk('public')->get($signature->getPathRelativeToRoot());
@@ -94,7 +94,7 @@ class RetainedDocumentPrivatizationTest extends IsolatedPostgresTestCase
         $migration->down();
         $this->assertFalse(Schema::hasColumn('media', 'deleted_at'));
         $migration->up();
-        $this->assertTrue(Schema::hasColumn('gestlab_media', 'disk'));
+        $this->assertTrue(Schema::hasColumn('library_media', 'disk'));
         $media = InventoryItemDocumentMedia::factory()->create(['deleted_at' => now()]);
         $before = $media->fresh()->getRawOriginal();
         try {

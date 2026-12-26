@@ -134,8 +134,8 @@ final class TradeCertificateController extends Controller
     private function feedback(string $status): RedirectResponse
     {
         return back()->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans('gestlab.toasts.record_successfully_'.$status),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans('lims.toasts.record_successfully_'.$status),
         ]);
     }
 

@@ -46,16 +46,16 @@ function submit() {
       rows="3"
       class="ds-field resize-none"
       :aria-invalid="Boolean(form.errors.title)"
-      :placeholder="$t('gestlab.general.labels.kanban.card_title_placeholder')"
+      :placeholder="$t('lims.general.labels.kanban.card_title_placeholder')"
       @keydown.enter.exact.prevent="submit"
     />
     <p v-if="form.errors.title" class="ds-field-error">{{ form.errors.title }}</p>
     <div class="flex items-center gap-2">
       <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing">
         <CheckIcon class="h-4 w-4" />
-        {{ $t('gestlab.general.labels.kanban.add_card') }}
+        {{ $t('lims.general.labels.kanban.add_card') }}
       </button>
-      <button type="button" class="ds-icon-button border border-[var(--ds-border)]" :title="$t('gestlab.general.buttons.cancel')" @click="closeForm">
+      <button type="button" class="ds-icon-button border border-[var(--ds-border)]" :title="$t('lims.general.buttons.cancel')" @click="closeForm">
         <XMarkIcon class="h-4 w-4" />
       </button>
     </div>
@@ -63,6 +63,6 @@ function submit() {
 
   <button v-else type="button" class="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-bold text-[var(--ds-text-muted)] hover:bg-[var(--ds-panel-subtle)] hover:text-[rgb(var(--primary-700-rgb))]" @click="showForm">
     <PlusIcon class="h-4 w-4" />
-    {{ $t('gestlab.general.labels.kanban.add_card') }}
+    {{ $t('lims.general.labels.kanban.add_card') }}
   </button>
 </template>

@@ -14,12 +14,12 @@ const props = defineProps(catalogProps)
     route-prefix="units"
     route-parameter="unit"
     permission-key="units"
-    :title="$t('gestlab.general.labels.units.page_title')"
+    :title="$t('lims.general.labels.units.page_title')"
     description="Unidades normalizadas para resultados, limites de referência, certificados e relatórios."
     entity-label="Unidade"
     new-entity-label="Nova unidade"
-    :code-label="$t('gestlab.general.labels.units.code')"
-    :description-label="$t('gestlab.general.labels.units.description')"
+    :code-label="$t('lims.general.labels.units.code')"
+    :description-label="$t('lims.general.labels.units.description')"
 
   />
 </template>

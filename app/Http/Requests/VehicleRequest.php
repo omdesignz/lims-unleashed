@@ -50,10 +50,10 @@ class VehicleRequest extends FormRequest
     public function attributes()
     {
         return [
-            'category_id' => trans('gestlab.general.labels.vehicles.category_id'),
-            'department_id' => trans('gestlab.general.labels.vehicles.department_id'),
-            'number_plate' => trans('gestlab.general.labels.vehicles.number_plate'),
-            'description' => trans('gestlab.general.labels.vehicles.description'),
+            'category_id' => trans('lims.general.labels.vehicles.category_id'),
+            'department_id' => trans('lims.general.labels.vehicles.department_id'),
+            'number_plate' => trans('lims.general.labels.vehicles.number_plate'),
+            'description' => trans('lims.general.labels.vehicles.description'),
         ];
     }
 

@@ -65,22 +65,22 @@ const templateTypeFilter = ref('')
 const studioSummaryCards = computed(() => [
   {
     key: 'active_models',
-    labelKey: 'gestlab.general.labels.vap_report_studios.index.summary.active_models.label',
+    labelKey: 'lims.general.labels.vap_report_studios.index.summary.active_models.label',
     value: props.templates.filter(template => template.status === 'active').length,
   },
   {
     key: 'lab_reports',
-    labelKey: 'gestlab.general.labels.vap_report_studios.index.summary.lab_reports.label',
+    labelKey: 'lims.general.labels.vap_report_studios.index.summary.lab_reports.label',
     value: (props.summary.analysis || 0) + (props.summary.executive || 0),
   },
   {
     key: 'commercial_documents',
-    labelKey: 'gestlab.general.labels.vap_report_studios.index.summary.commercial_documents.label',
+    labelKey: 'lims.general.labels.vap_report_studios.index.summary.commercial_documents.label',
     value: (props.summary.proposal || 0) + (props.summary.quote || 0) + (props.summary.invoice || 0) + (props.summary.receipt || 0) + (props.summary.credit_note || 0),
   },
   {
     key: 'reusable_media',
-    labelKey: 'gestlab.general.labels.vap_report_studios.index.summary.reusable_media.label',
+    labelKey: 'lims.general.labels.vap_report_studios.index.summary.reusable_media.label',
     value: props.studioAssets.length,
   },
 ])
@@ -369,11 +369,11 @@ const studioPresetLayout = (studioType, overrides = {}) => {
 const studioPresets = [
   {
     slug: 'analysis-core',
-    nameKey: 'gestlab.general.labels.vap_report_studios.presets.names.analysis',
+    nameKey: 'lims.general.labels.vap_report_studios.presets.names.analysis',
     name: 'Relatório de ensaio',
     category: 'analysis',
     theme_preset: 'compliance',
-    descriptionKey: 'gestlab.general.labels.vap_report_studios.presets.descriptions.analysis',
+    descriptionKey: 'lims.general.labels.vap_report_studios.presets.descriptions.analysis',
     description: 'Certificado multi-página com amostra, recepção, âmbito, resultados, incerteza, decisão e assinatura.',
     layout_schema: studioPresetLayout('analysis'),
     export_settings: studioPresetExportSettings({ margin_bottom: 24, first_page_margin_top: 58 }),
@@ -381,11 +381,11 @@ const studioPresets = [
   },
   {
     slug: 'executive-board',
-    nameKey: 'gestlab.general.labels.vap_report_studios.presets.names.executive',
+    nameKey: 'lims.general.labels.vap_report_studios.presets.names.executive',
     name: 'Resumo executivo com gráficos',
     category: 'executive',
     theme_preset: 'corporate',
-    descriptionKey: 'gestlab.general.labels.vap_report_studios.presets.descriptions.executive',
+    descriptionKey: 'lims.general.labels.vap_report_studios.presets.descriptions.executive',
     description: 'Pacote de direcção com KPIs, gráficos SVG no PDF, clientes activos e leitura de risco.',
     layout_schema: studioPresetLayout('executive'),
     export_settings: studioPresetExportSettings({ first_page_margin_top: 42 }),
@@ -393,11 +393,11 @@ const studioPresets = [
   },
   {
     slug: 'proposal-bridge',
-    nameKey: 'gestlab.general.labels.vap_report_studios.presets.names.proposal',
+    nameKey: 'lims.general.labels.vap_report_studios.presets.names.proposal',
     name: 'Proposta técnica-comercial',
     category: 'proposal',
     theme_preset: 'corporate',
-    descriptionKey: 'gestlab.general.labels.vap_report_studios.presets.descriptions.proposal',
+    descriptionKey: 'lims.general.labels.vap_report_studios.presets.descriptions.proposal',
     description: 'Proposta multipágina com âmbito técnico, condições comerciais, aceite do cliente e assinatura.',
     layout_schema: studioPresetLayout('proposal'),
     export_settings: studioPresetExportSettings(),
@@ -405,66 +405,66 @@ const studioPresets = [
   },
   {
     slug: 'export-certificate',
-    nameKey: 'gestlab.general.labels.vap_report_studios.presets.names.export_certificate',
+    nameKey: 'lims.general.labels.vap_report_studios.presets.names.export_certificate',
     name: 'Certificado de exportação',
     category: 'export_certificate',
     theme_preset: 'field',
-    descriptionKey: 'gestlab.general.labels.vap_report_studios.presets.descriptions.export_certificate',
+    descriptionKey: 'lims.general.labels.vap_report_studios.presets.descriptions.export_certificate',
     description: 'Certificado de exportação com composição logística, produtos, expedição e assinatura.',
     layout_schema: studioPresetLayout('export_certificate'),
     export_settings: studioPresetExportSettings({ first_page_margin_top: 52 }),
   },
   {
     slug: 'import-certificate',
-    nameKey: 'gestlab.general.labels.vap_report_studios.presets.names.import_certificate',
+    nameKey: 'lims.general.labels.vap_report_studios.presets.names.import_certificate',
     name: 'Certificado de importação',
     category: 'import_certificate',
     theme_preset: 'field',
-    descriptionKey: 'gestlab.general.labels.vap_report_studios.presets.descriptions.import_certificate',
+    descriptionKey: 'lims.general.labels.vap_report_studios.presets.descriptions.import_certificate',
     description: 'Certificado de importação com composição logística, lotes, validade e assinatura técnica.',
     layout_schema: studioPresetLayout('import_certificate'),
     export_settings: studioPresetExportSettings({ first_page_margin_top: 52 }),
   },
   {
     slug: 'quote-commercial',
-    nameKey: 'gestlab.general.labels.vap_report_studios.presets.names.quote',
+    nameKey: 'lims.general.labels.vap_report_studios.presets.names.quote',
     name: 'Proforma comercial',
     category: 'quote',
     theme_preset: 'corporate',
-    descriptionKey: 'gestlab.general.labels.vap_report_studios.presets.descriptions.quote',
+    descriptionKey: 'lims.general.labels.vap_report_studios.presets.descriptions.quote',
     description: 'Proforma comercial com capa editorial, tabela de itens, resumo financeiro e assinatura.',
     layout_schema: studioPresetLayout('quote'),
     export_settings: studioPresetExportSettings(),
   },
   {
     slug: 'invoice-fiscal',
-    nameKey: 'gestlab.general.labels.vap_report_studios.presets.names.invoice',
+    nameKey: 'lims.general.labels.vap_report_studios.presets.names.invoice',
     name: 'Factura fiscal',
     category: 'invoice',
     theme_preset: 'corporate',
-    descriptionKey: 'gestlab.general.labels.vap_report_studios.presets.descriptions.invoice',
+    descriptionKey: 'lims.general.labels.vap_report_studios.presets.descriptions.invoice',
     description: 'Factura com capa fiscal, tabela de itens, resumo financeiro e paginação premium.',
     layout_schema: studioPresetLayout('invoice'),
     export_settings: studioPresetExportSettings(),
   },
   {
     slug: 'receipt-treasury',
-    nameKey: 'gestlab.general.labels.vap_report_studios.presets.names.receipt',
+    nameKey: 'lims.general.labels.vap_report_studios.presets.names.receipt',
     name: 'Recibo de tesouraria',
     category: 'receipt',
     theme_preset: 'corporate',
-    descriptionKey: 'gestlab.general.labels.vap_report_studios.presets.descriptions.receipt',
+    descriptionKey: 'lims.general.labels.vap_report_studios.presets.descriptions.receipt',
     description: 'Recibo com rastreio da liquidação, confirmação do pagamento e assinatura.',
     layout_schema: studioPresetLayout('receipt'),
     export_settings: studioPresetExportSettings(),
   },
   {
     slug: 'credit-note-finance',
-    nameKey: 'gestlab.general.labels.vap_report_studios.presets.names.credit_note',
+    nameKey: 'lims.general.labels.vap_report_studios.presets.names.credit_note',
     name: 'Nota de crédito financeira',
     category: 'credit_note',
     theme_preset: 'corporate',
-    descriptionKey: 'gestlab.general.labels.vap_report_studios.presets.descriptions.credit_note',
+    descriptionKey: 'lims.general.labels.vap_report_studios.presets.descriptions.credit_note',
     description: 'Nota de crédito com motivo de rectificação, impacto financeiro e validação.',
     layout_schema: studioPresetLayout('credit_note'),
     export_settings: studioPresetExportSettings(),
@@ -708,11 +708,11 @@ const issuingTemplate = ref(null)
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.vap_report_studios.index.hero.title')" :lede="$t('gestlab.general.labels.vap_report_studios.index.hero.description')">
+    <PageHeader :title="$t('lims.general.labels.vap_report_studios.index.hero.title')" :lede="$t('lims.general.labels.vap_report_studios.index.hero.description')">
       <template v-if="studioWorkspaceView === 'library'" #actions>
         <button type="button" class="ds-button ds-button-primary shrink-0" :disabled="form.processing" @click="openTemplate()">
           <DocumentPlusIcon class="h-4 w-4" />
-          {{ $t('gestlab.general.labels.vap_report_studios.index.hero.new_template') }}
+          {{ $t('lims.general.labels.vap_report_studios.index.hero.new_template') }}
         </button>
       </template>
     </PageHeader>
@@ -754,7 +754,7 @@ const issuingTemplate = ref(null)
       <div class="ds-table-summary gap-4 px-5 py-4 sm:px-6">
         <div>
           <p class="ds-kicker">Biblioteca controlada</p>
-          <h2 class="ds-heading mt-1 text-base">{{ $t('gestlab.general.labels.vap_report_studios.index.saved.title') }}</h2>
+          <h2 class="ds-heading mt-1 text-base">{{ $t('lims.general.labels.vap_report_studios.index.saved.title') }}</h2>
         </div>
         <div class="grid w-full gap-2 sm:w-auto sm:grid-cols-[minmax(14rem,20rem)_12rem]">
           <label class="relative block">
@@ -764,7 +764,7 @@ const issuingTemplate = ref(null)
           </label>
           <BaseSelect v-model="templateTypeFilter" aria-label="Tipo de documento" class="ds-field">
             <option value="">Todos os tipos</option>
-            <option v-for="type in templateTypeOptions" :key="type" :value="type">{{ $t('gestlab.general.labels.vap_report_studios.index.document_types.' + type) }}</option>
+            <option v-for="type in templateTypeOptions" :key="type" :value="type">{{ $t('lims.general.labels.vap_report_studios.index.document_types.' + type) }}</option>
           </BaseSelect>
         </div>
       </div>
@@ -784,15 +784,15 @@ const issuingTemplate = ref(null)
             <tr v-for="template in filteredTemplates" :key="template.id" class="ds-table-row">
               <td class="px-5 py-4">
                 <p class="font-bold text-[var(--ds-text)]">{{ template.name }}</p>
-                <p class="mt-1 max-w-md break-words text-xs font-semibold text-[var(--ds-text-muted)]">{{ template.description || $t('gestlab.general.labels.vap_report_studios.index.saved.no_description') }}</p>
+                <p class="mt-1 max-w-md break-words text-xs font-semibold text-[var(--ds-text-muted)]">{{ template.description || $t('lims.general.labels.vap_report_studios.index.saved.no_description') }}</p>
               </td>
               <td class="px-5 py-4">
-                <p class="font-semibold text-[var(--ds-text)]">{{ $t('gestlab.general.labels.vap_report_studios.index.document_types.' + template.studio_type) }}</p>
+                <p class="font-semibold text-[var(--ds-text)]">{{ $t('lims.general.labels.vap_report_studios.index.document_types.' + template.studio_type) }}</p>
                 <p class="mt-1 text-xs font-semibold text-[var(--ds-text-soft)]">{{ rendererLabel(template.renderer) }}</p>
               </td>
               <td class="px-5 py-4">
                 <span :class="['ds-badge', template.status === 'active' ? 'ds-badge-success' : template.status === 'archived' ? 'ds-badge-neutral' : 'ds-badge-warning']">{{ statusLabels[template.status] ?? template.status }}</span>
-                <span v-if="template.is_default" class="ds-badge ds-badge-info ml-1">{{ $t('gestlab.general.labels.vap_report_studios.index.saved.default_badge') }}</span>
+                <span v-if="template.is_default" class="ds-badge ds-badge-info ml-1">{{ $t('lims.general.labels.vap_report_studios.index.saved.default_badge') }}</span>
               </td>
               <td class="px-5 py-4 text-xs font-semibold text-[var(--ds-text-muted)]">
                 {{ formatDate(template.updated_at, true) }}<span v-if="template.updated_by" class="mt-1 block">{{ template.updated_by }}</span>
@@ -811,7 +811,7 @@ const issuingTemplate = ref(null)
       </div>
 
       <div v-if="!filteredTemplates.length" class="ds-empty-state m-5 p-8 text-center text-sm">
-        {{ templates.length ? 'Nenhum modelo corresponde aos filtros.' : $t('gestlab.general.labels.vap_report_studios.index.saved.empty') }}
+        {{ templates.length ? 'Nenhum modelo corresponde aos filtros.' : $t('lims.general.labels.vap_report_studios.index.saved.empty') }}
       </div>
     </section>
 
@@ -828,8 +828,8 @@ const issuingTemplate = ref(null)
       :asset-library="props.studioAssets"
       :document-base-css="props.documentBaseCss"
       :renderer-capabilities="props.rendererCapabilities"
-      :initial-draft-label="editingTemplate?.name ? $t('gestlab.general.labels.vap_report_studios.index.workbench.editing_label', { name: editingTemplate.name }) : ''"
-      :submit-label="$t('gestlab.general.labels.vap_report_studios.index.workbench.submit_label')"
+      :initial-draft-label="editingTemplate?.name ? $t('lims.general.labels.vap_report_studios.index.workbench.editing_label', { name: editingTemplate.name }) : ''"
+      :submit-label="$t('lims.general.labels.vap_report_studios.index.workbench.submit_label')"
       @submit="submit"
       @update:studio-type="applyDefaultsForStudio"
     />
@@ -847,17 +847,17 @@ const issuingTemplate = ref(null)
 
     <DialogModal :show="Boolean(archiveTemplate)" max-width="lg" @close="cancelArchiveTemplate">
       <template #title>
-        {{ $t('gestlab.general.labels.vap_report_studios.index.archive.title') }}
+        {{ $t('lims.general.labels.vap_report_studios.index.archive.title') }}
       </template>
 
       <template #content>
         <div class="space-y-3">
           <p v-if="archiveForm.hasErrors" role="alert">{{ Object.values(archiveForm.errors).join(' ') }}</p>
           <p>
-            {{ $t('gestlab.general.labels.vap_report_studios.index.archive.message', { name: archiveTemplate?.name || '' }) }}
+            {{ $t('lims.general.labels.vap_report_studios.index.archive.message', { name: archiveTemplate?.name || '' }) }}
           </p>
           <p class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-800 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
-            {{ $t('gestlab.general.labels.vap_report_studios.index.archive.warning') }}
+            {{ $t('lims.general.labels.vap_report_studios.index.archive.warning') }}
           </p>
         </div>
       </template>
@@ -869,7 +869,7 @@ const issuingTemplate = ref(null)
           :disabled="archiveForm.processing"
           @click="cancelArchiveTemplate"
         >
-          {{ $t('gestlab.general.labels.vap_report_studios.index.archive.cancel') }}
+          {{ $t('lims.general.labels.vap_report_studios.index.archive.cancel') }}
         </button>
         <button
           type="button"
@@ -877,7 +877,7 @@ const issuingTemplate = ref(null)
           :disabled="archiveForm.processing"
           @click="confirmArchiveTemplate"
         >
-          {{ $t('gestlab.general.labels.vap_report_studios.index.archive.confirm') }}
+          {{ $t('lims.general.labels.vap_report_studios.index.archive.confirm') }}
         </button>
       </template>
     </DialogModal>

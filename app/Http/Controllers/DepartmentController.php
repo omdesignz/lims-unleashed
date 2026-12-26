@@ -36,30 +36,30 @@ class DepartmentController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.departments.name'),
+                    'name' => trans('lims.general.labels.departments.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.departments.supervisor_id'),
+                    'name' => trans('lims.general.labels.departments.supervisor_id'),
                     'value' => 'supervisor',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.departments.contact'),
+                    'name' => trans('lims.general.labels.departments.contact'),
                     'value' => 'contact',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.departments.email'),
+                    'name' => trans('lims.general.labels.departments.email'),
                     'value' => 'email',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.departments.extension'),
+                    'name' => trans('lims.general.labels.departments.extension'),
                     'value' => 'extension',
                 ],
             ],
             'model' => Department::MENU_NAME,
             'abilities' => method_exists(Department::class, 'getAbilities') ? collect(Department::ABILITIES)->map(function ($item) {
                 return $item.'_'.Department::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Department::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -88,8 +88,8 @@ class DepartmentController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -130,8 +130,8 @@ class DepartmentController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -153,8 +153,8 @@ class DepartmentController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -176,8 +176,8 @@ class DepartmentController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

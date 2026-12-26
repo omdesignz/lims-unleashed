@@ -37,30 +37,30 @@ class ProductController extends Controller
             'slideOverEdit' => false,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.products.name'),
+                    'name' => trans('lims.general.labels.products.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.products.description'),
+                    'name' => trans('lims.general.labels.products.description'),
                     'value' => 'description',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.products.matrix_id'),
+                    'name' => trans('lims.general.labels.products.matrix_id'),
                     'value' => 'matrix',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.products.charge_tax'),
+                    'name' => trans('lims.general.labels.products.charge_tax'),
                     'value' => 'tax_status',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.products.exemption_id'),
+                    'name' => trans('lims.general.labels.products.exemption_id'),
                     'value' => 'exemption',
                 ],
             ],
             'model' => Product::MENU_NAME,
             'abilities' => method_exists(Product::class, 'getAbilities') ? collect(Product::ABILITIES)->map(function ($item) {
                 return $item.'_'.Product::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Product::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -93,8 +93,8 @@ class ProductController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -138,8 +138,8 @@ class ProductController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -161,8 +161,8 @@ class ProductController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -184,8 +184,8 @@ class ProductController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

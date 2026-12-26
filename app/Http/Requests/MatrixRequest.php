@@ -52,16 +52,16 @@ class MatrixRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'code' => trans('gestlab.general.labels.matrixes.code'),
-            'description' => trans('gestlab.general.labels.matrixes.description'),
-            'price' => trans('gestlab.general.labels.matrixes.price'),
-            'tax_id' => trans('gestlab.general.labels.matrixes.tax_id'),
-            'charge_tax' => trans('gestlab.general.labels.matrixes.charge_tax'),
-            'withhold_tax' => trans('gestlab.general.labels.matrixes.withhold_tax'),
-            'exemption_id' => trans('gestlab.general.labels.matrixes.exemption_id'),
-            'fixed_price' => trans('gestlab.general.labels.matrixes.fixed_price'),
-            'profiles' => trans('gestlab.general.labels.matrixes.profiles'),
-            'profiles.*.profile_id' => trans('gestlab.general.labels.matrixes.profile_id'),
+            'code' => trans('lims.general.labels.matrixes.code'),
+            'description' => trans('lims.general.labels.matrixes.description'),
+            'price' => trans('lims.general.labels.matrixes.price'),
+            'tax_id' => trans('lims.general.labels.matrixes.tax_id'),
+            'charge_tax' => trans('lims.general.labels.matrixes.charge_tax'),
+            'withhold_tax' => trans('lims.general.labels.matrixes.withhold_tax'),
+            'exemption_id' => trans('lims.general.labels.matrixes.exemption_id'),
+            'fixed_price' => trans('lims.general.labels.matrixes.fixed_price'),
+            'profiles' => trans('lims.general.labels.matrixes.profiles'),
+            'profiles.*.profile_id' => trans('lims.general.labels.matrixes.profile_id'),
         ];
     }
 

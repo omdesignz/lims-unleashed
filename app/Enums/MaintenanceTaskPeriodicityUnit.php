@@ -12,12 +12,12 @@ enum MaintenanceTaskPeriodicityUnit: string
 
     public function label(): string
     {
-        return match($this) {
-            self::HOURS => trans('gestlab.general.labels.maintenance_tasks.periodicity_unit_options.hours'),
-            self::DAYS => trans('gestlab.general.labels.maintenance_tasks.periodicity_unit_options.days'),
-            self::WEEKS => trans('gestlab.general.labels.maintenance_tasks.periodicity_unit_options.weeks'),
-            self::MONTHS => trans('gestlab.general.labels.maintenance_tasks.periodicity_unit_options.months'),
-            self::YEARS => trans('gestlab.general.labels.maintenance_tasks.periodicity_unit_options.years'),
+        return match ($this) {
+            self::HOURS => trans('lims.general.labels.maintenance_tasks.periodicity_unit_options.hours'),
+            self::DAYS => trans('lims.general.labels.maintenance_tasks.periodicity_unit_options.days'),
+            self::WEEKS => trans('lims.general.labels.maintenance_tasks.periodicity_unit_options.weeks'),
+            self::MONTHS => trans('lims.general.labels.maintenance_tasks.periodicity_unit_options.months'),
+            self::YEARS => trans('lims.general.labels.maintenance_tasks.periodicity_unit_options.years'),
         };
     }
 }

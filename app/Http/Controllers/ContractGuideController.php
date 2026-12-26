@@ -46,26 +46,26 @@ class ContractGuideController extends Controller
             'slideOverEdit' => false,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.contract_guides.date'),
+                    'name' => trans('lims.general.labels.contract_guides.date'),
                     'value' => 'date',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.contract_guides.guide_no'),
+                    'name' => trans('lims.general.labels.contract_guides.guide_no'),
                     'value' => 'guide_no',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.contract_guides.customer_id'),
+                    'name' => trans('lims.general.labels.contract_guides.customer_id'),
                     'value' => 'customer',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.contract_guides.warehouse_id'),
+                    'name' => trans('lims.general.labels.contract_guides.warehouse_id'),
                     'value' => 'warehouse',
                 ],
             ],
             'model' => ContractGuide::MENU_NAME,
             'abilities' => method_exists(ContractGuide::class, 'getAbilities') ? collect(ContractGuide::ABILITIES)->map(function ($item) {
                 return $item.'_'.ContractGuide::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.ContractGuide::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -103,8 +103,8 @@ class ContractGuideController extends Controller
 
         return to_route('contractguides.edit', ['guide' => $guide->id])->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -208,8 +208,8 @@ class ContractGuideController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -255,8 +255,8 @@ class ContractGuideController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -278,8 +278,8 @@ class ContractGuideController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

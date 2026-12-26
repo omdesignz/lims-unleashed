@@ -73,7 +73,7 @@ class MaintenanceCategory extends Model
     {
         return [
             [
-                'name' => trans('gestlab.general.labels.maintenance_categories.name'),
+                'name' => trans('lims.general.labels.maintenance_categories.name'),
                 'value' => 'name',
                 'filter_field' => 'name',
                 'filterable' => true,
@@ -92,7 +92,7 @@ class MaintenanceCategory extends Model
                 ],
             ],
             [
-                'name' => trans('gestlab.general.labels.maintenance_categories.description'),
+                'name' => trans('lims.general.labels.maintenance_categories.description'),
                 'value' => 'description',
                 'filter_field' => 'description',
                 'filterable' => true,
@@ -101,7 +101,7 @@ class MaintenanceCategory extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.created_at'),
+                'name' => trans('lims.general.labels.created_at'),
                 'value' => 'created_at',
                 'filter_field' => 'created_at',
                 'filterable' => true,
@@ -110,7 +110,7 @@ class MaintenanceCategory extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.actions.edit'),
+                'name' => trans('lims.actions.edit'),
                 'value' => 'actions',
                 'filter_field' => 'actions',
                 'filterable' => false,
@@ -124,8 +124,8 @@ class MaintenanceCategory extends Model
     public static function getTrashedOptions(): array
     {
         return [
-            ['value' => 'only', 'text' => trans('gestlab.general.labels.trashed_only')],
-            ['value' => 'with', 'text' => trans('gestlab.general.labels.trashed_with')],
+            ['value' => 'only', 'text' => trans('lims.general.labels.trashed_only')],
+            ['value' => 'with', 'text' => trans('lims.general.labels.trashed_with')],
         ];
     }
 

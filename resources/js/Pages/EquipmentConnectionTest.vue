@@ -2,7 +2,7 @@
   <div class="space-y-6" :class="commercialDocumentThemeClasses">
   <div class="border-b border-gray-200 pb-5">
     <h3 class="text-base font-semibold leading-6 text-gray-900">
-      {{ $t("gestlab.general.labels.equipment_connection_test.page_title") }}
+      {{ $t("lims.general.labels.equipment_connection_test.page_title") }}
     </h3>
     <p class="mt-2 max-w-4xl text-sm text-gray-500"></p>
   </div>
@@ -10,7 +10,7 @@
   <fieldset>
     <legend class="text-sm font-semibold leading-6 text-gray-900">
       {{
-        $t("gestlab.general.labels.equipment_connection_test.connection_type")
+        $t("lims.general.labels.equipment_connection_test.connection_type")
       }}
     </legend>
     <RadioGroup
@@ -68,7 +68,7 @@
         type="button"
         class="-top-2 left-2 inline-block bg-blue-900 px-4 py-2 border border-transparent font-semibold text-xs text-white uppercase rounded-md tracking-widest hover:bg-blue-800"
       >
-        {{ $t("gestlab.general.buttons.connect_equipment") }}
+        {{ $t("lims.general.buttons.connect_equipment") }}
       </button>
     </div>
     <textarea

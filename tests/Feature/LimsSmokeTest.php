@@ -683,13 +683,13 @@ class LimsSmokeTest extends TestCase
 
         $labIndex = $this->actingAs($user)->get(route('vap-labs.labs.index'));
         $labIndex->assertOk();
-        $this->assertSame(trans('gestlab.general.labels.vap_labs.title'), data_get($labIndex->viewData('page'), 'props.breadcrumbs.0.title'));
+        $this->assertSame(trans('lims.general.labels.vap_labs.title'), data_get($labIndex->viewData('page'), 'props.breadcrumbs.0.title'));
         $this->assertTrue(data_get($labIndex->viewData('page'), 'props.breadcrumbs.0.current'));
 
         $labShow = $this->actingAs($user)->get(route('vap-labs.labs.show', $lab));
         $labShow->assertOk();
-        $this->assertSame(trans('gestlab.general.labels.vap_labs.title'), data_get($labShow->viewData('page'), 'props.breadcrumbs.0.title'));
-        $this->assertSame(trans('gestlab.general.labels.vap_labs.buttons.view_details'), data_get($labShow->viewData('page'), 'props.breadcrumbs.1.title'));
+        $this->assertSame(trans('lims.general.labels.vap_labs.title'), data_get($labShow->viewData('page'), 'props.breadcrumbs.0.title'));
+        $this->assertSame(trans('lims.general.labels.vap_labs.buttons.view_details'), data_get($labShow->viewData('page'), 'props.breadcrumbs.1.title'));
         $this->assertTrue(data_get($labShow->viewData('page'), 'props.breadcrumbs.1.current'));
     }
 

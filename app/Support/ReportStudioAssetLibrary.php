@@ -3,7 +3,7 @@
 namespace App\Support;
 
 use App\Http\Requests\MediaStudioUploadRequest;
-use App\Models\GestlabMedia;
+use App\Models\LibraryMedia;
 use App\Models\User;
 use App\Services\StaffAccountAccess;
 use Illuminate\Support\Facades\Storage;
@@ -43,20 +43,20 @@ class ReportStudioAssetLibrary
         }
 
         return [
-            'studioAssets' => GestlabMedia::query()
+            'studioAssets' => LibraryMedia::query()
                 ->with('author:id,name')
                 ->type('image')
                 ->latest('id')
                 ->limit(12)
                 ->get()
-                ->map(fn (GestlabMedia $media): array => $this->metadata($media))
+                ->map(fn (LibraryMedia $media): array => $this->metadata($media))
                 ->all(),
             'studioUpload' => MediaStudioUploadRequest::limits(),
         ];
     }
 
     /** @return array<string, mixed> */
-    public function assetForMedia(GestlabMedia $media, string $fallback = 'Galeria'): array
+    public function assetForMedia(LibraryMedia $media, string $fallback = 'Galeria'): array
     {
         $media->loadMissing('author:id,name');
         $disk = Storage::disk($media->disk);
@@ -72,7 +72,7 @@ class ReportStudioAssetLibrary
     }
 
     /** @return array<string, mixed> */
-    private function metadata(GestlabMedia $media, string $fallback = 'Galeria'): array
+    private function metadata(LibraryMedia $media, string $fallback = 'Galeria'): array
     {
         return [
             'id' => 'gallery-'.$media->id,

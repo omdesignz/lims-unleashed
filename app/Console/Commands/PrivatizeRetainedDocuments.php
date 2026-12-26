@@ -2,9 +2,9 @@
 
 namespace App\Console\Commands;
 
-use App\Models\GestlabMedia;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemDocumentMedia;
+use App\Models\LibraryMedia;
 use App\Models\User;
 use App\Services\InventoryItemDocumentPathGenerator;
 use Carbon\Carbon;
@@ -48,7 +48,7 @@ class PrivatizeRetainedDocuments extends Command
                 $this->privatize($record);
                 $count++;
             }
-            foreach (GestlabMedia::withTrashed()->orderBy('id')->cursor() as $record) {
+            foreach (LibraryMedia::withTrashed()->orderBy('id')->cursor() as $record) {
                 $this->privatize($record);
                 $count++;
             }
@@ -72,12 +72,12 @@ class PrivatizeRetainedDocuments extends Command
             || in_array($record->file_name, ['.', '..'], true)) {
             throw new RuntimeException('A retained filename requires explicit review.');
         }
-        $path = $record instanceof GestlabMedia ? $record->path : $record->getPathRelativeToRoot();
+        $path = $record instanceof LibraryMedia ? $record->path : $record->getPathRelativeToRoot();
         if (str_starts_with($path, '/') || in_array('..', explode('/', $path), true) || str_contains($path, '\\') || str_contains($path, "\0")) {
             throw new RuntimeException('An invalid retained path requires explicit review.');
         }
         $directory = dirname($path);
-        $expectedDirectory = $record instanceof GestlabMedia
+        $expectedDirectory = $record instanceof LibraryMedia
             ? 'media/'.$record->created_at->format('Y/m/d').'/'.$record->id
             : rtrim(($record instanceof InventoryItemDocumentMedia
                 ? new InventoryItemDocumentPathGenerator : new DefaultPathGenerator)->getPath($record), '/');

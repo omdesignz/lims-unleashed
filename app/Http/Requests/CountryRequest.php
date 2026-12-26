@@ -2,11 +2,13 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class CountryRequest extends FormRequest
 {
-     /**
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -17,7 +19,7 @@ class CountryRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules()
     {
@@ -29,7 +31,7 @@ class CountryRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'code' => 'required|min:2|unique:countries,name,' . request()->country,
+                'code' => 'required|min:2|unique:countries,name,'.request()->country,
                 'name' => 'required|min:3',
                 'phone_code' => 'required|min:2',
             ];
@@ -46,16 +48,16 @@ class CountryRequest extends FormRequest
     public function attributes()
     {
         return [
-            'code' => trans('gestlab.general.labels.countries.code'),
-            'name' => trans('gestlab.general.labels.countries.name'),
-            'phone_code' => trans('gestlab.general.labels.countries.phone_code'),
+            'code' => trans('lims.general.labels.countries.code'),
+            'name' => trans('lims.general.labels.countries.name'),
+            'phone_code' => trans('lims.general.labels.countries.phone_code'),
         ];
     }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

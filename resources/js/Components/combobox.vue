@@ -182,7 +182,7 @@ function remove(index) {
             Não foi possível obter as opções. Volte a pesquisar.
           </li>
           <li v-else-if="busy || !filteredOptions.length" class="p-3 text-sm text-[var(--pl-muted)]" role="status">
-            {{ busy ? (loadingLabel || $t('gestlab.general.buttons.searching')) : (noResultsLabel || $t('gestlab.general.messages.no_items')) }}
+            {{ busy ? (loadingLabel || $t('lims.general.buttons.searching')) : (noResultsLabel || $t('lims.general.messages.no_items')) }}
           </li>
           <template v-else>
             <ComboboxOption v-for="option in filteredOptions" :key="option.value" v-slot="{ selected, active }"

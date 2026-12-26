@@ -80,9 +80,9 @@ const lede = computed(() => {
   return `${positions} Nesta página: ${lowStockCount.value} no ponto de reposição ou abaixo, ${outOfStockCount.value} sem existências.`;
 });
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 
 const form = useForm({

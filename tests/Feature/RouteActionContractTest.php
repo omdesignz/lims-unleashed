@@ -73,7 +73,7 @@ class RouteActionContractTest extends TestCase
     {
         $missing = [];
         foreach ($this->pages() as $file => $source) {
-            preg_match_all('/\b(?:\$?t|trans)\(\s*["\'](gestlab\.[\w.-]+[\w])["\']\s*[,)]/', $source, $keys);
+            preg_match_all('/\b(?:\$?t|trans)\(\s*["\'](lims\.[\w.-]+[\w])["\']\s*[,)]/', $source, $keys);
             foreach ($keys[1] as $key) {
                 if (! is_string(trans($key, locale: 'pt')) || trans($key, locale: 'pt') === $key) {
                     $missing[] = "{$file}: {$key}";

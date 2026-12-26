@@ -125,7 +125,7 @@ class QualityCertificateController extends Controller
 
         if ($record->validated_at !== null) {
             return to_route('qualitycertificates.show', $record->id)->with('toast', [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'Este boletim já foi validado. Correcções seguem o fluxo de revisão ISO.',
             ]);
         }
@@ -154,8 +154,8 @@ class QualityCertificateController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -183,8 +183,8 @@ class QualityCertificateController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -205,8 +205,8 @@ class QualityCertificateController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }
@@ -315,7 +315,7 @@ class QualityCertificateController extends Controller
 
         return to_route('qualitycertificates.show', $id)->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'Boletim validado e assinado.',
             ],
         ]);

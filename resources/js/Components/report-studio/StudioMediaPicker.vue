@@ -17,7 +17,7 @@ const kind = ref('all')
 const manualUrl = ref('')
 const manualError = ref('')
 const unavailable = ref(new Set())
-const copy = (key, values = {}) => trans(`gestlab.general.labels.vap_report_studios.studio.media_picker.${key}`, values)
+const copy = (key, values = {}) => trans(`lims.general.labels.vap_report_studios.studio.media_picker.${key}`, values)
 const fold = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const kinds = computed(() => {
   const counts = { all: props.media.library.length }

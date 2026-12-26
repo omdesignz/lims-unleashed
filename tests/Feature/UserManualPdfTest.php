@@ -30,7 +30,7 @@ class UserManualPdfTest extends TestCase
             ->get(route('users.manual.pdf'));
 
         $response->assertOk();
-        $response->assertDownload('manual-do-utilizador-gestlab.pdf');
+        $response->assertDownload('manual-do-utilizador.pdf');
 
         $content = (string) $response->baseResponse->getContent();
 

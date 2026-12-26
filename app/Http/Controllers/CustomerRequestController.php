@@ -50,24 +50,24 @@ class CustomerRequestController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.customer_requests.description'),
+                    'name' => trans('lims.general.labels.customer_requests.description'),
                     'value' => 'description',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.customer_requests.category_id'),
+                    'name' => trans('lims.general.labels.customer_requests.category_id'),
                     'value' => 'category',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.customer_requests.customer_id'),
+                    'name' => trans('lims.general.labels.customer_requests.customer_id'),
                     'value' => 'customer',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.customer_requests.warehouse_id'),
+                    'name' => trans('lims.general.labels.customer_requests.warehouse_id'),
                     'value' => 'warehouse',
                 ],
             ],
             'model' => CustomerRequest::MENU_NAME,
-            'abilities' => collect(config('gestlab.default_abilities'))->map(function ($item) {
+            'abilities' => collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.CustomerRequest::MENU_NAME;
             }),
             'query' => $filters,
@@ -104,7 +104,7 @@ class CustomerRequestController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'Registo guardado com êxito',
             ],
         ]);
@@ -154,8 +154,8 @@ class CustomerRequestController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -185,8 +185,8 @@ class CustomerRequestController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -215,8 +215,8 @@ class CustomerRequestController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

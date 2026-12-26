@@ -11,15 +11,15 @@
       <template #actions>
         <Link :href="collectionEditUrl" class="ds-button ds-button-primary">
           <PencilIcon class="h-4 w-4" />
-          {{ $t('gestlab.general.labels.direct_collections.edit') }}
+          {{ $t('lims.general.labels.direct_collections.edit') }}
         </Link>
         <button type="button" class="ds-button ds-button-secondary" @click="router.reload()">
           <ArrowPathRoundedSquareIcon class="h-4 w-4" />
-          {{ $t('gestlab.general.labels.direct_collections.update_status') }}
+          {{ $t('lims.general.labels.direct_collections.update_status') }}
         </button>
         <Link :href="collectionIndexUrl" class="ds-button ds-button-secondary">
           <ArrowLeftIcon class="h-4 w-4" />
-          {{ $t('gestlab.general.labels.direct_collections.back') }}
+          {{ $t('lims.general.labels.direct_collections.back') }}
         </Link>
       </template>
     </PageHeader>
@@ -69,7 +69,7 @@
         <div class="flex items-start gap-3">
           <ClipboardDocumentCheckIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
           <div>
-            <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.direct_collections.analysis_progress') }}</h2>
+            <h2 class="ds-heading text-base">{{ $t('lims.general.labels.direct_collections.analysis_progress') }}</h2>
             <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Sequência operacional da colheita à aprovação.</p>
           </div>
         </div>
@@ -152,14 +152,14 @@
           <div class="flex items-start gap-3 border-b border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] px-5 py-4">
             <DocumentTextIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
             <div>
-              <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.direct_collections.sample_details') }}</h2>
+              <h2 class="ds-heading text-base">{{ $t('lims.general.labels.direct_collections.sample_details') }}</h2>
               <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Identificação física e estados do processo.</p>
             </div>
           </div>
 
           <div class="grid gap-5 p-5 md:grid-cols-[9rem_minmax(0,1fr)]">
             <div>
-              <p class="text-xs font-bold uppercase text-[color:var(--ds-text-soft)]">{{ $t('gestlab.general.labels.direct_collections.qr_code') }}</p>
+              <p class="text-xs font-bold uppercase text-[color:var(--ds-text-soft)]">{{ $t('lims.general.labels.direct_collections.qr_code') }}</p>
               <div class="mt-2 flex aspect-square w-32 items-center justify-center border border-[color:var(--ds-border)] bg-white p-2">
                 <img v-if="data.qr" :src="data.qr" alt="Código QR" class="h-full w-full object-contain" />
                 <QrCodeIcon v-else class="h-8 w-8 text-[color:var(--ds-text-soft)]" />
@@ -188,7 +188,7 @@
           <div class="flex items-start gap-3 border-b border-[color:var(--ds-border)] px-5 py-4">
             <CircleStackIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
             <div>
-              <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.direct_collections.collection_details') }}</h2>
+              <h2 class="ds-heading text-base">{{ $t('lims.general.labels.direct_collections.collection_details') }}</h2>
               <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Condições, produto, quantidade e logística da colheita.</p>
             </div>
           </div>
@@ -206,7 +206,7 @@
             <div class="flex items-start gap-3">
               <BeakerIcon class="mt-1 h-5 w-5 text-primary-700 dark:text-primary-300" />
               <div>
-                <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.direct_collections.analysis_results') }}</h2>
+                <h2 class="ds-heading text-base">{{ $t('lims.general.labels.direct_collections.analysis_results') }}</h2>
                 <p class="mt-1 text-xs font-semibold text-[color:var(--ds-text-soft)]">Resultados e intervalos de referência associados.</p>
               </div>
             </div>
@@ -251,7 +251,7 @@
 
       <aside class="space-y-4 xl:sticky xl:top-24 xl:self-start">
         <section class="ds-command-surface p-5">
-          <p class="ds-kicker">{{ $t('gestlab.general.labels.actions') }}</p>
+          <p class="ds-kicker">{{ $t('lims.general.labels.actions') }}</p>
           <h2 class="ds-heading mt-2 text-base">Operação analítica</h2>
           <p class="ds-copy mt-2 text-xs">Aceda aos resultados por departamento sem perder o contexto da colheita.</p>
 
@@ -272,11 +272,11 @@
         <section class="ds-card p-5">
           <div class="flex items-center gap-2">
             <ChartBarIcon class="h-5 w-5 text-primary-700 dark:text-primary-300" />
-            <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.direct_collections.analysis_status') }}</h2>
+            <h2 class="ds-heading text-base">{{ $t('lims.general.labels.direct_collections.analysis_status') }}</h2>
           </div>
           <div class="mt-4">
             <div class="flex items-center justify-between gap-3 text-xs">
-              <span class="font-semibold text-[color:var(--ds-text-soft)]">{{ $t('gestlab.general.labels.direct_collections.completion') }}</span>
+              <span class="font-semibold text-[color:var(--ds-text-soft)]">{{ $t('lims.general.labels.direct_collections.completion') }}</span>
               <span class="font-bold text-primary-800 dark:text-primary-200">{{ completionPercentage }}%</span>
             </div>
             <div class="mt-2 h-2 overflow-hidden rounded-full bg-[color:var(--ds-border)]">
@@ -297,7 +297,7 @@
         <section v-if="data.quality_certificate && hasPermission('view_quality_certificates')" class="ds-card p-5">
           <div class="flex items-center gap-2">
             <DocumentCheckIcon class="h-5 w-5 text-primary-700 dark:text-primary-300" />
-            <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.direct_collections.quality_certificate') }}</h2>
+            <h2 class="ds-heading text-base">{{ $t('lims.general.labels.direct_collections.quality_certificate') }}</h2>
           </div>
           <div class="mt-4 border-l-4 p-3" :class="data.quality_certificate.validated_by_id ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-amber-500 bg-amber-50/70 dark:bg-amber-500/10'">
             <div class="flex items-center justify-between gap-3">
@@ -312,7 +312,7 @@
         <section class="ds-card p-5">
           <div class="flex items-center gap-2">
             <PaperClipIcon class="h-5 w-5 text-primary-700 dark:text-primary-300" />
-            <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.direct_collections.documents') }}</h2>
+            <h2 class="ds-heading text-base">{{ $t('lims.general.labels.direct_collections.documents') }}</h2>
           </div>
           <div v-if="documentLinks.length" class="mt-4 space-y-2">
             <a v-for="document in documentLinks" :key="document.label" :href="document.href" target="_blank" rel="noopener" class="ds-command-palette-item group">

@@ -2,7 +2,7 @@
 
 /*
 |--------------------------------------------------------------------------
-| GESTLAB-Specific Language Lines
+| Application-Specific Language Lines
 |--------------------------------------------------------------------------
 |
 | The following language lines are used for various

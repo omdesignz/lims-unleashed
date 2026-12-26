@@ -43,8 +43,8 @@ const form = useForm({
 const pageRecords = computed(() => props.record?.data || []);
 
 const actions = computed(() => props.manageGlobalAccess ? [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
 ] : []);
 
 const editorTitle = computed(() => form.id ? "Editar permissão" : "Nova permissão");
@@ -53,10 +53,10 @@ const editorDescription = computed(() => form.id
   : "Registe uma chave de autorização para funções e políticas do sistema.",
 );
 const confirmationDialogTitle = computed(() =>
-  trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`),
+  trans(`lims.actions.confirmation_dialog_title.${selectedAction.value}`),
 );
 const confirmationDialogDescription = computed(() =>
-  trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`),
+  trans(`lims.actions.confirmation_dialog_description.${selectedAction.value}`),
 );
 
 function resetEditor() {
@@ -129,7 +129,7 @@ if (props.initialRecord) openEditPanel(props.initialRecord.data ?? props.initial
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.permissions.page_title')" lede="Chaves de autorização usadas por funções, políticas e operações protegidas do LIMS.">
+    <PageHeader :title="$t('lims.general.labels.permissions.page_title')" lede="Chaves de autorização usadas por funções, políticas e operações protegidas do LIMS.">
       <template #actions>
         <button
           v-if="manageGlobalAccess && hasPermission('add_permissions')"
@@ -153,7 +153,7 @@ if (props.initialRecord) openEditPanel(props.initialRecord.data ?? props.initial
       :actions="actions"
       :action-methods="{ delete: 'post' }"
       :create-action="false"
-      :filter-options="[{ id: null, label: 'gestlab.filter.filter' }]"
+      :filter-options="[{ id: null, label: 'lims.filter.filter' }]"
       @execute-action="requestBulkAction"
       @create-record="openCreatePanel"
       @slideover-on="openEditPanel"

@@ -49,7 +49,7 @@ class ProposalController extends Controller
             'trashedOptions' => Proposal::getTrashedOptions(),
             'fields' => Proposal::getColumns(),
             'model' => Proposal::MENU_NAME,
-            'abilities' => collect(config('gestlab.default_abilities'))->map(fn (string $action): string => $action.'_'.Proposal::MENU_NAME),
+            'abilities' => collect(config('lims.default_abilities'))->map(fn (string $action): string => $action.'_'.Proposal::MENU_NAME),
         ]);
     }
 
@@ -120,8 +120,8 @@ class ProposalController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -132,8 +132,8 @@ class ProposalController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

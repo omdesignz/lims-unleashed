@@ -14,7 +14,7 @@ return new class extends SettingsMigration
         $this->migrator->add('general.app_private_key', Storage::disk('local')->get('private.txt'));
         $this->migrator->add('general.app_public_key', Storage::disk('local')->get('public.txt'));
         $this->migrator->add('general.app_nif', '5417150010');
-        $this->migrator->add('general.app_agt_valid_name', 'GESTLAB/GESTLAB-GESTAO DE LABORATORIOS CLINICOS, LDA');
+        $this->migrator->add('general.app_agt_valid_name', null);
         $this->migrator->add('general.app_agt_validation_number', '264/AGT/2020');
         $this->migrator->add('general.app_client_name', null);
         $this->migrator->add('general.app_client_nif', null);

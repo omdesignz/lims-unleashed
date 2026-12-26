@@ -58,13 +58,13 @@ class ReagentConsumptionRequest extends FormRequest
     public function attributes()
     {
         return [
-            'reagent_id' => trans('gestlab.general.labels.reagent_consumption.reagent_id'),
-            'reagent_name' => trans('gestlab.general.labels.reagent_consumption.reagent_name'),
-            'quantity_used' => trans('gestlab.general.labels.reagent_consumption.quantity_used'),
-            'user_id' => trans('gestlab.general.labels.reagent_consumption.user_id'),
-            'used_by' => trans('gestlab.general.labels.reagent_consumption.used_by'),
-            'used_at' => trans('gestlab.general.labels.reagent_consumption.used_at'),
-            'remarks' => trans('gestlab.general.labels.reagent_consumption.remarks'),
+            'reagent_id' => trans('lims.general.labels.reagent_consumption.reagent_id'),
+            'reagent_name' => trans('lims.general.labels.reagent_consumption.reagent_name'),
+            'quantity_used' => trans('lims.general.labels.reagent_consumption.quantity_used'),
+            'user_id' => trans('lims.general.labels.reagent_consumption.user_id'),
+            'used_by' => trans('lims.general.labels.reagent_consumption.used_by'),
+            'used_at' => trans('lims.general.labels.reagent_consumption.used_at'),
+            'remarks' => trans('lims.general.labels.reagent_consumption.remarks'),
         ];
     }
 

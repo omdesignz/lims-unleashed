@@ -64,11 +64,11 @@ class ProposalTemplate extends Model
     {
         return [
             [
-                'name' => trans('gestlab.general.labels.proposal_templates.name'),
+                'name' => trans('lims.general.labels.proposal_templates.name'),
                 'value' => 'name',
             ],
             [
-                'name' => trans('gestlab.general.labels.proposal_templates.user_id'),
+                'name' => trans('lims.general.labels.proposal_templates.user_id'),
                 'value' => 'user',
                 'filter_field' => 'user_id',
                 'filterable' => true,
@@ -83,7 +83,7 @@ class ProposalTemplate extends Model
                 ],
             ],
             [
-                'name' => trans('gestlab.actions.edit'),
+                'name' => trans('lims.actions.edit'),
                 'value' => 'actions',
                 'filter_field' => 'actions',
                 'filterable' => false,
@@ -97,8 +97,8 @@ class ProposalTemplate extends Model
     public static function getTrashedOptions(): array
     {
         return [
-            ['value' => 'only', 'text' => trans('gestlab.general.labels.trashed_only')],
-            ['value' => 'with', 'text' => trans('gestlab.general.labels.trashed_with')],
+            ['value' => 'only', 'text' => trans('lims.general.labels.trashed_only')],
+            ['value' => 'with', 'text' => trans('lims.general.labels.trashed_with')],
         ];
     }
 

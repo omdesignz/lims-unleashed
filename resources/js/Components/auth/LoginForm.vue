@@ -53,23 +53,23 @@ async function loginWithPasskey() {
     <p v-if="status" role="status" class="pl-banner pl-banner-ok mb-4">{{ status }}</p>
     <form class="space-y-5" :aria-busy="busy" @submit.prevent="submit">
       <div class="ds-field-group">
-        <label for="email" class="ds-field-label">{{ portal ? 'Correio electrónico ou NIF' : $t('gestlab.pages.login.email_input_title') }}</label>
+        <label for="email" class="ds-field-label">{{ portal ? 'Correio electrónico ou NIF' : $t('lims.pages.login.email_input_title') }}</label>
         <BaseInput
           id="email" v-model="form.email" name="email" autocomplete="username" required autofocus
-          class="ds-field" :placeholder="portal ? 'Correio electrónico ou NIF' : $t('gestlab.pages.login.email_placeholder')"
+          class="ds-field" :placeholder="portal ? 'Correio electrónico ou NIF' : $t('lims.pages.login.email_placeholder')"
           :aria-invalid="Boolean(form.errors.email)" :aria-describedby="form.errors.email ? 'email-error' : undefined"
         />
         <p v-if="form.errors.email" id="email-error" class="ds-field-error" role="alert">{{ form.errors.email }}</p>
       </div>
       <div class="ds-field-group">
         <div class="flex flex-wrap items-center justify-between gap-x-3">
-          <label for="password" class="ds-field-label">{{ $t('gestlab.pages.login.password_input_title') }}</label>
+          <label for="password" class="ds-field-label">{{ $t('lims.pages.login.password_input_title') }}</label>
           <Link :href="portal ? route('portal.password.request') : route('password.request')" class="pl-acc text-sm font-semibold hover:underline">Recuperar acesso</Link>
         </div>
         <div class="relative">
           <BaseInput
             id="password" v-model="form.password" name="password" :type="showPassword ? 'text' : 'password'"
-            autocomplete="current-password" required class="ds-field pr-12" :placeholder="$t('gestlab.pages.login.password_placeholder')"
+            autocomplete="current-password" required class="ds-field pr-12" :placeholder="$t('lims.pages.login.password_placeholder')"
             :aria-invalid="Boolean(form.errors.password)" :aria-describedby="form.errors.password ? 'password-error' : undefined"
           />
           <button type="button" class="ds-icon-button absolute right-0 top-1/2 -translate-y-1/2" :aria-label="showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'" @click="showPassword = !showPassword">
@@ -80,13 +80,13 @@ async function loginWithPasskey() {
       </div>
       <label class="flex items-center gap-3 text-sm font-medium">
         <CheckboxInput v-model="form.remember" name="remember" class="ds-checkbox" />
-        <span>{{ $t('gestlab.pages.login.remember_input_title') }}</span>
+        <span>{{ $t('lims.pages.login.remember_input_title') }}</span>
       </label>
       <p v-if="$page.props.passkeyError && !passkeyProcessing" class="ds-field-error" role="alert">{{ $page.props.passkeyError }}</p>
       <p v-if="!portal && $page.props.errors?.social" class="ds-field-error" role="alert">{{ $page.props.errors.social }}</p>
       <div class="grid gap-3">
         <button type="submit" class="ds-button ds-button-primary w-full" :disabled="busy">
-          {{ form.processing ? 'A iniciar sessão…' : portal ? 'Entrar no portal' : $t('gestlab.pages.login.login_button_title') }}
+          {{ form.processing ? 'A iniciar sessão…' : portal ? 'Entrar no portal' : $t('lims.pages.login.login_button_title') }}
           <ArrowRight aria-hidden="true" />
         </button>
         <button type="button" class="ds-button ds-button-secondary w-full" :disabled="busy" @click="loginWithPasskey">

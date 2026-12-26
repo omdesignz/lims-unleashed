@@ -7,15 +7,15 @@ const bearer = key => `Bearer ${key || placeholder}`
 export const programs = [
   {
     key: 'claude-code', label: 'Claude Code', hint: 'Corra no terminal, uma só vez.',
-    text: (address, key) => `claude mcp add --transport http --scope user gestlab ${address} --header "Authorization: ${bearer(key)}"`,
+    text: (address, key) => `claude mcp add --transport http --scope user labinc ${address} --header "Authorization: ${bearer(key)}"`,
   },
   {
     key: 'cursor', label: 'Cursor', hint: 'Junte ao ficheiro ~/.cursor/mcp.json.',
-    text: (address, key) => json({ mcpServers: { gestlab: { url: address, headers: { Authorization: bearer(key) } } } }),
+    text: (address, key) => json({ mcpServers: { labinc: { url: address, headers: { Authorization: bearer(key) } } } }),
   },
   {
     key: 'vscode', label: 'VS Code', hint: 'Junte ao ficheiro mcp.json do utilizador.',
-    text: (address, key) => json({ servers: { gestlab: { type: 'http', url: address, headers: { Authorization: bearer(key) } } } }),
+    text: (address, key) => json({ servers: { labinc: { type: 'http', url: address, headers: { Authorization: bearer(key) } } } }),
   },
   {
     key: 'other', label: 'Outro', hint: 'Serve a qualquer programa que fale MCP por HTTP.',

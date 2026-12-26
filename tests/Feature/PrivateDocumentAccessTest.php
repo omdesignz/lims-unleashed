@@ -2,11 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Models\GestlabMedia;
 use App\Models\InventoryItem;
 use App\Models\InventoryItemDocumentMedia;
 use App\Models\ISOActivityLog;
 use App\Models\ItemCategory;
+use App\Models\LibraryMedia;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
@@ -131,7 +131,7 @@ class PrivateDocumentAccessTest extends TestCase
     public function test_unowned_library_is_admin_quarantine_and_personal_signatures_are_not_shared_assets(): void
     {
         [$lab, $user] = $this->fixture();
-        $legacy = GestlabMedia::query()->create(['name' => 'Private legacy PDF', 'file_name' => 'private.pdf', 'mime_type' => 'application/pdf', 'size' => 7, 'disk' => 'local']);
+        $legacy = LibraryMedia::query()->create(['name' => 'Private legacy PDF', 'file_name' => 'private.pdf', 'mime_type' => 'application/pdf', 'size' => 7, 'disk' => 'local']);
         Storage::disk('local')->put($legacy->path, 'retained');
         $this->get($legacy->url)->assertForbidden();
         $this->getJson(route('media.studio', $legacy))->assertForbidden();
@@ -175,12 +175,12 @@ class PrivateDocumentAccessTest extends TestCase
             ->assertOk()->assertJsonPath('media.name', 'logo.png');
 
         foreach (['2024-02-29 23:59:59', '2024-03-01 00:00:00'] as $index => $date) {
-            GestlabMedia::query()->create([
+            LibraryMedia::query()->create([
                 'name' => 'Série 100% '.$index, 'file_name' => 'lab-'.$index.'.txt', 'mime_type' => 'text/plain',
                 'created_at' => $date, 'size' => 7, 'disk' => 'local',
             ]);
         }
-        GestlabMedia::query()->create([
+        LibraryMedia::query()->create([
             'name' => 'Série 1000', 'file_name' => 'other.txt', 'mime_type' => 'text/plain',
             'created_at' => '2024-02-19', 'size' => 7, 'disk' => 'local',
         ]);

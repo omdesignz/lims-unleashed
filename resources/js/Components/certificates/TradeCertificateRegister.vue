@@ -25,13 +25,13 @@ const config = computed(() => props.kind === "import"
   ? {
       routePrefix: "importcertificates",
       routeParameter: "importcertificate",
-      translationPrefix: "gestlab.general.labels.import_certificates",
+      translationPrefix: "lims.general.labels.import_certificates",
       permissionKey: "import_certificates",
     }
   : {
       routePrefix: "exportcertificates",
       routeParameter: "exportcertificate",
-      translationPrefix: "gestlab.general.labels.export_certificates",
+      translationPrefix: "lims.general.labels.export_certificates",
       permissionKey: "export_certificates",
     });
 
@@ -50,13 +50,13 @@ const archive = useRecordArchive({
 });
 const pageRecords = computed(() => props.record?.data || []);
 const selectedRecordIds = computed(() => pageRecords.value.filter((record) => record.selected).map((record) => record.id));
-const confirmationDialogTitle = computed(() => trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`));
-const confirmationDialogDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`));
+const confirmationDialogTitle = computed(() => trans(`lims.actions.confirmation_dialog_title.${selectedAction.value}`));
+const confirmationDialogDescription = computed(() => trans(`lims.actions.confirmation_dialog_description.${selectedAction.value}`));
 
 const actions = computed(() => [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  ...(!archived.value && hasPermission(`delete_${config.value.permissionKey}`) ? [{ id: "delete", label: "gestlab.actions.delete" }] : []),
-  ...(archived.value && hasPermission(`restore_${config.value.permissionKey}`) ? [{ id: "restore", label: "gestlab.actions.restore" }] : []),
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  ...(!archived.value && hasPermission(`delete_${config.value.permissionKey}`) ? [{ id: "delete", label: "lims.actions.delete" }] : []),
+  ...(archived.value && hasPermission(`restore_${config.value.permissionKey}`) ? [{ id: "restore", label: "lims.actions.restore" }] : []),
 ]);
 
 function createRecord() {
@@ -140,8 +140,8 @@ function archiveRecord(operation, ids) {
       :title="confirmationDialogTitle"
       :description="confirmationDialogDescription"
       :variant="selectedAction === 'restore' ? 'question' : 'danger'"
-      :confirm="trans('gestlab.general.buttons.yes')"
-      :cancel="trans('gestlab.general.buttons.no')"
+      :confirm="trans('lims.general.buttons.yes')"
+      :cancel="trans('lims.general.buttons.no')"
       @canceled="resetBulkAction"
       @confirmed="executeBulkAction"
     />

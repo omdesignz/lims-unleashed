@@ -40,8 +40,8 @@ function submit() {
 <template>
   <div class="min-w-0">
     <div v-if="!isEditing" class="group flex min-w-0 items-center gap-2">
-      <h1 class="ds-heading truncate text-xl">{{ form.name || $t('gestlab.general.labels.kanban.board_id') }}</h1>
-      <button v-if="canManage" type="button" class="ds-icon-button h-8 w-8 shrink-0" :title="$t('gestlab.general.buttons.edit')" @click="edit">
+      <h1 class="ds-heading truncate text-xl">{{ form.name || $t('lims.general.labels.kanban.board_id') }}</h1>
+      <button v-if="canManage" type="button" class="ds-icon-button h-8 w-8 shrink-0" :title="$t('lims.general.buttons.edit')" @click="edit">
         <PencilIcon class="h-4 w-4" />
       </button>
     </div>
@@ -51,10 +51,10 @@ function submit() {
         <BaseInput ref="input" v-model="form.name" type="text" class="ds-field min-h-10 py-2 text-base font-bold" :aria-invalid="Boolean(form.errors.name)" />
         <p v-if="form.errors.name" class="ds-field-error mt-1">{{ form.errors.name }}</p>
       </div>
-      <button type="submit" class="ds-icon-button border border-[var(--ds-border)]" :title="$t('gestlab.general.buttons.update')" :disabled="form.processing">
+      <button type="submit" class="ds-icon-button border border-[var(--ds-border)]" :title="$t('lims.general.buttons.update')" :disabled="form.processing">
         <CheckIcon class="h-4 w-4" />
       </button>
-      <button type="button" class="ds-icon-button border border-[var(--ds-border)]" :title="$t('gestlab.general.buttons.cancel')" @click="cancel">
+      <button type="button" class="ds-icon-button border border-[var(--ds-border)]" :title="$t('lims.general.buttons.cancel')" @click="cancel">
         <XMarkIcon class="h-4 w-4" />
       </button>
     </form>

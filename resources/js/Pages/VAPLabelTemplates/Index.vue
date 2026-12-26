@@ -1,32 +1,32 @@
 <template>
   <div class="pl-page space-y-6">
     <PageHeader
-      :trail="[{ title: 'Etiquetas', url: route('vap_labels.labels.index') }, { title: $t('gestlab.general.labels.vap_labels.templates.title') }]"
-      :title="$t('gestlab.general.labels.vap_labels.templates.title')"
-      :lede="$t('gestlab.general.labels.vap_labels.templates.usage_note')"
+      :trail="[{ title: 'Etiquetas', url: route('vap_labels.labels.index') }, { title: $t('lims.general.labels.vap_labels.templates.title') }]"
+      :title="$t('lims.general.labels.vap_labels.templates.title')"
+      :lede="$t('lims.general.labels.vap_labels.templates.usage_note')"
     >
       <template #actions>
         <Link :href="route('vap_labels.label-templates.create')" class="ds-button ds-button-primary">
           <PlusCircleIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('gestlab.general.labels.vap_labels.buttons.create_template') }}
+          {{ $t('lims.general.labels.vap_labels.buttons.create_template') }}
         </Link>
       </template>
     </PageHeader>
 
     <section class="pl-panel">
       <form class="pl-filter border-x-0 border-t-0" role="search" @submit.prevent="applyFilters.flush()">
-        <label for="template-search" class="pl-filter-prompt"><MagnifyingGlassIcon aria-hidden="true" /><span class="sr-only">{{ $t('gestlab.general.labels.vap_labels.templates.search') }}</span></label>
-        <BaseInput id="template-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" :placeholder="$t('gestlab.general.labels.vap_labels.templates.search_placeholder')" />
-        <BaseSelect v-model="filters.category" class="w-52" :aria-label="$t('gestlab.general.labels.vap_labels.templates.category')">
-          <option value="">{{ $t('gestlab.general.labels.vap_labels.templates.all_categories') }}</option>
+        <label for="template-search" class="pl-filter-prompt"><MagnifyingGlassIcon aria-hidden="true" /><span class="sr-only">{{ $t('lims.general.labels.vap_labels.templates.search') }}</span></label>
+        <BaseInput id="template-search" v-model="filters.search" type="search" data-bare class="pl-filter-input" :placeholder="$t('lims.general.labels.vap_labels.templates.search_placeholder')" />
+        <BaseSelect v-model="filters.category" class="w-52" :aria-label="$t('lims.general.labels.vap_labels.templates.category')">
+          <option value="">{{ $t('lims.general.labels.vap_labels.templates.all_categories') }}</option>
           <option v-for="category in categoriesList" :key="category" :value="category">{{ categoryLabel(category) }}</option>
         </BaseSelect>
-        <BaseSelect v-model="filters.status" class="w-40" :aria-label="$t('gestlab.general.labels.vap_labels.templates.status')">
+        <BaseSelect v-model="filters.status" class="w-40" :aria-label="$t('lims.general.labels.vap_labels.templates.status')">
           <option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
         </BaseSelect>
         <button type="button" class="ds-chip" :aria-pressed="filters.featured === 'yes'" @click="filters.featured = filters.featured === 'yes' ? '' : 'yes'">
           <StarIcon class="h-3.5 w-3.5" aria-hidden="true" />
-          {{ $t('gestlab.general.labels.vap_labels.templates.featured_only') }}
+          {{ $t('lims.general.labels.vap_labels.templates.featured_only') }}
         </button>
       </form>
 
@@ -39,8 +39,8 @@
             <div>
               <div class="flex flex-wrap items-center gap-2">
                 <h2 class="mr-1 truncate text-sm font-bold text-[var(--pl-fg)]">{{ template.name }}</h2>
-                <StatusChip v-if="template.is_featured" tone="wait">{{ $t('gestlab.general.labels.vap_labels.templates.featured') }}</StatusChip>
-                <StatusChip v-if="!template.is_active">{{ $t('gestlab.general.labels.vap_labels.templates.inactive') }}</StatusChip>
+                <StatusChip v-if="template.is_featured" tone="wait">{{ $t('lims.general.labels.vap_labels.templates.featured') }}</StatusChip>
+                <StatusChip v-if="!template.is_active">{{ $t('lims.general.labels.vap_labels.templates.inactive') }}</StatusChip>
                 <StatusChip v-if="template.is_system" tone="done">Modelo do sistema</StatusChip>
               </div>
               <p class="mt-1 text-xs text-[var(--pl-muted)]">
@@ -53,13 +53,13 @@
             <div class="mt-auto flex flex-wrap items-center gap-1">
               <Link :href="route('vap_labels.labels.create', { template_id: template.id })" class="ds-button ds-button-secondary mr-auto">
                 <PlusCircleIcon class="h-4 w-4" aria-hidden="true" />
-                {{ $t('gestlab.general.labels.vap_labels.buttons.use_template') }}
+                {{ $t('lims.general.labels.vap_labels.buttons.use_template') }}
               </Link>
               <template v-if="!template.is_system">
-                <Link :href="route('vap_labels.label-templates.edit', template.id)" class="ds-table-action" :title="$t('gestlab.general.labels.vap_labels.buttons.edit')"><PencilIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ $t('gestlab.general.labels.vap_labels.buttons.edit') }}</span></Link>
-                <button type="button" class="ds-table-action" :title="template.is_featured ? $t('gestlab.general.labels.vap_labels.buttons.remove_featured') : $t('gestlab.general.labels.vap_labels.buttons.mark_featured')" @click="toggleFeatured(template)"><StarIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ template.is_featured ? $t('gestlab.general.labels.vap_labels.buttons.remove_featured') : $t('gestlab.general.labels.vap_labels.buttons.mark_featured') }}</span></button>
-                <button type="button" class="ds-table-action" :title="template.is_active ? $t('gestlab.general.labels.vap_labels.buttons.deactivate') : $t('gestlab.general.labels.vap_labels.buttons.activate')" @click="toggleStatus(template)"><PowerIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ template.is_active ? $t('gestlab.general.labels.vap_labels.buttons.deactivate') : $t('gestlab.general.labels.vap_labels.buttons.activate') }}</span></button>
-                <button type="button" class="ds-table-action ds-table-action-danger" :title="$t('gestlab.general.labels.vap_labels.buttons.delete')" @click="confirmDelete(template)"><TrashIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ $t('gestlab.general.labels.vap_labels.buttons.delete') }}</span></button>
+                <Link :href="route('vap_labels.label-templates.edit', template.id)" class="ds-table-action" :title="$t('lims.general.labels.vap_labels.buttons.edit')"><PencilIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ $t('lims.general.labels.vap_labels.buttons.edit') }}</span></Link>
+                <button type="button" class="ds-table-action" :title="template.is_featured ? $t('lims.general.labels.vap_labels.buttons.remove_featured') : $t('lims.general.labels.vap_labels.buttons.mark_featured')" @click="toggleFeatured(template)"><StarIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ template.is_featured ? $t('lims.general.labels.vap_labels.buttons.remove_featured') : $t('lims.general.labels.vap_labels.buttons.mark_featured') }}</span></button>
+                <button type="button" class="ds-table-action" :title="template.is_active ? $t('lims.general.labels.vap_labels.buttons.deactivate') : $t('lims.general.labels.vap_labels.buttons.activate')" @click="toggleStatus(template)"><PowerIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ template.is_active ? $t('lims.general.labels.vap_labels.buttons.deactivate') : $t('lims.general.labels.vap_labels.buttons.activate') }}</span></button>
+                <button type="button" class="ds-table-action ds-table-action-danger" :title="$t('lims.general.labels.vap_labels.buttons.delete')" @click="confirmDelete(template)"><TrashIcon class="h-4 w-4" aria-hidden="true" /><span class="sr-only">{{ $t('lims.general.labels.vap_labels.buttons.delete') }}</span></button>
               </template>
             </div>
           </div>
@@ -67,9 +67,9 @@
       </ul>
 
       <div v-else class="px-5 py-12 text-center">
-        <p class="text-sm font-bold text-[var(--pl-fg)]">{{ $t('gestlab.general.labels.vap_labels.templates.empty_state.title') }}</p>
-        <p class="mx-auto mt-2 max-w-md text-sm text-[var(--pl-muted)]">{{ $t('gestlab.general.labels.vap_labels.templates.empty_state.description') }}</p>
-        <button v-if="hasActiveFilters" type="button" class="ds-button ds-button-secondary mt-4" @click="clearFilters">{{ $t('gestlab.general.buttons.clear') }}</button>
+        <p class="text-sm font-bold text-[var(--pl-fg)]">{{ $t('lims.general.labels.vap_labels.templates.empty_state.title') }}</p>
+        <p class="mx-auto mt-2 max-w-md text-sm text-[var(--pl-muted)]">{{ $t('lims.general.labels.vap_labels.templates.empty_state.description') }}</p>
+        <button v-if="hasActiveFilters" type="button" class="ds-button ds-button-secondary mt-4" @click="clearFilters">{{ $t('lims.general.buttons.clear') }}</button>
       </div>
 
       <footer v-if="paginationLinks.length > 3" class="border-t border-[var(--pl-line)] px-4 py-3">
@@ -79,10 +79,10 @@
 
     <confirm-dialog
       v-if="templatePendingDelete"
-      :title="$t('gestlab.general.labels.vap_labels.buttons.delete_template')"
-      :description="$t('gestlab.general.labels.vap_labels.templates.confirm_delete_template')"
-      :cancel="$t('gestlab.general.buttons.cancel')"
-      :confirm="$t('gestlab.general.labels.vap_labels.buttons.delete')"
+      :title="$t('lims.general.labels.vap_labels.buttons.delete_template')"
+      :description="$t('lims.general.labels.vap_labels.templates.confirm_delete_template')"
+      :cancel="$t('lims.general.buttons.cancel')"
+      :confirm="$t('lims.general.labels.vap_labels.buttons.delete')"
       variant="danger"
       @confirmed="deleteTemplate"
       @canceled="templatePendingDelete = null"
@@ -144,21 +144,21 @@ const categoriesList = computed(() => Array.isArray(props.categories) ? props.ca
 const paginationLinks = computed(() => Array.isArray(props.templates?.links) ? props.templates.links : [])
 const totalTemplates = computed(() => Number(props.templates?.total ?? templateRows.value.length))
 const hasActiveFilters = computed(() => Object.values(filters.value).some((value) => String(value ?? '').trim() !== ''))
-const resultSummary = computed(() => trans('gestlab.general.labels.vap_labels.templates.result_summary', {
+const resultSummary = computed(() => trans('lims.general.labels.vap_labels.templates.result_summary', {
   count: totalTemplates.value,
 }))
 
 const categoryLabel = (category) => {
-  const key = `gestlab.general.labels.vap_labels.templates.categories.${category}`
+  const key = `lims.general.labels.vap_labels.templates.categories.${category}`
   const label = trans(key)
 
   return label === key ? category : label
 }
 
 const statusOptions = computed(() => [
-  { value: '', label: trans('gestlab.general.labels.vap_labels.templates.all_status') },
-  { value: 'active', label: trans('gestlab.general.labels.vap_labels.templates.active') },
-  { value: 'inactive', label: trans('gestlab.general.labels.vap_labels.templates.inactive') },
+  { value: '', label: trans('lims.general.labels.vap_labels.templates.all_status') },
+  { value: 'active', label: trans('lims.general.labels.vap_labels.templates.active') },
+  { value: 'inactive', label: trans('lims.general.labels.vap_labels.templates.inactive') },
 ])
 
 // A template is a label's settings: each card draws the label it makes.

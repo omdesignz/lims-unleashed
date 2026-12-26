@@ -36,13 +36,13 @@ const drawerTitle = computed(() => form.id ? `Editar viatura ${form.number_plate
 const drawerDescription = computed(() => form.id
   ? "Actualize a afectação operacional e a classificação da viatura."
   : "Registe uma viatura usada em recolhas, transporte de amostras ou operações de campo.");
-const confirmationDialogTitle = computed(() => trans(`gestlab.actions.confirmation_dialog_title.${actionId.value}`));
-const confirmationDialogDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${actionId.value}`));
+const confirmationDialogTitle = computed(() => trans(`lims.actions.confirmation_dialog_title.${actionId.value}`));
+const confirmationDialogDescription = computed(() => trans(`lims.actions.confirmation_dialog_description.${actionId.value}`));
 
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 
 function initialFormData() {

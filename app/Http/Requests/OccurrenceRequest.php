@@ -31,7 +31,7 @@ class OccurrenceRequest extends FormRequest
     public function attributes(): array
     {
         return collect(array_keys($this->rules()))
-            ->mapWithKeys(fn (string $field): array => [$field => trans('gestlab.general.labels.occurrences.'.$field)])
+            ->mapWithKeys(fn (string $field): array => [$field => trans('lims.general.labels.occurrences.'.$field)])
             ->all();
     }
 

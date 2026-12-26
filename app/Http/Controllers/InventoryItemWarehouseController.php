@@ -44,26 +44,26 @@ class InventoryItemWarehouseController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.iwarehouses.name'),
+                    'name' => trans('lims.general.labels.iwarehouses.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.iwarehouses.is_ventilated'),
+                    'name' => trans('lims.general.labels.iwarehouses.is_ventilated'),
                     'value' => 'is_ventilated',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.iwarehouses.is_refrigerated'),
+                    'name' => trans('lims.general.labels.iwarehouses.is_refrigerated'),
                     'value' => 'is_refrigerated',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.iwarehouses.has_air_exhaustion'),
+                    'name' => trans('lims.general.labels.iwarehouses.has_air_exhaustion'),
                     'value' => 'has_air_exhaustion',
                 ],
             ],
             'model' => InventoryItemWarehouse::MENU_NAME,
             'abilities' => method_exists(InventoryItemWarehouse::class, 'getAbilities') ? collect(InventoryItemWarehouse::ABILITIES)->map(function ($item) {
                 return $item.'_'.InventoryItemWarehouse::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.InventoryItemWarehouse::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -90,8 +90,8 @@ class InventoryItemWarehouseController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -128,8 +128,8 @@ class InventoryItemWarehouseController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -143,8 +143,8 @@ class InventoryItemWarehouseController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -158,8 +158,8 @@ class InventoryItemWarehouseController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

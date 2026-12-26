@@ -38,22 +38,22 @@ class VariableController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.countries.name'),
+                    'name' => trans('lims.general.labels.countries.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.variables.value'),
+                    'name' => trans('lims.general.labels.variables.value'),
                     'value' => 'value',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.variables.formula_id'),
+                    'name' => trans('lims.general.labels.variables.formula_id'),
                     'value' => 'formula',
                 ],
             ],
             'model' => Variable::MENU_NAME,
             'abilities' => method_exists(Variable::class, 'getAbilities') ? collect(Variable::ABILITIES)->map(function ($item) {
                 return $item.'_'.Variable::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Variable::MENU_NAME;
             }),
             'query' => request()->only(['search', 'filter']),
@@ -89,8 +89,8 @@ class VariableController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
     }
@@ -127,8 +127,8 @@ class VariableController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -150,8 +150,8 @@ class VariableController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -173,8 +173,8 @@ class VariableController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

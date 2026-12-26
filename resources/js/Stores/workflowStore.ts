@@ -49,7 +49,7 @@ export const useWorkflowStore = defineStore('workflow', () => {
         completedAt: task.completed_at ? new Date(task.completed_at) : undefined
       }))
     } catch (error) {
-      toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_fetching_workflow_tasks'))
+      toast.error(trans('lims.general.labels.vap_filemanager.notifications.error_fetching_workflow_tasks'))
       reportDevError('Error fetching tasks:', error)
     } finally {
       isLoading.value = false
@@ -73,9 +73,9 @@ export const useWorkflowStore = defineStore('workflow', () => {
       }
 
       tasks.value.push(newTask)
-      toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.task_created'))
+      toast.success(trans('lims.general.labels.vap_filemanager.notifications.task_created'))
     } catch (error) {
-      toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_creating_task'))
+      toast.error(trans('lims.general.labels.vap_filemanager.notifications.error_creating_task'))
       reportDevError('Error creating task:', error)
     }
   }
@@ -88,9 +88,9 @@ export const useWorkflowStore = defineStore('workflow', () => {
         task.status = status
         task.completedAt = response.data.data.completed_at ? new Date(response.data.data.completed_at) : undefined
       }
-      toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.task_updated'))
+      toast.success(trans('lims.general.labels.vap_filemanager.notifications.task_updated'))
     } catch (error) {
-      toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_updating_task'))
+      toast.error(trans('lims.general.labels.vap_filemanager.notifications.error_updating_task'))
       reportDevError('Error updating task status:', error)
     }
   }
@@ -102,9 +102,9 @@ export const useWorkflowStore = defineStore('workflow', () => {
       if (task) {
         task.comments = response.data.data.comments
       }
-      toast.success(trans('gestlab.general.labels.vap_filemanager.notifications.task_comment_added'))
+      toast.success(trans('lims.general.labels.vap_filemanager.notifications.task_comment_added'))
     } catch (error) {
-      toast.error(trans('gestlab.general.labels.vap_filemanager.notifications.error_adding_task_comment'))
+      toast.error(trans('lims.general.labels.vap_filemanager.notifications.error_adding_task_comment'))
       reportDevError('Error adding comment:', error)
     }
   }

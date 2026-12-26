@@ -73,11 +73,11 @@ class CounterAnalysisController extends Controller
                     'value' => 'cl',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.analysis.sample_entry'),
+                    'name' => trans('lims.general.labels.analysis.sample_entry'),
                     'value' => 'entry_lineage',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.analysis.source_result'),
+                    'name' => trans('lims.general.labels.analysis.source_result'),
                     'value' => 'source_result_summary',
                 ],
                 [
@@ -100,7 +100,7 @@ class CounterAnalysisController extends Controller
             'model' => CounterAnalysis::MENU_NAME,
             'abilities' => method_exists(CounterAnalysis::class, 'getAbilities') ? collect(CounterAnalysis::ABILITIES)->map(function ($item) {
                 return $item.'_'.CounterAnalysis::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.CounterAnalysis::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -121,7 +121,7 @@ class CounterAnalysisController extends Controller
 
         return to_route('analysis.index', ['category' => 'verify'])->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'Solicite a contra-análise a partir de um resultado existente.',
             ],
         ]);
@@ -141,7 +141,7 @@ class CounterAnalysisController extends Controller
         if ($result->counter_analysis()->withTrashed()->exists()) {
             return to_route('analysis.index')->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification'),
+                    'title' => trans('lims.toasts.notification'),
                     'message' => 'A contra-análise para este resultado já foi solicitada.',
                 ],
             ]);
@@ -150,7 +150,7 @@ class CounterAnalysisController extends Controller
         if (! $duplicateSubmissionGuard->acquireFromRequest($request, 'counter-analysis-request', ['lab_id' => $labId, ...$validated], 60)) {
             return back()->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification'),
+                    'title' => trans('lims.toasts.notification'),
                     'message' => 'O mesmo pedido de contra-análise já está a ser processado.',
                 ],
             ]);
@@ -164,7 +164,7 @@ class CounterAnalysisController extends Controller
 
         return to_route('analysis.index')->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'Contra-análise solicitada. O novo código laboratorial fica disponível dentro de momentos.',
             ],
         ]);
@@ -211,7 +211,7 @@ class CounterAnalysisController extends Controller
         if ($record->end_date !== null) {
             return to_route('counteranalysis.index')->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification'),
+                    'title' => trans('lims.toasts.notification'),
                     'message' => 'Esta contra-análise está concluída e não pode ser modificada.',
                 ],
             ]);
@@ -223,7 +223,7 @@ class CounterAnalysisController extends Controller
         if ($action === 'completed') {
             return to_route('counteranalysis.index')->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification'),
+                    'title' => trans('lims.toasts.notification'),
                     'message' => 'Os resultados desta contra-análise estão concluídos.',
                 ],
             ]);
@@ -315,8 +315,8 @@ class CounterAnalysisController extends Controller
             'entry_origin' => [
                 'source' => $sampleEntryId ? 'sample_entry' : 'legacy_counter_analysis',
                 'label' => $sampleEntryId
-                    ? trans('gestlab.general.labels.analysis.sample_entry')
-                    : trans('gestlab.general.labels.analysis.legacy_record'),
+                    ? trans('lims.general.labels.analysis.sample_entry')
+                    : trans('lims.general.labels.analysis.legacy_record'),
                 'is_sample_entry_first' => (bool) $sampleEntryId,
                 'collection_product_id' => $collectionProduct?->id,
                 'collection_type' => $collectionType,
@@ -454,8 +454,8 @@ class CounterAnalysisController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -478,8 +478,8 @@ class CounterAnalysisController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -502,8 +502,8 @@ class CounterAnalysisController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

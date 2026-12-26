@@ -31,13 +31,13 @@ const drawerTitle = computed(() => form.id ? "Editar localização" : "Nova loca
 const drawerDescription = computed(() => form.id
   ? "Actualize a responsabilidade organizacional e a identificação física desta área."
   : "Defina uma área física controlada antes de criar armazéns ou zonas de conservação.");
-const confirmationDialogTitle = computed(() => trans(`gestlab.actions.confirmation_dialog_title.${actionId.value}`));
-const confirmationDialogDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${actionId.value}`));
+const confirmationDialogTitle = computed(() => trans(`lims.actions.confirmation_dialog_title.${actionId.value}`));
+const confirmationDialogDescription = computed(() => trans(`lims.actions.confirmation_dialog_description.${actionId.value}`));
 
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 
 function initialFormData() {

@@ -69,16 +69,16 @@ function showStage(key) {
 const pageRecords = computed(() => props.record?.data || []);
 
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 
 const confirmationDialogTitle = computed(() =>
-  trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`),
+  trans(`lims.actions.confirmation_dialog_title.${selectedAction.value}`),
 );
 const confirmationDialogDescription = computed(() =>
-  trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`),
+  trans(`lims.actions.confirmation_dialog_description.${selectedAction.value}`),
 );
 
 function requestBulkAction(action) {
@@ -116,7 +116,7 @@ function executeBulkAction() {
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.occurrences.page_title')" lede="Registo, triagem e acompanhamento do que correu fora do previsto.">
+    <PageHeader :title="$t('lims.general.labels.occurrences.page_title')" lede="Registo, triagem e acompanhamento do que correu fora do previsto.">
       <template v-if="hasPermission('add_occurrences')" #actions>
         <button
           type="button"

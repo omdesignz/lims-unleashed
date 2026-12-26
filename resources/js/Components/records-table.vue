@@ -88,12 +88,12 @@ const showDeleteConfirmation = ref(false);
 const isProcessingAction = ref(false);
 
 const confirmationDialogTitle = computed(() => {
-  return props.actionConfirmation[actionId.value]?.title ?? trans("gestlab.actions.confirmation_dialog_title." + actionId.value);
+  return props.actionConfirmation[actionId.value]?.title ?? trans("lims.actions.confirmation_dialog_title." + actionId.value);
 });
 
 const confirmationDialogDescription = computed(() => {
   return props.actionConfirmation[actionId.value]?.description ?? trans(
-    "gestlab.actions.confirmation_dialog_description." + actionId.value,
+    "lims.actions.confirmation_dialog_description." + actionId.value,
   );
 });
 
@@ -130,11 +130,11 @@ const searchId = `records-search-${useId()}`;
 const defaultFilterOptions = [
   {
     id: null,
-    label: "gestlab.filter.filter",
+    label: "lims.filter.filter",
   },
   {
     id: "trashed",
-    label: "gestlab.filter.excluded",
+    label: "lims.filter.excluded",
   },
 ];
 
@@ -266,7 +266,7 @@ function processAction(currentActionId) {
         type="search"
         data-bare
         class="pl-filter-input"
-        :placeholder="$t('gestlab.general.search_input_placeholder')"
+        :placeholder="$t('lims.general.search_input_placeholder')"
       />
 
       <select-filter
@@ -277,7 +277,7 @@ function processAction(currentActionId) {
       />
 
       <button v-if="hasActiveQuery" type="button" class="ds-chip" @click="clearQueryFilters">
-        {{ $t("gestlab.general.buttons.clear") }}
+        {{ $t("lims.general.buttons.clear") }}
         <XMarkIcon class="h-3.5 w-3.5" aria-hidden="true" />
       </button>
 
@@ -289,19 +289,19 @@ function processAction(currentActionId) {
 
       <button v-if="canCreate" type="button" class="ds-button ds-button-primary ml-auto" @click="$emit('create-record')">
         <PlusIcon class="h-4 w-4" aria-hidden="true" />
-        {{ $t("gestlab.general.buttons.new_record") }}
+        {{ $t("lims.general.buttons.new_record") }}
       </button>
     </form>
 
     <p v-if="refusal" role="alert" class="ds-field-error">{{ refusal }}</p>
 
-    <section class="pl-panel" :aria-label="$t('gestlab.general.titles.records_list')" :aria-busy="actionProcessing || isProcessingAction">
+    <section class="pl-panel" :aria-label="$t('lims.general.titles.records_list')" :aria-busy="actionProcessing || isProcessingAction">
       <DataTable v-if="record.data.length" class="pl-stack-table">
         <thead>
           <tr>
             <th scope="col" class="md:w-10">
               <label class="pl-stack-select">
-                <span class="md:sr-only">{{ $t("gestlab.general.buttons.select_all") }}</span>
+                <span class="md:sr-only">{{ $t("lims.general.buttons.select_all") }}</span>
                 <CheckboxInput
                   :disabled="!selectable.length"
                   :checked="allVisibleSelected"
@@ -312,7 +312,7 @@ function processAction(currentActionId) {
             </th>
             <th v-if="props.hasQr" scope="col"><span class="sr-only">QR</span></th>
             <th v-for="field in displayFields" :key="field.value" scope="col">{{ $t(field.name) }}</th>
-            <th scope="col"><span class="sr-only">{{ $t("gestlab.actions.action") }}</span></th>
+            <th scope="col"><span class="sr-only">{{ $t("lims.actions.action") }}</span></th>
           </tr>
         </thead>
 
@@ -353,7 +353,7 @@ function processAction(currentActionId) {
                   class="ds-table-action"
                   @click="requestRowAction(row, 'restore')"
                 >
-                  {{ $t("gestlab.actions.restore") }}
+                  {{ $t("lims.actions.restore") }}
                 </button>
 
                 <button
@@ -362,7 +362,7 @@ function processAction(currentActionId) {
                   class="ds-table-action"
                   @click="editRecord(row)"
                 >
-                  {{ $t("gestlab.actions.edit") }}
+                  {{ $t("lims.actions.edit") }}
                 </button>
 
                 <Link
@@ -373,7 +373,7 @@ function processAction(currentActionId) {
                   preserve-scroll
                   class="ds-table-action"
                 >
-                  {{ $t("gestlab.actions.insert") }}
+                  {{ $t("lims.actions.insert") }}
                 </Link>
 
                 <button
@@ -383,7 +383,7 @@ function processAction(currentActionId) {
                   class="ds-table-action ds-table-action-danger"
                   @click="requestRowAction(row, 'delete')"
                 >
-                  {{ $t("gestlab.actions.delete") }}
+                  {{ $t("lims.actions.delete") }}
                 </button>
 
                 <a
@@ -401,7 +401,7 @@ function processAction(currentActionId) {
                   target="_blank"
                   class="ds-table-action"
                 >
-                  {{ $t("gestlab.general.labels.collection_term") }}
+                  {{ $t("lims.general.labels.collection_term") }}
                 </a>
 
                 <slot name="actions" :id="row.id" :is-active="row.is_active" :data="row" />
@@ -414,8 +414,8 @@ function processAction(currentActionId) {
       <empty-state
         v-else
         class="m-4"
-        :name="$t('gestlab.general.labels.no_records')"
-        :description="canCreate ? $t('gestlab.general.labels.start_creating') : ''"
+        :name="$t('lims.general.labels.no_records')"
+        :description="canCreate ? $t('lims.general.labels.start_creating') : ''"
         :show-create="canCreate"
         @create-record="$emit('create-record')"
       />

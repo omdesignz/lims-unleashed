@@ -113,7 +113,7 @@ class AgentAccessTest extends TestCase
         $key = $this->key($person, $this->lab);
 
         $this->talk($key, 'initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => (object) [], 'clientInfo' => ['name' => 'test', 'version' => '1']])
-            ->assertOk()->assertJsonPath('result.serverInfo.name', 'GestLab')->assertJsonPath('result.capabilities.tools.listChanged', false);
+            ->assertOk()->assertJsonPath('result.serverInfo.name', 'LABInc')->assertJsonPath('result.capabilities.tools.listChanged', false);
         $answer = $this->useTool($key, 'laboratory-overview');
 
         $this->assertSame('Laboratório de águas', $answer['laboratory']['name']);

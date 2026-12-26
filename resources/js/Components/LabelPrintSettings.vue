@@ -13,7 +13,7 @@ const set = (key, value) => { settings.value = { ...settings.value, [key]: value
 
 <template>
   <div class="grid content-start gap-4">
-    <BaseSelect :model-value="settings.page_size" :label="$t('gestlab.general.labels.vap_labels.page_size')" :error="errors.page_size" @update:model-value="set('page_size', $event)">
+    <BaseSelect :model-value="settings.page_size" :label="$t('lims.general.labels.vap_labels.page_size')" :error="errors.page_size" @update:model-value="set('page_size', $event)">
       <option value="A4">Folha A4</option>
       <option value="A3">Folha A3</option>
       <option value="Letter">Folha Carta</option>
@@ -22,9 +22,9 @@ const set = (key, value) => { settings.value = { ...settings.value, [key]: value
     </BaseSelect>
     <p v-if="roll" class="text-xs text-[var(--pl-muted)]">Para impressoras de etiquetas: cada página sai com o tamanho exacto da etiqueta, sem margens.</p>
     <template v-else>
-      <div class="pl-segmented" role="radiogroup" :aria-label="$t('gestlab.general.labels.vap_labels.orientation')">
-        <button type="button" role="radio" :aria-checked="settings.orientation === 'portrait'" @click="set('orientation', 'portrait')">{{ $t('gestlab.general.labels.vap_labels.portrait') }}</button>
-        <button type="button" role="radio" :aria-checked="settings.orientation === 'landscape'" @click="set('orientation', 'landscape')">{{ $t('gestlab.general.labels.vap_labels.landscape') }}</button>
+      <div class="pl-segmented" role="radiogroup" :aria-label="$t('lims.general.labels.vap_labels.orientation')">
+        <button type="button" role="radio" :aria-checked="settings.orientation === 'portrait'" @click="set('orientation', 'portrait')">{{ $t('lims.general.labels.vap_labels.portrait') }}</button>
+        <button type="button" role="radio" :aria-checked="settings.orientation === 'landscape'" @click="set('orientation', 'landscape')">{{ $t('lims.general.labels.vap_labels.landscape') }}</button>
       </div>
       <div class="grid grid-cols-2 gap-3">
         <BaseInput :model-value="settings.margin" type="number" min="0" max="30" step="0.5" label="Margem (mm)" :error="errors.margin" @update:model-value="set('margin', $event)" />
@@ -34,7 +34,7 @@ const set = (key, value) => { settings.value = { ...settings.value, [key]: value
       </div>
       <label class="flex min-h-11 items-center gap-3 text-sm">
         <CheckboxInput :model-value="settings.include_cutouts" type="checkbox" class="ds-checkbox" @update:model-value="set('include_cutouts', $event)" />
-        {{ $t('gestlab.general.labels.vap_labels.include_cutouts') }}
+        {{ $t('lims.general.labels.vap_labels.include_cutouts') }}
       </label>
     </template>
   </div>

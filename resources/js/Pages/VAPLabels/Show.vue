@@ -46,7 +46,7 @@ const issues = computed(() => [
 ])
 const codes = computed(() => [props.label.has_qr_code && 'QR', props.label.has_barcode && 'Código de barras', props.label.logo_path && 'Logótipo'].filter(Boolean).join(', ') || 'Só texto')
 const lede = computed(() => {
-  const kind = `${trans(`gestlab.general.labels.vap_labels.types.${props.label.type}`)}, ${Number(props.label.width)} × ${Number(props.label.height)} mm`
+  const kind = `${trans(`lims.general.labels.vap_labels.types.${props.label.type}`)}, ${Number(props.label.width)} × ${Number(props.label.height)} mm`
   return props.printing
     ? `${kind}. Impressa ${counted(props.printing.count, 'vez', 'vezes')}, a última ${timeFromNow(props.printing.last_at)} por ${props.printing.last_by}.`
     : `${kind}. Ainda não foi impressa.`
@@ -151,7 +151,7 @@ const confirmQuestion = () => asking.value === 'delete'
           </header>
 
           <div v-if="mode === 'own'" class="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
-            <BaseTextarea v-model="content" :label="$t('gestlab.general.labels.vap_labels.content')" :rows="4" hint="Muda só esta impressão. Use {copy} e {copies} para numerar: Frasco 1 de 3." />
+            <BaseTextarea v-model="content" :label="$t('lims.general.labels.vap_labels.content')" :rows="4" hint="Muda só esta impressão. Use {copy} e {copies} para numerar: Frasco 1 de 3." />
             <BaseInput v-model="copies" type="number" min="1" max="200" label="Cópias" />
           </div>
 
@@ -220,10 +220,10 @@ const confirmQuestion = () => asking.value === 'delete'
 
     <confirm-dialog
       v-if="asking"
-      :title="$t(`gestlab.general.labels.vap_labels.${questions[asking].title}`)"
-      :description="$t(`gestlab.general.labels.vap_labels.${questions[asking].description}`)"
-      :cancel="$t('gestlab.general.buttons.cancel')"
-      :confirm="asking === 'delete' ? $t('gestlab.general.labels.vap_labels.buttons.delete_label') : $t('gestlab.general.buttons.confirm')"
+      :title="$t(`lims.general.labels.vap_labels.${questions[asking].title}`)"
+      :description="$t(`lims.general.labels.vap_labels.${questions[asking].description}`)"
+      :cancel="$t('lims.general.buttons.cancel')"
+      :confirm="asking === 'delete' ? $t('lims.general.labels.vap_labels.buttons.delete_label') : $t('lims.general.buttons.confirm')"
       :variant="questions[asking].variant"
       @confirmed="confirmQuestion"
       @canceled="closeQuestion"

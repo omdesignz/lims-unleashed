@@ -205,7 +205,7 @@ function submit() {
 
 <template>
   <form class="pl-page space-y-6" @submit.prevent="submit" @invalid.capture="revealInvalid">
-    <PageHeader :trail="[{ title: 'Modelos de etiqueta', url: route('vap_labels.label-templates.index') }, { title: isEditing ? $t('gestlab.general.labels.vap_labels.templates.edit_title') : $t('gestlab.general.labels.vap_labels.templates.create_title') }]" :title="isEditing ? $t('gestlab.general.labels.vap_labels.templates.edit_title') : $t('gestlab.general.labels.vap_labels.templates.create_title')" :lede="isEditing ? $t('gestlab.general.labels.vap_labels.templates.edit_description') : $t('gestlab.general.labels.vap_labels.templates.create_description')" />
+    <PageHeader :trail="[{ title: 'Modelos de etiqueta', url: route('vap_labels.label-templates.index') }, { title: isEditing ? $t('lims.general.labels.vap_labels.templates.edit_title') : $t('lims.general.labels.vap_labels.templates.create_title') }]" :title="isEditing ? $t('lims.general.labels.vap_labels.templates.edit_title') : $t('lims.general.labels.vap_labels.templates.create_title')" :lede="isEditing ? $t('lims.general.labels.vap_labels.templates.edit_description') : $t('lims.general.labels.vap_labels.templates.create_description')" />
 
     <nav class="flex overflow-x-auto border-t border-[var(--ds-border)] px-3 sm:px-5" aria-label="Etapas do modelo de etiqueta">
       <button
@@ -230,12 +230,12 @@ function submit() {
             </div>
           </div>
           <div class="grid gap-4 p-5 md:grid-cols-2">
-            <BaseInput v-model="form.name" :label="$t('gestlab.general.labels.vap_labels.templates.name')" :error="form.errors.name" required />
-            <BaseSelect v-model="form.category" :label="$t('gestlab.general.labels.vap_labels.templates.category')" :error="form.errors.category" required>
-              <option value="">{{ $t('gestlab.general.labels.vap_labels.templates.select_category') }}</option>
+            <BaseInput v-model="form.name" :label="$t('lims.general.labels.vap_labels.templates.name')" :error="form.errors.name" required />
+            <BaseSelect v-model="form.category" :label="$t('lims.general.labels.vap_labels.templates.category')" :error="form.errors.category" required>
+              <option value="">{{ $t('lims.general.labels.vap_labels.templates.select_category') }}</option>
               <option v-for="(label, key) in categories" :key="key" :value="key">{{ label }}</option>
             </BaseSelect>
-            <BaseTextarea v-model="form.description" class="md:col-span-2" :label="$t('gestlab.general.labels.vap_labels.templates.description')" :error="form.errors.description" rows="4" />
+            <BaseTextarea v-model="form.description" class="md:col-span-2" :label="$t('lims.general.labels.vap_labels.templates.description')" :error="form.errors.description" rows="4" />
           </div>
 
           <div v-if="!isEditing && labs.length" class="border-t border-[var(--ds-border)] p-5">
@@ -243,11 +243,11 @@ function submit() {
             <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">Importe dimensões, conteúdo e recursos de rastreabilidade e depois ajuste o modelo.</p>
             <div class="mt-4 grid gap-3 md:grid-cols-2">
               <div>
-                <p class="ds-field-label">{{ $t('gestlab.general.labels.vap_labels.lab') }}</p>
+                <p class="ds-field-label">{{ $t('lims.general.labels.vap_labels.lab') }}</p>
                 <p class="mt-2 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-4 py-3 text-sm font-semibold text-[var(--ds-text)]">{{ labs[0]?.name }}</p>
               </div>
-              <BaseSelect v-model="selectedLabel" :label="$t('gestlab.general.labels.vap_labels.templates.select_label')" :disabled="isLoadingLabels || !availableLabels.length" @change="loadLabelData">
-                <option value="">{{ $t('gestlab.general.labels.vap_labels.templates.select_label') }}</option>
+              <BaseSelect v-model="selectedLabel" :label="$t('lims.general.labels.vap_labels.templates.select_label')" :disabled="isLoadingLabels || !availableLabels.length" @change="loadLabelData">
+                <option value="">{{ $t('lims.general.labels.vap_labels.templates.select_label') }}</option>
                 <option v-for="label in availableLabels" :key="label.id" :value="label.id">{{ label.name }}</option>
               </BaseSelect>
             </div>
@@ -280,11 +280,11 @@ function submit() {
             </div>
           </div>
           <div class="grid gap-4 p-5 md:grid-cols-2">
-            <BaseTextarea v-model="form.template_data.content" class="md:col-span-2" :label="$t('gestlab.general.labels.vap_labels.content')" :error="form.errors['template_data.content']" rows="5" required />
-            <BaseInput v-model="form.template_data.width" :error="form.errors['template_data.width']" type="number" min="1" max="1000" step="0.1" :label="$t('gestlab.general.labels.vap_labels.width')" required />
-            <BaseInput v-model="form.template_data.height" :error="form.errors['template_data.height']" type="number" min="1" max="1000" step="0.1" :label="$t('gestlab.general.labels.vap_labels.height')" required />
+            <BaseTextarea v-model="form.template_data.content" class="md:col-span-2" :label="$t('lims.general.labels.vap_labels.content')" :error="form.errors['template_data.content']" rows="5" required />
+            <BaseInput v-model="form.template_data.width" :error="form.errors['template_data.width']" type="number" min="1" max="1000" step="0.1" :label="$t('lims.general.labels.vap_labels.width')" required />
+            <BaseInput v-model="form.template_data.height" :error="form.errors['template_data.height']" type="number" min="1" max="1000" step="0.1" :label="$t('lims.general.labels.vap_labels.height')" required />
 
-            <label v-for="control in [{ field: 'background_color', label: $t('gestlab.general.labels.vap_labels.background_color') }, { field: 'text_color', label: $t('gestlab.general.labels.vap_labels.text_color') }, { field: 'border_color', label: $t('gestlab.general.labels.vap_labels.border_color') }]" :key="control.field" class="ds-field-group">
+            <label v-for="control in [{ field: 'background_color', label: $t('lims.general.labels.vap_labels.background_color') }, { field: 'text_color', label: $t('lims.general.labels.vap_labels.text_color') }, { field: 'border_color', label: $t('lims.general.labels.vap_labels.border_color') }]" :key="control.field" class="ds-field-group">
               <span class="ds-field-label">{{ control.label }}</span>
               <span class="flex items-start gap-2">
                 <ColorInput v-model="form.template_data[control.field]" type="color" class="h-10 w-12 shrink-0 cursor-pointer rounded-md border border-[var(--ds-border)] bg-[var(--ds-panel)] p-1" />
@@ -292,7 +292,7 @@ function submit() {
               </span>
             </label>
 
-            <BaseSelect v-model="form.template_data.text_alignment" :error="form.errors['template_data.text_alignment']" :label="$t('gestlab.general.labels.vap_labels.text_alignment')">
+            <BaseSelect v-model="form.template_data.text_alignment" :error="form.errors['template_data.text_alignment']" :label="$t('lims.general.labels.vap_labels.text_alignment')">
               <option value="left">Esquerda</option>
               <option value="center">Centro</option>
               <option value="right">Direita</option>
@@ -300,11 +300,11 @@ function submit() {
             </BaseSelect>
 
             <label class="ds-field-group">
-              <span class="ds-field-label">{{ $t('gestlab.general.labels.vap_labels.font_size') }} · {{ form.template_data.font_size }}px</span>
+              <span class="ds-field-label">{{ $t('lims.general.labels.vap_labels.font_size') }} · {{ form.template_data.font_size }}px</span>
               <RangeInput v-model="form.template_data.font_size" type="range" min="6" max="72" class="mt-2 w-full accent-[rgb(var(--primary-700-rgb))]" />
             </label>
             <label class="ds-field-group">
-              <span class="ds-field-label">{{ $t('gestlab.general.labels.vap_labels.border_width') }} · {{ form.template_data.border_width }}px</span>
+              <span class="ds-field-label">{{ $t('lims.general.labels.vap_labels.border_width') }} · {{ form.template_data.border_width }}px</span>
               <RangeInput v-model="form.template_data.border_width" type="range" min="0" max="10" class="mt-2 w-full accent-[rgb(var(--primary-700-rgb))]" />
             </label>
           </div>
@@ -348,11 +348,11 @@ function submit() {
         <section class="ds-panel overflow-hidden">
           <div class="flex items-center gap-2 border-b border-[var(--ds-border)] px-5 py-4">
             <EyeIcon class="h-4 w-4 text-[rgb(var(--primary-700-rgb))]" />
-            <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.vap_labels.templates.preview') }}</h2>
+            <h2 class="ds-heading text-base">{{ $t('lims.general.labels.vap_labels.templates.preview') }}</h2>
           </div>
           <div class="bg-[var(--ds-panel-subtle)] p-5">
             <div class="label-stage min-h-52 p-4">
-              <LabelPreview :label="form.template_data" :values="exampleValues" :scale="previewScale" :title="form.name" :empty-text="$t('gestlab.general.labels.vap_labels.templates.sample_content')" />
+              <LabelPreview :label="form.template_data" :values="exampleValues" :scale="previewScale" :title="form.name" :empty-text="$t('lims.general.labels.vap_labels.templates.sample_content')" />
             </div>
             <p class="mt-3 text-center text-xs font-bold text-[var(--ds-text-muted)]">{{ form.template_data.width }} × {{ form.template_data.height }} mm</p>
           </div>
@@ -375,7 +375,7 @@ function submit() {
         <section class="ds-command-surface p-4">
           <button type="submit" class="ds-button ds-button-primary w-full" :disabled="form.processing">
             <CheckIcon class="h-4 w-4" />
-            {{ form.processing ? $t('gestlab.general.labels.vap_labels.buttons.processing') : isEditing ? $t('gestlab.general.labels.vap_labels.buttons.update_template') : $t('gestlab.general.labels.vap_labels.buttons.save_template') }}
+            {{ form.processing ? $t('lims.general.labels.vap_labels.buttons.processing') : isEditing ? $t('lims.general.labels.vap_labels.buttons.update_template') : $t('lims.general.labels.vap_labels.buttons.save_template') }}
           </button>
         </section>
       </aside>

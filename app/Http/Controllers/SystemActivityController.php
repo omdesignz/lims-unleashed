@@ -115,7 +115,7 @@ class SystemActivityController extends Controller
         //     'model' => SystemActivity::MENU_NAME,
         //     'abilities' => method_exists(SystemActivity::class, 'getAbilities') ? collect(SystemActivity::ABILITIES)->map(function($item){
         //         return $item . '_' . SystemActivity::MENU_NAME;
-        //     }) : collect(config('gestlab.default_abilities'))->map(function($item){
+        //     }) : collect(config('lims.default_abilities'))->map(function($item){
         //         return $item . '_' . SystemActivity::MENU_NAME;
         //     }),
         //     'query' => request()->only(['search', 'user_id'])
@@ -220,7 +220,7 @@ class SystemActivityController extends Controller
 
             return back()->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification'),
+                    'title' => trans('lims.toasts.notification'),
                     'message' => __('Foram eliminados :count registos de actividade.', ['count' => $count]),
                 ],
             ]);

@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Uri;
 use Laravel\Mcp\Server\Resource;
 
 #[Name('registers')]
-#[Uri('gestlab://registers')]
+#[Uri('labinc://registers')]
 #[Title('Registos e filtros')]
 #[Description('Os registos que se podem procurar, o que cada um guarda e os filtros que aceita.')]
 #[MimeType('text/markdown')]
@@ -20,7 +20,7 @@ class RegisterGuide extends Resource
 {
     public function handle(): Response
     {
-        $lines = ['# Registos do GestLab', ''];
+        $lines = ['# Registos do LABInc', ''];
         foreach (RecordCatalogue::describe() as $register) {
             $lines[] = "## {$register['label']} (`{$register['type']}`)";
             $lines[] = $register['about'];

@@ -24,7 +24,7 @@
           
                 <!-- Upload Form -->
               <div class="col-span-full">
-                <!-- <label for="cover-photo" class="block text-sm font-medium leading-6 text-gray-900">{{ $t('gestlab.general.labels.files.files') }}</label> -->
+                <!-- <label for="cover-photo" class="block text-sm font-medium leading-6 text-gray-900">{{ $t('lims.general.labels.files.files') }}</label> -->
                 <div
                     @drop.prevent="onDroppedFiles"
                     @dragover.prevent="dragging = true"
@@ -35,12 +35,12 @@
                     <DocumentPlusIcon class="mx-auto h-8 w-8 text-gray-400 dark:text-slate-500" aria-hidden="true" />
                     <div class="mt-4 flex text-xs leading-6 text-gray-600 dark:text-slate-400">
                       <label for="files" class="relative cursor-pointer rounded-full bg-orange font-semibold text-black focus-within:outline-none focus-within:ring-2 focus-within:ring-orange focus-within:ring-offset-2 hover:text-white hover:bg-orange-600 px-2">
-                        <span @click="files.click()">{{ $t('gestlab.general.labels.files.upload_file') }}</span>
+                        <span @click="files.click()">{{ $t('lims.general.labels.files.upload_file') }}</span>
                         <FileInput ref="files" @input="onSelectedFiles" type="file" name="files" multiple class="sr-only" />
                       </label>
-                      <p class="pl-1">{{ $t('gestlab.general.labels.files.or') }} {{ $t('gestlab.general.labels.files.drag_file') }}</p>
+                      <p class="pl-1">{{ $t('lims.general.labels.files.or') }} {{ $t('lims.general.labels.files.drag_file') }}</p>
                     </div>
-                    <p class="text-xs leading-5 text-gray-600 dark:text-slate-400">PNG, JPG, GIF e documentos {{ $t('gestlab.general.labels.files.up_to') }} 10MB</p>
+                    <p class="text-xs leading-5 text-gray-600 dark:text-slate-400">PNG, JPG, GIF e documentos {{ $t('lims.general.labels.files.up_to') }} 10MB</p>
                   </div>
                 </div>
               </div>

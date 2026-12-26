@@ -42,26 +42,26 @@ class MessageController extends Controller
             'slideOverEdit' => false,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.messages.sender_id'),
+                    'name' => trans('lims.general.labels.messages.sender_id'),
                     'value' => 'sender',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.messages.receiver_id'),
+                    'name' => trans('lims.general.labels.messages.receiver_id'),
                     'value' => 'receiver',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.messages.message'),
+                    'name' => trans('lims.general.labels.messages.message'),
                     'value' => 'message',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.messages.attachments'),
+                    'name' => trans('lims.general.labels.messages.attachments'),
                     'value' => 'attachments',
                 ],
             ],
             'model' => Message::MENU_NAME,
             'abilities' => method_exists(Message::class, 'getAbilities') ? collect(Message::ABILITIES)->map(function ($item) {
                 return $item.'_'.Message::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Message::MENU_NAME;
             }),
             'query' => request()->only(['search', 'filter']),
@@ -118,8 +118,8 @@ class MessageController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
     }
@@ -196,8 +196,8 @@ class MessageController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -219,8 +219,8 @@ class MessageController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -242,8 +242,8 @@ class MessageController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

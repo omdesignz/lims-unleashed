@@ -36,22 +36,22 @@ class AnalysisCategoryController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.analysis_categories.name'),
+                    'name' => trans('lims.general.labels.analysis_categories.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.analysis_categories.code'),
+                    'name' => trans('lims.general.labels.analysis_categories.code'),
                     'value' => 'code',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.analysis_categories.description'),
+                    'name' => trans('lims.general.labels.analysis_categories.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => AnalysisCategory::MENU_NAME,
             'abilities' => method_exists(Unit::class, 'getAbilities') ? collect(AnalysisCategory::ABILITIES)->map(function ($item) {
                 return $item.'_'.AnalysisCategory::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.AnalysisCategory::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -80,8 +80,8 @@ class AnalysisCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -120,8 +120,8 @@ class AnalysisCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -143,8 +143,8 @@ class AnalysisCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -166,8 +166,8 @@ class AnalysisCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

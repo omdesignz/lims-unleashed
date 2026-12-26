@@ -23,7 +23,7 @@ defineProps({
 
       <div class="ds-field-group">
         <label for="standard-code" class="ds-field-label">
-          {{ $t('gestlab.general.labels.standards.code') }}
+          {{ $t('lims.general.labels.standards.code') }}
           <span class="ds-field-required">*</span>
         </label>
         <BaseInput
@@ -52,7 +52,7 @@ defineProps({
 
       <div class="ds-field-group">
         <label for="standard-description" class="ds-field-label">
-          {{ $t('gestlab.general.labels.standards.description') }}
+          {{ $t('lims.general.labels.standards.description') }}
         </label>
         <textarea
           id="standard-description"

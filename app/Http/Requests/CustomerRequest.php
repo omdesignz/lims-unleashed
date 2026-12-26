@@ -40,10 +40,10 @@ class CustomerRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'name' => trans('gestlab.general.labels.customers.name'),
-            'code' => trans('gestlab.general.labels.customers.code'),
-            'description' => trans('gestlab.general.labels.customers.description'),
-            'category_id' => trans('gestlab.general.labels.customers.category_id'),
+            'name' => trans('lims.general.labels.customers.name'),
+            'code' => trans('lims.general.labels.customers.code'),
+            'description' => trans('lims.general.labels.customers.description'),
+            'category_id' => trans('lims.general.labels.customers.category_id'),
         ];
     }
 

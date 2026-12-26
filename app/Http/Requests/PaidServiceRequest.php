@@ -56,16 +56,16 @@ class PaidServiceRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'name' => trans('gestlab.general.labels.paid_services.name'),
-            'description' => trans('gestlab.general.labels.paid_services.description'),
-            'charge_tax' => trans('gestlab.general.labels.paid_services.charge_tax'),
-            'withhold_tax' => trans('gestlab.general.labels.paid_services.withhold_tax'),
-            'exemption_id' => trans('gestlab.general.labels.paid_services.exemption_id'),
-            'exemption_code' => trans('gestlab.general.labels.paid_services.exemption_code'),
-            'tax_id' => trans('gestlab.general.labels.paid_services.tax_id'),
-            'price' => trans('gestlab.general.labels.paid_services.price'),
-            'fixed_price' => trans('gestlab.general.labels.paid_services.fixed_price'),
-            'tax_percentage' => trans('gestlab.general.labels.paid_services.tax_percentage'),
+            'name' => trans('lims.general.labels.paid_services.name'),
+            'description' => trans('lims.general.labels.paid_services.description'),
+            'charge_tax' => trans('lims.general.labels.paid_services.charge_tax'),
+            'withhold_tax' => trans('lims.general.labels.paid_services.withhold_tax'),
+            'exemption_id' => trans('lims.general.labels.paid_services.exemption_id'),
+            'exemption_code' => trans('lims.general.labels.paid_services.exemption_code'),
+            'tax_id' => trans('lims.general.labels.paid_services.tax_id'),
+            'price' => trans('lims.general.labels.paid_services.price'),
+            'fixed_price' => trans('lims.general.labels.paid_services.fixed_price'),
+            'tax_percentage' => trans('lims.general.labels.paid_services.tax_percentage'),
         ];
     }
 

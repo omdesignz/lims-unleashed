@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class PhytosanitaryProductRequest extends FormRequest
 {
@@ -17,7 +19,7 @@ class PhytosanitaryProductRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
@@ -28,7 +30,7 @@ class PhytosanitaryProductRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'name' => 'required|min:1|unique:phytosanitary_products,name,' . request()->product,
+                'name' => 'required|min:1|unique:phytosanitary_products,name,'.request()->product,
                 'description' => 'nullable',
 
             ];
@@ -45,15 +47,15 @@ class PhytosanitaryProductRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.phytosanitary_products.name'),
-            'description' => trans('gestlab.general.labels.phytosanitary_products.description'),
+            'name' => trans('lims.general.labels.phytosanitary_products.name'),
+            'description' => trans('lims.general.labels.phytosanitary_products.description'),
         ];
     }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

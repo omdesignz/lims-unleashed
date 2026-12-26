@@ -140,7 +140,7 @@ class VAPLabelController extends Controller
         $label = VAPLabel::create($validated);
 
         return redirect()->route('vap_labels.labels.show', $label->id)
-            ->with('success', __('gestlab.general.labels.vap_labels.created'));
+            ->with('success', __('lims.general.labels.vap_labels.created'));
     }
 
     public function show(Request $request, VAPLabel $label, LabelStudioSourceResolver $resolver, VAPLabelPdfRenderer $renderer)
@@ -257,7 +257,7 @@ class VAPLabelController extends Controller
         $label->update($validated);
 
         return redirect()->route('vap_labels.labels.show', $label->id)
-            ->with('success', __('gestlab.general.labels.vap_labels.updated'));
+            ->with('success', __('lims.general.labels.vap_labels.updated'));
     }
 
     public function destroy(VAPLabel $label)
@@ -266,7 +266,7 @@ class VAPLabelController extends Controller
         $label->delete();
 
         return redirect()->route('vap_labels.labels.index')
-            ->with('success', __('gestlab.general.labels.vap_labels.deleted'));
+            ->with('success', __('lims.general.labels.vap_labels.deleted'));
     }
 
     public function duplicate(VAPLabel $label)
@@ -281,7 +281,7 @@ class VAPLabelController extends Controller
         $duplicate->save();
 
         return redirect()->route('vap_labels.labels.edit', $duplicate)
-            ->with('success', __('gestlab.general.labels.vap_labels.duplicated'));
+            ->with('success', __('lims.general.labels.vap_labels.duplicated'));
     }
 
     public function previewPdf(VAPLabel $label, LabelStudioSourceResolver $resolver, VAPLabelPdfRenderer $renderer)
@@ -404,7 +404,7 @@ class VAPLabelController extends Controller
         $this->ensureLaboratoryOwns($label);
         $label->update(['is_active' => ! $label->is_active]);
 
-        return back()->with('success', __('gestlab.general.labels.vap_labels.status_updated'));
+        return back()->with('success', __('lims.general.labels.vap_labels.status_updated'));
     }
 
     public function getTemplates()
@@ -454,7 +454,7 @@ class VAPLabelController extends Controller
             'template_data' => $templateData,
         ]));
 
-        return back()->with('success', __('gestlab.general.labels.vap_labels.template_applied'));
+        return back()->with('success', __('lims.general.labels.vap_labels.template_applied'));
     }
 
     public function generateFromSource(Request $request, LabelStudioSourceResolver $resolver)
@@ -512,7 +512,7 @@ class VAPLabelController extends Controller
         ]);
 
         return redirect()->route('vap_labels.labels.show', $label)
-            ->with('success', __('gestlab.general.labels.vap_labels.generated_from_source'));
+            ->with('success', __('lims.general.labels.vap_labels.generated_from_source'));
     }
 
     private function enrichLabelPayload(array $validated, LabelStudioSourceResolver $resolver, ?VAPLabel $existingLabel = null): array

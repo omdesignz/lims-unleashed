@@ -287,7 +287,7 @@ class HandleInertiaRequests extends Middleware
             'lab-network' => 'Rede de laboratórios',
             'exports' => 'Exportações',
             'integration-hub' => 'Integrações',
-            'vap-labs' => __('gestlab.general.labels.vap_labs.title'),
+            'vap-labs' => __('lims.general.labels.vap_labs.title'),
             'qualitycertificates' => 'Certificados de qualidade',
             'importcertificates' => 'Certificados de importação',
             'exportcertificates' => 'Certificados de exportação',
@@ -337,7 +337,7 @@ class HandleInertiaRequests extends Middleware
             'reports' => 'Relatórios',
             'samples' => 'Amostras',
             'discards' => 'Descartes',
-            'labs' => __('gestlab.general.labels.vap_labs.title'),
+            'labs' => __('lims.general.labels.vap_labs.title'),
             'preview-pdf' => 'Pré-visualizar PDF',
             'templates' => 'Modelos',
             'queue' => 'Fila',
@@ -425,8 +425,8 @@ class HandleInertiaRequests extends Middleware
 
         $sectionUrl = route($isTemplateRoute ? 'vap_labels.label-templates.index' : 'vap_labels.labels.index');
         $sectionTitle = $isTemplateRoute
-            ? __('gestlab.general.labels.vap_labels.templates.title')
-            : __('gestlab.general.labels.vap_labels.title');
+            ? __('lims.general.labels.vap_labels.templates.title')
+            : __('lims.general.labels.vap_labels.title');
 
         if ($action === 'index') {
             return [
@@ -436,12 +436,12 @@ class HandleInertiaRequests extends Middleware
 
         $actionLabels = [
             'create' => $isTemplateRoute
-                ? __('gestlab.general.labels.vap_labels.templates.create_title')
-                : __('gestlab.general.labels.vap_labels.create_title'),
-            'show' => __('gestlab.general.labels.vap_labels.details'),
+                ? __('lims.general.labels.vap_labels.templates.create_title')
+                : __('lims.general.labels.vap_labels.create_title'),
+            'show' => __('lims.general.labels.vap_labels.details'),
             'edit' => $isTemplateRoute
-                ? __('gestlab.general.labels.vap_labels.templates.edit_title')
-                : __('gestlab.general.labels.vap_labels.edit_title'),
+                ? __('lims.general.labels.vap_labels.templates.edit_title')
+                : __('lims.general.labels.vap_labels.edit_title'),
         ];
 
         return array_values(array_filter([
@@ -458,7 +458,7 @@ class HandleInertiaRequests extends Middleware
     private function generateVAPLabBreadcrumbs(Request $request, array $parts): array
     {
         $action = $parts[2] ?? 'index';
-        $sectionTitle = __('gestlab.general.labels.vap_labs.title');
+        $sectionTitle = __('lims.general.labels.vap_labs.title');
         $sectionUrl = route('vap-labs.labs.index');
 
         if ($action === 'index') {
@@ -468,9 +468,9 @@ class HandleInertiaRequests extends Middleware
         }
 
         $actionLabels = [
-            'create' => __('gestlab.general.labels.vap_labs.buttons.add_lab'),
-            'show' => __('gestlab.general.labels.vap_labs.buttons.view_details'),
-            'edit' => __('gestlab.general.labels.vap_labs.buttons.edit_lab'),
+            'create' => __('lims.general.labels.vap_labs.buttons.add_lab'),
+            'show' => __('lims.general.labels.vap_labs.buttons.view_details'),
+            'edit' => __('lims.general.labels.vap_labs.buttons.edit_lab'),
         ];
 
         return array_values(array_filter([
@@ -487,7 +487,7 @@ class HandleInertiaRequests extends Middleware
     private function generateVAPNonConformityBreadcrumbs(Request $request, array $parts): array
     {
         $action = $parts[1] ?? 'index';
-        $sectionTitle = __('gestlab.general.labels.vap_non_conformities.title');
+        $sectionTitle = __('lims.general.labels.vap_non_conformities.title');
         $sectionUrl = route('vap_non_conformities.index');
 
         if ($action === 'index') {
@@ -497,10 +497,10 @@ class HandleInertiaRequests extends Middleware
         }
 
         $actionLabels = [
-            'create' => __('gestlab.general.labels.vap_non_conformities.create_title'),
-            'show' => __('gestlab.general.labels.vap_non_conformities.details_title'),
-            'edit' => __('gestlab.general.labels.vap_non_conformities.edit_title'),
-            'export' => __('gestlab.general.labels.vap_non_conformities.buttons.export'),
+            'create' => __('lims.general.labels.vap_non_conformities.create_title'),
+            'show' => __('lims.general.labels.vap_non_conformities.details_title'),
+            'edit' => __('lims.general.labels.vap_non_conformities.edit_title'),
+            'export' => __('lims.general.labels.vap_non_conformities.buttons.export'),
         ];
 
         return array_values(array_filter([

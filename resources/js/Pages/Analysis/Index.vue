@@ -100,7 +100,7 @@ const stage = computed(() => props.query.category ?? "insert");
 const tableColumns = [
   {
     field: "sample_entry",
-    label: "gestlab.general.labels.analysis.sample_entry",
+    label: "lims.general.labels.analysis.sample_entry",
     type: "custom",
     visible: true,
   },
@@ -116,7 +116,7 @@ const tableColumns = [
 
 const actions = computed(() => [
   { id: "delete", label: "Arquivar" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: "restore", label: "lims.actions.restore" },
 ].filter(({ id }) => hasPermission(id + "_" + props.model)));
 
 const confirmLabel = computed(() => pendingAction.value === "restore" ? "Repor" : "Arquivar");
@@ -266,7 +266,7 @@ function handleBulkAction(event) {
                 <ClipboardDocumentCheckIcon class="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span class="min-w-0">
                   <span class="block break-words">
-                    {{ row.sample_entry.code || row.sample_entry.name || $t("gestlab.general.labels.analysis.sample_entry") }}
+                    {{ row.sample_entry.code || row.sample_entry.name || $t("lims.general.labels.analysis.sample_entry") }}
                   </span>
                   <span class="block break-words text-xs text-[var(--ds-text-soft)]">
                     {{ row.sample?.code || row.entry_origin?.label || "Sem código de amostra" }}
@@ -275,7 +275,7 @@ function handleBulkAction(event) {
               </Link>
               <span v-else class="ds-chip">
                 <span class="lims-status-dot lims-status-dot-hold" />
-                {{ row.entry_origin?.label || $t("gestlab.general.labels.analysis.legacy_record") }}
+                {{ row.entry_origin?.label || $t("lims.general.labels.analysis.legacy_record") }}
               </span>
             </div>
           </template>
@@ -296,23 +296,23 @@ function handleBulkAction(event) {
                 v-if="row.deleted && hasPermission('restore_' + model)"
                 type="button"
                 class="ds-icon-button"
-                :title="$t('gestlab.actions.restore')"
+                :title="$t('lims.actions.restore')"
                 :disabled="archivalForm.processing"
                 @click="requestConfirmation('restore', 'single', row)"
               >
                 <ArrowPathRoundedSquareIcon class="h-4 w-4" />
-                <span class="sr-only">{{ $t("gestlab.actions.restore") }}</span>
+                <span class="sr-only">{{ $t("lims.actions.restore") }}</span>
               </button>
 
               <button
                 v-if="!row.deleted && hasPermission('edit_' + model)"
                 type="button"
                 class="ds-icon-button"
-                :title="$t('gestlab.actions.edit')"
+                :title="$t('lims.actions.edit')"
                 @click="openAnalysis(row)"
               >
                 <PencilSquareIcon class="h-4 w-4" />
-                <span class="sr-only">{{ $t("gestlab.actions.edit") }}</span>
+                <span class="sr-only">{{ $t("lims.actions.edit") }}</span>
               </button>
 
               <button

@@ -244,7 +244,7 @@ class Analysis extends Model
     {
         return [
             [
-                'name' => trans('gestlab.general.labels.analysis.cl_id'),
+                'name' => trans('lims.general.labels.analysis.cl_id'),
                 'value' => 'cl',
                 'filter_field' => 'code.code',
                 'filterable' => true,
@@ -253,7 +253,7 @@ class Analysis extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.analysis.department_id'),
+                'name' => trans('lims.general.labels.analysis.department_id'),
                 'value' => 'department',
                 'filter_field' => 'department.name',
                 'filterable' => true,
@@ -271,7 +271,7 @@ class Analysis extends Model
             ],
 
             [
-                'name' => trans('gestlab.general.labels.analysis.product_id'),
+                'name' => trans('lims.general.labels.analysis.product_id'),
                 'value' => 'product',
                 'filter_field' => 'product.name',
                 'filterable' => true,
@@ -288,7 +288,7 @@ class Analysis extends Model
                 ],
             ],
             [
-                'name' => trans('gestlab.general.labels.analysis.col_date'),
+                'name' => trans('lims.general.labels.analysis.col_date'),
                 'value' => 'col_date',
                 'filter_field' => 'col_date',
                 'filterable' => true,
@@ -297,7 +297,7 @@ class Analysis extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.analysis.status'),
+                'name' => trans('lims.general.labels.analysis.status'),
                 'value' => 'status',
                 'filter_field' => 'status',
                 'filterable' => true,
@@ -307,7 +307,7 @@ class Analysis extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.actions.action'),
+                'name' => trans('lims.actions.action'),
                 'value' => 'actions',
                 'filterable' => false,
                 'type' => 'actions',
@@ -320,8 +320,8 @@ class Analysis extends Model
     public static function getTrashedOptions(): array
     {
         return [
-            ['value' => 'only', 'text' => trans('gestlab.general.labels.trashed_only')],
-            ['value' => 'with', 'text' => trans('gestlab.general.labels.trashed_with')],
+            ['value' => 'only', 'text' => trans('lims.general.labels.trashed_only')],
+            ['value' => 'with', 'text' => trans('lims.general.labels.trashed_with')],
         ];
     }
 }

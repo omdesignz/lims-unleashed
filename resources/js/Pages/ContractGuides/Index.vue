@@ -26,12 +26,12 @@ const selectedAction = ref(null);
 const showActionConfirmation = ref(false);
 const rows = computed(() => props.record?.data ?? []);
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
-const confirmationDialogTitle = computed(() => trans("gestlab.actions.confirmation_dialog_title." + selectedAction.value));
-const confirmationDialogDescription = computed(() => trans("gestlab.actions.confirmation_dialog_description." + selectedAction.value));
+const confirmationDialogTitle = computed(() => trans("lims.actions.confirmation_dialog_title." + selectedAction.value));
+const confirmationDialogDescription = computed(() => trans("lims.actions.confirmation_dialog_description." + selectedAction.value));
 
 function requestBulkAction(action) {
   selectedAction.value = action;

@@ -1,21 +1,21 @@
 <template>
   <section class="pl-page mx-auto w-full max-w-3xl space-y-6 wrap-anywhere" :class="{ 'max-sm:px-0! max-sm:pt-0!': portal }">
-    <Head :title="trans('gestlab.rating.title')" />
+    <Head :title="trans('lims.rating.title')" />
     <header>
-      <p class="pl-k pl-muted">{{ trans('gestlab.rating.kicker') }}</p>
-      <h1 class="pl-d1 mt-2">{{ trans('gestlab.rating.title') }}</h1>
-      <p class="pl-lede mt-2">{{ portal ? 'A sua avaliação chega à equipa do laboratório. Acompanhe a resposta em Avaliações.' : trans('gestlab.rating.description') }}</p>
+      <p class="pl-k pl-muted">{{ trans('lims.rating.kicker') }}</p>
+      <h1 class="pl-d1 mt-2">{{ trans('lims.rating.title') }}</h1>
+      <p class="pl-lede mt-2">{{ portal ? 'A sua avaliação chega à equipa do laboratório. Acompanhe a resposta em Avaliações.' : trans('lims.rating.description') }}</p>
       <div class="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <strong v-if="laboratoryName">{{ laboratoryName }}</strong>
         <span>{{ rateableLabel }}</span>
         <span v-if="ratingRequest?.expires_at" class="pl-muted">Até {{ formatDate(ratingRequest.expires_at) }}</span>
-        <span v-if="ratingRequest" class="ds-chip">{{ trans(`gestlab.rating.status.${ratingRequest.status}`) }}</span>
+        <span v-if="ratingRequest" class="ds-chip">{{ trans(`lims.rating.status.${ratingRequest.status}`) }}</span>
       </div>
     </header>
 
     <form class="pl-panel p-4 sm:p-6" :aria-busy="form.processing" @submit.prevent="send">
       <p v-if="criteria.length === 0" class="ds-copy" role="status">
-        {{ trans('gestlab.rating.empty_criteria') }}
+        {{ trans('lims.rating.empty_criteria') }}
       </p>
 
       <div v-else>
@@ -69,7 +69,7 @@
 
       <div class="space-y-2 border-t border-[var(--pl-line)] pt-5">
         <label for="rating-review" class="ds-field-label">
-          {{ progress.low ? 'O que podemos melhorar?' : trans('gestlab.rating.review') }} <span class="pl-muted font-normal">· Opcional</span>
+          {{ progress.low ? 'O que podemos melhorar?' : trans('lims.rating.review') }} <span class="pl-muted font-normal">· Opcional</span>
         </label>
         <textarea
           id="rating-review"
@@ -80,7 +80,7 @@
           :aria-describedby="form.errors.review ? 'rating-review-error' : undefined"
           rows="3"
           class="ds-field block w-full"
-          :placeholder="trans('gestlab.rating.review_placeholder')"
+          :placeholder="trans('lims.rating.review_placeholder')"
         />
         <p v-if="form.errors.review" id="rating-review-error" role="alert" class="ds-field-error">
           {{ form.errors.review }}
@@ -100,14 +100,14 @@
           :href="route(portal ? 'portal.ratings.index' : returnRoute)"
           class="ds-button ds-button-secondary"
         >
-          {{ trans('gestlab.rating.cancel') }}
+          {{ trans('lims.rating.cancel') }}
         </Link>
         <button
           type="submit"
           :disabled="form.processing || criteria.length === 0"
           class="ds-button ds-button-primary"
         >
-          {{ form.processing ? trans('gestlab.rating.saving') : trans('gestlab.rating.submit') }}
+          {{ form.processing ? trans('lims.rating.saving') : trans('lims.rating.submit') }}
         </button>
       </div>
     </form>

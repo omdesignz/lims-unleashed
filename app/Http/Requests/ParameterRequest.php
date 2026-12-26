@@ -68,15 +68,15 @@ class ParameterRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'name' => trans('gestlab.general.labels.parameters.name'),
-            'code' => trans('gestlab.general.labels.parameters.code'),
-            'tax_id' => trans('gestlab.general.labels.parameters.tax_id'),
-            'charge_tax' => trans('gestlab.general.labels.parameters.charge_tax'),
-            'withhold_tax' => trans('gestlab.general.labels.parameters.withhold_tax'),
-            'description' => trans('gestlab.general.labels.parameters.description'),
-            'price' => trans('gestlab.general.labels.parameters.price'),
-            'optimal_analysis_time' => trans('gestlab.general.labels.parameters.optimal_analysis_time'),
-            'result_is_qualitative' => trans('gestlab.general.labels.parameters.result_is_qualitative'),
+            'name' => trans('lims.general.labels.parameters.name'),
+            'code' => trans('lims.general.labels.parameters.code'),
+            'tax_id' => trans('lims.general.labels.parameters.tax_id'),
+            'charge_tax' => trans('lims.general.labels.parameters.charge_tax'),
+            'withhold_tax' => trans('lims.general.labels.parameters.withhold_tax'),
+            'description' => trans('lims.general.labels.parameters.description'),
+            'price' => trans('lims.general.labels.parameters.price'),
+            'optimal_analysis_time' => trans('lims.general.labels.parameters.optimal_analysis_time'),
+            'result_is_qualitative' => trans('lims.general.labels.parameters.result_is_qualitative'),
         ];
     }
 

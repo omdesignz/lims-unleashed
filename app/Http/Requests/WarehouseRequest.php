@@ -48,18 +48,18 @@ class WarehouseRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'email' => trans('gestlab.general.labels.warehouses.email'),
-            'primary_phone' => trans('gestlab.general.labels.warehouses.primary_phone'),
-            'alternative_phone' => trans('gestlab.general.labels.warehouses.alternative_phone'),
-            'nif' => trans('gestlab.general.labels.warehouses.nif'),
-            'address' => trans('gestlab.general.labels.warehouses.address'),
-            'description' => trans('gestlab.general.labels.warehouses.description'),
-            'customer_id' => trans('gestlab.general.labels.warehouses.customer_id'),
-            'code' => trans('gestlab.general.labels.warehouses.code'),
-            'name' => trans('gestlab.general.labels.warehouses.name'),
-            'focal_point' => trans('gestlab.general.labels.warehouses.focal_point'),
-            'focal_point_email' => trans('gestlab.general.labels.warehouses.focal_point_email'),
-            'focal_point_contact' => trans('gestlab.general.labels.warehouses.focal_point_contact'),
+            'email' => trans('lims.general.labels.warehouses.email'),
+            'primary_phone' => trans('lims.general.labels.warehouses.primary_phone'),
+            'alternative_phone' => trans('lims.general.labels.warehouses.alternative_phone'),
+            'nif' => trans('lims.general.labels.warehouses.nif'),
+            'address' => trans('lims.general.labels.warehouses.address'),
+            'description' => trans('lims.general.labels.warehouses.description'),
+            'customer_id' => trans('lims.general.labels.warehouses.customer_id'),
+            'code' => trans('lims.general.labels.warehouses.code'),
+            'name' => trans('lims.general.labels.warehouses.name'),
+            'focal_point' => trans('lims.general.labels.warehouses.focal_point'),
+            'focal_point_email' => trans('lims.general.labels.warehouses.focal_point_email'),
+            'focal_point_contact' => trans('lims.general.labels.warehouses.focal_point_contact'),
         ];
     }
 }

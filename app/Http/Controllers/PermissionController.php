@@ -34,22 +34,22 @@ class PermissionController extends Controller
             'manageGlobalAccess' => app(StaffAccountAccess::class)->isSystemAdministrator(request()->user()),
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.permissions.name'),
+                    'name' => trans('lims.general.labels.permissions.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.permissions.label'),
+                    'name' => trans('lims.general.labels.permissions.label'),
                     'value' => 'label',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.permissions.guard_name'),
+                    'name' => trans('lims.general.labels.permissions.guard_name'),
                     'value' => 'guard_name',
                 ],
             ],
             'model' => Permission::MENU_NAME,
             'abilities' => method_exists(Permission::class, 'getAbilities') ? collect(Permission::ABILITIES)->map(function ($item) {
                 return $item.'_'.Permission::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Permission::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -87,8 +87,8 @@ class PermissionController extends Controller
 
         return to_route('permissions.index')->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -136,8 +136,8 @@ class PermissionController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -172,8 +172,8 @@ class PermissionController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }

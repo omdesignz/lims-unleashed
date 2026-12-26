@@ -19,7 +19,7 @@ class OccurrenceImportController extends Controller
         $count = $import->execute($this->laboratoryAccess->activeLabId(), $request->user()->id, $request->file('file')->getRealPath());
 
         return redirect()->route('occurrences.index')->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
+            'title' => trans('lims.toasts.notification'),
             'message' => $count.' ocorrência(s) importada(s) com sucesso.',
         ]);
     }

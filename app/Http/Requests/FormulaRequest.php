@@ -64,16 +64,16 @@ class FormulaRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'name' => trans('gestlab.general.labels.formulas.name'),
-            'code' => trans('gestlab.general.labels.formulas.code'),
-            'category' => trans('gestlab.general.labels.formulas.category'),
-            'decimal_places' => trans('gestlab.general.labels.formulas.decimal_places'),
-            'is_active' => trans('gestlab.general.labels.formulas.is_active'),
-            'output_unit' => trans('gestlab.general.labels.formulas.output_unit'),
-            'description' => trans('gestlab.general.labels.formulas.description'),
-            'formula_expression' => trans('gestlab.general.labels.formulas.formula_expression'),
-            'expression' => trans('gestlab.general.labels.formulas.expression'),
-            'variables' => trans('gestlab.general.labels.formulas.variables'),
+            'name' => trans('lims.general.labels.formulas.name'),
+            'code' => trans('lims.general.labels.formulas.code'),
+            'category' => trans('lims.general.labels.formulas.category'),
+            'decimal_places' => trans('lims.general.labels.formulas.decimal_places'),
+            'is_active' => trans('lims.general.labels.formulas.is_active'),
+            'output_unit' => trans('lims.general.labels.formulas.output_unit'),
+            'description' => trans('lims.general.labels.formulas.description'),
+            'formula_expression' => trans('lims.general.labels.formulas.formula_expression'),
+            'expression' => trans('lims.general.labels.formulas.expression'),
+            'variables' => trans('lims.general.labels.formulas.variables'),
         ];
     }
 

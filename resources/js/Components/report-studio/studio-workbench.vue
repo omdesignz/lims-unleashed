@@ -122,7 +122,7 @@ const draftPreviewBusy = ref(false)
 const draftPreviewError = ref('')
 
 function studioCopy(key, replacements = {}, fallback = '') {
-  const translationKey = `gestlab.general.labels.vap_report_studios.studio.${key}`
+  const translationKey = `lims.general.labels.vap_report_studios.studio.${key}`
   const translated = trans(translationKey, replacements)
 
   return translated === translationKey ? fallback : translated

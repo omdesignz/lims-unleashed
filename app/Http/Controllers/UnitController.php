@@ -34,18 +34,18 @@ class UnitController extends Controller
             'openCreate' => $openCreate,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.units.code'),
+                    'name' => trans('lims.general.labels.units.code'),
                     'value' => 'code',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.units.description'),
+                    'name' => trans('lims.general.labels.units.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => Unit::MENU_NAME,
             'abilities' => method_exists(Unit::class, 'getAbilities') ? collect(Unit::ABILITIES)->map(function ($item) {
                 return $item.'_'.Unit::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Unit::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -84,8 +84,8 @@ class UnitController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -126,8 +126,8 @@ class UnitController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -149,8 +149,8 @@ class UnitController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -172,8 +172,8 @@ class UnitController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

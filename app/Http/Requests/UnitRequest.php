@@ -2,11 +2,13 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class UnitRequest extends FormRequest
 {
-     /**
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -17,7 +19,7 @@ class UnitRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -28,7 +30,7 @@ class UnitRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'code' => 'required|min:1|unique:units,code,' . request()->unit,
+                'code' => 'required|min:1|unique:units,code,'.request()->unit,
                 'description' => 'nullable',
 
             ];
@@ -45,15 +47,15 @@ class UnitRequest extends FormRequest
     public function attributes()
     {
         return [
-            'code' => trans('gestlab.general.labels.units.code'),
-            'description' => trans('gestlab.general.labels.units.description'),
+            'code' => trans('lims.general.labels.units.code'),
+            'description' => trans('lims.general.labels.units.description'),
         ];
     }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

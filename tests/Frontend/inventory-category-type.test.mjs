@@ -8,7 +8,7 @@ const read = path => readFileSync(new URL(`../../resources/js/${path}`, import.m
 
 test('equipment quick navigation selects the explicit kind in route and fallback modes', () => {
   const source = read('Components/quick-menu.vue')
-  const expression = source.match(/title: 'gestlab.quick_menu.boards.equipments.title', href: (safeRoute\([^\n]+?\)), icon:/)[1]
+  const expression = source.match(/title: 'lims.quick_menu.boards.equipments.title', href: (safeRoute\([^\n]+?\)), icon:/)[1]
   const evaluate = new Function('safeRoute', `return ${expression}`)
   const calls = []
   evaluate((name, params, fallback) => calls.push({ name, params, fallback }))

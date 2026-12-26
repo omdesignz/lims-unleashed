@@ -8,11 +8,11 @@
     >
       <template #actions>
         <Link :href="props.label ? route('vap_labels.labels.show', props.label.id) : route('vap_labels.labels.index')" class="ds-button ds-button-ghost">
-          {{ $t('gestlab.general.labels.vap_labels.buttons.cancel') }}
+          {{ $t('lims.general.labels.vap_labels.buttons.cancel') }}
         </Link>
         <button type="button" class="ds-button ds-button-primary" :disabled="form.processing" @click="submit">
           <CheckIcon class="h-4 w-4" aria-hidden="true" />
-          {{ form.processing ? $t('gestlab.general.labels.vap_labels.buttons.processing') : submitLabel }}
+          {{ form.processing ? $t('lims.general.labels.vap_labels.buttons.processing') : submitLabel }}
         </button>
       </template>
     </PageHeader>
@@ -51,37 +51,37 @@
         </section>
 
         <section class="pl-panel" aria-labelledby="label-content">
-          <header class="pl-panel-head"><h2 id="label-content">{{ $t('gestlab.general.labels.vap_labels.editor.content_title') }}</h2></header>
+          <header class="pl-panel-head"><h2 id="label-content">{{ $t('lims.general.labels.vap_labels.editor.content_title') }}</h2></header>
           <div class="grid gap-6 p-4 lg:grid-cols-2">
             <div class="space-y-3">
               <BaseTextarea
                 v-model="form.content"
                 :rows="5"
-                :label="$t('gestlab.general.labels.vap_labels.content')"
-                :placeholder="$t('gestlab.general.labels.vap_labels.content_placeholder')"
+                :label="$t('lims.general.labels.vap_labels.content')"
+                :placeholder="$t('lims.general.labels.vap_labels.content_placeholder')"
                 :error="form.errors.content"
                 required
               />
-              <div class="flex flex-wrap gap-2" role="group" :aria-label="$t('gestlab.general.labels.vap_labels.template_variables')">
+              <div class="flex flex-wrap gap-2" role="group" :aria-label="$t('lims.general.labels.vap_labels.template_variables')">
                 <button v-for="placeholder in supportedPlaceholders" :key="placeholder" type="button" class="ds-chip" :title="`Inserir ${placeholder}`" @click="insertPlaceholder(placeholder)">
                   {{ placeholderNames[placeholder] ?? placeholder }}
                 </button>
               </div>
             </div>
             <div class="space-y-3">
-              <p class="ds-field-label">{{ $t('gestlab.general.labels.vap_labels.editor.source_title') }}</p>
-              <div class="pl-segmented" role="radiogroup" :aria-label="$t('gestlab.general.labels.vap_labels.editor.source_title')">
+              <p class="ds-field-label">{{ $t('lims.general.labels.vap_labels.editor.source_title') }}</p>
+              <div class="pl-segmented" role="radiogroup" :aria-label="$t('lims.general.labels.vap_labels.editor.source_title')">
                 <button type="button" role="radio" :aria-checked="!form.source_type" @click="selectSourceType(null)">Nenhum</button>
                 <button v-for="option in sourceTypeOptions" :key="option.value" type="button" role="radio" :aria-checked="form.source_type === option.value" @click="selectSourceType(option.value)">{{ option.label }}</button>
               </div>
               <BaseSelect
                 v-if="availableSources.length"
                 v-model="form.source_id"
-                :label="$t('gestlab.general.labels.vap_labels.editor.source_record')"
+                :label="$t('lims.general.labels.vap_labels.editor.source_record')"
                 :error="form.errors.source_id"
                 @update:model-value="loadSourcePreview"
               >
-                <option :value="null">{{ $t('gestlab.general.labels.vap_labels.editor.select_source') }}</option>
+                <option :value="null">{{ $t('lims.general.labels.vap_labels.editor.select_source') }}</option>
                 <option v-for="source in availableSources" :key="source.id" :value="source.id">{{ source.label }}</option>
               </BaseSelect>
               <p v-else-if="form.source_type" class="text-sm text-[var(--pl-muted)]">Sem registos deste tipo neste laboratório.</p>
@@ -92,7 +92,7 @@
 
         <section v-if="templatesList.length" class="pl-panel" aria-labelledby="label-templates">
           <header class="pl-panel-head">
-            <h2 id="label-templates">{{ $t('gestlab.general.labels.vap_labels.editor.template_title') }}</h2>
+            <h2 id="label-templates">{{ $t('lims.general.labels.vap_labels.editor.template_title') }}</h2>
             <Link :href="route('vap_labels.label-templates.index')" class="ds-link text-sm">Gerir modelos</Link>
           </header>
           <ul class="label-templates">
@@ -109,12 +109,12 @@
       <!-- What the label is, and how it looks. -->
       <aside class="pl-panel divide-y divide-[var(--pl-line)] xl:self-start" aria-label="Propriedades da etiqueta">
         <section class="space-y-4 p-4">
-          <h2 class="text-sm font-semibold">{{ $t('gestlab.general.labels.vap_labels.editor.identity_title') }}</h2>
-          <BaseInput v-model="form.name" :label="$t('gestlab.general.labels.vap_labels.name')" :placeholder="$t('gestlab.general.labels.vap_labels.name_placeholder')" :error="form.errors.name" required />
-          <BaseSelect v-model="form.type" :label="$t('gestlab.general.labels.vap_labels.type')" :error="form.errors.type" required>
-            <option v-for="type in ['sample', 'equipment', 'material', 'custom']" :key="type" :value="type">{{ $t(`gestlab.general.labels.vap_labels.types.${type}`) }}</option>
+          <h2 class="text-sm font-semibold">{{ $t('lims.general.labels.vap_labels.editor.identity_title') }}</h2>
+          <BaseInput v-model="form.name" :label="$t('lims.general.labels.vap_labels.name')" :placeholder="$t('lims.general.labels.vap_labels.name_placeholder')" :error="form.errors.name" required />
+          <BaseSelect v-model="form.type" :label="$t('lims.general.labels.vap_labels.type')" :error="form.errors.type" required>
+            <option v-for="type in ['sample', 'equipment', 'material', 'custom']" :key="type" :value="type">{{ $t(`lims.general.labels.vap_labels.types.${type}`) }}</option>
           </BaseSelect>
-          <BaseSelect v-model="form.department_id" :label="$t('gestlab.general.labels.vap_labels.department')" :hint="labsList[0]?.name" :error="form.errors.department_id">
+          <BaseSelect v-model="form.department_id" :label="$t('lims.general.labels.vap_labels.department')" :hint="labsList[0]?.name" :error="form.errors.department_id">
             <option :value="null">Todos os departamentos</option>
             <option v-for="dept in departmentsList" :key="dept.id" :value="dept.id">{{ dept.name }}</option>
           </BaseSelect>
@@ -126,13 +126,13 @@
             <button v-for="size in commonSizes" :key="size.label" type="button" class="ds-chip" :aria-pressed="Number(form.width) === size.width && Number(form.height) === size.height" @click="setSize(size)">{{ size.label }}</button>
           </div>
           <div class="grid grid-cols-2 gap-3">
-            <BaseInput v-model="form.width" type="number" step="0.1" min="1" max="1000" :label="`${$t('gestlab.general.labels.vap_labels.width')} (mm)`" :error="form.errors.width" required />
-            <BaseInput v-model="form.height" type="number" step="0.1" min="1" max="1000" :label="`${$t('gestlab.general.labels.vap_labels.height')} (mm)`" :error="form.errors.height" required />
+            <BaseInput v-model="form.width" type="number" step="0.1" min="1" max="1000" :label="`${$t('lims.general.labels.vap_labels.width')} (mm)`" :error="form.errors.width" required />
+            <BaseInput v-model="form.height" type="number" step="0.1" min="1" max="1000" :label="`${$t('lims.general.labels.vap_labels.height')} (mm)`" :error="form.errors.height" required />
           </div>
         </section>
 
         <section class="space-y-3 p-4">
-          <h2 class="text-sm font-semibold">{{ $t('gestlab.general.labels.vap_labels.editor.traceability_title') }}</h2>
+          <h2 class="text-sm font-semibold">{{ $t('lims.general.labels.vap_labels.editor.traceability_title') }}</h2>
           <div v-for="element in advancedElements" :key="element.key" class="border border-[var(--pl-line)]">
             <ToggleField :id="`label-${element.key}`" v-model="form[element.enabledField]" :label="element.label" :description="element.description" />
             <div v-if="form[element.enabledField]" class="grid grid-cols-2 gap-3 border-t border-[var(--pl-line)] p-3">
@@ -145,33 +145,33 @@
             <ToggleField
               id="label-logo"
               :model-value="form.logo_path !== null"
-              :label="$t('gestlab.general.labels.vap_labels.editor.logo_title')"
-              :description="$t('gestlab.general.labels.vap_labels.editor.logo_description')"
+              :label="$t('lims.general.labels.vap_labels.editor.logo_title')"
+              :description="$t('lims.general.labels.vap_labels.editor.logo_description')"
               @update:model-value="form.logo_path = $event ? '' : null"
             />
             <div v-if="form.logo_path !== null" class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3 border-t border-[var(--pl-line)] p-3">
-              <BaseInput v-model="form.logo_path" :label="$t('gestlab.general.labels.vap_labels.logo_file')" placeholder="/storage/media/logo.png" :error="form.errors.logo_path" />
-              <BaseInput v-model="form.logo_size" type="number" min="1" max="50" :label="`${$t('gestlab.general.labels.vap_labels.logo_size')} (mm)`" :error="form.errors.logo_size" />
+              <BaseInput v-model="form.logo_path" :label="$t('lims.general.labels.vap_labels.logo_file')" placeholder="/storage/media/logo.png" :error="form.errors.logo_path" />
+              <BaseInput v-model="form.logo_size" type="number" min="1" max="50" :label="`${$t('lims.general.labels.vap_labels.logo_size')} (mm)`" :error="form.errors.logo_size" />
             </div>
           </div>
         </section>
 
         <section class="space-y-4 p-4">
-          <h2 class="text-sm font-semibold">{{ $t('gestlab.general.labels.vap_labels.editor.appearance_title') }}</h2>
+          <h2 class="text-sm font-semibold">{{ $t('lims.general.labels.vap_labels.editor.appearance_title') }}</h2>
           <div>
-            <label class="ds-field-label" for="label-font-size">{{ $t('gestlab.general.labels.vap_labels.font_size') }}: {{ form.font_size }} px</label>
+            <label class="ds-field-label" for="label-font-size">{{ $t('lims.general.labels.vap_labels.font_size') }}: {{ form.font_size }} px</label>
             <RangeInput id="label-font-size" v-model="form.font_size" type="range" min="6" max="72" class="mt-3 w-full" />
           </div>
           <div>
-            <p class="ds-field-label">{{ $t('gestlab.general.labels.vap_labels.text_alignment') }}</p>
-            <div class="pl-segmented mt-2" role="radiogroup" :aria-label="$t('gestlab.general.labels.vap_labels.text_alignment')">
+            <p class="ds-field-label">{{ $t('lims.general.labels.vap_labels.text_alignment') }}</p>
+            <div class="pl-segmented mt-2" role="radiogroup" :aria-label="$t('lims.general.labels.vap_labels.text_alignment')">
               <button v-for="align in alignmentOptions" :key="align.value" type="button" role="radio" :aria-checked="form.text_alignment === align.value" :aria-label="align.label" :title="align.label" @click="form.text_alignment = align.value">
                 <component :is="align.icon" class="mx-auto size-4" aria-hidden="true" />
               </button>
             </div>
           </div>
           <div>
-            <label class="ds-field-label" for="label-border-width">{{ $t('gestlab.general.labels.vap_labels.border_width') }}: {{ form.border_width }} px</label>
+            <label class="ds-field-label" for="label-border-width">{{ $t('lims.general.labels.vap_labels.border_width') }}: {{ form.border_width }} px</label>
             <RangeInput id="label-border-width" v-model="form.border_width" type="range" min="0" max="10" class="mt-3 w-full" />
           </div>
           <div class="grid grid-cols-3 gap-3">
@@ -218,59 +218,59 @@ const labsList = computed(() => Array.isArray(props.labs) ? props.labs : [])
 const departmentsList = computed(() => Array.isArray(props.departments) ? props.departments : [])
 
 const pageTitle = computed(() => props.label
-  ? trans('gestlab.general.labels.vap_labels.edit_title')
-  : trans('gestlab.general.labels.vap_labels.create_title'))
+  ? trans('lims.general.labels.vap_labels.edit_title')
+  : trans('lims.general.labels.vap_labels.create_title'))
 const pageDescription = computed(() => props.label
-  ? trans('gestlab.general.labels.vap_labels.edit_description')
-  : trans('gestlab.general.labels.vap_labels.create_description'))
+  ? trans('lims.general.labels.vap_labels.edit_description')
+  : trans('lims.general.labels.vap_labels.create_description'))
 const submitLabel = computed(() => props.label
-  ? trans('gestlab.general.labels.vap_labels.buttons.update_label')
-  : trans('gestlab.general.labels.vap_labels.buttons.save_label'))
+  ? trans('lims.general.labels.vap_labels.buttons.update_label')
+  : trans('lims.general.labels.vap_labels.buttons.save_label'))
 
 const sourceTypeOptions = computed(() => [
-  { value: 'sample_entry', label: trans('gestlab.general.labels.vap_labels.editor.source_sample') },
-  { value: 'equipment', label: trans('gestlab.general.labels.vap_labels.editor.source_equipment') },
-  { value: 'reagent', label: trans('gestlab.general.labels.vap_labels.editor.source_reagent') },
+  { value: 'sample_entry', label: trans('lims.general.labels.vap_labels.editor.source_sample') },
+  { value: 'equipment', label: trans('lims.general.labels.vap_labels.editor.source_equipment') },
+  { value: 'reagent', label: trans('lims.general.labels.vap_labels.editor.source_reagent') },
 ])
 
 const advancedElements = computed(() => [
   {
     key: 'qr',
-    label: trans('gestlab.general.labels.vap_labels.qr_code'),
-    description: trans('gestlab.general.labels.vap_labels.qr_code_description'),
+    label: trans('lims.general.labels.vap_labels.qr_code'),
+    description: trans('lims.general.labels.vap_labels.qr_code_description'),
     enabledField: 'has_qr_code',
     contentField: 'qr_code_content',
     sizeField: 'qr_code_size',
-    contentLabel: trans('gestlab.general.labels.vap_labels.qr_content'),
-    sizeLabel: trans('gestlab.general.labels.vap_labels.qr_code_size'),
+    contentLabel: trans('lims.general.labels.vap_labels.qr_content'),
+    sizeLabel: trans('lims.general.labels.vap_labels.qr_code_size'),
     placeholder: '{code}',
   },
   {
     key: 'barcode',
-    label: trans('gestlab.general.labels.vap_labels.barcode'),
-    description: trans('gestlab.general.labels.vap_labels.barcode_description'),
+    label: trans('lims.general.labels.vap_labels.barcode'),
+    description: trans('lims.general.labels.vap_labels.barcode_description'),
     enabledField: 'has_barcode',
     contentField: 'barcode_content',
     sizeField: 'barcode_width',
     secondarySizeField: 'barcode_height',
-    contentLabel: trans('gestlab.general.labels.vap_labels.barcode_content'),
-    sizeLabel: trans('gestlab.general.labels.vap_labels.barcode_width'),
-    secondarySizeLabel: trans('gestlab.general.labels.vap_labels.barcode_height'),
+    contentLabel: trans('lims.general.labels.vap_labels.barcode_content'),
+    sizeLabel: trans('lims.general.labels.vap_labels.barcode_width'),
+    secondarySizeLabel: trans('lims.general.labels.vap_labels.barcode_height'),
     placeholder: '{code}',
   },
 ])
 
 const alignmentOptions = computed(() => [
-  { value: 'left', icon: TextAlignStart, label: trans('gestlab.general.labels.vap_labels.align_left') },
-  { value: 'center', icon: TextAlignCenter, label: trans('gestlab.general.labels.vap_labels.align_center') },
-  { value: 'right', icon: TextAlignEnd, label: trans('gestlab.general.labels.vap_labels.align_right') },
-  { value: 'justify', icon: TextAlignJustify, label: trans('gestlab.general.labels.vap_labels.align_justify') },
+  { value: 'left', icon: TextAlignStart, label: trans('lims.general.labels.vap_labels.align_left') },
+  { value: 'center', icon: TextAlignCenter, label: trans('lims.general.labels.vap_labels.align_center') },
+  { value: 'right', icon: TextAlignEnd, label: trans('lims.general.labels.vap_labels.align_right') },
+  { value: 'justify', icon: TextAlignJustify, label: trans('lims.general.labels.vap_labels.align_justify') },
 ])
 
 const colorControls = computed(() => [
-  { field: 'background_color', label: trans('gestlab.general.labels.vap_labels.background_color') },
-  { field: 'text_color', label: trans('gestlab.general.labels.vap_labels.text_color') },
-  { field: 'border_color', label: trans('gestlab.general.labels.vap_labels.border_color') },
+  { field: 'background_color', label: trans('lims.general.labels.vap_labels.background_color') },
+  { field: 'text_color', label: trans('lims.general.labels.vap_labels.text_color') },
+  { field: 'border_color', label: trans('lims.general.labels.vap_labels.border_color') },
 ])
 
 // Formats sold for laboratory label printers, width × height in mm.

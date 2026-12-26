@@ -27,22 +27,22 @@ class BoardController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.kanban.name'),
+                    'name' => trans('lims.general.labels.kanban.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.kanban.description'),
+                    'name' => trans('lims.general.labels.kanban.description'),
                     'value' => 'description',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.created_at'),
+                    'name' => trans('lims.general.labels.created_at'),
                     'value' => 'created_at',
                 ],
             ],
             'model' => Board::MENU_NAME,
             'abilities' => method_exists(Board::class, 'getAbilities') ? collect(Board::ABILITIES)->map(function ($item) {
                 return $item.'_'.Board::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Board::MENU_NAME;
             }),
             'query' => request()->only(['search', 'filter']) + ['filter' => null],
@@ -81,8 +81,8 @@ class BoardController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -102,8 +102,8 @@ class BoardController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
     }
@@ -120,8 +120,8 @@ class BoardController extends Controller
 
         return to_route('boards')->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }

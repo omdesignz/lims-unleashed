@@ -35,18 +35,18 @@ class CollectionEndResultController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.collection_end_results.name'),
+                    'name' => trans('lims.general.labels.collection_end_results.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.collection_end_results.description'),
+                    'name' => trans('lims.general.labels.collection_end_results.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => CollectionEndResult::MENU_NAME,
             'abilities' => method_exists(CollectionEndResult::class, 'getAbilities') ? collect(CollectionEndResult::ABILITIES)->map(function ($item) {
                 return $item.'_'.CollectionEndResult::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.CollectionEndResult::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),

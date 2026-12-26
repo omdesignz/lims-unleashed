@@ -26,17 +26,17 @@ const props = defineProps({
 })
 
 const actions = computed(() => [
-  { id: null, label: 'gestlab.actions.bulk_actions_text' },
-  { id: 'delete', label: 'gestlab.actions.delete' },
-  { id: 'restore', label: 'gestlab.actions.restore' },
+  { id: null, label: 'lims.actions.bulk_actions_text' },
+  { id: 'delete', label: 'lims.actions.delete' },
+  { id: 'restore', label: 'lims.actions.restore' },
 ].filter(action => !action.id || hasPermission(action.id + '_warehouses')))
 
 const registryFields = [
-  { name: 'gestlab.general.labels.warehouses.customer_id', value: 'customer' },
-  { name: 'gestlab.general.labels.warehouses.name', value: 'name' },
-  { name: 'gestlab.general.labels.warehouses.primary_phone', value: 'primary_phone' },
-  { name: 'gestlab.general.labels.warehouses.email', value: 'email' },
-  { name: 'gestlab.general.labels.warehouses.focal_point', value: 'focal_point' },
+  { name: 'lims.general.labels.warehouses.customer_id', value: 'customer' },
+  { name: 'lims.general.labels.warehouses.name', value: 'name' },
+  { name: 'lims.general.labels.warehouses.primary_phone', value: 'primary_phone' },
+  { name: 'lims.general.labels.warehouses.email', value: 'email' },
+  { name: 'lims.general.labels.warehouses.focal_point', value: 'focal_point' },
 ]
 
 const selectedSite = ref(props.openCreate ? {} : props.initialRecord?.data ?? props.initialRecord ?? null)

@@ -79,10 +79,10 @@ class UserRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'name' => trans('gestlab.general.labels.users.name'),
-            'email' => trans('gestlab.general.labels.users.email'),
-            'username' => trans('gestlab.general.labels.users.username'),
-            'gender' => trans('gestlab.general.labels.users.gender'),
+            'name' => trans('lims.general.labels.users.name'),
+            'email' => trans('lims.general.labels.users.email'),
+            'username' => trans('lims.general.labels.users.username'),
+            'gender' => trans('lims.general.labels.users.gender'),
             ...app(PersonnelQualificationValidation::class)->attributes(),
         ];
     }

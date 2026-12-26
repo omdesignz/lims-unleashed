@@ -34,19 +34,19 @@ const actionId = ref(null);
 
 
 const confirmationDialogTitle = computed(() => {
-  return trans('gestlab.actions.confirmation_dialog_title.' + actionId.value);
+  return trans('lims.actions.confirmation_dialog_title.' + actionId.value);
 })
 
 
 const confirmationDialogDescription = computed(() => {
-  return trans('gestlab.actions.confirmation_dialog_description.' + actionId.value);
+  return trans('lims.actions.confirmation_dialog_description.' + actionId.value);
 })
 
 
 const actions = computed(() => [
-  { id: null, label: 'gestlab.actions.bulk_actions_text' },
-  ...(hasPermission('delete_quotes') ? [{ id: 'delete', label: 'gestlab.actions.delete' }] : []),
-  ...(hasPermission('restore_quotes') ? [{ id: 'restore', label: 'gestlab.actions.restore' }] : []),
+  { id: null, label: 'lims.actions.bulk_actions_text' },
+  ...(hasPermission('delete_quotes') ? [{ id: 'delete', label: 'lims.actions.delete' }] : []),
+  ...(hasPermission('restore_quotes') ? [{ id: 'restore', label: 'lims.actions.restore' }] : []),
 ]);
 
 const handleEdit = () => {
@@ -92,9 +92,9 @@ function confirmAction() {
 <div class="pl-page space-y-6" :class="commercialDocumentThemeClasses">
 <Head title="Proformas" />
 <ModuleHero
-  :eyebrow="$t('gestlab.general.labels.commercial_documents.commercial_area')"
-  :title="$t('gestlab.general.labels.quotes.page_title')"
-  :description="$t('gestlab.general.labels.quotes.index_description')"
+  :eyebrow="$t('lims.general.labels.commercial_documents.commercial_area')"
+  :title="$t('lims.general.labels.quotes.page_title')"
+  :description="$t('lims.general.labels.quotes.index_description')"
 />
 
 <ArchiveMutationFeedback :processing="archive.processing.value" :message="archive.message.value" :failed="archive.failed.value" @refresh="router.reload()" />
@@ -109,6 +109,6 @@ function confirmAction() {
     </template>
 </records-table>
 
-<confirm-dialog @canceled="showDeleteConfirmation=false" @close="showDeleteConfirmation=false" @confirmed="confirmAction" v-if="showDeleteConfirmation" :title="confirmationDialogTitle" :description="confirmationDialogDescription" :confirm="trans('gestlab.general.buttons.yes')" :cancel="trans('gestlab.general.buttons.no')" />
+<confirm-dialog @canceled="showDeleteConfirmation=false" @close="showDeleteConfirmation=false" @confirmed="confirmAction" v-if="showDeleteConfirmation" :title="confirmationDialogTitle" :description="confirmationDialogDescription" :confirm="trans('lims.general.buttons.yes')" :cancel="trans('lims.general.buttons.no')" />
 </div>
 </template>

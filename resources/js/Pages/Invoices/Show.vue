@@ -3,7 +3,7 @@
     <Head :title="`Factura${invoice.inv_no ? ' · ' + invoice.inv_no : ''}`" />
     <PageHeader
       :trail="[{ title: 'Facturas', url: route('invoices.index') }, { title: invoice.inv_no || 'Factura' }]"
-      :title="invoice.inv_no || $t('gestlab.general.labels.invoices.page_view_title')"
+      :title="invoice.inv_no || $t('lims.general.labels.invoices.page_view_title')"
       :lede="`${invoice.customer || 'Cliente por identificar'} · emitida a ${formatDate(invoice.created_at)}`"
     >
       <template #badges>
@@ -12,34 +12,34 @@
       <template #actions>
         <button type="button" class="ds-button ds-button-secondary" @click="downloadPDF">
           <DocumentArrowDownIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('gestlab.general.labels.invoices.download_pdf') }}
+          {{ $t('lims.general.labels.invoices.download_pdf') }}
         </button>
         <button type="button" class="ds-button ds-button-secondary" @click="sendEmail">
           <EnvelopeIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('gestlab.general.labels.invoices.send_email') }}
+          {{ $t('lims.general.labels.invoices.send_email') }}
         </button>
         <button v-if="hasPermission('add_invoices')" type="button" class="ds-button ds-button-quiet" @click="duplicateInvoice">
           <DocumentDuplicateIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('gestlab.general.labels.invoices.duplicate') }}
+          {{ $t('lims.general.labels.invoices.duplicate') }}
         </button>
       </template>
     </PageHeader>
 
     <dl class="pl-cells mb-10">
       <div class="pl-cell">
-        <dt class="pl-k pl-muted">{{ $t('gestlab.general.labels.invoices.total_amount') }} · AOA</dt>
+        <dt class="pl-k pl-muted">{{ $t('lims.general.labels.invoices.total_amount') }} · AOA</dt>
         <dd class="pl-cell-value">{{ formatCurrency(invoice.total) }}</dd>
       </div>
       <div class="pl-cell">
-        <dt class="pl-k pl-muted">{{ $t('gestlab.general.labels.invoices.amount_paid') }} · AOA</dt>
+        <dt class="pl-k pl-muted">{{ $t('lims.general.labels.invoices.amount_paid') }} · AOA</dt>
         <dd class="pl-cell-value">{{ formatCurrency(paid) }}</dd>
       </div>
       <div class="pl-cell" :class="{ 'pl-cell-bad': invoice.payment_status === 'unpaid' }">
-        <dt class="pl-k pl-muted">{{ $t('gestlab.general.labels.invoices.amount_due') }} · AOA</dt>
+        <dt class="pl-k pl-muted">{{ $t('lims.general.labels.invoices.amount_due') }} · AOA</dt>
         <dd class="pl-cell-value">{{ formatCurrency(invoice.amount_due) }}</dd>
       </div>
       <div class="pl-cell">
-        <dt class="pl-k pl-muted">{{ $t('gestlab.general.labels.invoices.payment_progress') }}</dt>
+        <dt class="pl-k pl-muted">{{ $t('lims.general.labels.invoices.payment_progress') }}</dt>
         <dd class="grid gap-3">
           <span class="pl-cell-value">{{ paidShare }}%</span>
           <span class="pl-bar" aria-hidden="true"><i :style="{ width: `${paidShare}%` }" /></span>
@@ -51,25 +51,25 @@
       <div class="grid min-w-0 gap-10">
         <section class="pl-panel" aria-labelledby="invoice-items">
           <header class="pl-panel-head">
-            <h2 id="invoice-items" class="pl-k">{{ $t('gestlab.general.labels.invoices.items') }}</h2>
+            <h2 id="invoice-items" class="pl-k">{{ $t('lims.general.labels.invoices.items') }}</h2>
             <span class="pl-num text-[var(--pl-muted)]">{{ items.length }}</span>
           </header>
 
           <div v-if="!items.length" class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
-            <span class="pl-k">{{ $t('gestlab.general.labels.invoices.no_items') }}</span>
-            <p class="text-sm text-[var(--pl-muted)]">{{ $t('gestlab.general.labels.invoices.no_items_description') }}</p>
+            <span class="pl-k">{{ $t('lims.general.labels.invoices.no_items') }}</span>
+            <p class="text-sm text-[var(--pl-muted)]">{{ $t('lims.general.labels.invoices.no_items_description') }}</p>
           </div>
 
           <div v-else class="overflow-x-auto">
             <DataTable>
               <thead>
                 <tr>
-                  <th scope="col">{{ $t('gestlab.general.labels.invoices.item_description') }}</th>
-                  <th scope="col" class="text-right">{{ $t('gestlab.general.labels.invoices.qty') }}</th>
-                  <th scope="col" class="text-right">{{ $t('gestlab.general.labels.invoices.unit_price') }}</th>
-                  <th scope="col" class="text-right">{{ $t('gestlab.general.labels.invoices.discount') }}</th>
-                  <th scope="col" class="text-right">{{ $t('gestlab.general.labels.invoices.tax') }}</th>
-                  <th scope="col" class="text-right">{{ $t('gestlab.general.labels.invoices.line_total') }}</th>
+                  <th scope="col">{{ $t('lims.general.labels.invoices.item_description') }}</th>
+                  <th scope="col" class="text-right">{{ $t('lims.general.labels.invoices.qty') }}</th>
+                  <th scope="col" class="text-right">{{ $t('lims.general.labels.invoices.unit_price') }}</th>
+                  <th scope="col" class="text-right">{{ $t('lims.general.labels.invoices.discount') }}</th>
+                  <th scope="col" class="text-right">{{ $t('lims.general.labels.invoices.tax') }}</th>
+                  <th scope="col" class="text-right">{{ $t('lims.general.labels.invoices.line_total') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -79,7 +79,7 @@
                     <p v-if="item.obs" class="mt-1 text-sm text-[var(--pl-muted)]">{{ item.obs }}</p>
                     <p v-if="item.exemption_code || item.unit" class="pl-k pl-faint mt-2">
                       <template v-if="item.unit">{{ item.unit.code }}</template>
-                      <template v-if="item.exemption_code"><template v-if="item.unit"> · </template>{{ $t('gestlab.general.labels.invoices.exemption') }} {{ item.exemption_code }}</template>
+                      <template v-if="item.exemption_code"><template v-if="item.unit"> · </template>{{ $t('lims.general.labels.invoices.exemption') }} {{ item.exemption_code }}</template>
                     </p>
                   </td>
                   <td class="pl-num text-right">{{ item.qty }}</td>
@@ -99,44 +99,44 @@
           </div>
 
           <dl v-if="items.length" class="pl-facts border-t border-[var(--pl-line-strong)] sm:ml-auto sm:max-w-md sm:border-l sm:border-l-[var(--pl-line)]">
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.invoices.subtotal') }}</dt><dd class="pl-num text-right">{{ formatCurrency(invoice.sub_total) }}</dd></div>
-            <div v-if="invoice.discount > 0" class="pl-fact"><dt>{{ $t('gestlab.general.labels.invoices.discount_total') }}</dt><dd class="pl-num text-right">−{{ formatCurrency(invoice.discount) }}</dd></div>
-            <div v-if="invoice.tax > 0" class="pl-fact"><dt>{{ $t('gestlab.general.labels.invoices.tax_total') }}</dt><dd class="pl-num text-right">{{ formatCurrency(invoice.tax) }}</dd></div>
-            <div class="pl-fact"><dt class="text-[var(--pl-fg)]">{{ $t('gestlab.general.labels.invoices.total') }} · AOA</dt><dd class="pl-num text-right text-base font-semibold">{{ formatCurrency(invoice.total) }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.invoices.subtotal') }}</dt><dd class="pl-num text-right">{{ formatCurrency(invoice.sub_total) }}</dd></div>
+            <div v-if="invoice.discount > 0" class="pl-fact"><dt>{{ $t('lims.general.labels.invoices.discount_total') }}</dt><dd class="pl-num text-right">−{{ formatCurrency(invoice.discount) }}</dd></div>
+            <div v-if="invoice.tax > 0" class="pl-fact"><dt>{{ $t('lims.general.labels.invoices.tax_total') }}</dt><dd class="pl-num text-right">{{ formatCurrency(invoice.tax) }}</dd></div>
+            <div class="pl-fact"><dt class="text-[var(--pl-fg)]">{{ $t('lims.general.labels.invoices.total') }} · AOA</dt><dd class="pl-num text-right text-base font-semibold">{{ formatCurrency(invoice.total) }}</dd></div>
           </dl>
         </section>
 
         <section v-if="invoice.obs" class="pl-panel" aria-labelledby="invoice-notes">
-          <header class="pl-panel-head"><h2 id="invoice-notes" class="pl-k">{{ $t('gestlab.general.labels.invoices.obs') }}</h2></header>
+          <header class="pl-panel-head"><h2 id="invoice-notes" class="pl-k">{{ $t('lims.general.labels.invoices.obs') }}</h2></header>
           <p class="whitespace-pre-line p-4 text-sm leading-relaxed">{{ invoice.obs }}</p>
         </section>
       </div>
 
       <aside class="grid gap-10" aria-label="Dados do documento">
         <section class="pl-panel" aria-labelledby="invoice-details">
-          <header class="pl-panel-head"><h2 id="invoice-details" class="pl-k">{{ $t('gestlab.general.labels.invoices.invoice_details') }}</h2></header>
+          <header class="pl-panel-head"><h2 id="invoice-details" class="pl-k">{{ $t('lims.general.labels.invoices.invoice_details') }}</h2></header>
           <dl class="pl-facts">
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.invoices.inv_no') }}</dt><dd class="pl-num">{{ invoice.inv_no }}</dd></div>
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.invoices.type_id') }}</dt><dd>{{ invoice.invoice_category || '—' }}</dd></div>
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.invoices.created_at') }}</dt><dd>{{ formatDate(invoice.created_at) }}</dd></div>
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.invoices.internal_ref') }}</dt><dd>{{ invoice.internal_ref || $t('gestlab.general.labels.invoices.no_reference') }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.invoices.inv_no') }}</dt><dd class="pl-num">{{ invoice.inv_no }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.invoices.type_id') }}</dt><dd>{{ invoice.invoice_category || '—' }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.invoices.created_at') }}</dt><dd>{{ formatDate(invoice.created_at) }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.invoices.internal_ref') }}</dt><dd>{{ invoice.internal_ref || $t('lims.general.labels.invoices.no_reference') }}</dd></div>
             <div v-if="invoice.lab_code" class="pl-fact">
-              <dt>{{ $t('gestlab.general.labels.invoices.labcode_id') }}</dt>
-              <dd><span class="pl-num">{{ invoice.lab_code.code }}</span><span v-if="invoice.assign_lab_code" class="mt-1 block text-sm text-[var(--pl-muted)]">{{ $t('gestlab.general.labels.invoices.assigned_to_collection') }}</span></dd>
+              <dt>{{ $t('lims.general.labels.invoices.labcode_id') }}</dt>
+              <dd><span class="pl-num">{{ invoice.lab_code.code }}</span><span v-if="invoice.assign_lab_code" class="mt-1 block text-sm text-[var(--pl-muted)]">{{ $t('lims.general.labels.invoices.assigned_to_collection') }}</span></dd>
             </div>
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.invoices.pricing_mode') }}</dt><dd>{{ invoice.use_matrix_price ? $t('gestlab.general.labels.invoices.matrix_pricing') : $t('gestlab.general.labels.invoices.parameter_pricing') }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.invoices.pricing_mode') }}</dt><dd>{{ invoice.use_matrix_price ? $t('lims.general.labels.invoices.matrix_pricing') : $t('lims.general.labels.invoices.parameter_pricing') }}</dd></div>
           </dl>
         </section>
 
         <section class="pl-panel" aria-labelledby="invoice-customer">
-          <header class="pl-panel-head"><h2 id="invoice-customer" class="pl-k">{{ $t('gestlab.general.labels.invoices.customer_info') }}</h2></header>
+          <header class="pl-panel-head"><h2 id="invoice-customer" class="pl-k">{{ $t('lims.general.labels.invoices.customer_info') }}</h2></header>
           <dl class="pl-facts">
             <div class="pl-fact"><dt>Cliente</dt><dd class="font-medium">{{ invoice.customer || '—' }}</dd></div>
-            <div v-if="invoice.customer?.email" class="pl-fact"><dt>{{ $t('gestlab.general.labels.email') }}</dt><dd>{{ invoice.customer.email }}</dd></div>
-            <div v-if="invoice.customer?.phone" class="pl-fact"><dt>{{ $t('gestlab.general.labels.phone') }}</dt><dd class="pl-num">{{ invoice.customer.phone }}</dd></div>
-            <div v-if="invoice.customer?.vat_number" class="pl-fact"><dt>{{ $t('gestlab.general.labels.vat') }}</dt><dd class="pl-num">{{ invoice.customer.vat_number }}</dd></div>
+            <div v-if="invoice.customer?.email" class="pl-fact"><dt>{{ $t('lims.general.labels.email') }}</dt><dd>{{ invoice.customer.email }}</dd></div>
+            <div v-if="invoice.customer?.phone" class="pl-fact"><dt>{{ $t('lims.general.labels.phone') }}</dt><dd class="pl-num">{{ invoice.customer.phone }}</dd></div>
+            <div v-if="invoice.customer?.vat_number" class="pl-fact"><dt>{{ $t('lims.general.labels.vat') }}</dt><dd class="pl-num">{{ invoice.customer.vat_number }}</dd></div>
             <div class="pl-fact">
-              <dt>{{ $t('gestlab.general.labels.invoices.delivery_address') }}</dt>
+              <dt>{{ $t('lims.general.labels.invoices.delivery_address') }}</dt>
               <dd>
                 {{ invoice.warehouse || '—' }}
                 <span v-if="invoice.warehouse?.city || invoice.warehouse?.postal_code || invoice.warehouse?.country" class="mt-1 block text-sm text-[var(--pl-muted)]">
@@ -148,18 +148,18 @@
         </section>
 
         <section class="pl-panel" aria-labelledby="invoice-history">
-          <header class="pl-panel-head"><h2 id="invoice-history" class="pl-k">{{ $t('gestlab.general.labels.invoices.audit_trail') }}</h2></header>
+          <header class="pl-panel-head"><h2 id="invoice-history" class="pl-k">{{ $t('lims.general.labels.invoices.audit_trail') }}</h2></header>
           <ol>
             <li class="pl-row">
-              <span><span class="block font-medium">{{ $t('gestlab.general.labels.invoices.created_by') }}</span><span class="text-sm text-[var(--pl-muted)]">{{ invoice.user || '—' }}</span></span>
+              <span><span class="block font-medium">{{ $t('lims.general.labels.invoices.created_by') }}</span><span class="text-sm text-[var(--pl-muted)]">{{ invoice.user || '—' }}</span></span>
               <time class="pl-k pl-faint">{{ formatDateTime(invoice.created_at) }}</time>
             </li>
             <li v-if="invoice.updated_at !== invoice.created_at" class="pl-row">
-              <span class="font-medium">{{ $t('gestlab.general.labels.invoices.last_updated') }}</span>
+              <span class="font-medium">{{ $t('lims.general.labels.invoices.last_updated') }}</span>
               <time class="pl-k pl-faint">{{ formatDateTime(invoice.updated_at) }}</time>
             </li>
             <li v-for="payment in invoice.payments ?? []" :key="payment.id" class="pl-row">
-              <span><span class="block font-medium">{{ $t('gestlab.general.labels.invoices.payment_received') }}</span><span class="pl-num text-sm text-[var(--pl-muted)]">AOA {{ formatCurrency(payment.amount) }} · {{ payment.method || '—' }}</span></span>
+              <span><span class="block font-medium">{{ $t('lims.general.labels.invoices.payment_received') }}</span><span class="pl-num text-sm text-[var(--pl-muted)]">AOA {{ formatCurrency(payment.amount) }} · {{ payment.method || '—' }}</span></span>
               <time class="pl-k pl-faint">{{ formatDateTime(payment.created_at) }}</time>
             </li>
           </ol>
@@ -172,10 +172,10 @@
       <template #actions>
         <button v-if="canEdit" type="button" class="ds-button ds-button-secondary" @click="editInvoice">
           <PencilIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('gestlab.general.buttons.edit') }}
+          {{ $t('lims.general.buttons.edit') }}
         </button>
         <button v-if="canEdit && invoice.payment_status === 'unpaid'" type="button" class="ds-button ds-button-primary" @click="recordPayment">
-          {{ $t('gestlab.general.labels.invoices.record_payment') }}
+          {{ $t('lims.general.labels.invoices.record_payment') }}
         </button>
       </template>
     </NextStepBar>

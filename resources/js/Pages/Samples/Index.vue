@@ -113,11 +113,11 @@ const worksheetUrl = computed(() => {
 const filters = [
   {
     id: null,
-    label: trans("gestlab.filter.none"),
+    label: trans("lims.filter.none"),
   },
   {
     id: "trashed",
-    label: trans("gestlab.filter.excluded"),
+    label: trans("lims.filter.excluded"),
   },
 ];
 
@@ -158,29 +158,29 @@ watch(selectedParameters, applyParameterFilter, { deep: true });
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.samples.page_title')" :lede="$t('gestlab.general.labels.samples.legacy_description')">
+    <PageHeader :title="$t('lims.general.labels.samples.page_title')" :lede="$t('lims.general.labels.samples.legacy_description')">
       <template #actions>
         <Link
           :href="sampleEntryUrl"
           class="ds-button ds-button-primary shrink-0"
         >
           <BeakerIcon class="h-4 w-4" />
-          {{ $t('gestlab.general.labels.sample_entry') }}
+          {{ $t('lims.general.labels.sample_entry') }}
         </Link>
       </template>
     </PageHeader>
 
     <dl class="pl-cells">
       <div class="pl-cell">
-        <dt class="pl-k pl-muted">{{ $t('gestlab.general.labels.samples.records') }}</dt>
+        <dt class="pl-k pl-muted">{{ $t('lims.general.labels.samples.records') }}</dt>
         <dd class="pl-cell-value">{{ props.record?.meta?.total ?? 0 }}</dd>
       </div>
       <div class="pl-cell">
-        <dt class="pl-k pl-muted">{{ $t('gestlab.general.labels.samples.main_flow') }}</dt>
-        <dd class="pl-cell-text">{{ $t('gestlab.general.labels.sample_entry') }}</dd>
+        <dt class="pl-k pl-muted">{{ $t('lims.general.labels.samples.main_flow') }}</dt>
+        <dd class="pl-cell-text">{{ $t('lims.general.labels.sample_entry') }}</dd>
       </div>
       <div class="pl-cell">
-        <dt class="pl-k pl-muted">{{ $t('gestlab.general.labels.samples.active_filters') }}</dt>
+        <dt class="pl-k pl-muted">{{ $t('lims.general.labels.samples.active_filters') }}</dt>
         <dd class="pl-cell-value">{{ selectedParameters.length }}
             <FunnelIcon class="h-4 w-4 text-[var(--ds-text-soft)]" /></dd>
       </div>
@@ -191,8 +191,8 @@ watch(selectedParameters, applyParameterFilter, { deep: true });
         <div class="flex items-start gap-3">
           <ClipboardDocumentListIcon class="mt-1 h-5 w-5 shrink-0 text-[rgb(var(--primary-700-rgb))]" />
           <div>
-            <h2 class="ds-heading text-base">{{ $t('gestlab.general.labels.samples.worksheet_title') }}</h2>
-            <p class="ds-copy mt-1 text-sm">{{ $t('gestlab.general.labels.samples.worksheet_description') }}</p>
+            <h2 class="ds-heading text-base">{{ $t('lims.general.labels.samples.worksheet_title') }}</h2>
+            <p class="ds-copy mt-1 text-sm">{{ $t('lims.general.labels.samples.worksheet_description') }}</p>
           </div>
         </div>
       </header>
@@ -202,10 +202,10 @@ watch(selectedParameters, applyParameterFilter, { deep: true });
           v-model="selectedParameters"
           :multiple="true"
           :load-options="loadParameters"
-          :title-label="$t('gestlab.general.labels.samples.parameters')"
-          :placeholder="$t('gestlab.general.search_input_placeholder')"
-          :loading-label="$t('gestlab.general.buttons.searching')"
-          :no-results-label="$t('gestlab.general.messages.no_results')"
+          :title-label="$t('lims.general.labels.samples.parameters')"
+          :placeholder="$t('lims.general.search_input_placeholder')"
+          :loading-label="$t('lims.general.buttons.searching')"
+          :no-results-label="$t('lims.general.messages.no_results')"
         />
 
         <a
@@ -216,7 +216,7 @@ watch(selectedParameters, applyParameterFilter, { deep: true });
           class="ds-button ds-button-primary"
         >
           <ClipboardDocumentListIcon class="h-4 w-4" />
-          {{ $t('gestlab.actions.multiple_sample_worksheet') }}
+          {{ $t('lims.actions.multiple_sample_worksheet') }}
           <ArrowTopRightOnSquareIcon class="h-4 w-4" />
         </a>
       </div>

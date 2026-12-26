@@ -41,11 +41,11 @@ function deleteBoard() {
           <div class="min-w-0">
             <Link :href="route('boards')" class="mb-1 inline-flex items-center gap-1 text-xs font-bold text-[var(--ds-text-muted)] hover:text-[rgb(var(--primary-700-rgb))]">
               <ArrowLeftIcon class="h-3.5 w-3.5" />
-              {{ $t('gestlab.general.labels.kanban.page_title') }}
+              {{ $t('lims.general.labels.kanban.page_title') }}
             </Link>
             <BoardNameForm :board="board" :can-manage="canManage" />
             <p class="mt-1 max-w-3xl text-sm font-medium leading-5 text-[var(--ds-text-muted)]">
-              {{ board.description || $t('gestlab.general.labels.kanban.board_description') }}
+              {{ board.description || $t('lims.general.labels.kanban.board_description') }}
             </p>
           </div>
         </div>
@@ -53,13 +53,13 @@ function deleteBoard() {
         <div class="flex shrink-0 items-center gap-2">
           <span class="ds-badge ds-badge-neutral gap-2">
             <ViewColumnsIcon class="h-3.5 w-3.5" />
-            {{ board.lists.length }} {{ $t('gestlab.general.labels.kanban.lists') }}
+            {{ board.lists.length }} {{ $t('lims.general.labels.kanban.lists') }}
           </span>
           <span class="ds-badge ds-badge-neutral gap-2">
             <RectangleStackIcon class="h-3.5 w-3.5" />
-            {{ cardCount }} {{ $t('gestlab.general.labels.kanban.cards_count') }}
+            {{ cardCount }} {{ $t('lims.general.labels.kanban.cards_count') }}
           </span>
-          <button v-if="canManage" type="button" class="ds-icon-button hover:!text-red-600" :title="$t('gestlab.general.buttons.delete')" @click="isDeleteDialogOpen = true">
+          <button v-if="canManage" type="button" class="ds-icon-button hover:!text-red-600" :title="$t('lims.general.buttons.delete')" @click="isDeleteDialogOpen = true">
             <TrashIcon class="h-4 w-4" />
           </button>
         </div>
@@ -70,7 +70,7 @@ function deleteBoard() {
       <header class="flex items-center justify-between gap-4 border-b border-[var(--ds-border)] bg-[var(--ds-panel)] px-4 py-3 sm:px-5">
         <div class="flex items-center gap-2">
           <ViewColumnsIcon class="h-4 w-4 text-[rgb(var(--primary-700-rgb))]" />
-          <h2 class="text-sm font-bold text-[var(--ds-text)]">{{ $t('gestlab.general.labels.kanban.view') }}</h2>
+          <h2 class="text-sm font-bold text-[var(--ds-text)]">{{ $t('lims.general.labels.kanban.view') }}</h2>
         </div>
         <span class="text-xs font-semibold text-[var(--ds-text-soft)]">{{ board.name }}</span>
       </header>
@@ -97,10 +97,10 @@ function deleteBoard() {
 
   <confirm-dialog
     v-if="isDeleteDialogOpen"
-    :title="$t('gestlab.actions.confirmation_dialog_title.delete')"
-    :description="$t('gestlab.actions.confirmation_dialog_description.delete')"
-    :confirm="$t('gestlab.general.buttons.yes')"
-    :cancel="$t('gestlab.general.buttons.no')"
+    :title="$t('lims.actions.confirmation_dialog_title.delete')"
+    :description="$t('lims.actions.confirmation_dialog_description.delete')"
+    :confirm="$t('lims.general.buttons.yes')"
+    :cancel="$t('lims.general.buttons.no')"
     @canceled="isDeleteDialogOpen = false"
     @close="isDeleteDialogOpen = false"
     @confirmed="deleteBoard"

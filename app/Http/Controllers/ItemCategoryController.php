@@ -48,18 +48,18 @@ class ItemCategoryController extends Controller
                     'value' => 'inventory_type_label',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.item_categories.name'),
+                    'name' => trans('lims.general.labels.item_categories.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.item_categories.description'),
+                    'name' => trans('lims.general.labels.item_categories.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => ItemCategory::MENU_NAME,
             'abilities' => method_exists(ItemCategory::class, 'getAbilities') ? collect(ItemCategory::ABILITIES)->map(function ($item) {
                 return $item.'_'.ItemCategory::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.ItemCategory::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -92,8 +92,8 @@ class ItemCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -133,8 +133,8 @@ class ItemCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -160,8 +160,8 @@ class ItemCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -183,8 +183,8 @@ class ItemCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

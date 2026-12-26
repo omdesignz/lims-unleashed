@@ -8,7 +8,7 @@
       <template #actions>
         <Link v-if="selectedTemplate" :href="route('vap-proposals.index')" class="ds-button ds-button-secondary">Todas as propostas</Link>
         <Link v-if="hasPermission('view_proposal_templates')" :href="route('vap-proposals.templates.index')" class="ds-button ds-button-quiet">Modelos</Link>
-        <Link v-if="hasPermission('add_proposals')" :href="route('vap-proposals.create', { template_id: selectedTemplate?.id })" class="ds-button ds-button-primary">{{ $t('gestlab.general.labels.vap_proposals.create_new') }}</Link>
+        <Link v-if="hasPermission('add_proposals')" :href="route('vap-proposals.create', { template_id: selectedTemplate?.id })" class="ds-button ds-button-primary">{{ $t('lims.general.labels.vap_proposals.create_new') }}</Link>
       </template>
     </PageHeader>
 
@@ -74,13 +74,13 @@
       <DataTable v-if="proposals.data.length">
         <thead>
           <tr>
-            <th scope="col">{{ $t('gestlab.general.labels.vap_proposals.table.proposal_no') }}</th>
-            <th scope="col">{{ $t('gestlab.general.labels.vap_proposals.table.customer') }}</th>
-            <th scope="col">{{ $t('gestlab.general.labels.vap_proposals.table.department') }}</th>
-            <th scope="col">{{ $t('gestlab.general.labels.vap_proposals.table.status') }}</th>
-            <th scope="col">{{ $t('gestlab.general.labels.vap_proposals.table.expiry') }}</th>
-            <th scope="col" class="text-right">{{ $t('gestlab.general.labels.vap_proposals.table.total') }}</th>
-            <th scope="col"><span class="sr-only">{{ $t('gestlab.general.labels.vap_proposals.table.actions') }}</span></th>
+            <th scope="col">{{ $t('lims.general.labels.vap_proposals.table.proposal_no') }}</th>
+            <th scope="col">{{ $t('lims.general.labels.vap_proposals.table.customer') }}</th>
+            <th scope="col">{{ $t('lims.general.labels.vap_proposals.table.department') }}</th>
+            <th scope="col">{{ $t('lims.general.labels.vap_proposals.table.status') }}</th>
+            <th scope="col">{{ $t('lims.general.labels.vap_proposals.table.expiry') }}</th>
+            <th scope="col" class="text-right">{{ $t('lims.general.labels.vap_proposals.table.total') }}</th>
+            <th scope="col"><span class="sr-only">{{ $t('lims.general.labels.vap_proposals.table.actions') }}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -107,23 +107,23 @@
             </td>
             <td class="pl-num text-right">
               {{ formatCurrency(proposal.total) }}
-              <span class="block text-xs text-[var(--pl-muted)]">{{ proposal.items_count }} {{ proposal.items_count === 1 ? $t('gestlab.general.labels.vap_proposals.row.single_item') : $t('gestlab.general.labels.vap_proposals.row.multiple_items') }}</span>
+              <span class="block text-xs text-[var(--pl-muted)]">{{ proposal.items_count }} {{ proposal.items_count === 1 ? $t('lims.general.labels.vap_proposals.row.single_item') : $t('lims.general.labels.vap_proposals.row.multiple_items') }}</span>
             </td>
             <td class="text-right">
               <div class="flex justify-end gap-1">
                 <Link v-if="hasPermission('add_proposals')" :href="route('vap-proposals.create', { from: proposal.id })" class="ds-table-action" title="Duplicar" :aria-label="`Duplicar ${proposal.proposal_number}`"><Copy class="h-4 w-4" aria-hidden="true" /></Link>
-                <Link v-if="canRevise(proposal)" :href="route('vap-proposals.edit', proposal.id)" class="ds-table-action" :aria-label="`${$t('gestlab.general.labels.vap_proposals.row.revise')} ${proposal.proposal_number}`"><PencilSquareIcon class="h-4 w-4" aria-hidden="true" /></Link>
-                <a v-if="proposal.has_document" :href="route('vap-proposals.download.pdf', proposal.id)" class="ds-table-action" :aria-label="`${$t('gestlab.general.labels.vap_proposals.row.download_pdf')} ${proposal.proposal_number}`"><ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" /></a>
-                <button v-if="canDelete(proposal)" type="button" title="Arquivar" class="ds-table-action ds-table-action-danger" :disabled="archive.processing.value" :aria-label="`${$t('gestlab.general.labels.vap_proposals.row.delete')} ${proposal.proposal_number}`" @click="confirmDelete(proposal)"><TrashIcon class="h-4 w-4" aria-hidden="true" /></button>
+                <Link v-if="canRevise(proposal)" :href="route('vap-proposals.edit', proposal.id)" class="ds-table-action" :aria-label="`${$t('lims.general.labels.vap_proposals.row.revise')} ${proposal.proposal_number}`"><PencilSquareIcon class="h-4 w-4" aria-hidden="true" /></Link>
+                <a v-if="proposal.has_document" :href="route('vap-proposals.download.pdf', proposal.id)" class="ds-table-action" :aria-label="`${$t('lims.general.labels.vap_proposals.row.download_pdf')} ${proposal.proposal_number}`"><ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" /></a>
+                <button v-if="canDelete(proposal)" type="button" title="Arquivar" class="ds-table-action ds-table-action-danger" :disabled="archive.processing.value" :aria-label="`${$t('lims.general.labels.vap_proposals.row.delete')} ${proposal.proposal_number}`" @click="confirmDelete(proposal)"><TrashIcon class="h-4 w-4" aria-hidden="true" /></button>
               </div>
             </td>
           </tr>
         </tbody>
       </DataTable>
       <div v-else class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
-        <span class="pl-k">{{ search || statusFilter !== 'all' ? 'Nenhuma proposta neste filtro' : $t('gestlab.general.labels.vap_proposals.empty_state.title') }}</span>
-        <p class="text-sm text-[var(--pl-muted)]">{{ search || statusFilter !== 'all' ? 'Experimente outro termo ou estado.' : $t('gestlab.general.labels.vap_proposals.empty_state.description') }}</p>
-        <Link v-if="hasPermission('add_proposals') && !search && statusFilter === 'all'" :href="route('vap-proposals.create', { template_id: selectedTemplate?.id })" class="ds-button ds-button-primary mt-2">{{ $t('gestlab.general.labels.vap_proposals.create_first') }}</Link>
+        <span class="pl-k">{{ search || statusFilter !== 'all' ? 'Nenhuma proposta neste filtro' : $t('lims.general.labels.vap_proposals.empty_state.title') }}</span>
+        <p class="text-sm text-[var(--pl-muted)]">{{ search || statusFilter !== 'all' ? 'Experimente outro termo ou estado.' : $t('lims.general.labels.vap_proposals.empty_state.description') }}</p>
+        <Link v-if="hasPermission('add_proposals') && !search && statusFilter === 'all'" :href="route('vap-proposals.create', { template_id: selectedTemplate?.id })" class="ds-button ds-button-primary mt-2">{{ $t('lims.general.labels.vap_proposals.create_first') }}</Link>
       </div>
       <Pagination
         v-if="proposals.data.length"
@@ -138,11 +138,11 @@
 
     <ArchiveMutationFeedback :processing="archive.processing.value" :message="archive.message.value" :failed="archive.failed.value" @refresh="router.reload()" />
     <ConfirmationModal :show="showDeleteModal" :closeable="!archive.processing.value" @close="showDeleteModal = false">
-      <template #title>{{ $t('gestlab.general.labels.vap_proposals.delete.title') }}</template>
+      <template #title>{{ $t('lims.general.labels.vap_proposals.delete.title') }}</template>
       <template #content>
         <div class="grid gap-3 text-sm">
-          <p>{{ $t('gestlab.general.labels.vap_proposals.delete.message', { number: selectedProposal?.proposal_number }) }}</p>
-          <p class="font-medium text-[var(--pl-bad)]">{{ $t('gestlab.general.labels.vap_proposals.delete.warning') }}</p>
+          <p>{{ $t('lims.general.labels.vap_proposals.delete.message', { number: selectedProposal?.proposal_number }) }}</p>
+          <p class="font-medium text-[var(--pl-bad)]">{{ $t('lims.general.labels.vap_proposals.delete.warning') }}</p>
         </div>
       </template>
       <template #footer>
@@ -282,20 +282,20 @@ const resetFilters = () => {
 
 const expiryLabel = (days) => {
   if (days === null || days === undefined) {
-    return trans('gestlab.general.labels.vap_proposals.expiry.undefined')
+    return trans('lims.general.labels.vap_proposals.expiry.undefined')
   }
 
   if (days < 0) {
     const overdueDays = Math.abs(days)
-    return trans('gestlab.general.labels.vap_proposals.expiry.overdue', {
+    return trans('lims.general.labels.vap_proposals.expiry.overdue', {
       days: overdueDays,
       unit: overdueDays === 1
-        ? trans('gestlab.general.labels.vap_proposals.expiry.one_day')
-        : trans('gestlab.general.labels.vap_proposals.expiry.days'),
+        ? trans('lims.general.labels.vap_proposals.expiry.one_day')
+        : trans('lims.general.labels.vap_proposals.expiry.days'),
     })
   }
 
-  return `${days} ${days === 1 ? trans('gestlab.general.labels.vap_proposals.expiry.one_day_left') : trans('gestlab.general.labels.vap_proposals.expiry.days_left')}`
+  return `${days} ${days === 1 ? trans('lims.general.labels.vap_proposals.expiry.one_day_left') : trans('lims.general.labels.vap_proposals.expiry.days_left')}`
 }
 
 const canRevise = (proposal) => proposal.can_revise === true

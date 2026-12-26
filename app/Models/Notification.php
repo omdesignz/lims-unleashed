@@ -9,8 +9,8 @@ use Spatie\QueryBuilder\AllowedFilter;
 class Notification extends Model
 {
     public const MENU_NAME = 'notifications';
+
     protected $fillable = ['user_id', 'title', 'message', 'is_read'];
-    
 
     public function user()
     {
@@ -41,43 +41,43 @@ class Notification extends Model
     public static function getColumns(): array
     {
         return [
-                
-                [
-                    'name' => trans('gestlab.general.labels.notifications.title'),
-                    'value' => 'title',
-                    'filter_field' => 'title',
-                    'filterable' => false,
-                    'type' => 'string',
-                    'format' => '',
-                    'filter' => '',
-                ],
-                [
-                    'name' => trans('gestlab.general.labels.notifications.message'),
-                    'value' => 'message',
-                    'filter_field' => 'message',
-                    'filterable' => false,
-                    'type' => 'string',
-                    'format' => '',
-                    'filter' => '',
-                ],
-                [
-                    'name' => trans('gestlab.general.labels.created_at'),
-                    'value' => 'created_at',
-                    'filter_field' => 'created_at',
-                    'filterable' => true,
-                    'type' => 'date',
-                    'format' => '',
-                    'filter' => '',
-                ],
-                [
-                    'name' => trans('gestlab.actions.edit'),
-                    'value' => 'actions',
-                    'filter_field' => 'actions',
-                    'filterable' => false,
-                    'type' => 'actions',
-                    'format' => '',
-                    'filter' => '',
-                ],
-            ];
+
+            [
+                'name' => trans('lims.general.labels.notifications.title'),
+                'value' => 'title',
+                'filter_field' => 'title',
+                'filterable' => false,
+                'type' => 'string',
+                'format' => '',
+                'filter' => '',
+            ],
+            [
+                'name' => trans('lims.general.labels.notifications.message'),
+                'value' => 'message',
+                'filter_field' => 'message',
+                'filterable' => false,
+                'type' => 'string',
+                'format' => '',
+                'filter' => '',
+            ],
+            [
+                'name' => trans('lims.general.labels.created_at'),
+                'value' => 'created_at',
+                'filter_field' => 'created_at',
+                'filterable' => true,
+                'type' => 'date',
+                'format' => '',
+                'filter' => '',
+            ],
+            [
+                'name' => trans('lims.actions.edit'),
+                'value' => 'actions',
+                'filter_field' => 'actions',
+                'filterable' => false,
+                'type' => 'actions',
+                'format' => '',
+                'filter' => '',
+            ],
+        ];
     }
 }

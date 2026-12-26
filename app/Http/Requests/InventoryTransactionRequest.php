@@ -40,12 +40,12 @@ class InventoryTransactionRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'inventory_id' => trans('gestlab.general.labels.itransactions.inventory_id'),
-            'qty' => trans('gestlab.general.labels.itransactions.qty'),
-            'user_id' => trans('gestlab.general.labels.itransactions.user_id'),
-            'warehouse_id' => trans('gestlab.general.labels.itransactions.warehouse_id'),
-            'item_id' => trans('gestlab.general.labels.itransactions.item_id'),
-            'type_id' => trans('gestlab.general.labels.itransactions.type_id'),
+            'inventory_id' => trans('lims.general.labels.itransactions.inventory_id'),
+            'qty' => trans('lims.general.labels.itransactions.qty'),
+            'user_id' => trans('lims.general.labels.itransactions.user_id'),
+            'warehouse_id' => trans('lims.general.labels.itransactions.warehouse_id'),
+            'item_id' => trans('lims.general.labels.itransactions.item_id'),
+            'type_id' => trans('lims.general.labels.itransactions.type_id'),
         ];
     }
 

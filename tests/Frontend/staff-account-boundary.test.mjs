@@ -294,7 +294,7 @@ for (const path of ['Pages/Users/Index.vue', 'Pages/Users/Edit.vue', 'Pages/Role
             assert.match(text, /if \(isSaving.value \|\| form.processing \|\| passwordForm.processing\) return/);
         }
         if (path === 'Pages/Users/Index.vue') {
-            assert.match(text, /<Head :title="\$t\('gestlab.general.labels.users.page_title'\)"/);
+            assert.match(text, /<Head :title="\$t\('lims.general.labels.users.page_title'\)"/);
             assert.match(text, /keep-open-on-confirm/);
             assert.match(text, /mutationForm.hasErrors/);
             assert.match(text, /:archive-handler=/);

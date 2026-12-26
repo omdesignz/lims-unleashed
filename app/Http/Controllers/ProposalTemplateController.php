@@ -39,7 +39,7 @@ class ProposalTemplateController extends Controller
             'model' => ProposalTemplate::MENU_NAME,
             'abilities' => method_exists(ProposalTemplate::class, 'getAbilities') ? collect(ProposalTemplate::ABILITIES)->map(function ($item) {
                 return $item.'_'.ProposalTemplate::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.ProposalTemplate::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed', 'date', 'orderBy']),

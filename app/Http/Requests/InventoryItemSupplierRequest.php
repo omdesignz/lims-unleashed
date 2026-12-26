@@ -38,8 +38,8 @@ class InventoryItemSupplierRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'name' => trans('gestlab.general.labels.isuppliers.name'),
-            'address' => trans('gestlab.general.labels.isuppliers.address'),
+            'name' => trans('lims.general.labels.isuppliers.name'),
+            'address' => trans('lims.general.labels.isuppliers.address'),
         ];
     }
 }

@@ -1,12 +1,12 @@
 <template>
-  <nav class="ds-pagination flex min-w-0 flex-wrap items-center justify-between gap-3 p-4" :aria-label="$t('gestlab.pagination.label')">
+  <nav class="ds-pagination flex min-w-0 flex-wrap items-center justify-between gap-3 p-4" :aria-label="$t('lims.pagination.label')">
     <p class="flex flex-wrap items-baseline gap-2 text-[var(--pl-muted)]" role="status">
       <template v-if="last_page > 1 && from != null">
         <span class="pl-num text-[var(--pl-fg)]">{{ from === to ? from : from + '–' + to }}</span>
-        {{ $t('gestlab.pagination.of') }}
+        {{ $t('lims.pagination.of') }}
       </template>
       <span class="pl-num text-[var(--pl-fg)]">{{ total }}</span>
-      {{ total === 1 ? $t('gestlab.pagination.record') : $t('gestlab.pagination.records') }}
+      {{ total === 1 ? $t('lims.pagination.record') : $t('lims.pagination.records') }}
     </p>
 
     <div v-if="last_page > 1" class="pl-pager">
@@ -16,17 +16,17 @@
       <template v-for="(page, index) in pages" :key="`${page}-${index}`">
         <span v-if="page === null" class="pl-page-number" aria-hidden="true">…</span>
         <span v-else-if="page === current_page" class="pl-page-number" aria-current="page">{{ page }}</span>
-        <button v-else type="button" class="pl-page-number" :aria-label="$t('gestlab.pagination.page') + ' ' + page"
+        <button v-else type="button" class="pl-page-number" :aria-label="$t('lims.pagination.page') + ' ' + page"
           @click="loadPage(page)">{{ page }}</button>
       </template>
       <label class="pl-page-jump">
-        <BaseInput v-model.number="target" data-bare :aria-label="$t('gestlab.pagination.page')" type="number" min="1" step="1"
+        <BaseInput v-model.number="target" data-bare :aria-label="$t('lims.pagination.page')" type="number" min="1" step="1"
           :max="last_page" inputmode="numeric" @focus="$event.target.select()" @keydown.enter.stop.prevent="loadPage(target)"
           @keydown.esc.stop="target = current_page" />
         <span>/ {{ last_page }}</span>
       </label>
       <button type="button" class="pl-page-jump" :disabled="!canGo(target)"
-        :aria-label="$t('gestlab.pagination.go')" @click="loadPage(target)">
+        :aria-label="$t('lims.pagination.go')" @click="loadPage(target)">
         <CornerDownLeft aria-hidden="true" />
       </button>
       <button type="button" :disabled="current_page >= last_page" :aria-label="$t('Next')" @click="loadPage(current_page + 1)">

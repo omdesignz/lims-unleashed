@@ -35,18 +35,18 @@ class PackagingCategoryController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.packaging_categories.name'),
+                    'name' => trans('lims.general.labels.packaging_categories.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.packaging_categories.description'),
+                    'name' => trans('lims.general.labels.packaging_categories.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => PackagingCategory::MENU_NAME,
             'abilities' => method_exists(PackagingCategory::class, 'getAbilities') ? collect(PackagingCategory::ABILITIES)->map(function ($item) {
                 return $item.'_'.PackagingCategory::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.PackagingCategory::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -75,8 +75,8 @@ class PackagingCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -117,8 +117,8 @@ class PackagingCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -140,8 +140,8 @@ class PackagingCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -163,8 +163,8 @@ class PackagingCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

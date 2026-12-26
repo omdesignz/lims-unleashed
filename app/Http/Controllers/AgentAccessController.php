@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreAgentAccessRequest;
-use App\Mcp\Servers\GestlabServer;
+use App\Mcp\Servers\LaboratoryServer;
 use App\Mcp\Tools\WritingTool;
 use App\Models\AgentRequest;
 use App\Models\User;
@@ -146,7 +146,7 @@ final class AgentAccessController extends Controller
             $tool = app($class);
 
             return ['name' => $tool->name(), 'title' => $tool->title(), 'about' => $tool->description(), 'writes' => $tool instanceof WritingTool];
-        }, GestlabServer::TOOLS) : [];
+        }, LaboratoryServer::TOOLS) : [];
     }
 
     private function remember(User $user, string $event, string $description, PersonalAccessToken $token, int $labId): void

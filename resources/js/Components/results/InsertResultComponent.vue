@@ -205,10 +205,10 @@ function removeResult(index) {
           <div class="min-w-0">
             <p class="ds-kicker">Entrada de dados</p>
             <h2 class="ds-heading mt-2 text-base">
-              {{ $t("gestlab.general.labels.results.page_title_insert") }}
+              {{ $t("lims.general.labels.results.page_title_insert") }}
             </h2>
             <p class="ds-copy mt-1 truncate text-xs">
-              {{ $t("gestlab.general.labels.results.code_id") }} {{ record?.code || "N/D" }}
+              {{ $t("lims.general.labels.results.code_id") }} {{ record?.code || "N/D" }}
             </p>
           </div>
         </div>
@@ -351,12 +351,12 @@ function removeResult(index) {
           <div>
             <p class="ds-kicker">Fórmulas controladas</p>
             <h2 class="ds-heading mt-2 text-base">
-              {{ $t("gestlab.general.labels.results.calculated_params") }}
+              {{ $t("lims.general.labels.results.calculated_params") }}
             </h2>
           </div>
           <button type="button" class="ds-button ds-button-secondary" @click="emit('open-calculation')">
             <CalculatorIcon class="h-4 w-4" />
-            {{ $t("gestlab.general.labels.results.open_calculator") }}
+            {{ $t("lims.general.labels.results.open_calculator") }}
           </button>
         </div>
         <ul class="divide-y divide-[var(--ds-border)]">
@@ -387,7 +387,7 @@ function removeResult(index) {
           <p class="ds-kicker">Dados de entrada</p>
           <h2 class="ds-heading mt-2 flex items-center gap-2 text-base">
             <VariableIcon class="h-5 w-5 text-[var(--lims-instrument)]" />
-            {{ $t("gestlab.general.labels.results.input_variables") }}
+            {{ $t("lims.general.labels.results.input_variables") }}
           </h2>
         </div>
         <div class="space-y-4 p-5">
@@ -410,12 +410,12 @@ function removeResult(index) {
             <p class="ds-kicker">Entrada manual</p>
             <h2 class="ds-heading mt-2 flex items-center gap-2 text-base">
               <PencilIcon class="h-5 w-5 text-[var(--lims-instrument)]" />
-              {{ $t("gestlab.general.labels.results.manual_params") }}
+              {{ $t("lims.general.labels.results.manual_params") }}
             </h2>
           </div>
           <button type="button" class="ds-button ds-button-secondary" @click="addResult">
             <PlusCircleIcon class="h-4 w-4" />
-            {{ $t("gestlab.general.labels.results.add_manual_param") }}
+            {{ $t("lims.general.labels.results.add_manual_param") }}
           </button>
         </div>
 
@@ -439,8 +439,8 @@ function removeResult(index) {
         </div>
         <div v-else class="p-10 text-center">
           <DocumentIcon class="mx-auto h-8 w-8 text-[var(--ds-text-soft)]" />
-          <h3 class="ds-heading mt-3 text-sm">{{ $t("gestlab.general.labels.results.empty_state.title") }}</h3>
-          <p class="ds-copy mt-1 text-xs">{{ $t("gestlab.general.labels.results.empty_state.manual_params") }}</p>
+          <h3 class="ds-heading mt-3 text-sm">{{ $t("lims.general.labels.results.empty_state.title") }}</h3>
+          <p class="ds-copy mt-1 text-xs">{{ $t("lims.general.labels.results.empty_state.manual_params") }}</p>
         </div>
       </section>
 
@@ -476,7 +476,7 @@ function removeResult(index) {
           @click="emit('open-calculation')"
         >
           <CalculatorIcon class="h-4 w-4" />
-          {{ $t("gestlab.general.labels.results.recalculate") }}
+          {{ $t("lims.general.labels.results.recalculate") }}
         </button>
         <button
           type="button"
@@ -485,7 +485,7 @@ function removeResult(index) {
           @click="submitResults"
         >
           <CheckIcon class="h-4 w-4" />
-          <span v-if="form.processing">{{ $t("gestlab.general.buttons.processing") }}</span>
+          <span v-if="form.processing">{{ $t("lims.general.buttons.processing") }}</span>
           <span v-else-if="workflowMode === 'individual'">Finalizar ({{ insertedCount }}/{{ totalResults }})</span>
           <span v-else>Inserir resultados</span>
         </button>

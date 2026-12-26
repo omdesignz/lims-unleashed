@@ -50,10 +50,10 @@ class InventoryItemLocationRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.ilocations.name'),
-            'description' => trans('gestlab.general.labels.ilocations.description'),
-            'address' => trans('gestlab.general.labels.ilocations.address'),
-            'department_id' => trans('gestlab.general.labels.ilocations.department_id'),
+            'name' => trans('lims.general.labels.ilocations.name'),
+            'description' => trans('lims.general.labels.ilocations.description'),
+            'address' => trans('lims.general.labels.ilocations.address'),
+            'department_id' => trans('lims.general.labels.ilocations.department_id'),
         ];
     }
 

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Mcp\Servers\GestlabServer;
+use App\Mcp\Servers\LaboratoryServer;
 use App\Mcp\Tools\WritingTool;
 use App\Models\AgentRequest;
 use App\Models\CalibrationStandard;
@@ -74,7 +74,7 @@ class AgentToolsTest extends TestCase
 
     public function test_no_tool_approves_signs_issues_sends_or_deletes(): void
     {
-        $tools = collect(GestlabServer::TOOLS)->map(fn (string $class) => app($class));
+        $tools = collect(LaboratoryServer::TOOLS)->map(fn (string $class) => app($class));
 
         $this->assertSame([], $tools->filter(fn ($tool): bool => preg_match('/approve|validate|sign|issue|send|delete|remove|close|cancel/', $tool->name()) === 1)->all());
         foreach ($tools as $tool) {
@@ -327,7 +327,7 @@ class AgentToolsTest extends TestCase
         $this->assertStringContainsString('satisfaction', $review);
         $this->assertStringContainsString('omita dados pessoais', $review);
         $this->assertStringContainsString('NC-2026-031', $this->talk($key, 'prompts/get', ['name' => 'investigate-nonconformity', 'arguments' => ['reference' => 'NC-2026-031']])->json('result.messages.0.content.text'));
-        $this->assertStringContainsString('`nonconformities`', $this->talk($key, 'resources/read', ['uri' => 'gestlab://registers'])->json('result.contents.0.text'));
+        $this->assertStringContainsString('`nonconformities`', $this->talk($key, 'resources/read', ['uri' => 'labinc://registers'])->json('result.contents.0.text'));
     }
 
     public function test_management_review_search_and_preparation_use_the_readers_laboratory_permissions(): void

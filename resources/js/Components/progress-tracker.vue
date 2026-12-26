@@ -1,6 +1,6 @@
 <template>
     <div class="ds-panel">
-      <nav class="mx-auto max-w-7xl p-2 sm:p-3" :aria-label="$t('gestlab.general.navigation.progress')">
+      <nav class="mx-auto max-w-7xl p-2 sm:p-3" :aria-label="$t('lims.general.navigation.progress')">
         <ol role="list" class="overflow-hidden rounded-[1.35rem] border border-[color:var(--ds-border)] bg-[color:var(--ds-panel-subtle)] lg:flex">
           <li v-for="(step, stepIdx) in steps" :key="step.id" class="relative overflow-hidden lg:flex-1">
             <div :class="[stepIdx === 0 ? 'rounded-t-[1.35rem] border-b-0 lg:rounded-l-[1.35rem] lg:rounded-tr-none' : '', stepIdx === steps.length - 1 ? 'rounded-b-[1.35rem] border-t-0 lg:rounded-r-[1.35rem] lg:rounded-bl-none' : '', 'overflow-hidden border border-[color:var(--ds-border)] bg-[color:var(--ds-panel)] lg:border-0']">

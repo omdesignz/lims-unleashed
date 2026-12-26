@@ -32,7 +32,7 @@ class LegacyControllerAuditTest extends TestCase
     {
         $this->actingAs($this->verifiedAdmin())->get(route('faqanswers.index'))
             ->assertOk()->assertInertia(fn (Assert $page) => $page->component('FAQAnswers/Index')
-            ->where('fields.1.name', trans('gestlab.general.labels.faq_answers.faq_id'))
+            ->where('fields.1.name', trans('lims.general.labels.faq_answers.faq_id'))
             ->where('fields.1.value', 'faq'));
     }
 

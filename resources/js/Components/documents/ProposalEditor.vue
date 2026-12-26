@@ -32,7 +32,7 @@ const props = defineProps({
   standards: { type: Array, required: true },
 })
 
-const text = key => trans(`gestlab.general.labels.vap_proposals.editor.${key}`)
+const text = key => trans(`lims.general.labels.vap_proposals.editor.${key}`)
 const record = props.proposal
 const start = record ?? props.source
 const back = record ? route('vap-proposals.show', record.id) : route('vap-proposals.index')
@@ -176,7 +176,7 @@ async function loadCode() {
   const matrix = form.use_matrix_price
   const rows = await importer.get(route('vap-proposals.options.lab-code-parameters', { code_id: selected, use_matrix_price: Number(matrix) }))
     .catch(error => {
-      if (error?.name !== 'AbortError') importIssue.value = trans('gestlab.general.labels.vap_proposals.form.load_parameters_error')
+      if (error?.name !== 'AbortError') importIssue.value = trans('lims.general.labels.vap_proposals.form.load_parameters_error')
     })
   if (selected !== code.value?.value || matrix !== form.use_matrix_price || !rows) return
   if (!Array.isArray(rows) || !rows.length) {
@@ -245,8 +245,8 @@ function submit() {
     },
     onNetworkError: () => form.setError('request', text('lost')),
     onHttpException: () => form.setError('request', record
-      ? trans('gestlab.general.labels.vap_proposals.form.update_error')
-      : trans('gestlab.general.labels.vap_proposals.form.save_error')),
+      ? trans('lims.general.labels.vap_proposals.form.update_error')
+      : trans('lims.general.labels.vap_proposals.form.save_error')),
   }
   if (record) form.put(route('vap-proposals.update', record.id), options)
   else form.post(route('vap-proposals.store'), options)

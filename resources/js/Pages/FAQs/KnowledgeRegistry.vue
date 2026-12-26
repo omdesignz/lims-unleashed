@@ -73,13 +73,13 @@ const drawerTitle = computed(() => form.id ? `Editar ${config.value.entityLabel}
 const drawerDescription = computed(() => form.id
   ? "Actualize o conteúdo mantendo a associação temática existente."
   : `Adicione uma ${config.value.entityLabel} à base de conhecimento controlada.`);
-const confirmationDialogTitle = computed(() => trans(`gestlab.actions.confirmation_dialog_title.${actionId.value}`));
-const confirmationDialogDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${actionId.value}`));
+const confirmationDialogTitle = computed(() => trans(`lims.actions.confirmation_dialog_title.${actionId.value}`));
+const confirmationDialogDescription = computed(() => trans(`lims.actions.confirmation_dialog_description.${actionId.value}`));
 
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 
 function initialFormData() {

@@ -48,8 +48,8 @@ class InventoryUnitRequest extends FormRequest
     public function attributes()
     {
         return [
-            'code' => trans('gestlab.general.labels.iunits.code'),
-            'description' => trans('gestlab.general.labels.iunits.description'),
+            'code' => trans('lims.general.labels.iunits.code'),
+            'description' => trans('lims.general.labels.iunits.description'),
         ];
     }
 

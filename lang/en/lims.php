@@ -5438,7 +5438,7 @@ return [
                     'general' => [
                         'system' => [
                             'title' => 'System',
-                            'description' => 'Informações relacionadas ao system gestlab',
+                            'description' => 'Informações relacionadas ao sistema',
                         ],
                         'customer' => [
                             'title' => 'Cliente',

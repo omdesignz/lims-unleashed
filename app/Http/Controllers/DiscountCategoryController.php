@@ -35,22 +35,22 @@ class DiscountCategoryController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.discount_categories.name'),
+                    'name' => trans('lims.general.labels.discount_categories.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.discount_categories.symbol'),
+                    'name' => trans('lims.general.labels.discount_categories.symbol'),
                     'value' => 'symbol',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.discount_categories.description'),
+                    'name' => trans('lims.general.labels.discount_categories.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => DiscountCategory::MENU_NAME,
             'abilities' => method_exists(DiscountCategory::class, 'getAbilities') ? collect(DiscountCategory::ABILITIES)->map(function ($item) {
                 return $item.'_'.DiscountCategory::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.DiscountCategory::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -79,8 +79,8 @@ class DiscountCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -121,8 +121,8 @@ class DiscountCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -144,8 +144,8 @@ class DiscountCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -167,8 +167,8 @@ class DiscountCategoryController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

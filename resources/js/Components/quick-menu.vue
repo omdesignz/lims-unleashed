@@ -7,10 +7,10 @@
         </div>
         <div>
           <h3 class="text-sm font-bold text-[var(--ds-text)]">
-          {{ $t('gestlab.quick_menu.title') }}
+          {{ $t('lims.quick_menu.title') }}
           </h3>
           <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">
-            {{ $t('gestlab.quick_menu.description') }}
+            {{ $t('lims.quick_menu.description') }}
           </p>
         </div>
         <span class="ds-badge ds-badge-neutral">
@@ -25,7 +25,7 @@
       >
         <EyeIcon v-if="!isShowing" class="h-3.5 w-3.5" />
         <EyeSlashIcon v-else class="h-3.5 w-3.5" />
-        {{ isShowing ? $t('gestlab.quick_menu.hide') : $t('gestlab.quick_menu.show') }}
+        {{ isShowing ? $t('lims.quick_menu.hide') : $t('lims.quick_menu.show') }}
       </button>
     </div>
 
@@ -112,26 +112,26 @@ const safeRoute = (name, params = undefined, fallback = '#') => {
 }
 
 const actions = [
-  { title: 'gestlab.quick_menu.boards.customers.title', href: safeRoute('customers.index', undefined, '/customers'), icon: UserGroupIcon, text: 'gestlab.quick_menu.boards.customers.description' },
-  { title: 'gestlab.quick_menu.boards.collections.title', href: safeRoute('directcollections.index', undefined, '/directcollections'), icon: ArchiveBoxIcon, text: 'gestlab.quick_menu.boards.collections.description' },
-  { title: 'gestlab.quick_menu.boards.standards.title', href: safeRoute('standards.index', undefined, '/standards'), icon: DocumentCheckIcon, text: 'gestlab.quick_menu.boards.standards.description' },
-  { title: 'gestlab.quick_menu.boards.invoices.title', href: safeRoute('invoices.index', undefined, '/invoices'), icon: BanknotesIcon, text: 'gestlab.quick_menu.boards.invoices.description' },
-  { title: 'gestlab.quick_menu.boards.protocols.title', href: safeRoute('protocols.index', undefined, '/protocols'), icon: ClipboardDocumentIcon, text: 'gestlab.quick_menu.boards.protocols.description' },
-  { title: 'gestlab.quick_menu.boards.matrixes.title', href: safeRoute('matrixes.index', undefined, '/matrixes'), icon: CubeTransparentIcon, text: 'gestlab.quick_menu.boards.matrixes.description' },
-  { title: 'gestlab.quick_menu.boards.analysis.title', href: safeRoute('analysis.index', undefined, '/analysis'), icon: BeakerIcon, text: 'gestlab.quick_menu.boards.analysis.description' },
-  { title: 'gestlab.quick_menu.boards.products.title', href: safeRoute('products.index', undefined, '/products'), icon: CubeIcon, text: 'gestlab.quick_menu.boards.products.description' },
-  { title: 'gestlab.quick_menu.boards.departments.title', href: safeRoute('departments.index', undefined, '/departments'), icon: RectangleStackIcon, text: 'gestlab.quick_menu.boards.departments.description' },
-  { title: 'gestlab.quick_menu.boards.profiles.title', href: safeRoute('profiles.index', undefined, '/profiles'), icon: QueueListIcon, text: 'gestlab.quick_menu.boards.profiles.description' },
-  { title: 'gestlab.quick_menu.boards.samples.title', href: safeRoute('vap_samples.index', undefined, '/vap-samples'), icon: EyeDropperIcon, text: 'gestlab.quick_menu.boards.samples.description' },
-  { title: 'gestlab.quick_menu.boards.analysis_reports.title', href: safeRoute('qualitycertificates.index', undefined, '/qualitycertificates'), icon: DocumentTextIcon, text: 'gestlab.quick_menu.boards.analysis_reports.description' },
-  { title: 'gestlab.quick_menu.boards.kanban.title', href: safeRoute('boards', undefined, '/boards'), icon: ClipboardIcon, text: 'gestlab.quick_menu.boards.kanban.description' },
-  { title: 'gestlab.quick_menu.boards.media.title', href: safeRoute('file-manager', undefined, '/file-manager'), icon: RectangleGroupIcon, text: 'gestlab.quick_menu.boards.media.description' },
-  { title: 'gestlab.quick_menu.boards.inventory.title', href: safeRoute('vap-inventory.analytics.index', undefined, '/vap-inventory/analytics'), icon: InboxStackIcon, text: 'gestlab.quick_menu.boards.inventory.description' },
-  { title: 'gestlab.quick_menu.boards.equipments.title', href: safeRoute('vap-inventory.items.index', { inventory_type: 'equipment' }, '/vap-inventory/items?inventory_type=equipment'), icon: BuildingOffice2Icon, text: 'gestlab.quick_menu.boards.equipments.description' },
-  { title: 'gestlab.quick_menu.boards.formulas.title', href: safeRoute('formulas.index', undefined, '/formulas'), icon: VariableIcon, text: 'gestlab.quick_menu.boards.formulas.description' },
-  { title: 'gestlab.quick_menu.boards.metrics.title', href: safeRoute('metrics.index', undefined, '/metrics'), icon: ChartBarSquareIcon, text: 'gestlab.quick_menu.boards.metrics.description' },
-  { title: 'gestlab.quick_menu.boards.proposals.title', href: safeRoute('vap-proposals.index', undefined, '/vap-proposals'), icon: Square2StackIcon, text: 'gestlab.quick_menu.boards.proposals.description' },
-  { title: 'gestlab.quick_menu.boards.qms.title', href: safeRoute('qms.index', undefined, '/qms'), icon: ShieldCheckIcon, text: 'gestlab.quick_menu.boards.qms.description' },
-  { title: 'gestlab.quick_menu.boards.labels.title', href: safeRoute('vap_labels.labels.index', undefined, '/vap-labels/labels'), icon: TagIcon, text: 'gestlab.quick_menu.boards.labels.description' },
+  { title: 'lims.quick_menu.boards.customers.title', href: safeRoute('customers.index', undefined, '/customers'), icon: UserGroupIcon, text: 'lims.quick_menu.boards.customers.description' },
+  { title: 'lims.quick_menu.boards.collections.title', href: safeRoute('directcollections.index', undefined, '/directcollections'), icon: ArchiveBoxIcon, text: 'lims.quick_menu.boards.collections.description' },
+  { title: 'lims.quick_menu.boards.standards.title', href: safeRoute('standards.index', undefined, '/standards'), icon: DocumentCheckIcon, text: 'lims.quick_menu.boards.standards.description' },
+  { title: 'lims.quick_menu.boards.invoices.title', href: safeRoute('invoices.index', undefined, '/invoices'), icon: BanknotesIcon, text: 'lims.quick_menu.boards.invoices.description' },
+  { title: 'lims.quick_menu.boards.protocols.title', href: safeRoute('protocols.index', undefined, '/protocols'), icon: ClipboardDocumentIcon, text: 'lims.quick_menu.boards.protocols.description' },
+  { title: 'lims.quick_menu.boards.matrixes.title', href: safeRoute('matrixes.index', undefined, '/matrixes'), icon: CubeTransparentIcon, text: 'lims.quick_menu.boards.matrixes.description' },
+  { title: 'lims.quick_menu.boards.analysis.title', href: safeRoute('analysis.index', undefined, '/analysis'), icon: BeakerIcon, text: 'lims.quick_menu.boards.analysis.description' },
+  { title: 'lims.quick_menu.boards.products.title', href: safeRoute('products.index', undefined, '/products'), icon: CubeIcon, text: 'lims.quick_menu.boards.products.description' },
+  { title: 'lims.quick_menu.boards.departments.title', href: safeRoute('departments.index', undefined, '/departments'), icon: RectangleStackIcon, text: 'lims.quick_menu.boards.departments.description' },
+  { title: 'lims.quick_menu.boards.profiles.title', href: safeRoute('profiles.index', undefined, '/profiles'), icon: QueueListIcon, text: 'lims.quick_menu.boards.profiles.description' },
+  { title: 'lims.quick_menu.boards.samples.title', href: safeRoute('vap_samples.index', undefined, '/vap-samples'), icon: EyeDropperIcon, text: 'lims.quick_menu.boards.samples.description' },
+  { title: 'lims.quick_menu.boards.analysis_reports.title', href: safeRoute('qualitycertificates.index', undefined, '/qualitycertificates'), icon: DocumentTextIcon, text: 'lims.quick_menu.boards.analysis_reports.description' },
+  { title: 'lims.quick_menu.boards.kanban.title', href: safeRoute('boards', undefined, '/boards'), icon: ClipboardIcon, text: 'lims.quick_menu.boards.kanban.description' },
+  { title: 'lims.quick_menu.boards.media.title', href: safeRoute('file-manager', undefined, '/file-manager'), icon: RectangleGroupIcon, text: 'lims.quick_menu.boards.media.description' },
+  { title: 'lims.quick_menu.boards.inventory.title', href: safeRoute('vap-inventory.analytics.index', undefined, '/vap-inventory/analytics'), icon: InboxStackIcon, text: 'lims.quick_menu.boards.inventory.description' },
+  { title: 'lims.quick_menu.boards.equipments.title', href: safeRoute('vap-inventory.items.index', { inventory_type: 'equipment' }, '/vap-inventory/items?inventory_type=equipment'), icon: BuildingOffice2Icon, text: 'lims.quick_menu.boards.equipments.description' },
+  { title: 'lims.quick_menu.boards.formulas.title', href: safeRoute('formulas.index', undefined, '/formulas'), icon: VariableIcon, text: 'lims.quick_menu.boards.formulas.description' },
+  { title: 'lims.quick_menu.boards.metrics.title', href: safeRoute('metrics.index', undefined, '/metrics'), icon: ChartBarSquareIcon, text: 'lims.quick_menu.boards.metrics.description' },
+  { title: 'lims.quick_menu.boards.proposals.title', href: safeRoute('vap-proposals.index', undefined, '/vap-proposals'), icon: Square2StackIcon, text: 'lims.quick_menu.boards.proposals.description' },
+  { title: 'lims.quick_menu.boards.qms.title', href: safeRoute('qms.index', undefined, '/qms'), icon: ShieldCheckIcon, text: 'lims.quick_menu.boards.qms.description' },
+  { title: 'lims.quick_menu.boards.labels.title', href: safeRoute('vap_labels.labels.index', undefined, '/vap-labels/labels'), icon: TagIcon, text: 'lims.quick_menu.boards.labels.description' },
 ]
 </script>

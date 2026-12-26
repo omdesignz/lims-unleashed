@@ -177,12 +177,12 @@ class ReportStudioDefaultTemplates
 
     private static function nameTranslationKeyFor(string $studioType): string
     {
-        return 'gestlab.general.labels.vap_report_studios.presets.names.'.$studioType;
+        return 'lims.general.labels.vap_report_studios.presets.names.'.$studioType;
     }
 
     private static function descriptionTranslationKeyFor(string $studioType): string
     {
-        return 'gestlab.general.labels.vap_report_studios.presets.descriptions.'.$studioType;
+        return 'lims.general.labels.vap_report_studios.presets.descriptions.'.$studioType;
     }
 
     /**

@@ -35,7 +35,7 @@ use LogicException;
 
 class CreateLaboratoryDemoData
 {
-    public const EMAIL = 'demo@gestlab.test';
+    public const EMAIL = 'demo@labinc.test';
 
     public const MARKER = 'lims-demo-v1';
 
@@ -102,7 +102,7 @@ class CreateLaboratoryDemoData
                 $customer = Customer::query()->create(['name' => '[DEMO] '.$name, 'description' => self::MARKER]);
                 $site = Warehouse::query()->create([
                     'name' => '[DEMO] Unidade de '.$name, 'address' => 'Instalação fictícia, Luanda',
-                    'customer_id' => $customer->id, 'email' => Str::slug($name).'@gestlab.test',
+                    'customer_id' => $customer->id, 'email' => Str::slug($name).'@labinc.test',
                 ]);
 
                 return [$customer, $site];

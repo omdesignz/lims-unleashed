@@ -708,14 +708,14 @@ test('shared shell and primitives consume semantic design classes', () => {
   assert.match(layoutSource, /const filteredCommandGroups = computed/)
   assert.match(layoutSource, /window\.addEventListener\('keydown', handleCommandPaletteShortcut\)/)
   assert.match(layoutSource, /isThemeShortcut\(event\)/)
-  assert.match(layoutSource, /gestlab\.menu\.qms.*route\('qms\.index'\).*view_activity_log/)
-  assert.match(layoutSource, /gestlab\.menu\.labs.*route\('vap-labs\.labs\.index'\).*view_departments/)
-  assert.match(layoutSource, /gestlab\.menu\.responsibility_matrix.*view_users/)
+  assert.match(layoutSource, /lims\.menu\.qms.*route\('qms\.index'\).*view_activity_log/)
+  assert.match(layoutSource, /lims\.menu\.labs.*route\('vap-labs\.labs\.index'\).*view_departments/)
+  assert.match(layoutSource, /lims\.menu\.responsibility_matrix.*view_users/)
   // Everybody reads the documents opened to the laboratory; the library itself shows each person only theirs.
-  assert.match(layoutSource, /gestlab\.menu\.document_manager', href: route\('file-manager'\), show: true/)
+  assert.match(layoutSource, /lims\.menu\.document_manager', href: route\('file-manager'\), show: true/)
   assert.match(layoutSource, /navigationAreas\(navigation\.value/)
   assert.doesNotMatch(layoutSource, /href: '#'/)
-  assert.match(layoutSource, /gestlab\.menu\.inventory_analytics/)
+  assert.match(layoutSource, /lims\.menu\.inventory_analytics/)
   assert.doesNotMatch(layoutSource, /items\.slice\(0, 8\)|\.slice\(0, 8\)|brandingCssVariables/)
   assert.match(layoutSource, /const normalizeSearchValue = \(value\)/)
   assert.match(layoutSource, /\.normalize\('NFD'\)/)
@@ -798,7 +798,7 @@ test('high-frequency data controls use the shared visual language', () => {
   assert.match(comboboxSource, /:multiple="props.multiple"/)
   assert.match(comboboxSource, /:aria-label="'Remover ' \+ option\.label"/)
   assert.match(readFileSync('resources/js/Components/vap-table/table.vue', 'utf8'), /<Combobox[^>]+:multiple="column\.type === 'remote_select_multiple'"/)
-  assert.match(breadcrumbsSource, /gestlab\.general\.navigation\.breadcrumb/)
+  assert.match(breadcrumbsSource, /lims\.general\.navigation\.breadcrumb/)
   assert.doesNotMatch(breadcrumbsSource, /<span class="sr-only">Home<\/span>/)
   assert.match(dateTimePickerSource, /ds-field pl-10 pr-10/)
   assert.doesNotMatch(dateTimePickerSource, /<style>/)
@@ -1428,7 +1428,7 @@ test('operational settings and backup monitoring use semantic product surfaces',
   assert.match(backupsPageSource, /id: 'only-db'/)
   assert.match(backupsPageSource, /id: 'only-files'/)
   assert.match(backupsPageSource, /timeZone: laboratoryTimeZone/)
-  assert.doesNotMatch(backupsPageSource, /gestlab\.general\.labels\.backups|setInterval|fetch\(|from-primary-950/)
+  assert.doesNotMatch(backupsPageSource, /lims\.general\.labels\.backups|setInterval|fetch\(|from-primary-950/)
   assert.doesNotMatch(backupsPageSource, /ModuleHero|commercialDocumentThemeClasses|setModalVisibility|axios|<svg|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|bg-white|bg-slate|border-slate|text-slate|shadow-sm|console\.log|alert\(|confirm\(/)
 })
 
@@ -1556,7 +1556,7 @@ test('VAP proposal workspace uses the operational LIMS design system', () => {
 
 test('VAP proposal template routes keep application chrome on semantic surfaces', () => {
   assert.match(vapProposalTemplatesShowSource, /class="ds-panel overflow-hidden"/)
-  assert.match(vapProposalTemplatesShowSource, /gestlab\.general\.buttons\.copied/)
+  assert.match(vapProposalTemplatesShowSource, /lims\.general\.buttons\.copied/)
   assert.match(proposalTemplateStudioSource, /class="ds-panel overflow-clip"/)
   assert.match(proposalTemplateStudioSource, /\.proposal-sheet-tools\s*\{\s*position:\s*sticky;\s*top:\s*var\(--topbar-height\)/)
   assert.match(proposalTemplateStudioSource, /class="ds-button ds-button-primary"/)
@@ -1849,7 +1849,7 @@ test('quality certificate ISO revision workflow uses controlled audit surfaces',
 
 test('validation and process progress components follow the shared contract', () => {
   assert.match(validationSignatureSource, /class="ds-panel overflow-hidden"/)
-  assert.match(validationSignatureSource, /gestlab\.general\.labels\.signature\.empty_error/)
+  assert.match(validationSignatureSource, /lims\.general\.labels\.signature\.empty_error/)
   assert.match(validationSignatureSource, /class="ds-button ds-button-primary"/)
   assert.doesNotMatch(validationSignatureSource, /console\.log|alert\(/)
   assert.doesNotMatch(validationSignatureSource, /bg-white sm:rounded-lg/)
@@ -1860,7 +1860,7 @@ test('validation and process progress components follow the shared contract', ()
   assert.doesNotMatch(validationModalSource, /bg-gradient-to-r/)
 
   assert.match(progressTrackerSource, /class="ds-panel"/)
-  assert.match(progressTrackerSource, /gestlab\.general\.navigation\.progress/)
+  assert.match(progressTrackerSource, /lims\.general\.navigation\.progress/)
   assert.doesNotMatch(progressTrackerSource, /border-\[#ded3bf\]/)
 })
 
@@ -1886,7 +1886,7 @@ test('authentication keeps the login action above marketing content on mobile', 
   assert.match(loginFormSource, /role="alert"/)
   for (const source of [staffLoginSource, portalLoginSource, loginFormSource, authExperienceShellSource]) {
     assert.doesNotMatch(source, legacyWarmPalettePattern)
-    assert.doesNotMatch(source, /gestlab\.pages\.portal_login|commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|bg-slate|border-slate|text-slate|shadow-sm/)
+    assert.doesNotMatch(source, /lims\.pages\.portal_login|commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|bg-slate|border-slate|text-slate|shadow-sm/)
   }
   assert.match(authExperienceShellSource, /class="auth-canvas min-h-dvh"/)
   assert.match(authExperienceShellSource, /<section class="auth-form"[\s\S]*<slot \/>[\s\S]*<aside class="auth-visual"/)
@@ -2339,7 +2339,7 @@ test('staff dossier uses controlled identity, access, and competence sections', 
 test('department registry uses a supervised organizational table and direct editor workflow', () => {
   assert.match(departmentsIndexSource, /ds-/)
   assert.doesNotMatch(departmentsIndexSource, /ModuleHero|ModuleCard|commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|from-blue-|from-purple-|from-gray-50|to-gray-100|border-gray-300|bg-white|bg-slate|border-slate|text-slate|shadow-sm|#143d37|#d9b05f|#fffdf7|#ded3bf|v-motion|<style|confirm\(|alert\(|axios|console\.error|console\.log|window\.open|TransitionRoot|showDeleteConfirmationSlideover/)
-  assert.match(departmentsIndexSource, /<PageHeader :title="\$t\('gestlab\.general\.labels\.departments\.page_title'\)" lede="Unidades, supervisão e contactos/)
+  assert.match(departmentsIndexSource, /<PageHeader :title="\$t\('lims\.general\.labels\.departments\.page_title'\)" lede="Unidades, supervisão e contactos/)
   assert.match(departmentsIndexSource, /<RecordsTable/)
   assert.match(departmentsIndexSource, /<SlideOver/)
   assert.match(departmentsIndexSource, /@slideover-on="openEditPanel"/)
@@ -2355,7 +2355,7 @@ test('department registry uses a supervised organizational table and direct edit
 test('permission registry uses a compact access-control table and guarded editor', () => {
   assert.match(permissionsIndexSource, /ds-/)
   assert.doesNotMatch(permissionsIndexSource, /ModuleHero|ModuleCard|commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|from-blue-|from-purple-|from-gray-50|to-gray-100|border-gray-300|bg-white|bg-slate|border-slate|text-slate|shadow-sm|#143d37|#d9b05f|#fffdf7|#ded3bf|v-motion|<style|confirm\(|alert\(|axios|console\.error|console\.log|window\.open|TransitionRoot|showDeleteConfirmationSlideover/)
-  assert.match(permissionsIndexSource, /<PageHeader :title="\$t\('gestlab\.general\.labels\.permissions\.page_title'\)" lede="Chaves de autorização/)
+  assert.match(permissionsIndexSource, /<PageHeader :title="\$t\('lims\.general\.labels\.permissions\.page_title'\)" lede="Chaves de autorização/)
   assert.match(permissionsIndexSource, /<RecordsTable/)
   assert.match(permissionsIndexSource, /<SlideOver/)
   assert.match(permissionsIndexSource, /@slideover-on="openEditPanel"/)
@@ -2368,7 +2368,7 @@ test('permission registry uses a compact access-control table and guarded editor
 test('role registry separates role identity from permission assignment', () => {
   assert.match(rolesIndexSource, /ds-/)
   assert.doesNotMatch(rolesIndexSource, /ModuleHero|ModuleCard|commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|from-blue-|from-purple-|from-gray-50|to-gray-100|border-gray-300|bg-white|bg-slate|border-slate|text-slate|shadow-sm|#143d37|#d9b05f|#fffdf7|#ded3bf|v-motion|<style|confirm\(|alert\(|axios|console\.error|console\.log|window\.open|TransitionRoot|showDeleteConfirmationSlideover/)
-  assert.match(rolesIndexSource, /<PageHeader :title="\$t\('gestlab\.general\.labels\.roles\.page_title'\)" lede="Funções que agrupam permissões/)
+  assert.match(rolesIndexSource, /<PageHeader :title="\$t\('lims\.general\.labels\.roles\.page_title'\)" lede="Funções que agrupam permissões/)
   assert.match(rolesIndexSource, /<RecordsTable/)
   assert.match(rolesIndexSource, /<SlideOver/)
   assert.match(rolesIndexSource, /:slide-over-edit="false"/)
@@ -2395,7 +2395,7 @@ test('occurrence register uses a triage-first table and compact batch import', (
     assert.doesNotMatch(source, /ModuleHero|ModuleCard|commercialDocumentThemeClasses|bg-gradient-to|rounded-3xl|rounded-2xl|rounded-\[|from-blue-|from-purple-|from-gray-50|to-gray-100|border-gray-300|bg-white|bg-slate|border-slate|text-slate|shadow-sm|#143d37|#d9b05f|#fffdf7|#ded3bf|v-motion|<style|confirm\(|alert\(|axios|console\.error|console\.log|window\.open|TransitionRoot|showDeleteConfirmationSlideover/)
   }
 
-  assert.match(occurrencesIndexSource, /<PageHeader :title="\$t\('gestlab\.general\.labels\.occurrences\.page_title'\)" lede="Registo, triagem e acompanhamento/)
+  assert.match(occurrencesIndexSource, /<PageHeader :title="\$t\('lims\.general\.labels\.occurrences\.page_title'\)" lede="Registo, triagem e acompanhamento/)
   assert.match(occurrencesIndexSource, /<RecordsTable/)
   assert.match(occurrencesIndexSource, /:slide-over-edit="false"/)
   assert.match(occurrencesIndexSource, /route\('occurrences\.show'/)
@@ -3010,7 +3010,7 @@ test('proficiency workflows use compact LIMS monitoring and evidence surfaces', 
 test('report studio and document manager use focused specialist workspaces', () => {
   for (const source of [reportStudiosIndexSource]) {
     assert.match(source, /<div class="pl-page space-y-6">/)
-    assert.match(source, /<PageHeader :title="\$t\('gestlab\.general\.labels\.vap_report_studios\.index\.hero\.title'\)"/)
+    assert.match(source, /<PageHeader :title="\$t\('lims\.general\.labels\.vap_report_studios\.index\.hero\.title'\)"/)
     assert.match(source, /class="ds-kicker/)
     assert.match(source, /class="ds-heading/)
     assert.match(source, /class="ds-button ds-button-primary|class="ds-button ds-button-secondary/)
@@ -3211,7 +3211,7 @@ test('inventory balance and movement pages use controlled LIMS register patterns
   // The stock register and position are Plano pages: a queue and a dossier.
   assert.match(inventoryIndexSource, /<div class="pl-page" data-template="queue">/)
   assert.match(inventoryIndexSource, /<PageHeader :crumbs="\[\{ title: 'Inventário' \}, \{ title: 'Existências por armazém' \}\]"/)
-  assert.doesNotMatch(inventoryIndexSource, /const metrics = computed|rounded-lg|ds-kicker|gestlab\.actions\.confirmation_dialog/)
+  assert.doesNotMatch(inventoryIndexSource, /const metrics = computed|rounded-lg|ds-kicker|lims\.actions\.confirmation_dialog/)
   assert.match(inventoryIndexSource, /<RecordsTable/)
   assert.match(inventoryIndexSource, /<SlideOver/)
   assert.match(inventoryIndexSource, /route\('vap-inventory\.items\.show'/)
@@ -3590,7 +3590,7 @@ test('application UI consistently inherits the laboratory workspace typeface', (
 
 test('white-label fallbacks remain neutral across the application and generated documents', () => {
   assert.doesNotMatch(appBladeSource, /sncqa_logo/)
-  assert.doesNotMatch(appBootstrapSource, /Gestlab V3/)
+  assert.doesNotMatch(appBootstrapSource, / V3/)
   assert.doesNotMatch(portalLayoutSource, /sncqa_logo/)
   // Documents print the configured logo or none: never a bundled mark or made-up initials.
   assert.doesNotMatch(controlledDocumentSource, /sncqa_logo|brandLogoInitials/)

@@ -36,18 +36,18 @@ class FAQController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.faqs.description'),
+                    'name' => trans('lims.general.labels.faqs.description'),
                     'value' => 'description',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.faqs.category_id'),
+                    'name' => trans('lims.general.labels.faqs.category_id'),
                     'value' => 'category',
                 ],
             ],
             'model' => FAQ::MENU_NAME,
             'abilities' => method_exists(FAQ::class, 'getAbilities') ? collect(FAQ::ABILITIES)->map(function ($item) {
                 return $item.'_'.FAQ::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.FAQ::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -76,8 +76,8 @@ class FAQController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -118,8 +118,8 @@ class FAQController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -141,8 +141,8 @@ class FAQController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -164,8 +164,8 @@ class FAQController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

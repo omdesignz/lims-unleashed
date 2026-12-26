@@ -14,12 +14,12 @@ const props = defineProps(catalogProps)
     route-prefix="protocols"
     route-parameter="protocol"
     permission-key="protocols"
-    :title="$t('gestlab.general.labels.protocols.page_title')"
+    :title="$t('lims.general.labels.protocols.page_title')"
     description="Catálogo controlado das metodologias aplicadas aos ensaios e associadas aos perfis analíticos."
     entity-label="Metodologia"
     new-entity-label="Nova metodologia"
-    :code-label="$t('gestlab.general.labels.protocols.code')"
-    :description-label="$t('gestlab.general.labels.protocols.description')"
+    :code-label="$t('lims.general.labels.protocols.code')"
+    :description-label="$t('lims.general.labels.protocols.description')"
 
   />
 </template>

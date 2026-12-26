@@ -17,7 +17,7 @@
       </div>
       <ComboboxOptions class="ds-floating-panel absolute left-0 right-0 z-50 mt-3 max-h-72 overflow-auto p-2 text-sm focus:outline-none">
         <div v-if="filteredOptions.length === 0" class="rounded-xl px-4 py-3 text-sm text-[var(--ds-text-soft)]">
-          {{ $t('gestlab.general.messages.no_items') }}
+          {{ $t('lims.general.messages.no_items') }}
         </div>
         <ComboboxOption v-for="option in filteredOptions" :key="option.value ?? option.id" :value="option" as="template" v-slot="{ active, selected }">
           <li class="ds-option" :class="{ 'ds-option-active': active }">

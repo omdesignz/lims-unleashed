@@ -50,10 +50,10 @@ class ItemCategoryRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.item_categories.name'),
-            'code' => trans('gestlab.general.labels.item_categories.code'),
-            'description' => trans('gestlab.general.labels.item_categories.description'),
-            'parent_id' => trans('gestlab.general.labels.item_categories.parent_id'),
+            'name' => trans('lims.general.labels.item_categories.name'),
+            'code' => trans('lims.general.labels.item_categories.code'),
+            'description' => trans('lims.general.labels.item_categories.description'),
+            'parent_id' => trans('lims.general.labels.item_categories.parent_id'),
         ];
     }
 

@@ -135,10 +135,10 @@ async function loadUsers(query, setOptions) {
             <DialogPanel class="ds-modal-panel relative w-full max-w-3xl overflow-hidden transition-all">
               <header class="flex items-start justify-between gap-4 border-b border-[var(--ds-border)] px-5 py-4">
                 <div>
-                  <p class="ds-kicker">{{ $t('gestlab.general.labels.kanban.page_title') }}</p>
-                  <DialogTitle class="ds-heading mt-1 text-lg">{{ form.title || $t('gestlab.general.labels.kanban.cards.title') }}</DialogTitle>
+                  <p class="ds-kicker">{{ $t('lims.general.labels.kanban.page_title') }}</p>
+                  <DialogTitle class="ds-heading mt-1 text-lg">{{ form.title || $t('lims.general.labels.kanban.cards.title') }}</DialogTitle>
                 </div>
-                <button type="button" class="ds-icon-button shrink-0" :title="$t('gestlab.general.buttons.cancel')" @click="closeModal">
+                <button type="button" class="ds-icon-button shrink-0" :title="$t('lims.general.buttons.cancel')" @click="closeModal">
                   <XMarkIcon class="h-5 w-5" />
                 </button>
               </header>
@@ -147,12 +147,12 @@ async function loadUsers(query, setOptions) {
                 <div class="space-y-6 p-5">
                   <section class="grid gap-4 sm:grid-cols-2">
                     <div class="ds-field-group sm:col-span-2">
-                      <label for="card-title" class="ds-field-label">{{ $t('gestlab.general.labels.kanban.cards.title') }} <span class="ds-field-required">*</span></label>
+                      <label for="card-title" class="ds-field-label">{{ $t('lims.general.labels.kanban.cards.title') }} <span class="ds-field-required">*</span></label>
                       <textarea id="card-title" v-model="form.title" rows="2" class="ds-field resize-y" :aria-invalid="Boolean(form.errors.title)" />
                       <p v-if="form.errors.title" class="ds-field-error">{{ form.errors.title }}</p>
                     </div>
                     <div class="ds-field-group sm:col-span-2">
-                      <label for="card-description" class="ds-field-label">{{ $t('gestlab.general.labels.kanban.cards.description') }}</label>
+                      <label for="card-description" class="ds-field-label">{{ $t('lims.general.labels.kanban.cards.description') }}</label>
                       <textarea id="card-description" v-model="form.description" rows="4" class="ds-field resize-y" />
                       <p v-if="form.errors.description" class="ds-field-error">{{ form.errors.description }}</p>
                     </div>
@@ -162,13 +162,13 @@ async function loadUsers(query, setOptions) {
                     <header class="flex flex-col gap-3 border-b border-[var(--ds-border)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <div class="flex items-center gap-2">
-                          <h3 class="text-sm font-bold text-[var(--ds-text)]">{{ $t('gestlab.general.labels.kanban.cards.members') }}</h3>
+                          <h3 class="text-sm font-bold text-[var(--ds-text)]">{{ $t('lims.general.labels.kanban.cards.members') }}</h3>
                           <span class="ds-badge bg-[var(--ds-panel-subtle)] text-[var(--ds-text-muted)] ring-1 ring-inset ring-[var(--ds-border)]">{{ form.members.length }}</span>
                         </div>
                       </div>
                       <button type="button" class="ds-button ds-button-secondary" @click="addMember">
                         <PlusIcon class="h-4 w-4" />
-                        {{ $t('gestlab.general.buttons.add') }}
+                        {{ $t('lims.general.buttons.add') }}
                       </button>
                     </header>
 
@@ -187,22 +187,22 @@ async function loadUsers(query, setOptions) {
                           v-model="member.user_id"
                           :error="form.errors[`members.${index}.user_id.value`]"
                           :load-options="loadUsers"
-                          :placeholder="$t('gestlab.general.labels.kanban.cards.user_id')"
+                          :placeholder="$t('lims.general.labels.kanban.cards.user_id')"
                         />
 
                         <label class="flex cursor-pointer items-center gap-2 text-xs font-bold text-[var(--ds-text-muted)]">
                           <CheckboxInput v-model="member.is_responsible" type="checkbox" class="ds-checkbox" />
-                          {{ $t('gestlab.general.labels.kanban.cards.responsible') }}
+                          {{ $t('lims.general.labels.kanban.cards.responsible') }}
                         </label>
 
-                        <button type="button" class="ds-icon-button hover:!text-red-600" :title="$t('gestlab.general.buttons.delete')" @click="removeMember(index)">
+                        <button type="button" class="ds-icon-button hover:!text-red-600" :title="$t('lims.general.buttons.delete')" @click="removeMember(index)">
                           <TrashIcon class="h-4 w-4" />
                         </button>
                       </article>
                     </div>
                     <div v-else class="px-5 py-10 text-center">
                       <UserCircleIcon class="mx-auto h-8 w-8 text-[var(--ds-text-soft)]" />
-                      <p class="mt-2 text-sm font-semibold text-[var(--ds-text-muted)]">{{ $t('gestlab.general.buttons.no_items') }}</p>
+                      <p class="mt-2 text-sm font-semibold text-[var(--ds-text-muted)]">{{ $t('lims.general.buttons.no_items') }}</p>
                     </div>
                   </section>
                 </div>
@@ -210,11 +210,11 @@ async function loadUsers(query, setOptions) {
                 <footer class="flex flex-col-reverse gap-3 border-t border-[var(--ds-border)] bg-[var(--ds-panel-subtle)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                   <button type="button" class="ds-button ds-button-danger" @click="isDeleteDialogOpen = true">
                     <TrashIcon class="h-4 w-4" />
-                    {{ $t('gestlab.general.buttons.delete') }}
+                    {{ $t('lims.general.buttons.delete') }}
                   </button>
                   <div class="flex flex-col-reverse gap-2 sm:flex-row">
-                    <button type="button" class="ds-button ds-button-secondary" @click="closeModal">{{ $t('gestlab.general.buttons.cancel') }}</button>
-                    <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing">{{ $t('gestlab.general.buttons.update') }}</button>
+                    <button type="button" class="ds-button ds-button-secondary" @click="closeModal">{{ $t('lims.general.buttons.cancel') }}</button>
+                    <button type="submit" class="ds-button ds-button-primary" :disabled="form.processing">{{ $t('lims.general.buttons.update') }}</button>
                   </div>
                 </footer>
               </form>
@@ -227,10 +227,10 @@ async function loadUsers(query, setOptions) {
 
   <confirm-dialog
     v-if="isDeleteDialogOpen"
-    :title="$t('gestlab.actions.confirmation_dialog_title.delete')"
-    :description="$t('gestlab.actions.confirmation_dialog_description.delete')"
-    :confirm="$t('gestlab.general.buttons.yes')"
-    :cancel="$t('gestlab.general.buttons.no')"
+    :title="$t('lims.actions.confirmation_dialog_title.delete')"
+    :description="$t('lims.actions.confirmation_dialog_description.delete')"
+    :confirm="$t('lims.general.buttons.yes')"
+    :cancel="$t('lims.general.buttons.no')"
     @canceled="isDeleteDialogOpen = false"
     @confirmed="deleteCard"
   />

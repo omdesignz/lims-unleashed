@@ -36,22 +36,22 @@ class VehicleController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.vehicles.number_plate'),
+                    'name' => trans('lims.general.labels.vehicles.number_plate'),
                     'value' => 'number_plate',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.vehicles.department_id'),
+                    'name' => trans('lims.general.labels.vehicles.department_id'),
                     'value' => 'department',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.vehicles.category_id'),
+                    'name' => trans('lims.general.labels.vehicles.category_id'),
                     'value' => 'category',
                 ],
             ],
             'model' => Vehicle::MENU_NAME,
             'abilities' => method_exists(Vehicle::class, 'getAbilities') ? collect(Vehicle::ABILITIES)->map(function ($item) {
                 return $item.'_'.Vehicle::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Vehicle::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -80,8 +80,8 @@ class VehicleController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -122,8 +122,8 @@ class VehicleController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -145,8 +145,8 @@ class VehicleController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -168,8 +168,8 @@ class VehicleController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

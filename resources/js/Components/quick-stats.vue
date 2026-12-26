@@ -15,14 +15,14 @@ const props = defineProps({
 })
 
 const items = [
-  { name: 'gestlab.stats.boards.analysis.title', icon: BeakerIcon, members: props.stats.analysis, accent: 'bg-cyan-600' },
-  { name: 'gestlab.stats.boards.collections.title', icon: ArchiveBoxIcon, members: props.stats.collections, accent: 'bg-amber-500' },
-  { name: 'gestlab.stats.boards.customers.title', icon: UserGroupIcon, members: props.stats.customers, accent: 'bg-slate-500' },
-  { name: 'gestlab.stats.boards.analysis_reports.title', icon: DocumentTextIcon, members: props.stats.certificates, accent: 'bg-emerald-600' },
-  { name: 'gestlab.stats.boards.invoices.title', icon: BanknotesIcon, members: props.stats.invoices, accent: 'bg-indigo-600' },
-  { name: 'gestlab.stats.boards.products.title', icon: CubeIcon, members: props.stats.products, accent: 'bg-sky-600' },
-  { name: 'gestlab.stats.boards.standards.title', icon: DocumentCheckIcon, members: props.stats.standards, accent: 'bg-violet-600' },
-  { name: 'gestlab.stats.boards.profiles.title', icon: QueueListIcon, members: props.stats.profiles, accent: 'bg-rose-600' },
+  { name: 'lims.stats.boards.analysis.title', icon: BeakerIcon, members: props.stats.analysis, accent: 'bg-cyan-600' },
+  { name: 'lims.stats.boards.collections.title', icon: ArchiveBoxIcon, members: props.stats.collections, accent: 'bg-amber-500' },
+  { name: 'lims.stats.boards.customers.title', icon: UserGroupIcon, members: props.stats.customers, accent: 'bg-slate-500' },
+  { name: 'lims.stats.boards.analysis_reports.title', icon: DocumentTextIcon, members: props.stats.certificates, accent: 'bg-emerald-600' },
+  { name: 'lims.stats.boards.invoices.title', icon: BanknotesIcon, members: props.stats.invoices, accent: 'bg-indigo-600' },
+  { name: 'lims.stats.boards.products.title', icon: CubeIcon, members: props.stats.products, accent: 'bg-sky-600' },
+  { name: 'lims.stats.boards.standards.title', icon: DocumentCheckIcon, members: props.stats.standards, accent: 'bg-violet-600' },
+  { name: 'lims.stats.boards.profiles.title', icon: QueueListIcon, members: props.stats.profiles, accent: 'bg-rose-600' },
 ]
 
 const formatNumber = (num) => {

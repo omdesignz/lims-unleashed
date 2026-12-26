@@ -44,7 +44,7 @@ class InvoiceResource extends JsonResource
             'status_code' => $this->status_code,
             'status' => $this->status,
             'payment_status' => $this->resource->paymentStatus(),
-            'payment_status_label' => trans('gestlab.general.labels.invoices.payment_statuses.'.$this->resource->paymentStatus()),
+            'payment_status_label' => trans('lims.general.labels.invoices.payment_statuses.'.$this->resource->paymentStatus()),
             'is_original' => $this->is_original,
             'use_matrix_price' => $this->use_matrix_price,
             'is_service' => $this->is_service,

@@ -43,10 +43,10 @@ class AnalysisCategoryRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'name' => trans('gestlab.general.labels.analysis_categories.name'),
-            'code' => trans('gestlab.general.labels.analysis_categories.code'),
-            'description' => trans('gestlab.general.labels.analysis_categories.description'),
-            'department_id' => trans('gestlab.general.labels.analysis_categories.department_id'),
+            'name' => trans('lims.general.labels.analysis_categories.name'),
+            'code' => trans('lims.general.labels.analysis_categories.code'),
+            'description' => trans('lims.general.labels.analysis_categories.description'),
+            'department_id' => trans('lims.general.labels.analysis_categories.department_id'),
         ];
     }
 

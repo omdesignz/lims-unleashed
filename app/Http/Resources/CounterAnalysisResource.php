@@ -27,10 +27,10 @@ class CounterAnalysisResource extends JsonResource
             ?? $sourceResult?->verified_value
             ?? $sourceResult?->inserted_value
             ?? 'N/D';
-        $sourceResultSummary = trim(($sourceResult?->parameter?->code ?? $sourceResult?->parameter?->name ?? trans('gestlab.general.labels.analysis.source_result')).': '.$sourceResultValue);
+        $sourceResultSummary = trim(($sourceResult?->parameter?->code ?? $sourceResult?->parameter?->name ?? trans('lims.general.labels.analysis.source_result')).': '.$sourceResultValue);
         $entryLineage = $sampleEntry
             ? trim(($sampleEntry->code ?: $sampleEntry->name).' / '.($sample?->code ?: ''))
-            : trans('gestlab.general.labels.analysis.legacy_record');
+            : trans('lims.general.labels.analysis.legacy_record');
 
         return [
             'id' => $this->id,
@@ -72,8 +72,8 @@ class CounterAnalysisResource extends JsonResource
             'entry_origin' => [
                 'source' => $sampleEntryId ? 'sample_entry' : 'legacy_counter_analysis',
                 'label' => $sampleEntryId
-                    ? trans('gestlab.general.labels.analysis.sample_entry')
-                    : trans('gestlab.general.labels.analysis.legacy_record'),
+                    ? trans('lims.general.labels.analysis.sample_entry')
+                    : trans('lims.general.labels.analysis.legacy_record'),
                 'is_sample_entry_first' => (bool) $sampleEntryId,
                 'collection_product_id' => $collectionProduct?->id,
                 'collection_type' => $collectionType,

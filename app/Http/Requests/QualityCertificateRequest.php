@@ -37,13 +37,13 @@ class QualityCertificateRequest extends FormRequest
     public function attributes()
     {
         return [
-            'customer_id' => trans('gestlab.general.labels.quality_certificates.customer_id'),
-            'cl_id' => trans('gestlab.general.labels.quality_certificates.cl_id'),
-            'product_id' => trans('gestlab.general.labels.quality_certificates.product_id'),
-            'warehouse_id' => trans('gestlab.general.labels.quality_certificates.warehouse_id'),
-            'invoice_id' => trans('gestlab.general.labels.quality_certificates.invoice_id'),
-            'obs' => trans('gestlab.general.labels.quality_certificates.obs'),
-            'status' => trans('gestlab.general.labels.quality_certificates.status'),
+            'customer_id' => trans('lims.general.labels.quality_certificates.customer_id'),
+            'cl_id' => trans('lims.general.labels.quality_certificates.cl_id'),
+            'product_id' => trans('lims.general.labels.quality_certificates.product_id'),
+            'warehouse_id' => trans('lims.general.labels.quality_certificates.warehouse_id'),
+            'invoice_id' => trans('lims.general.labels.quality_certificates.invoice_id'),
+            'obs' => trans('lims.general.labels.quality_certificates.obs'),
+            'status' => trans('lims.general.labels.quality_certificates.status'),
         ];
     }
 

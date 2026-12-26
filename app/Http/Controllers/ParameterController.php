@@ -43,19 +43,19 @@ class ParameterController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.parameters.name'),
+                    'name' => trans('lims.general.labels.parameters.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.parameters.optimal_analysis_time'),
+                    'name' => trans('lims.general.labels.parameters.optimal_analysis_time'),
                     'value' => 'optimal_analysis_time',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.parameters.code'),
+                    'name' => trans('lims.general.labels.parameters.code'),
                     'value' => 'code',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.parameters.price'),
+                    'name' => trans('lims.general.labels.parameters.price'),
                     'value' => 'price',
                 ],
                 ['name' => 'Utilização', 'value' => 'coverage'],
@@ -63,7 +63,7 @@ class ParameterController extends Controller
             'model' => Parameter::MENU_NAME,
             'abilities' => method_exists(Parameter::class, 'getAbilities') ? collect(Parameter::ABILITIES)->map(function ($item) {
                 return $item.'_'.Parameter::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Parameter::MENU_NAME;
             }),
             'query' => request()->only(['search', 'filter', 'profile']),
@@ -100,8 +100,8 @@ class ParameterController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -148,8 +148,8 @@ class ParameterController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -171,8 +171,8 @@ class ParameterController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -194,8 +194,8 @@ class ParameterController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

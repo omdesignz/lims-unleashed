@@ -209,7 +209,7 @@ class Rating extends Model
     {
         return [
             [
-                'name' => trans('gestlab.rating.labels.user'),
+                'name' => trans('lims.rating.labels.user'),
                 'value' => 'user.name',
                 'filterable' => true,
                 'type' => 'string',
@@ -217,7 +217,7 @@ class Rating extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.rating.labels.rateable_type'),
+                'name' => trans('lims.rating.labels.rateable_type'),
                 'value' => 'rateable_type',
                 'filterable' => true,
                 'type' => 'string',
@@ -225,7 +225,7 @@ class Rating extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.rating.labels.rateable_id'),
+                'name' => trans('lims.rating.labels.rateable_id'),
                 'value' => 'rateable_id',
                 'filterable' => true,
                 'type' => 'string',
@@ -233,7 +233,7 @@ class Rating extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.rating.labels.review'),
+                'name' => trans('lims.rating.labels.review'),
                 'value' => 'review',
                 'filterable' => false,
                 'type' => 'string',
@@ -241,7 +241,7 @@ class Rating extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.rating.labels.channel'),
+                'name' => trans('lims.rating.labels.channel'),
                 'value' => 'channel',
                 'filterable' => true,
                 'type' => 'string',
@@ -249,7 +249,7 @@ class Rating extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.created_at'),
+                'name' => trans('lims.general.labels.created_at'),
                 'value' => 'created_at',
                 'filterable' => true,
                 'type' => 'date',
@@ -257,7 +257,7 @@ class Rating extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.actions.edit'),
+                'name' => trans('lims.actions.edit'),
                 'value' => 'actions',
                 'filterable' => false,
                 'type' => 'actions',
@@ -270,8 +270,8 @@ class Rating extends Model
     public static function getTrashedOptions(): array
     {
         return [
-            ['value' => 'only', 'text' => trans('gestlab.general.labels.trashed_only')],
-            ['value' => 'with', 'text' => trans('gestlab.general.labels.trashed_with')],
+            ['value' => 'only', 'text' => trans('lims.general.labels.trashed_only')],
+            ['value' => 'with', 'text' => trans('lims.general.labels.trashed_with')],
         ];
     }
 }

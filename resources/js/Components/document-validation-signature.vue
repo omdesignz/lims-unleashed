@@ -48,7 +48,7 @@ const clear = () => {
 
 const getSignatureData = () => {
   if (!signaturePad.value || signaturePad.value.isEmpty()) {
-    errorMessage.value = 'gestlab.general.labels.signature.empty_error'
+    errorMessage.value = 'lims.general.labels.signature.empty_error'
 
     return null
   }
@@ -91,10 +91,10 @@ const save = () => {
         </span>
         <div class="min-w-0">
           <h3 class="text-base font-extrabold text-[color:var(--ds-text)]">
-            {{ props.title || $t('gestlab.general.labels.signature.title') }}
+            {{ props.title || $t('lims.general.labels.signature.title') }}
           </h3>
           <p class="mt-1 text-sm text-[color:var(--ds-text-muted)]">
-            {{ $t('gestlab.general.labels.signature.description') }}
+            {{ $t('lims.general.labels.signature.description') }}
           </p>
         </div>
       </div>
@@ -104,7 +104,7 @@ const save = () => {
         class="inline-flex w-fit items-center gap-2 rounded-full bg-emerald-100 px-3 py-2 text-xs font-extrabold text-emerald-800 dark:bg-emerald-500/12 dark:text-emerald-200"
       >
         <CheckIcon class="h-4 w-4" aria-hidden="true" />
-        {{ $t('gestlab.general.labels.signature.signature_verified') }}
+        {{ $t('lims.general.labels.signature.signature_verified') }}
       </span>
     </header>
 
@@ -115,7 +115,7 @@ const save = () => {
       >
         <img
           :src="props.currentSignature"
-          :alt="$t('gestlab.general.labels.signature.current_signature')"
+          :alt="$t('lims.general.labels.signature.current_signature')"
           class="max-h-36 max-w-full object-contain"
         />
       </div>
@@ -138,7 +138,7 @@ const save = () => {
             <div class="text-center">
               <PencilSquareIcon class="mx-auto h-8 w-8 text-[rgb(var(--primary-700-rgb)/0.4)]" aria-hidden="true" />
               <p class="mt-2 text-sm font-bold text-[rgb(var(--primary-900-rgb)/0.64)]">
-                {{ $t('gestlab.general.labels.signature.draw_signature_here') }}
+                {{ $t('lims.general.labels.signature.draw_signature_here') }}
               </p>
             </div>
           </div>
@@ -161,7 +161,7 @@ const save = () => {
               @click="clear"
             >
               <XMarkIcon class="h-4 w-4" aria-hidden="true" />
-              {{ $t('gestlab.general.buttons.clear') }}
+              {{ $t('lims.general.buttons.clear') }}
             </button>
             <button
               type="button"
@@ -170,7 +170,7 @@ const save = () => {
               @click="download"
             >
               <ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" />
-              {{ $t('gestlab.general.buttons.download') }}
+              {{ $t('lims.general.buttons.download') }}
             </button>
           </div>
 
@@ -181,7 +181,7 @@ const save = () => {
             @click="save"
           >
             <CheckIcon class="h-4 w-4" aria-hidden="true" />
-            {{ $t('gestlab.general.labels.signature.confirm') }}
+            {{ $t('lims.general.labels.signature.confirm') }}
           </button>
         </div>
       </template>

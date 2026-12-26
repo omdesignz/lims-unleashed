@@ -997,8 +997,8 @@ class ResultController extends Controller
 
             return to_route('analysis.index', ['category' => 'insert'])->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification_insert'),
-                    'message' => trans('gestlab.toasts.notification_results'),
+                    'title' => trans('lims.toasts.notification_insert'),
+                    'message' => trans('lims.toasts.notification_results'),
                 ],
             ]);
 
@@ -1028,8 +1028,8 @@ class ResultController extends Controller
 
             return to_route('analysis.index', ['category' => 'verify'])->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification_verify'),
-                    'message' => trans('gestlab.toasts.notification_results'),
+                    'title' => trans('lims.toasts.notification_verify'),
+                    'message' => trans('lims.toasts.notification_results'),
                 ],
             ]);
 
@@ -1059,8 +1059,8 @@ class ResultController extends Controller
 
             return to_route('analysis.index', ['category' => 'approve'])->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification_approve'),
-                    'message' => trans('gestlab.toasts.notification_results'),
+                    'title' => trans('lims.toasts.notification_approve'),
+                    'message' => trans('lims.toasts.notification_results'),
                 ],
             ]);
 
@@ -1128,8 +1128,8 @@ class ResultController extends Controller
 
             return to_route('counteranalysis.index')->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification_insert'),
-                    'message' => trans('gestlab.toasts.notification_results'),
+                    'title' => trans('lims.toasts.notification_insert'),
+                    'message' => trans('lims.toasts.notification_results'),
                 ],
             ]);
 
@@ -1159,8 +1159,8 @@ class ResultController extends Controller
 
             return to_route('counteranalysis.index')->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification_verify'),
-                    'message' => trans('gestlab.toasts.notification_results'),
+                    'title' => trans('lims.toasts.notification_verify'),
+                    'message' => trans('lims.toasts.notification_results'),
                 ],
             ]);
 
@@ -1190,8 +1190,8 @@ class ResultController extends Controller
 
             return to_route('counteranalysis.index')->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification_approve'),
-                    'message' => trans('gestlab.toasts.notification_results'),
+                    'title' => trans('lims.toasts.notification_approve'),
+                    'message' => trans('lims.toasts.notification_results'),
                 ],
             ]);
 
@@ -1394,7 +1394,7 @@ class ResultController extends Controller
     {
         return to_route($route, $parameters)->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'Uma submissão idêntica deste fluxo já está a ser processada.',
             ],
         ]);

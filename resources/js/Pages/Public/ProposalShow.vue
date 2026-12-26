@@ -21,7 +21,7 @@ const props = defineProps({
   parsedTemplateContent: String,
 })
 
-const label = key => trans('gestlab.general.labels.vap_proposals.public.' + key)
+const label = key => trans('lims.general.labels.vap_proposals.public.' + key)
 const date = (value, withTime = false) => value ? laboratoryTime(value).toLocaleString('pt-AO', {
   dateStyle: 'medium', timeStyle: withTime ? 'short' : undefined, timeZone: laboratoryTimeZone,
 }) : '—'

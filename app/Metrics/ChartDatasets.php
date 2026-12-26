@@ -359,7 +359,7 @@ class ChartDatasets
         $can = fn (string $permission): Closure => fn (User $user): bool => $user->can($permission);
         $inventory = fn (User $user): bool => $user->can('view_inventory') && $this->inventory->allowedTypes($user) !== [];
         $nonConformityLabel = fn (string $group): Closure => function (string $value) use ($group): string {
-            $key = "gestlab.general.labels.vap_non_conformities.{$group}.{$value}";
+            $key = "lims.general.labels.vap_non_conformities.{$group}.{$value}";
             $label = trans($key);
 
             return $label === $key ? $value : $label;

@@ -159,7 +159,7 @@ function visibleVueCopy(file) {
 
   return values
     .map((value) => String(value).replace(/\s+/g, ' ').trim())
-    .filter((value) => value && !value.startsWith('gestlab.'))
+    .filter((value) => value && !value.startsWith('lims.'))
 }
 
 test('Portuguese is the application and frontend fallback language', () => {
@@ -211,7 +211,7 @@ test('localized copy does not alter technical frontend identifiers', () => {
 
   assert.doesNotMatch(sources, /^import [^\n]*['"][^'"\n]*[À-ÿ][^'"\n]*['"]/mu)
   assert.doesNotMatch(sources, /route\(['"][^'"\n]*[À-ÿ][^'"\n]*['"]/u)
-  assert.doesNotMatch(sources, /(?:\$t|trans)\(['"]gestlab\.[^'"\n]*[À-ÿ][^'"\n]*['"]/u)
+  assert.doesNotMatch(sources, /(?:\$t|trans)\(['"]lims\.[^'"\n]*[À-ÿ][^'"\n]*['"]/u)
   assert.doesNotMatch(sources, /class=['"][^'"\n]*[À-ÿ][^'"\n]*['"]/u)
 })
 
@@ -233,7 +233,7 @@ test('backend user feedback no longer contains known English fallbacks', () => {
 
   assert.doesNotMatch(phpSources, /\b(?:Session Expired|Your session has expired|Only completed or canceled samples|Sample discard recorded successfully|This connector is not active|Stock adjusted successfully|Reagent consumed successfully)\b/u)
 
-  const catalogue = readFileSync(path.join(root, 'lang/pt/gestlab.php'), 'utf8')
+  const catalogue = readFileSync(path.join(root, 'lang/pt/lims.php'), 'utf8')
   assert.doesNotMatch(catalogue, /(?:informa|configura|identifica|importa|exporta|notifica|opera|aprova|valida|autentica|classifica)cção/iu)
 
   const generatedOutputSources = [
@@ -247,4 +247,12 @@ test('backend user feedback no longer contains known English fallbacks', () => {
   ].map((file) => readFileSync(file, 'utf8')).join('\n')
 
   assert.doesNotMatch(generatedOutputSources, /\b(?:Activity Logs|Created revision|Days Overdue|Log Name|Low Stock|No tasks scheduled|Out of Stock|Task Number|Upcoming Maintenance Tasks)\b/u)
+})
+
+test("the application's earlier name appears nowhere", () => {
+  const earlier = new RegExp(`(?<![a-z])${['gest', 'lab'].join('')}`, 'iu')
+  const files = ['app', 'config', 'database', 'lang', 'resources', 'routes', 'tests']
+    .flatMap((directory) => filesIn(path.join(root, directory), ['.php', '.vue', '.js', '.mjs', '.css', '.json']))
+
+  assert.deepEqual(files.filter((file) => earlier.test(file) || earlier.test(readFileSync(file, 'utf8'))), [])
 })

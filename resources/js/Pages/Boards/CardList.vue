@@ -68,12 +68,12 @@ function onChange(event) {
         </span>
         <div class="min-w-0">
           <h3 class="truncate text-sm font-bold text-[var(--ds-text)]">{{ list.name }}</h3>
-          <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ cards.length }} {{ $t('gestlab.general.labels.kanban.cards_count') }}</p>
+          <p class="mt-1 text-xs font-semibold text-[var(--ds-text-muted)]">{{ cards.length }} {{ $t('lims.general.labels.kanban.cards_count') }}</p>
         </div>
       </div>
 
       <Menu as="div" class="relative">
-        <MenuButton class="ds-icon-button h-8 w-8" :title="$t('gestlab.general.buttons.actions')">
+        <MenuButton class="ds-icon-button h-8 w-8" :title="$t('lims.general.buttons.actions')">
           <EllipsisHorizontalIcon class="h-5 w-5" />
         </MenuButton>
         <MenuItems class="absolute right-0 z-20 mt-2 w-48 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] p-1 shadow-xl focus:outline-none">
@@ -85,7 +85,7 @@ function onChange(event) {
               @click="store.listCreatingCardId = list.id"
             >
               <PlusIcon class="h-4 w-4" />
-              {{ $t('gestlab.general.labels.kanban.add_card') }}
+              {{ $t('lims.general.labels.kanban.add_card') }}
             </button>
           </MenuItem>
           <MenuItem v-if="canManage" v-slot="{ active }">
@@ -97,7 +97,7 @@ function onChange(event) {
               :class="active ? 'bg-red-50 dark:bg-red-500/10' : ''"
             >
               <TrashIcon class="h-4 w-4" />
-              {{ $t('gestlab.general.labels.kanban.delete_list') }}
+              {{ $t('lims.general.labels.kanban.delete_list') }}
             </Link>
           </MenuItem>
         </MenuItems>
@@ -124,7 +124,7 @@ function onChange(event) {
       <div v-if="!cards.length && store.listCreatingCardId !== list.id" class="grid min-h-28 place-items-center rounded-lg border border-dashed border-[var(--ds-border-strong)] bg-[var(--ds-panel)]/60 px-4 text-center">
         <div>
           <RectangleStackIcon class="mx-auto h-5 w-5 text-[var(--ds-text-soft)]" />
-          <p class="mt-2 text-xs font-semibold text-[var(--ds-text-muted)]">{{ $t('gestlab.general.buttons.no_items') }}</p>
+          <p class="mt-2 text-xs font-semibold text-[var(--ds-text-muted)]">{{ $t('lims.general.buttons.no_items') }}</p>
         </div>
       </div>
     </div>

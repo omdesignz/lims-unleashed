@@ -1,5 +1,5 @@
 <template>
-  <nav :aria-label="$t('gestlab.general.navigation.breadcrumb')" class="flex">
+  <nav :aria-label="$t('lims.general.navigation.breadcrumb')" class="flex">
     <ol role="list" class="flex flex-wrap items-center gap-2 rounded-full border border-[var(--ds-border)] bg-[var(--ds-panel-raised)] px-3 py-2 shadow-[var(--ds-shadow-control)] backdrop-blur">
       <!-- Home -->
       <li>
@@ -9,7 +9,7 @@
             class="text-[var(--ds-text-soft)] transition-colors duration-150 hover:text-[rgb(var(--primary-700-rgb))] dark:hover:text-[rgb(var(--accent-100-rgb))]"
           >
             <HomeIcon class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-            <span class="sr-only">{{ $t('gestlab.general.navigation.home') }}</span>
+            <span class="sr-only">{{ $t('lims.general.navigation.home') }}</span>
           </Link>
         </div>
       </li>

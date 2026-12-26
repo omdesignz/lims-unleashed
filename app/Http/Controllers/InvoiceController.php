@@ -74,7 +74,7 @@ class InvoiceController extends Controller
             $request->safe()->except(['items']), $request->validated('items'));
 
         return to_route($import ? 'importcertificates.show' : 'exportcertificates.show', $certificateId)
-            ->with('toast', ['title' => trans('gestlab.toasts.notification'), 'message' => trans('gestlab.toasts.record_successfully_created')]);
+            ->with('toast', ['title' => trans('lims.toasts.notification'), 'message' => trans('lims.toasts.record_successfully_created')]);
     }
 
     /**
@@ -104,34 +104,34 @@ class InvoiceController extends Controller
             'slideOverEdit' => false,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.invoices.date'),
+                    'name' => trans('lims.general.labels.invoices.date'),
                     'value' => 'date',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.invoices.inv_no'),
+                    'name' => trans('lims.general.labels.invoices.inv_no'),
                     'value' => 'inv_no',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.invoices.customer_id'),
+                    'name' => trans('lims.general.labels.invoices.customer_id'),
                     'value' => 'customer',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.invoices.warehouse_id'),
+                    'name' => trans('lims.general.labels.invoices.warehouse_id'),
                     'value' => 'warehouse',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.invoices.total'),
+                    'name' => trans('lims.general.labels.invoices.total'),
                     'value' => 'total',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.invoices.payment_status'),
+                    'name' => trans('lims.general.labels.invoices.payment_status'),
                     'value' => 'payment_status_label',
                 ],
             ],
             'model' => Invoice::MENU_NAME,
             'abilities' => method_exists(Invoice::class, 'getAbilities') ? collect(Invoice::ABILITIES)->map(function ($item) {
                 return $item.'_'.Invoice::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Invoice::MENU_NAME;
             }),
             'query' => $request->only(['search', 'filter']),
@@ -163,8 +163,8 @@ class InvoiceController extends Controller
         $response = $request->user()->can('view_invoices') ? to_route('invoices.show', $invoice->id) : to_route('invoices.create');
 
         return $response->with('toast', [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans('gestlab.toasts.record_successfully_created'),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans('lims.toasts.record_successfully_created'),
         ]);
     }
 
@@ -176,8 +176,8 @@ class InvoiceController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -216,8 +216,8 @@ class InvoiceController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -232,8 +232,8 @@ class InvoiceController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -248,8 +248,8 @@ class InvoiceController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

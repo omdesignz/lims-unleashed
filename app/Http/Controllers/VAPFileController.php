@@ -122,7 +122,7 @@ class VAPFileController extends Controller
             $this->refuseForPage($request, 'file', 'Já existe um documento com esse nome nesta pasta. Abra-o para preparar uma nova revisão ou escolha outro título.');
 
             return response()->json([
-                'message' => trans('gestlab.general.labels.vap_filemanager.notifications.error_file_already_exists'),
+                'message' => trans('lims.general.labels.vap_filemanager.notifications.error_file_already_exists'),
                 'existing_file' => new VAPFileResource($existingFile->load(['versions.creator', 'permissions.user'])),
             ], 409);
         }
@@ -232,10 +232,10 @@ class VAPFileController extends Controller
             ->first();
 
         if ($existingFolder) {
-            $this->refuseForPage($request, 'name', trans('gestlab.general.labels.vap_filemanager.notifications.error_folder_already_exists'));
+            $this->refuseForPage($request, 'name', trans('lims.general.labels.vap_filemanager.notifications.error_folder_already_exists'));
 
             return response()->json([
-                'message' => trans('gestlab.general.labels.vap_filemanager.notifications.error_folder_already_exists'),
+                'message' => trans('lims.general.labels.vap_filemanager.notifications.error_folder_already_exists'),
                 'existing_folder' => new VAPFileResource($existingFolder),
             ], 409);
         }
@@ -301,10 +301,10 @@ class VAPFileController extends Controller
             ->exists();
 
         if ($exists) {
-            $this->refuseForPage($request, 'name', trans('gestlab.general.labels.vap_filemanager.notifications.error_file_or_folder_already_exists_in_this_location'));
+            $this->refuseForPage($request, 'name', trans('lims.general.labels.vap_filemanager.notifications.error_file_or_folder_already_exists_in_this_location'));
 
             return response()->json([
-                'message' => trans('gestlab.general.labels.vap_filemanager.notifications.error_file_or_folder_already_exists_in_this_location'),
+                'message' => trans('lims.general.labels.vap_filemanager.notifications.error_file_or_folder_already_exists_in_this_location'),
             ], 409);
         }
 
@@ -347,7 +347,7 @@ class VAPFileController extends Controller
 
             if ($targetFolder->type !== 'folder') {
                 return response()->json([
-                    'message' => trans('gestlab.general.labels.vap_filemanager.notifications.error_target_location_not_folder'),
+                    'message' => trans('lims.general.labels.vap_filemanager.notifications.error_target_location_not_folder'),
                 ], 400);
             }
 
@@ -376,10 +376,10 @@ class VAPFileController extends Controller
             ->exists();
 
         if ($exists) {
-            $this->refuseForPage($request, 'parent_id', trans('gestlab.general.labels.vap_filemanager.notifications.error_file_or_folder_already_exists_in_this_location'));
+            $this->refuseForPage($request, 'parent_id', trans('lims.general.labels.vap_filemanager.notifications.error_file_or_folder_already_exists_in_this_location'));
 
             return response()->json([
-                'message' => trans('gestlab.general.labels.vap_filemanager.notifications.error_file_or_folder_already_exists_in_this_location'),
+                'message' => trans('lims.general.labels.vap_filemanager.notifications.error_file_or_folder_already_exists_in_this_location'),
             ], 409);
         }
 
@@ -503,7 +503,7 @@ class VAPFileController extends Controller
         }
 
         return response()->json([
-            'message' => trans('gestlab.general.labels.vap_filemanager.notifications.file_deleted'),
+            'message' => trans('lims.general.labels.vap_filemanager.notifications.file_deleted'),
         ]);
     }
 

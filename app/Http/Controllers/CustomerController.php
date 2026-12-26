@@ -54,34 +54,34 @@ class CustomerController extends Controller
             'slideOverEdit' => false,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.customers.name'),
+                    'name' => trans('lims.general.labels.customers.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.customers.description'),
+                    'name' => trans('lims.general.labels.customers.description'),
                     'value' => 'description',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.customers.category_id'),
+                    'name' => trans('lims.general.labels.customers.category_id'),
                     'value' => 'category',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.warehouses.focal_point'),
+                    'name' => trans('lims.general.labels.warehouses.focal_point'),
                     'value' => 'warehouse.focal_point',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.warehouses.focal_point_contact'),
+                    'name' => trans('lims.general.labels.warehouses.focal_point_contact'),
                     'value' => 'warehouse.focal_point_contact',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.warehouses.focal_point_email'),
+                    'name' => trans('lims.general.labels.warehouses.focal_point_email'),
                     'value' => 'warehouse.focal_point_email',
                 ],
             ],
             'model' => Customer::MENU_NAME,
             'abilities' => method_exists(Customer::class, 'getAbilities') ? collect(Customer::ABILITIES)->map(function ($item) {
                 return $item.'_'.Customer::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Customer::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -109,8 +109,8 @@ class CustomerController extends Controller
 
         return to_route('customers.edit', ['customer' => $record->id])->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
     }
@@ -208,8 +208,8 @@ class CustomerController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -231,8 +231,8 @@ class CustomerController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -254,8 +254,8 @@ class CustomerController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }
@@ -275,8 +275,8 @@ class CustomerController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }

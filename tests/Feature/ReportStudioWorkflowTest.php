@@ -4,9 +4,9 @@ namespace Tests\Feature;
 
 use App\Http\Requests\MediaStudioUploadRequest;
 use App\Models\CreditNote;
-use App\Models\GestlabMedia;
 use App\Models\Invoice;
 use App\Models\LabCode;
+use App\Models\LibraryMedia;
 use App\Models\QualityCertificate;
 use App\Models\Quote;
 use App\Models\Receipt;
@@ -87,8 +87,8 @@ class ReportStudioWorkflowTest extends TestCase
                 ->has('systemPresets', count(ReportStudioDefaultTemplates::supportedTypes()))
                 ->where('systemPresets.0.source', 'system')
                 ->where('systemPresets.0.category', 'analysis')
-                ->where('systemPresets.0.name_key', 'gestlab.general.labels.vap_report_studios.presets.names.analysis')
-                ->where('systemPresets.0.description_key', 'gestlab.general.labels.vap_report_studios.presets.descriptions.analysis')
+                ->where('systemPresets.0.name_key', 'lims.general.labels.vap_report_studios.presets.names.analysis')
+                ->where('systemPresets.0.description_key', 'lims.general.labels.vap_report_studios.presets.descriptions.analysis')
                 ->where('systemPresets.0.layout_schema.variable_catalog.0.value', '{document_code}')
                 ->where('systemPresets.0.layout_schema.canvas_blocks.0.block_kind', 'qr_code')
                 ->where('systemPresets.0.layout_schema.canvas_blocks.1.block_kind', 'signature')
@@ -2766,7 +2766,7 @@ CSS,
             'file' => UploadedFile::fake()->create('selo-tecnico.png', 32, 'image/png'),
         ]);
 
-        $media = GestlabMedia::query()->latest('id')->firstOrFail();
+        $media = LibraryMedia::query()->latest('id')->firstOrFail();
 
         $response
             ->assertOk()
@@ -2803,7 +2803,7 @@ CSS,
             'file' => UploadedFile::fake()->create('carimbo-validacao.svg', 12, 'image/svg+xml'),
         ]);
 
-        $media = GestlabMedia::query()->latest('id')->firstOrFail();
+        $media = LibraryMedia::query()->latest('id')->firstOrFail();
 
         $response
             ->assertOk()
@@ -3533,7 +3533,7 @@ CSS,
         $originalChromeBinary = config('laravel-pdf.chrome.chrome_binary');
 
         try {
-            Config::set('laravel-pdf.chrome.chrome_binary', '/tmp/gestlab-missing-chrome-binary');
+            Config::set('laravel-pdf.chrome.chrome_binary', '/tmp/missing-chrome-binary');
 
             $this->actingAs($this->verifiedAdmin())
                 ->post(route('report-studios.store'), [

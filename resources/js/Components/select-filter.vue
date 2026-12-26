@@ -69,14 +69,14 @@ watch(
 )
 
 const normalizedFilters = computed(() => {
-  return props.filters.length ? props.filters : [{ id: null, label: 'gestlab.filter.filter' }]
+  return props.filters.length ? props.filters : [{ id: null, label: 'lims.filter.filter' }]
 })
 
 const selectedFilter = computed(() => {
   return normalizedFilters.value.find(filter => filter.id === filterId.value) ?? normalizedFilters.value[0]
 })
 
-const selectedFilterLabel = computed(() => selectedFilter.value?.label ?? 'gestlab.filter.select_filter')
+const selectedFilterLabel = computed(() => selectedFilter.value?.label ?? 'lims.filter.select_filter')
 const hasActiveFilter = computed(() => ![null, undefined, ''].includes(selectedFilter.value?.id) && selectedFilter.value?.id === filterId.value)
 
 function selectFilter(value) {

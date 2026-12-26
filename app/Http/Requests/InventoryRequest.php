@@ -59,12 +59,12 @@ class InventoryRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'qty_available' => trans('gestlab.general.labels.inventory.qty_available'),
-            'min_stock_level' => trans('gestlab.general.labels.inventory.min_stock_level'),
-            'reorder_point' => trans('gestlab.general.labels.inventory.reorder_point'),
-            'warehouse_id' => trans('gestlab.general.labels.inventory.warehouse_id'),
-            'item_id' => trans('gestlab.general.labels.inventory.item_id'),
-            'name' => trans('gestlab.general.labels.inventory.name'),
+            'qty_available' => trans('lims.general.labels.inventory.qty_available'),
+            'min_stock_level' => trans('lims.general.labels.inventory.min_stock_level'),
+            'reorder_point' => trans('lims.general.labels.inventory.reorder_point'),
+            'warehouse_id' => trans('lims.general.labels.inventory.warehouse_id'),
+            'item_id' => trans('lims.general.labels.inventory.item_id'),
+            'name' => trans('lims.general.labels.inventory.name'),
         ];
     }
 

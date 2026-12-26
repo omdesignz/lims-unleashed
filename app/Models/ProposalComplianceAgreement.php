@@ -56,7 +56,7 @@ class ProposalComplianceAgreement extends Model
     {
         return [
             [
-                'name' => trans('gestlab.general.labels.proposal_compliance_agreements.proposal_id'),
+                'name' => trans('lims.general.labels.proposal_compliance_agreements.proposal_id'),
                 'value' => 'proposal',
                 'filter_field' => 'proposal_id',
                 'filterable' => true,
@@ -71,27 +71,27 @@ class ProposalComplianceAgreement extends Model
                 ],
             ],
             [
-                'name' => trans('gestlab.general.labels.proposal_compliance_agreements.confidentiality'),
+                'name' => trans('lims.general.labels.proposal_compliance_agreements.confidentiality'),
                 'value' => 'confidentiality',
             ],
             [
-                'name' => trans('gestlab.general.labels.proposal_compliance_agreements.impartiality'),
+                'name' => trans('lims.general.labels.proposal_compliance_agreements.impartiality'),
                 'value' => 'impartiality',
             ],
             [
-                'name' => trans('gestlab.general.labels.proposal_compliance_agreements.nondisclosure'),
+                'name' => trans('lims.general.labels.proposal_compliance_agreements.nondisclosure'),
                 'value' => 'nondisclosure',
             ],
             [
-                'name' => trans('gestlab.general.labels.proposal_compliance_agreements.acknowledged_at'),
+                'name' => trans('lims.general.labels.proposal_compliance_agreements.acknowledged_at'),
                 'value' => 'acknowledged_at',
             ],
             [
-                'name' => trans('gestlab.general.labels.proposal_compliance_agreements.client_ip'),
+                'name' => trans('lims.general.labels.proposal_compliance_agreements.client_ip'),
                 'value' => 'client_ip',
             ],
             [
-                'name' => trans('gestlab.actions.edit'),
+                'name' => trans('lims.actions.edit'),
                 'value' => 'actions',
                 'filter_field' => 'actions',
                 'filterable' => false,

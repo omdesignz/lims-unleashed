@@ -34,18 +34,18 @@ class PhytosanitaryProductController extends Controller
             'openCreate' => $openCreate,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.phytosanitary_products.name'),
+                    'name' => trans('lims.general.labels.phytosanitary_products.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.phytosanitary_products.description'),
+                    'name' => trans('lims.general.labels.phytosanitary_products.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => PhytosanitaryProduct::MENU_NAME,
             'abilities' => method_exists(PhytosanitaryProduct::class, 'getAbilities') ? collect(PhytosanitaryProduct::ABILITIES)->map(function ($item) {
                 return $item.'_'.PhytosanitaryProduct::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.PhytosanitaryProduct::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -84,8 +84,8 @@ class PhytosanitaryProductController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -126,8 +126,8 @@ class PhytosanitaryProductController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -149,8 +149,8 @@ class PhytosanitaryProductController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -172,8 +172,8 @@ class PhytosanitaryProductController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

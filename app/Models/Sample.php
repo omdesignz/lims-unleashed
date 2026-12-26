@@ -133,7 +133,7 @@ class Sample extends Model
     {
         return [
             [
-                'name' => trans('gestlab.general.labels.samples.cl_id'),
+                'name' => trans('lims.general.labels.samples.cl_id'),
                 'value' => 'collection',
                 'filter_field' => 'collection.code',
                 'filterable' => true,
@@ -152,7 +152,7 @@ class Sample extends Model
                 ],
             ],
             [
-                'name' => trans('gestlab.general.labels.samples.code'),
+                'name' => trans('lims.general.labels.samples.code'),
                 'value' => 'code',
                 'filter_field' => 'code',
                 'filterable' => true,
@@ -161,7 +161,7 @@ class Sample extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.created_at'),
+                'name' => trans('lims.general.labels.created_at'),
                 'value' => 'created_at',
                 'filter_field' => 'created_at',
                 'filterable' => true,
@@ -175,8 +175,8 @@ class Sample extends Model
     public static function getTrashedOptions(): array
     {
         return [
-            ['value' => 'only', 'text' => trans('gestlab.general.labels.trashed_only')],
-            ['value' => 'with', 'text' => trans('gestlab.general.labels.trashed_with')],
+            ['value' => 'only', 'text' => trans('lims.general.labels.trashed_only')],
+            ['value' => 'with', 'text' => trans('lims.general.labels.trashed_with')],
         ];
     }
 

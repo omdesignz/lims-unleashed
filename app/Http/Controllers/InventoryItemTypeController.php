@@ -35,18 +35,18 @@ class InventoryItemTypeController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.itypes.name'),
+                    'name' => trans('lims.general.labels.itypes.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.itypes.description'),
+                    'name' => trans('lims.general.labels.itypes.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => InventoryItemType::MENU_NAME,
             'abilities' => method_exists(InventoryItemType::class, 'getAbilities') ? collect(InventoryItemType::ABILITIES)->map(function ($item) {
                 return $item.'_'.InventoryItemType::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.InventoryItemType::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -75,8 +75,8 @@ class InventoryItemTypeController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -117,8 +117,8 @@ class InventoryItemTypeController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -140,8 +140,8 @@ class InventoryItemTypeController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -163,8 +163,8 @@ class InventoryItemTypeController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

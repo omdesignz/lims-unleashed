@@ -12,7 +12,7 @@ return new class extends Migration
         Schema::table('media', function (Blueprint $table): void {
             $table->softDeletes();
         });
-        Schema::table('gestlab_media', function (Blueprint $table): void {
+        Schema::table('library_media', function (Blueprint $table): void {
             $table->string('disk')->default('public');
             $table->softDeletes();
         });
@@ -21,11 +21,11 @@ return new class extends Migration
     public function down(): void
     {
         if (DB::table('media')->whereNotNull('deleted_at')->exists()
-            || DB::table('gestlab_media')->whereNotNull('deleted_at')->exists()
-            || DB::table('gestlab_media')->where('disk', '<>', 'public')->exists()) {
+            || DB::table('library_media')->whereNotNull('deleted_at')->exists()
+            || DB::table('library_media')->where('disk', '<>', 'public')->exists()) {
             throw new RuntimeException('Cannot discard retained private-document state.');
         }
-        Schema::table('gestlab_media', function (Blueprint $table): void {
+        Schema::table('library_media', function (Blueprint $table): void {
             $table->dropColumn(['disk', 'deleted_at']);
         });
         Schema::table('media', function (Blueprint $table): void {

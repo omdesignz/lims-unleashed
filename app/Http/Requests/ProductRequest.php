@@ -58,17 +58,17 @@ class ProductRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'name' => trans('gestlab.general.labels.products.name'),
-            'description' => trans('gestlab.general.labels.products.description'),
-            'charge_tax' => trans('gestlab.general.labels.products.charge_tax'),
-            'withhold_tax' => trans('gestlab.general.labels.products.withhold_tax'),
-            'matrix_id' => trans('gestlab.general.labels.products.matrix_id'),
-            'exemption_id' => trans('gestlab.general.labels.products.exemption_id'),
-            'exemption_code' => trans('gestlab.general.labels.products.exemption_code'),
-            'tax_id' => trans('gestlab.general.labels.products.tax_id'),
-            'price' => trans('gestlab.general.labels.products.price'),
-            'fixed_price' => trans('gestlab.general.labels.products.fixed_price'),
-            'tax_percentage' => trans('gestlab.general.labels.products.tax_percentage'),
+            'name' => trans('lims.general.labels.products.name'),
+            'description' => trans('lims.general.labels.products.description'),
+            'charge_tax' => trans('lims.general.labels.products.charge_tax'),
+            'withhold_tax' => trans('lims.general.labels.products.withhold_tax'),
+            'matrix_id' => trans('lims.general.labels.products.matrix_id'),
+            'exemption_id' => trans('lims.general.labels.products.exemption_id'),
+            'exemption_code' => trans('lims.general.labels.products.exemption_code'),
+            'tax_id' => trans('lims.general.labels.products.tax_id'),
+            'price' => trans('lims.general.labels.products.price'),
+            'fixed_price' => trans('lims.general.labels.products.fixed_price'),
+            'tax_percentage' => trans('lims.general.labels.products.tax_percentage'),
         ];
     }
 

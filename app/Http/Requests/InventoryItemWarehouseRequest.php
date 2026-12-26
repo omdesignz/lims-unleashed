@@ -45,11 +45,11 @@ class InventoryItemWarehouseRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'name' => trans('gestlab.general.labels.iwarehouses.name'),
-            'is_refrigerated' => trans('gestlab.general.labels.iwarehouses.is_refrigerated'),
-            'is_ventilated' => trans('gestlab.general.labels.iwarehouses.is_ventilated'),
-            'has_air_exhaustion' => trans('gestlab.general.labels.iwarehouses.has_air_exhaustion'),
-            'location_id' => trans('gestlab.general.labels.iwarehouses.location_id'),
+            'name' => trans('lims.general.labels.iwarehouses.name'),
+            'is_refrigerated' => trans('lims.general.labels.iwarehouses.is_refrigerated'),
+            'is_ventilated' => trans('lims.general.labels.iwarehouses.is_ventilated'),
+            'has_air_exhaustion' => trans('lims.general.labels.iwarehouses.has_air_exhaustion'),
+            'location_id' => trans('lims.general.labels.iwarehouses.location_id'),
         ];
     }
 

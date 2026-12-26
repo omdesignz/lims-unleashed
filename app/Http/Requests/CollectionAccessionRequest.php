@@ -69,11 +69,11 @@ abstract class CollectionAccessionRequest extends FormRequest
         $attributes = [];
 
         foreach (['customer_id', 'warehouse_id', 'product_id', 'comercial_brand', 'result_id', 'pack_id', 'vehicle_id', 'collection_date', 'temperature_id', 'lot', 'origin', 'location', 'obs', 'bl', 'term_no', 'container_no', 'expiry_date', 'production_date', 'collected_qty', 'qty', 'temperature_value', 'collected_by_lab', 'owner_id'] as $field) {
-            $attributes[$field] = trans('gestlab.general.labels.'.$this->collectionType().'_collections.'.$field);
+            $attributes[$field] = trans('lims.general.labels.'.$this->collectionType().'_collections.'.$field);
         }
 
         foreach (['sample_status', 'sampling_plan_ref', 'customer_submitted_info'] as $field) {
-            $attributes[$field] = trans('gestlab.general.labels.direct_collections.'.$field);
+            $attributes[$field] = trans('lims.general.labels.direct_collections.'.$field);
         }
 
         return $attributes;

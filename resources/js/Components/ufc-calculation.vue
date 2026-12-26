@@ -29,7 +29,7 @@
 <div class="sm:col-span-2">
   <div class="mt-2">
   <!-- <label for="button" class="block text-sm font-medium leading-6 text-gray-900"></label> -->
-    <button @click="calculate" class="inline-flex justify-center mt-6 rounded-md bg-blue-900 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-900">{{ $t('gestlab.general.buttons.calculate') }}</button>
+    <button @click="calculate" class="inline-flex justify-center mt-6 rounded-md bg-blue-900 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-900">{{ $t('lims.general.buttons.calculate') }}</button>
   </div>
 </div>
 

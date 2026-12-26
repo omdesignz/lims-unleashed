@@ -3,7 +3,7 @@
     <Head :title="`Proforma${props.record.data?.quote_no ? ' · ' + props.record.data.quote_no : ''}`" />
     <PageHeader
       :trail="[{ title: 'Proformas', url: route('quotes.index') }, { title: quote.quote_no || 'Proforma' }]"
-      :title="quote.quote_no || $t('gestlab.general.labels.quotes.page_view_title')"
+      :title="quote.quote_no || $t('lims.general.labels.quotes.page_view_title')"
       :lede="`${quote.customer || 'Cliente por identificar'} · válida até ${formatDate(quote.due_date)}`"
     >
       <template #badges>
@@ -12,15 +12,15 @@
       <template #actions>
         <button type="button" class="ds-button ds-button-secondary" @click="downloadPDF">
           <DocumentArrowDownIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('gestlab.general.labels.quotes.download_pdf') }}
+          {{ $t('lims.general.labels.quotes.download_pdf') }}
         </button>
         <button type="button" class="ds-button ds-button-secondary" @click="sendEmail">
           <EnvelopeIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('gestlab.general.labels.quotes.send_email') }}
+          {{ $t('lims.general.labels.quotes.send_email') }}
         </button>
         <button v-if="hasPermission('add_quotes')" type="button" class="ds-button ds-button-quiet" @click="duplicateQuote">
           <DocumentDuplicateIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('gestlab.general.labels.quotes.duplicate') }}
+          {{ $t('lims.general.labels.quotes.duplicate') }}
         </button>
       </template>
     </PageHeader>
@@ -29,24 +29,24 @@
       <div class="grid min-w-0 gap-10">
         <section class="pl-panel" aria-labelledby="quote-items">
           <header class="pl-panel-head">
-            <h2 id="quote-items" class="pl-k">{{ $t('gestlab.general.labels.quotes.items') }}</h2>
+            <h2 id="quote-items" class="pl-k">{{ $t('lims.general.labels.quotes.items') }}</h2>
             <span class="pl-num text-[var(--pl-muted)]">{{ items.length }}</span>
           </header>
 
           <div v-if="!items.length" class="ds-empty-state m-4 grid justify-items-start gap-2 p-6">
-            <span class="pl-k">{{ $t('gestlab.general.labels.quotes.no_items') }}</span>
-            <p class="text-sm text-[var(--pl-muted)]">{{ $t('gestlab.general.labels.quotes.no_items_description') }}</p>
+            <span class="pl-k">{{ $t('lims.general.labels.quotes.no_items') }}</span>
+            <p class="text-sm text-[var(--pl-muted)]">{{ $t('lims.general.labels.quotes.no_items_description') }}</p>
           </div>
 
           <div v-else class="overflow-x-auto">
             <DataTable>
               <thead>
                 <tr>
-                  <th scope="col">{{ $t('gestlab.general.labels.quotes.item_id') }}</th>
-                  <th scope="col" class="text-right">{{ $t('gestlab.general.labels.quotes.qty') }}</th>
-                  <th scope="col" class="text-right">{{ $t('gestlab.general.labels.quotes.unit_price') }}</th>
-                  <th scope="col" class="text-right">{{ $t('gestlab.general.labels.quotes.discount') }}</th>
-                  <th scope="col" class="text-right">{{ $t('gestlab.general.labels.quotes.total') }}</th>
+                  <th scope="col">{{ $t('lims.general.labels.quotes.item_id') }}</th>
+                  <th scope="col" class="text-right">{{ $t('lims.general.labels.quotes.qty') }}</th>
+                  <th scope="col" class="text-right">{{ $t('lims.general.labels.quotes.unit_price') }}</th>
+                  <th scope="col" class="text-right">{{ $t('lims.general.labels.quotes.discount') }}</th>
+                  <th scope="col" class="text-right">{{ $t('lims.general.labels.quotes.total') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -69,15 +69,15 @@
           </div>
 
           <dl v-if="items.length" class="pl-facts border-t border-[var(--pl-line-strong)] sm:ml-auto sm:max-w-md sm:border-l sm:border-l-[var(--pl-line)]">
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.subtotal') }}</dt><dd class="pl-num text-right">{{ formatCurrency(Number(props.record.data?.sub_total || 0) + Number(props.record.data?.discount || 0)) }}</dd></div>
-            <div v-if="quote.discount > 0" class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.discount_total') }}</dt><dd class="pl-num text-right">−{{ formatCurrency(quote.discount) }}</dd></div>
-            <div v-if="quote.tax > 0" class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.tax_total') }}</dt><dd class="pl-num text-right">{{ formatCurrency(props.record.data?.tax) }}</dd></div>
-            <div class="pl-fact"><dt class="text-[var(--pl-fg)]">{{ $t('gestlab.general.labels.quotes.total') }} · AOA</dt><dd class="pl-num text-right text-base font-semibold">{{ formatCurrency(quote.total) }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.subtotal') }}</dt><dd class="pl-num text-right">{{ formatCurrency(Number(props.record.data?.sub_total || 0) + Number(props.record.data?.discount || 0)) }}</dd></div>
+            <div v-if="quote.discount > 0" class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.discount_total') }}</dt><dd class="pl-num text-right">−{{ formatCurrency(quote.discount) }}</dd></div>
+            <div v-if="quote.tax > 0" class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.tax_total') }}</dt><dd class="pl-num text-right">{{ formatCurrency(props.record.data?.tax) }}</dd></div>
+            <div class="pl-fact"><dt class="text-[var(--pl-fg)]">{{ $t('lims.general.labels.quotes.total') }} · AOA</dt><dd class="pl-num text-right text-base font-semibold">{{ formatCurrency(quote.total) }}</dd></div>
           </dl>
         </section>
 
         <section v-if="quote.obs" class="pl-panel" aria-labelledby="quote-notes">
-          <header class="pl-panel-head"><h2 id="quote-notes" class="pl-k">{{ $t('gestlab.general.labels.quotes.obs') }}</h2></header>
+          <header class="pl-panel-head"><h2 id="quote-notes" class="pl-k">{{ $t('lims.general.labels.quotes.obs') }}</h2></header>
           <p class="whitespace-pre-line p-4 text-sm leading-relaxed">{{ quote.obs }}</p>
         </section>
       </div>
@@ -86,26 +86,26 @@
         <section class="pl-panel" aria-labelledby="quote-details">
           <header class="pl-panel-head"><h2 id="quote-details" class="pl-k">Documento</h2></header>
           <dl class="pl-facts">
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.quote_no') }}</dt><dd class="pl-num">{{ quote.quote_no }}</dd></div>
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.current_status') }}</dt><dd>{{ quoteBillingLabel(props.record.data ?? {}) }}</dd></div>
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.created_on') }}</dt><dd>{{ formatDate(quote.created_at) }}</dd></div>
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.due_date') }}</dt><dd>{{ formatDate(quote.due_date) }}</dd></div>
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.created_by') }}</dt><dd>{{ quote.user || '—' }}</dd></div>
-            <div v-if="quote.updated_at !== quote.created_at" class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.last_updated') }}</dt><dd>{{ formatDate(quote.updated_at) }}</dd></div>
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.internal_ref') }}</dt><dd>{{ quote.internal_ref || $t('gestlab.general.labels.quotes.no_reference') }}</dd></div>
-            <div v-if="quote.lab_code" class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.labcode_id') }}</dt><dd class="pl-num">{{ quote.lab_code.code }}</dd></div>
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.pricing_mode') }}</dt><dd>{{ quote.use_matrix_price ? $t('gestlab.general.labels.quotes.matrix_pricing') : $t('gestlab.general.labels.quotes.parameter_pricing') }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.quote_no') }}</dt><dd class="pl-num">{{ quote.quote_no }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.current_status') }}</dt><dd>{{ quoteBillingLabel(props.record.data ?? {}) }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.created_on') }}</dt><dd>{{ formatDate(quote.created_at) }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.due_date') }}</dt><dd>{{ formatDate(quote.due_date) }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.created_by') }}</dt><dd>{{ quote.user || '—' }}</dd></div>
+            <div v-if="quote.updated_at !== quote.created_at" class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.last_updated') }}</dt><dd>{{ formatDate(quote.updated_at) }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.internal_ref') }}</dt><dd>{{ quote.internal_ref || $t('lims.general.labels.quotes.no_reference') }}</dd></div>
+            <div v-if="quote.lab_code" class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.labcode_id') }}</dt><dd class="pl-num">{{ quote.lab_code.code }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.pricing_mode') }}</dt><dd>{{ quote.use_matrix_price ? $t('lims.general.labels.quotes.matrix_pricing') : $t('lims.general.labels.quotes.parameter_pricing') }}</dd></div>
           </dl>
         </section>
 
         <section class="pl-panel" aria-labelledby="quote-customer">
-          <header class="pl-panel-head"><h2 id="quote-customer" class="pl-k">{{ $t('gestlab.general.labels.quotes.customer_info') }}</h2></header>
+          <header class="pl-panel-head"><h2 id="quote-customer" class="pl-k">{{ $t('lims.general.labels.quotes.customer_info') }}</h2></header>
           <dl class="pl-facts">
-            <div class="pl-fact"><dt>{{ $t('gestlab.general.labels.quotes.customer_id') }}</dt><dd class="font-medium">{{ quote.customer || '—' }}</dd></div>
+            <div class="pl-fact"><dt>{{ $t('lims.general.labels.quotes.customer_id') }}</dt><dd class="font-medium">{{ quote.customer || '—' }}</dd></div>
             <div v-if="quote.customer?.email" class="pl-fact"><dt>E-mail</dt><dd>{{ quote.customer.email }}</dd></div>
             <div v-if="quote.customer?.phone" class="pl-fact"><dt>Telefone</dt><dd class="pl-num">{{ quote.customer.phone }}</dd></div>
             <div class="pl-fact">
-              <dt>{{ $t('gestlab.general.labels.quotes.warehouse_id') }}</dt>
+              <dt>{{ $t('lims.general.labels.quotes.warehouse_id') }}</dt>
               <dd>
                 {{ quoteSiteLabel(props.record.data ?? {}) }}
                 <span v-if="quote.warehouse?.city || quote.warehouse?.country" class="mt-1 block text-sm text-[var(--pl-muted)]">
@@ -117,7 +117,7 @@
         </section>
 
         <section v-if="quote.status_history?.length" class="pl-panel" aria-labelledby="quote-history">
-          <header class="pl-panel-head"><h2 id="quote-history" class="pl-k">{{ $t('gestlab.general.labels.quotes.timeline') }}</h2></header>
+          <header class="pl-panel-head"><h2 id="quote-history" class="pl-k">{{ $t('lims.general.labels.quotes.timeline') }}</h2></header>
           <ol>
             <li v-for="(history, index) in quote.status_history" :key="index" class="pl-row">
               <span>
@@ -136,13 +136,13 @@
       <template #actions>
         <Link v-if="canEdit" :href="route('quotes.edit', { quote: props.record.data?.id })" class="ds-button ds-button-secondary">
           <PencilIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('gestlab.general.buttons.edit') }}
+          {{ $t('lims.general.buttons.edit') }}
         </Link>
         <button v-if="!isBilled && hasPermission('add_invoices')" type="button" class="ds-button ds-button-primary" @click="convertToInvoice">
-          {{ $t('gestlab.general.labels.quotes.convert_to_invoice') }}
+          {{ $t('lims.general.labels.quotes.convert_to_invoice') }}
         </button>
         <button v-else-if="quote.invoice_id && hasPermission('view_invoices')" type="button" class="ds-button ds-button-primary" @click="viewInvoice">
-          {{ $t('gestlab.general.labels.quotes.view_invoice') }}
+          {{ $t('lims.general.labels.quotes.view_invoice') }}
         </button>
       </template>
     </NextStepBar>

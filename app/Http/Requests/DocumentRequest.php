@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class DocumentRequest extends FormRequest
 {
@@ -17,7 +19,7 @@ class DocumentRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules()
     {
@@ -30,7 +32,7 @@ class DocumentRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'title' => 'required|min:3|unique:documents,title,' . request()->document,
+                'title' => 'required|min:3|unique:documents,title,'.request()->document,
                 'description' => 'nullable|string',
                 'version' => 'nullable|integer',
                 'file' => 'nullable|file',
@@ -48,16 +50,16 @@ class DocumentRequest extends FormRequest
     public function attributes()
     {
         return [
-            'title' => trans('gestlab.general.labels.documents.title'),
-            'description' => trans('gestlab.general.labels.documents.description'),
-            'file' => trans('gestlab.general.labels.documents.file'),
+            'title' => trans('lims.general.labels.documents.title'),
+            'description' => trans('lims.general.labels.documents.description'),
+            'file' => trans('lims.general.labels.documents.file'),
         ];
     }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

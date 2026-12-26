@@ -2,11 +2,13 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class ContactCategoryRequest extends FormRequest
 {
-     /**
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -17,7 +19,7 @@ class ContactCategoryRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -29,9 +31,9 @@ class ContactCategoryRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'name' => 'required|min:1|unique:contact_categories,name,' . request()->category,
+                'name' => 'required|min:1|unique:contact_categories,name,'.request()->category,
                 'description' => 'nullable',
-                'code' => 'nullable|min:1|unique:contact_categories,code,' . request()->category,
+                'code' => 'nullable|min:1|unique:contact_categories,code,'.request()->category,
 
             ];
         }
@@ -47,16 +49,16 @@ class ContactCategoryRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.contact_categories.name'),
-            'code' => trans('gestlab.general.labels.contact_categories.code'),
-            'description' => trans('gestlab.general.labels.contact_categories.description'),
+            'name' => trans('lims.general.labels.contact_categories.name'),
+            'code' => trans('lims.general.labels.contact_categories.code'),
+            'description' => trans('lims.general.labels.contact_categories.description'),
         ];
     }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

@@ -2,11 +2,13 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class TemperatureRequest extends FormRequest
 {
-     /**
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -17,7 +19,7 @@ class TemperatureRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -29,8 +31,8 @@ class TemperatureRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'name' => 'required|min:1|unique:temperatures,name,' . request()->temperature,
-                'code' => 'nullable|min:1|unique:temperatures,code,' . request()->temperature,
+                'name' => 'required|min:1|unique:temperatures,name,'.request()->temperature,
+                'code' => 'nullable|min:1|unique:temperatures,code,'.request()->temperature,
                 'description' => 'nullable',
 
             ];
@@ -47,16 +49,16 @@ class TemperatureRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.temperatures.name'),
-            'code' => trans('gestlab.general.labels.temperatures.code'),
-            'description' => trans('gestlab.general.labels.temperatures.description'),
+            'name' => trans('lims.general.labels.temperatures.name'),
+            'code' => trans('lims.general.labels.temperatures.code'),
+            'description' => trans('lims.general.labels.temperatures.description'),
         ];
     }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

@@ -37,22 +37,22 @@ class ArchivedDocumentController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.archived_documents.title'),
+                    'name' => trans('lims.general.labels.archived_documents.title'),
                     'value' => 'title',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.archived_documents.file_path'),
+                    'name' => trans('lims.general.labels.archived_documents.file_path'),
                     'value' => 'file_path',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.archived_documents.description'),
+                    'name' => trans('lims.general.labels.archived_documents.description'),
                     'value' => 'description',
                 ],
             ],
             'model' => ArchivedDocument::MENU_NAME,
             'abilities' => method_exists(ArchivedDocument::class, 'getAbilities') ? collect(ArchivedDocument::ABILITIES)->map(function ($item) {
                 return $item.'_'.ArchivedDocument::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.ArchivedDocument::MENU_NAME;
             }),
             'query' => request()->only(['search', 'filter']),
@@ -82,8 +82,8 @@ class ArchivedDocumentController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
     }
@@ -136,8 +136,8 @@ class ArchivedDocumentController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -159,8 +159,8 @@ class ArchivedDocumentController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -192,8 +192,8 @@ class ArchivedDocumentController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

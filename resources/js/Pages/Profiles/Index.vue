@@ -34,13 +34,13 @@ const selectedRows = computed(() => pageRecords.value.filter(item => item.select
 const selectionIssue = computed(() => matrixSelectionIssue(selectedRows.value));
 
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 
-const confirmationDialogTitle = computed(() => trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`));
-const confirmationDialogDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`));
+const confirmationDialogTitle = computed(() => trans(`lims.actions.confirmation_dialog_title.${selectedAction.value}`));
+const confirmationDialogDescription = computed(() => trans(`lims.actions.confirmation_dialog_description.${selectedAction.value}`));
 
 function requestBulkAction(action) {
   selectedAction.value = action;
@@ -67,7 +67,7 @@ function executeBulkAction() {
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.profiles.page_title')" lede="Agrupe os parâmetros de cada análise. Para compor uma matriz, seleccione os perfis na lista.">
+    <PageHeader :title="$t('lims.general.labels.profiles.page_title')" lede="Agrupe os parâmetros de cada análise. Para compor uma matriz, seleccione os perfis na lista.">
       <template #actions>
         <Link v-if="hasPermission('add_profiles')" :href="route('profiles.create')" class="ds-button ds-button-primary">
           <PlusIcon class="h-4 w-4" />

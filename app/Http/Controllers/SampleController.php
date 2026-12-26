@@ -84,12 +84,12 @@ class SampleController extends Controller
             'model' => Sample::MENU_NAME,
             'abilities' => method_exists(Sample::class, 'getAbilities') ? collect(Sample::ABILITIES)->map(function ($item) {
                 return $item.'_'.Sample::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Sample::MENU_NAME;
             }),
             'entrypoint' => [
                 'create_sample_url' => route('vap_samples.index'),
-                'label' => trans('gestlab.general.labels.sample_entry'),
+                'label' => trans('lims.general.labels.sample_entry'),
             ],
         ]);
     }

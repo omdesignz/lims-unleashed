@@ -10,5 +10,5 @@ return [
     |
     */
 
-    'default_abilities' => ['view', 'add', 'edit', 'delete', 'restore']
+    'default_abilities' => ['view', 'add', 'edit', 'delete', 'restore'],
 ];

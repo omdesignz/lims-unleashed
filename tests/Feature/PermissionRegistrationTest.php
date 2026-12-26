@@ -55,7 +55,7 @@ class PermissionRegistrationTest extends IsolatedPostgresTestCase
         $catalogue = app(PermissionCatalogue::class);
 
         foreach ($catalogue->names() as $name) {
-            $this->assertStringNotContainsString('gestlab.', $catalogue->label($name));
+            $this->assertStringNotContainsString('lims.', $catalogue->label($name));
             $this->assertStringNotContainsString('_', $catalogue->label($name));
         }
     }

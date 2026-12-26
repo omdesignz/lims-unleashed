@@ -62,22 +62,22 @@ class UserController extends Controller
             'accountCapabilities' => $this->accounts->capabilities(request()->user()),
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.users.name'),
+                    'name' => trans('lims.general.labels.users.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.users.email'),
+                    'name' => trans('lims.general.labels.users.email'),
                     'value' => 'email',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.users.username'),
+                    'name' => trans('lims.general.labels.users.username'),
                     'value' => 'username',
                 ],
             ],
             'model' => User::MENU_NAME,
             'abilities' => method_exists(User::class, 'getAbilities') ? collect(User::ABILITIES)->map(function ($item) {
                 return $item.'_'.User::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.User::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -120,8 +120,8 @@ class UserController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -247,8 +247,8 @@ class UserController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -262,8 +262,8 @@ class UserController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -283,8 +283,8 @@ class UserController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -304,8 +304,8 @@ class UserController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -322,8 +322,8 @@ class UserController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -337,8 +337,8 @@ class UserController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -352,8 +352,8 @@ class UserController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }
@@ -364,8 +364,8 @@ class UserController extends Controller
         $lifecycle->setStatus($request->user()->id, $this->laboratoryAccess->activeLabId(), $id, $active);
 
         return redirect()->back()->with(['toast' => [
-            'title' => trans('gestlab.toasts.notification'),
-            'message' => trans($active ? 'gestlab.toasts.record_successfully_activated' : 'gestlab.toasts.record_successfully_deactivated'),
+            'title' => trans('lims.toasts.notification'),
+            'message' => trans($active ? 'lims.toasts.record_successfully_activated' : 'lims.toasts.record_successfully_deactivated'),
         ]]);
     }
 
@@ -470,7 +470,7 @@ class UserController extends Controller
             ...$this->userManualFontOptions(),
         ]);
 
-        return PdfResponse::download($pdf, 'manual-do-utilizador-gestlab.pdf');
+        return PdfResponse::download($pdf, 'manual-do-utilizador.pdf');
     }
 
     /**

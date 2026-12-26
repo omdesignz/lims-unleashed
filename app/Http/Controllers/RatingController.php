@@ -281,7 +281,7 @@ class RatingController extends Controller
 
     private function thanks(string $route): RedirectResponse
     {
-        return redirect()->route($route)->with('toast', ['title' => trans('gestlab.toasts.notification'), 'message' => __('gestlab.rating.thank_you')]);
+        return redirect()->route($route)->with('toast', ['title' => trans('lims.toasts.notification'), 'message' => __('lims.rating.thank_you')]);
     }
 
     /** @return array{sum: int, count: int, distribution: array<int, int>} */

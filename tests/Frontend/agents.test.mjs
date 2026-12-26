@@ -15,8 +15,8 @@ test('every program gets lines that connect, with the key in place once there is
     assert.ok(!program.text(address, '7|abc').includes(placeholder), program.key)
   }
   const named = key => programs.find(program => program.key === key).text(address, '7|abc')
-  assert.equal(JSON.parse(named('cursor')).mcpServers.gestlab.headers.Authorization, 'Bearer 7|abc')
-  assert.equal(JSON.parse(named('vscode')).servers.gestlab.type, 'http')
+  assert.equal(JSON.parse(named('cursor')).mcpServers.labinc.headers.Authorization, 'Bearer 7|abc')
+  assert.equal(JSON.parse(named('vscode')).servers.labinc.type, 'http')
   assert.match(named('claude-code'), /^claude mcp add --transport http .*"Authorization: Bearer 7\|abc"$/)
 })
 

@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class InvoiceCategoryRequest extends FormRequest
 {
@@ -17,7 +19,7 @@ class InvoiceCategoryRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -28,7 +30,7 @@ class InvoiceCategoryRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'code' => 'required|min:1|unique:invoice_categories,code,' . request()->category,
+                'code' => 'required|min:1|unique:invoice_categories,code,'.request()->category,
                 'description' => 'nullable',
 
             ];
@@ -45,15 +47,15 @@ class InvoiceCategoryRequest extends FormRequest
     public function attributes()
     {
         return [
-            'code' => trans('gestlab.general.labels.invoice_categories.code'),
-            'description' => trans('gestlab.general.labels.invoice_categories.description'),
+            'code' => trans('lims.general.labels.invoice_categories.code'),
+            'description' => trans('lims.general.labels.invoice_categories.description'),
         ];
     }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

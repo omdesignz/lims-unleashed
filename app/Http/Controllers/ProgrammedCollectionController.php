@@ -73,58 +73,58 @@ class ProgrammedCollectionController extends Controller
             ],
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.programmed_collections.cl'),
+                    'name' => trans('lims.general.labels.programmed_collections.cl'),
                     'value' => 'cl',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.analysis.sample_entry'),
+                    'name' => trans('lims.general.labels.analysis.sample_entry'),
                     'value' => 'entry_lineage',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.status'),
+                    'name' => trans('lims.general.labels.status'),
                     'value' => 'tracking_label',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.programmed_collections.product'),
+                    'name' => trans('lims.general.labels.programmed_collections.product'),
                     'value' => 'product',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.programmed_collections.collection_date'),
+                    'name' => trans('lims.general.labels.programmed_collections.collection_date'),
                     'value' => 'collection_date',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.programmed_collections.customer_id'),
+                    'name' => trans('lims.general.labels.programmed_collections.customer_id'),
                     'value' => 'customer',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.programmed_collections.warehouse_id'),
+                    'name' => trans('lims.general.labels.programmed_collections.warehouse_id'),
                     'value' => 'warehouse',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.programmed_collections.lot'),
+                    'name' => trans('lims.general.labels.programmed_collections.lot'),
                     'value' => 'lot',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.programmed_collections.bl'),
+                    'name' => trans('lims.general.labels.programmed_collections.bl'),
                     'value' => 'bl',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.programmed_collections.qty'),
+                    'name' => trans('lims.general.labels.programmed_collections.qty'),
                     'value' => 'qty',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.programmed_collections.comercial_brand'),
+                    'name' => trans('lims.general.labels.programmed_collections.comercial_brand'),
                     'value' => 'comercial_brand',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.programmed_collections.result_id'),
+                    'name' => trans('lims.general.labels.programmed_collections.result_id'),
                     'value' => 'result',
                 ],
             ],
             'model' => ProgrammedCollection::MENU_NAME,
             'abilities' => method_exists(ProgrammedCollection::class, 'getAbilities') ? collect(ProgrammedCollection::ABILITIES)->map(function ($item) {
                 return $item.'_'.ProgrammedCollection::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.ProgrammedCollection::MENU_NAME;
             }),
             'query' => array_merge(request()->only(['search', 'filter', 'trashed']), ['category' => $category]),
@@ -200,8 +200,8 @@ class ProgrammedCollectionController extends Controller
         if ($collectionProduct->code?->samples->isNotEmpty()) {
             return redirect()->back()->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification'),
-                    'message' => trans('gestlab.toasts.notification_sample_already_placed_in_analysis'),
+                    'title' => trans('lims.toasts.notification'),
+                    'message' => trans('lims.toasts.notification_sample_already_placed_in_analysis'),
                 ],
             ]);
 
@@ -209,7 +209,7 @@ class ProgrammedCollectionController extends Controller
             if (! $duplicateSubmissionGuard->acquireFromRequest($request, 'programmed-collection-place-analysis', $submissionIdentity, 60)) {
                 return redirect()->back()->with([
                     'toast' => [
-                        'title' => trans('gestlab.toasts.notification'),
+                        'title' => trans('lims.toasts.notification'),
                         'message' => 'Este produto já está a ser colocado em análise.',
                     ],
                 ]);
@@ -228,8 +228,8 @@ class ProgrammedCollectionController extends Controller
 
             return redirect()->back()->with([
                 'toast' => [
-                    'title' => trans('gestlab.toasts.notification'),
-                    'message' => trans('gestlab.toasts.notification_sample_placed_in_analysis'),
+                    'title' => trans('lims.toasts.notification'),
+                    'message' => trans('lims.toasts.notification_sample_placed_in_analysis'),
                 ],
             ]);
         }
@@ -245,8 +245,8 @@ class ProgrammedCollectionController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -264,7 +264,7 @@ class ProgrammedCollectionController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'A colheita e a entrada de amostra foram arquivadas. Os dados analíticos foram preservados.',
             ],
         ]);
@@ -283,7 +283,7 @@ class ProgrammedCollectionController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'A colheita e a entrada de amostra foram restauradas.',
             ],
         ]);

@@ -49,7 +49,7 @@ const props = defineProps({
 })
 
 const page = usePage()
-const editorLabel = key => trans('gestlab.general.labels.vap_proposal_templates.' + (props.template ? 'edit.' : 'create.') + key)
+const editorLabel = key => trans('lims.general.labels.vap_proposal_templates.' + (props.template ? 'edit.' : 'create.') + key)
 const backHref = computed(() => props.template
   ? route('vap-proposals.templates.show', props.template.id)
   : route('vap-proposals.templates.index'))
@@ -266,10 +266,10 @@ const themeCatalog = {
 const translatedPlaceholders = computed(() => Object.entries(props.variables).map(([value, label]) => ({ value, label })))
 
 const mediaFieldLabelMap = {
-  image_url: trans('gestlab.general.labels.vap_proposal_templates.studio.media_picker.fields.image_url'),
-  background_image: trans('gestlab.general.labels.vap_proposal_templates.studio.media_picker.fields.background_image'),
-  signature_image: trans('gestlab.general.labels.vap_proposal_templates.studio.media_picker.fields.signature_image'),
-  chart_image_url: trans('gestlab.general.labels.vap_proposal_templates.studio.media_picker.fields.chart_image_url'),
+  image_url: trans('lims.general.labels.vap_proposal_templates.studio.media_picker.fields.image_url'),
+  background_image: trans('lims.general.labels.vap_proposal_templates.studio.media_picker.fields.background_image'),
+  signature_image: trans('lims.general.labels.vap_proposal_templates.studio.media_picker.fields.signature_image'),
+  chart_image_url: trans('lims.general.labels.vap_proposal_templates.studio.media_picker.fields.chart_image_url'),
 }
 
 function mediaFieldLabel(field) {
@@ -278,20 +278,20 @@ function mediaFieldLabel(field) {
 
 const mediaPickerTargetLabel = computed(() => {
   if (media.target.scope === 'document-background') {
-    return trans('gestlab.general.labels.vap_proposal_templates.studio.media_picker.target.document_background')
+    return trans('lims.general.labels.vap_proposal_templates.studio.media_picker.target.document_background')
   }
 
   if (media.target.scope === 'asset-url') {
-    return trans('gestlab.general.labels.vap_proposal_templates.studio.media_picker.target.asset_url')
+    return trans('lims.general.labels.vap_proposal_templates.studio.media_picker.target.asset_url')
   }
 
   if (media.target.scope === 'selected-block') {
-    return trans('gestlab.general.labels.vap_proposal_templates.studio.media_picker.target.selected_block', {
+    return trans('lims.general.labels.vap_proposal_templates.studio.media_picker.target.selected_block', {
       field: mediaFieldLabel(media.target.field),
     })
   }
 
-  return trans('gestlab.general.labels.vap_proposal_templates.studio.media_picker.target.selected')
+  return trans('lims.general.labels.vap_proposal_templates.studio.media_picker.target.selected')
 })
 
 const selectedThemePreset = computed(() => {
@@ -649,14 +649,14 @@ function submit() {
 <template>
   <div class="pl-page grid min-w-0 grid-cols-1 gap-4">
     <component :is="'style'" v-text="previewScopedCss" />
-    <PageHeader :trail="[{ title: $t('gestlab.general.labels.vap_proposal_templates.title'), url: route('vap-proposals.templates.index') }, { title: editorLabel('studio_title') }]"
+    <PageHeader :trail="[{ title: $t('lims.general.labels.vap_proposal_templates.title'), url: route('vap-proposals.templates.index') }, { title: editorLabel('studio_title') }]"
       :title="editorLabel('studio_title')" :lede="props.template?.name || editorLabel('studio_intro')">
       <template #actions>
         <button type="button" class="ds-button ds-button-ghost" :disabled="form.processing" @click="router.visit(backHref)">
           <ArrowUturnLeftIcon class="size-4" aria-hidden="true" />{{ editorLabel('back_label') }}
         </button>
         <button type="button" class="ds-button ds-button-secondary" :disabled="pdf.processing.value || form.processing" @click="previewDraftPdf">
-          {{ pdf.processing.value ? trans('gestlab.general.labels.vap_proposal_templates.studio.draft_preview.generating') : trans('gestlab.general.labels.vap_proposal_templates.studio.draft_preview.action') }}
+          {{ pdf.processing.value ? trans('lims.general.labels.vap_proposal_templates.studio.draft_preview.generating') : trans('lims.general.labels.vap_proposal_templates.studio.draft_preview.action') }}
         </button>
         <button type="button" class="ds-button ds-button-primary" :disabled="form.processing || pdf.processing.value" @click="submit">
           {{ form.processing ? 'A guardar…' : editorLabel('submit_label') }}
@@ -677,7 +677,7 @@ function submit() {
     <section :hidden="section !== 'document'" class="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
       <div class="grid min-w-0 gap-4">
         <details v-if="props.presets.length" ref="presetMenu" class="ds-panel p-4">
-          <summary class="cursor-pointer font-semibold">{{ $t('gestlab.general.labels.vap_proposal_templates.surface.presets') }}</summary>
+          <summary class="cursor-pointer font-semibold">{{ $t('lims.general.labels.vap_proposal_templates.surface.presets') }}</summary>
           <div class="mt-3 grid gap-3">
             <article v-for="preset in presets" :key="preset.slug" class="grid gap-2 border-t border-[var(--pl-line)] pt-3">
               <h3 class="font-semibold">{{ preset.name }}</h3>

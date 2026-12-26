@@ -95,7 +95,7 @@ class RatingLaboratoryAccess
         if ($criteria->isEmpty() && $type !== 'service') {
             $criteria = CriteriaRating::query()->where('type', 'service')->orderBy('id')->get(['id', 'name', 'description']);
         }
-        abort_if($criteria->isEmpty(), 404, __('gestlab.rating.no_criteria'));
+        abort_if($criteria->isEmpty(), 404, __('lims.rating.no_criteria'));
 
         return $criteria->map(fn (CriteriaRating $criterion): array => [
             'id' => (int) $criterion->id, 'name' => $criterion->name, 'description' => $criterion->description,
@@ -160,6 +160,6 @@ class RatingLaboratoryAccess
     public function label(string $type, ?Model $subject): string
     {
         return $subject?->reference ?? $subject?->proposal_no ?? $subject?->code
-            ?? $subject?->maintenance_task_no ?? $subject?->name ?? __('gestlab.rating.subjects.'.$type);
+            ?? $subject?->maintenance_task_no ?? $subject?->name ?? __('lims.rating.subjects.'.$type);
     }
 }

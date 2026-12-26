@@ -56,9 +56,9 @@ class PermissionRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.permissions.name'),
-            'label' => trans('gestlab.general.labels.permissions.label'),
-            'guard_name' => trans('gestlab.general.labels.permissions.guard_name'),
+            'name' => trans('lims.general.labels.permissions.name'),
+            'label' => trans('lims.general.labels.permissions.label'),
+            'guard_name' => trans('lims.general.labels.permissions.guard_name'),
         ];
     }
 

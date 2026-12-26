@@ -2,32 +2,30 @@
 
 namespace App\Models;
 
+use App\Filters\GlobalFilter;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\QueryBuilder\AllowedFilter;
-use Spatie\QueryBuilder\AllowedSort;
-use App\Filters\GlobalFilter;
-
 
 class DirectCollection extends Model
 {
     use HasFactory, SoftDeletes;
 
-    public CONST MENU_NAME = 'direct_collections';
+    public const MENU_NAME = 'direct_collections';
 
-     /**
+    /**
      * The attributes that are mass assignable.
      *
      * @var array<int, string>
      */
     protected $fillable = [
         'description',
-        'col_date', 
+        'col_date',
     ];
 
     protected $table = 'direct_collections';
+
     protected $dates = ['created_at', 'updated_at', 'deleted_at', 'col_date'];
 
     /**
@@ -36,9 +34,8 @@ class DirectCollection extends Model
      * @var array<string, string>
      */
     protected $casts = [
-        
-    ];
 
+    ];
 
     public function collection()
     {
@@ -82,7 +79,7 @@ class DirectCollection extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.cl'),
+                'name' => trans('lims.general.labels.direct_collections.cl'),
                 'value' => 'cl',
                 'filter_field' => 'collection.code',
                 'filterable' => true,
@@ -91,7 +88,7 @@ class DirectCollection extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.product_id'),
+                'name' => trans('lims.general.labels.direct_collections.product_id'),
                 'value' => 'product',
                 'filter_field' => 'product',
                 'filterable' => true,
@@ -103,10 +100,10 @@ class DirectCollection extends Model
                     'url' => route('products.getProduct'),
                     'label' => 'name',
                     'value' => 'id',
-                ]
+                ],
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.collection_date'),
+                'name' => trans('lims.general.labels.direct_collections.collection_date'),
                 'value' => 'collection_date',
                 'filter_field' => 'collection_date',
                 'filterable' => true,
@@ -115,7 +112,7 @@ class DirectCollection extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.customer_id'),
+                'name' => trans('lims.general.labels.direct_collections.customer_id'),
                 'value' => 'customer',
                 'filter_field' => 'customer.name',
                 'filterable' => true,
@@ -127,10 +124,10 @@ class DirectCollection extends Model
                     'url' => route('customers.getCustomer'),
                     'label' => 'name',
                     'value' => 'id',
-                ]
+                ],
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.warehouse_id'),
+                'name' => trans('lims.general.labels.direct_collections.warehouse_id'),
                 'value' => 'warehouse',
                 'filter_field' => 'warehouse',
                 'filterable' => false,
@@ -139,7 +136,7 @@ class DirectCollection extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.lot'),
+                'name' => trans('lims.general.labels.direct_collections.lot'),
                 'value' => 'lot',
                 'filter_field' => 'lot',
                 'filterable' => true,
@@ -148,7 +145,7 @@ class DirectCollection extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.bl'),
+                'name' => trans('lims.general.labels.direct_collections.bl'),
                 'value' => 'bl',
                 'filter_field' => 'bl',
                 'filterable' => true,
@@ -157,7 +154,7 @@ class DirectCollection extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.qty'),
+                'name' => trans('lims.general.labels.direct_collections.qty'),
                 'value' => 'qty',
                 'filter_field' => 'qty',
                 'filterable' => true,
@@ -166,7 +163,7 @@ class DirectCollection extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.comercial_brand'),
+                'name' => trans('lims.general.labels.direct_collections.comercial_brand'),
                 'value' => 'comercial_brand',
                 'filter_field' => 'comercial_brand',
                 'filterable' => true,
@@ -175,7 +172,7 @@ class DirectCollection extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.direct_collections.result_id'),
+                'name' => trans('lims.general.labels.direct_collections.result_id'),
                 'value' => 'result',
                 'filter_field' => 'result',
                 'filterable' => false,
@@ -184,7 +181,7 @@ class DirectCollection extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.actions.edit'),
+                'name' => trans('lims.actions.edit'),
                 'value' => 'actions',
                 'filter_field' => 'actions',
                 'filterable' => false,
@@ -195,7 +192,7 @@ class DirectCollection extends Model
         ];
         // return [
         //         [
-        //             'name' => trans('gestlab.general.labels.direct_collections.description'),
+        //             'name' => trans('lims.general.labels.direct_collections.description'),
         //             'value' => 'description',
         //             'filter_field' => 'description',
         //             'filterable' => true,
@@ -204,7 +201,7 @@ class DirectCollection extends Model
         //             'filter' => '',
         //         ],
         //         [
-        //             'name' => trans('gestlab.general.labels.direct_collections.col_date'),
+        //             'name' => trans('lims.general.labels.direct_collections.col_date'),
         //             'value' => 'col_date',
         //             'filter_field' => 'col_date',
         //             'filterable' => true,
@@ -213,7 +210,7 @@ class DirectCollection extends Model
         //             'filter' => '',
         //         ],
         //         [
-        //             'name' => trans('gestlab.general.labels.created_at'),
+        //             'name' => trans('lims.general.labels.created_at'),
         //             'value' => 'created_at',
         //             'filter_field' => 'created_at',
         //             'filterable' => true,
@@ -222,7 +219,7 @@ class DirectCollection extends Model
         //             'filter' => '',
         //         ],
         //         [
-        //             'name' => trans('gestlab.actions.edit'),
+        //             'name' => trans('lims.actions.edit'),
         //             'value' => 'actions',
         //             'filter_field' => 'actions',
         //             'filterable' => false,
@@ -236,8 +233,8 @@ class DirectCollection extends Model
     public static function getTrashedOptions(): array
     {
         return [
-            ['value' => 'only', 'text' => trans('gestlab.general.labels.trashed_only')],
-            ['value' => 'with', 'text' => trans('gestlab.general.labels.trashed_with')]
+            ['value' => 'only', 'text' => trans('lims.general.labels.trashed_only')],
+            ['value' => 'with', 'text' => trans('lims.general.labels.trashed_with')],
         ];
     }
 }

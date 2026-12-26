@@ -8,7 +8,7 @@
       </p>
       <div v-if="showCreate" class="mt-4">
         <button type="button" @click="$emit('create-record')" class="ds-button ds-button-primary">
-          {{ $t('gestlab.general.buttons.new_record') }}
+          {{ $t('lims.general.buttons.new_record') }}
           <SquaresPlusIcon class="h-4 w-4" aria-hidden="true" />
         </button>
       </div>

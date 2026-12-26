@@ -47,8 +47,8 @@ class CollectionCollaborationRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.collection_collaborations.name'),
-            'description' => trans('gestlab.general.labels.collection_collaborations.description'),
+            'name' => trans('lims.general.labels.collection_collaborations.name'),
+            'description' => trans('lims.general.labels.collection_collaborations.description'),
         ];
     }
 

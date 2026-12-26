@@ -68,13 +68,13 @@ const columns = props.fields.map((field) => ({
   config: field.config ?? {},
 }));
 const filters = [
-  { id: null, label: trans("gestlab.filter.none") },
-  { id: "trashed", label: trans("gestlab.filter.excluded") },
+  { id: null, label: trans("lims.filter.none") },
+  { id: "trashed", label: trans("lims.filter.excluded") },
 ];
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 const scopeDashboard = computed(() => {
   const scopedRows = rows.value.filter((row) => Number(row.scope_control?.required_parameter_count ?? 0) > 0);

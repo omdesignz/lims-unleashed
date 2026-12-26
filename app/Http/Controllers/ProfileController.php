@@ -53,23 +53,23 @@ class ProfileController extends Controller
             'slideOverEdit' => false,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.profiles.name'),
+                    'name' => trans('lims.general.labels.profiles.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.profiles.code'),
+                    'name' => trans('lims.general.labels.profiles.code'),
                     'value' => 'code',
                 ],
                 ['name' => 'Utilização', 'value' => 'coverage'],
                 [
-                    'name' => trans('gestlab.general.labels.profiles.category_id_1'),
+                    'name' => trans('lims.general.labels.profiles.category_id_1'),
                     'value' => 'category',
                 ],
             ],
             'model' => Profile::MENU_NAME,
             'abilities' => method_exists(Profile::class, 'getAbilities') ? collect(Profile::ABILITIES)->map(function ($item) {
                 return $item.'_'.Profile::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Profile::MENU_NAME;
             }),
             'query' => request()->only(['search', 'filter', 'matrix', 'parameter']),
@@ -155,8 +155,8 @@ class ProfileController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -268,8 +268,8 @@ class ProfileController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -291,8 +291,8 @@ class ProfileController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -314,8 +314,8 @@ class ProfileController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }

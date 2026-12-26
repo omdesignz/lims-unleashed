@@ -61,15 +61,15 @@ function submit() {
           rows="3"
           class="ds-field resize-none"
           :aria-invalid="Boolean(form.errors.title)"
-          :placeholder="$t('gestlab.general.labels.kanban.card_title_placeholder')"
+          :placeholder="$t('lims.general.labels.kanban.card_title_placeholder')"
           @keydown.enter.exact.prevent="submit"
         />
         <p v-if="form.errors.title" class="ds-field-error">{{ form.errors.title }}</p>
         <div class="flex items-center gap-2">
-          <button type="submit" class="ds-icon-button h-8 w-8 border border-[var(--ds-border)]" :title="$t('gestlab.general.buttons.submit')" :disabled="form.processing">
+          <button type="submit" class="ds-icon-button h-8 w-8 border border-[var(--ds-border)]" :title="$t('lims.general.buttons.submit')" :disabled="form.processing">
             <CheckIcon class="h-4 w-4" />
           </button>
-          <button type="button" class="ds-icon-button h-8 w-8 border border-[var(--ds-border)]" :title="$t('gestlab.general.buttons.cancel')" @click="cancel">
+          <button type="button" class="ds-icon-button h-8 w-8 border border-[var(--ds-border)]" :title="$t('lims.general.buttons.cancel')" @click="cancel">
             <XMarkIcon class="h-4 w-4" />
           </button>
         </div>
@@ -114,7 +114,7 @@ function submit() {
             </div>
           </div>
 
-          <button type="button" class="ds-icon-button h-7 w-7 shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100" :title="$t('gestlab.general.buttons.edit')" @click="showForm">
+          <button type="button" class="ds-icon-button h-7 w-7 shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100" :title="$t('lims.general.buttons.edit')" @click="showForm">
             <PencilIcon class="h-3.5 w-3.5" />
           </button>
         </div>

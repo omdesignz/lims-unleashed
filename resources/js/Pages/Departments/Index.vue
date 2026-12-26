@@ -46,9 +46,9 @@ const form = useForm({
 const pageRecords = computed(() => props.record?.data || []);
 
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 
 const editorTitle = computed(() => form.id ? "Editar unidade" : "Nova unidade");
@@ -57,10 +57,10 @@ const editorDescription = computed(() => form.id
   : "Registe uma unidade organizacional e associe a respectiva supervisão técnica.",
 );
 const confirmationDialogTitle = computed(() =>
-  trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`),
+  trans(`lims.actions.confirmation_dialog_title.${selectedAction.value}`),
 );
 const confirmationDialogDescription = computed(() =>
-  trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`),
+  trans(`lims.actions.confirmation_dialog_description.${selectedAction.value}`),
 );
 
 function loadUsers(search, setOptions) {
@@ -151,7 +151,7 @@ if (props.initialRecord) openEditPanel(props.initialRecord.data ?? props.initial
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.departments.page_title')" lede="Unidades, supervisão e contactos usados na atribuição de trabalho, competência e responsabilidade técnica.">
+    <PageHeader :title="$t('lims.general.labels.departments.page_title')" lede="Unidades, supervisão e contactos usados na atribuição de trabalho, competência e responsabilidade técnica.">
       <template #actions>
         <button
           v-if="hasPermission('add_departments')"

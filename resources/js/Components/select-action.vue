@@ -48,8 +48,8 @@ function executeAction(actionId) {
 </script>
 
 <template>
-  <div v-if="recordIds.length" class="pl-selection" role="region" :aria-label="$t('gestlab.actions.bulk_actions_text')" :aria-busy="processing">
-    <span role="status"><span class="pl-num">{{ recordIds.length }}</span> {{ $t('gestlab.general.labels.selected_records') }}</span>
+  <div v-if="recordIds.length" class="pl-selection" role="region" :aria-label="$t('lims.actions.bulk_actions_text')" :aria-busy="processing">
+    <span role="status"><span class="pl-num">{{ recordIds.length }}</span> {{ $t('lims.general.labels.selected_records') }}</span>
     <button
       v-for="action in actionableActions"
       :key="action.id"
@@ -59,7 +59,7 @@ function executeAction(actionId) {
     >
       {{ $t(action.label) }}
     </button>
-    <button type="button" :disabled="processing" :aria-label="$t('gestlab.general.labels.clear_selection')" @click="emit('clear')">
+    <button type="button" :disabled="processing" :aria-label="$t('lims.general.labels.clear_selection')" @click="emit('clear')">
       <XMarkIcon class="h-4 w-4" aria-hidden="true" />
     </button>
   </div>

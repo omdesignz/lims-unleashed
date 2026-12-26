@@ -48,16 +48,16 @@ const archive = useRecordArchive({
   },
 })
 const actions = computed(() => [
-  { id: null, label: 'gestlab.actions.bulk_actions_text' },
-  ...(hasPermission('delete_proposals') ? [{ id: 'delete', label: 'gestlab.actions.delete' }] : []),
-  ...(hasPermission('restore_proposals') ? [{ id: 'restore', label: 'gestlab.actions.restore' }] : []),
+  { id: null, label: 'lims.actions.bulk_actions_text' },
+  ...(hasPermission('delete_proposals') ? [{ id: 'delete', label: 'lims.actions.delete' }] : []),
+  ...(hasPermission('restore_proposals') ? [{ id: 'restore', label: 'lims.actions.restore' }] : []),
 ])
 const filters = [
-  { id: null, label: trans('gestlab.filter.none') },
-  { id: 'trashed', label: trans('gestlab.filter.excluded') },
+  { id: null, label: trans('lims.filter.none') },
+  { id: 'trashed', label: trans('lims.filter.excluded') },
 ]
-const confirmationDialogTitle = computed(() => trans('gestlab.actions.confirmation_dialog_title.' + action.value))
-const confirmationDialogDescription = computed(() => trans('gestlab.actions.confirmation_dialog_description.' + action.value))
+const confirmationDialogTitle = computed(() => trans('lims.actions.confirmation_dialog_title.' + action.value))
+const confirmationDialogDescription = computed(() => trans('lims.actions.confirmation_dialog_description.' + action.value))
 
 function requestArchive(operation, ids) {
   if (archive.processing.value || !['delete', 'restore'].includes(operation) || !ids?.length) return
@@ -75,7 +75,7 @@ function confirmAction() {
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.proposals.page_title')" lede="Registo anterior de propostas. As propostas novas são criadas em Comercial › Propostas." />
+    <PageHeader :title="$t('lims.general.labels.proposals.page_title')" lede="Registo anterior de propostas. As propostas novas são criadas em Comercial › Propostas." />
     <ArchiveMutationFeedback :processing="archive.processing.value" :message="archive.message.value" :failed="archive.failed.value" @refresh="router.reload()" />
     <vap-table
       :key="tableRevision" :model="props.model" :abilities="props.abilities" :data="props.record.data"

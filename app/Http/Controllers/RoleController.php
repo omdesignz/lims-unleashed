@@ -34,22 +34,22 @@ class RoleController extends Controller
             'manageGlobalAccess' => app(StaffAccountAccess::class)->isSystemAdministrator(request()->user()),
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.roles.name'),
+                    'name' => trans('lims.general.labels.roles.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.roles.label'),
+                    'name' => trans('lims.general.labels.roles.label'),
                     'value' => 'label',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.roles.guard_name'),
+                    'name' => trans('lims.general.labels.roles.guard_name'),
                     'value' => 'guard_name',
                 ],
             ],
             'model' => Role::MENU_NAME,
             'abilities' => method_exists(Role::class, 'getAbilities') ? collect(Role::ABILITIES)->map(function ($item) {
                 return $item.'_'.Role::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Role::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -82,7 +82,7 @@ class RoleController extends Controller
 
         return to_route('roles.edit', $record->id)->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'Registo guardado com êxito',
             ],
         ]);
@@ -154,8 +154,8 @@ class RoleController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -190,8 +190,8 @@ class RoleController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }

@@ -8,7 +8,7 @@
         v-model="filters.globalFilter"
         type="search"
         data-bare
-        :placeholder="$t('gestlab.general.search_input_placeholder')"
+        :placeholder="$t('lims.general.search_input_placeholder')"
         class="pl-filter-input"
       />
 
@@ -20,7 +20,7 @@
         @click="showFilterPanel = !showFilterPanel"
       >
         <FunnelIcon class="h-4 w-4" aria-hidden="true" />
-        {{ $t('gestlab.filter.filters') }}
+        {{ $t('lims.filter.filters') }}
         <span v-if="activeFilterCount" class="pl-num">{{ activeFilterCount }}</span>
       </button>
 
@@ -37,10 +37,10 @@
           class="ds-field py-0"
           aria-label="Registos por página"
         >
-          <option value="10">10 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
-          <option value="25">25 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
-          <option value="50">50 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
-          <option value="100">100 / {{ $t('gestlab.general.labels.per_page_short') }}</option>
+          <option value="10">10 / {{ $t('lims.general.labels.per_page_short') }}</option>
+          <option value="25">25 / {{ $t('lims.general.labels.per_page_short') }}</option>
+          <option value="50">50 / {{ $t('lims.general.labels.per_page_short') }}</option>
+          <option value="100">100 / {{ $t('lims.general.labels.per_page_short') }}</option>
         </BaseSelect>
       </div>
 
@@ -52,7 +52,7 @@
         @click="$emit('create-record')"
       >
         <PlusIcon class="h-4 w-4" aria-hidden="true" />
-        {{ $t("gestlab.general.buttons.new_record") }}
+        {{ $t("lims.general.buttons.new_record") }}
       </button>
     </div>
 
@@ -60,13 +60,13 @@
     <div v-if="activeFilterChips.length" class="flex flex-wrap items-center gap-2 border border-b-0 border-[var(--pl-line)] px-4 py-2">
       <span v-for="column in activeFilterChips" :key="column.field" class="ds-chip max-w-none">
         {{ $t(column.label) }}: {{ formatFilterValue(column, filters[column.filter_field]) }}
-        <button type="button" :aria-label="`${$t('gestlab.general.buttons.clear')} ${$t(column.label)}`" @click="removeFilter(column.filter_field)">
+        <button type="button" :aria-label="`${$t('lims.general.buttons.clear')} ${$t(column.label)}`" @click="removeFilter(column.filter_field)">
           <XMarkIcon class="h-3 w-3" aria-hidden="true" />
         </button>
       </span>
 
       <button type="button" class="ds-table-action" @click="clearActiveFilters">
-        {{ $t('gestlab.general.buttons.clear') }}
+        {{ $t('lims.general.buttons.clear') }}
       </button>
     </div>
 
@@ -85,10 +85,10 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p class="ds-table-heading">
-              {{ $t('gestlab.filter.available_filters') }}
+              {{ $t('lims.filter.available_filters') }}
             </p>
             <p class="mt-1 text-sm font-medium text-[var(--ds-text-muted)]">
-              {{ visibleFilterableColumns.length }} {{ $t('gestlab.filter.filters') }}
+              {{ visibleFilterableColumns.length }} {{ $t('lims.filter.filters') }}
             </p>
           </div>
 
@@ -99,7 +99,7 @@
             @click="clearActiveFilters"
           >
             <XMarkIcon class="h-3.5 w-3.5" />
-            {{ $t('gestlab.general.buttons.clear') }}
+            {{ $t('lims.general.buttons.clear') }}
           </button>
         </div>
 
@@ -124,7 +124,7 @@
             :class="isFilterActive('trashed') ? '' : 'ds-chip-neutral'"
             :aria-pressed="isFilterActive('trashed')"
           >
-            {{ $t('gestlab.general.labels.trashed') }}
+            {{ $t('lims.general.labels.trashed') }}
           </button>
         </div>
 
@@ -153,7 +153,7 @@
                 :id="column.field"
                 :name="column.field"
                 type="text"
-                :placeholder="$t('gestlab.general.search_input_placeholder')"
+                :placeholder="$t('lims.general.search_input_placeholder')"
                 class="ds-field"
               />
 
@@ -187,7 +187,7 @@
             <!-- Trashed Filter -->
             <div v-if="props.trashedFilter && isFilterActive('trashed')" class="space-y-2">
               <label for="trashed" class="ds-field-label block">
-                {{ $t('gestlab.general.labels.trashed') }}
+                {{ $t('lims.general.labels.trashed') }}
               </label>
               <BaseSelect id="trashed" v-model="filters.trashed">
                 <option value="">Apenas activos</option>
@@ -213,7 +213,7 @@
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h2 class="flex items-center gap-2 text-sm font-semibold text-[var(--ds-text)]">
             <TableCellsIcon class="h-5 w-5" />
-            {{ $t('gestlab.general.labels.selected_records') }}
+            {{ $t('lims.general.labels.selected_records') }}
             <span class="ds-badge ds-badge-neutral">
               {{ selectedRows.length }} de {{ props.data.length }}
             </span>
@@ -278,12 +278,12 @@
       </div>
       <div v-else class="p-8 text-center" role="status">
         <TableCellsIcon class="mx-auto h-8 w-8 text-[var(--ds-text-soft)]" aria-hidden="true" />
-        <p class="mt-3 text-base font-semibold">{{ $t('gestlab.general.titles.no_records') }}</p>
+        <p class="mt-3 text-base font-semibold">{{ $t('lims.general.titles.no_records') }}</p>
         <button v-if="hasQuery" class="ds-button ds-button-secondary mt-4" type="button" @click="resetSearch">
           Limpar pesquisa e filtros
         </button>
         <p v-else class="mt-2 text-sm text-[var(--pl-muted)]">
-          {{ canCreate ? $t('gestlab.general.titles.start_creating') : 'Não há registos para mostrar nesta vista.' }}
+          {{ canCreate ? $t('lims.general.titles.start_creating') : 'Não há registos para mostrar nesta vista.' }}
         </p>
       </div>
 
@@ -395,7 +395,7 @@ const hasActiveFilters = computed(() => activeFilters.value.length > 0);
 const activeFilterCount = computed(() => activeFilters.value.length);
 const activeFilterChips = computed(() => [
   ...columns.value.filter(column => column.filterable),
-  { field: 'trashed', filter_field: 'trashed', label: 'gestlab.general.labels.trashed' },
+  { field: 'trashed', filter_field: 'trashed', label: 'lims.general.labels.trashed' },
 ].filter(column => isFilterActive(column.filter_field) && hasFilterValue(filters.value[column.filter_field])));
 const selectedRecordIds = computed(() => selectedRows.value.map(selectedRow => {
   const row = props.data.find(item => rowKey(item.id) === selectedRow);

@@ -54,15 +54,15 @@ const panelDescription = computed(() => form.id
   ? "Actualize a identificação e o âmbito de aplicabilidade desta referência."
   : "Adicione uma norma para utilização nos perfis e métodos do laboratório.");
 
-const confirmationDialogTitle = computed(() => trans(`gestlab.actions.confirmation_dialog_title.${selectedAction.value}`));
-const confirmationDialogDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${selectedAction.value}`));
+const confirmationDialogTitle = computed(() => trans(`lims.actions.confirmation_dialog_title.${selectedAction.value}`));
+const confirmationDialogDescription = computed(() => trans(`lims.actions.confirmation_dialog_description.${selectedAction.value}`));
 
 const pageRecords = computed(() => props.record?.data || []);
 
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 
 function openCreatePanel() {
@@ -135,7 +135,7 @@ function executeBulkAction() {
 
 <template>
   <div class="pl-page space-y-6">
-    <PageHeader :title="$t('gestlab.general.labels.standards.page_title')" lede="Catálogo controlado das referências normativas usadas em perfis, métodos e evidências laboratoriais.">
+    <PageHeader :title="$t('lims.general.labels.standards.page_title')" lede="Catálogo controlado das referências normativas usadas em perfis, métodos e evidências laboratoriais.">
       <template #actions>
         <button v-if="hasPermission('add_standards')" type="button" class="ds-button ds-button-primary" @click="openCreatePanel">
           <PlusIcon class="h-4 w-4" /> Nova referência </button>
@@ -165,7 +165,7 @@ function executeBulkAction() {
 
       <template #action_buttons>
         <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" class="ds-button ds-button-secondary" @click="closePanel">{{ $t('gestlab.general.buttons.cancel') }}</button>
+          <button type="button" class="ds-button ds-button-secondary" @click="closePanel">{{ $t('lims.general.buttons.cancel') }}</button>
           <button type="submit" form="standard-form" class="ds-button ds-button-primary" :disabled="form.processing || !form.isDirty">
             {{ form.processing ? "A guardar..." : form.id ? "Guardar alterações" : "Adicionar referência" }}
           </button>

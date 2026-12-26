@@ -14,12 +14,12 @@ const props = defineProps(catalogProps)
     route-prefix="nwps"
     route-parameter="nwp"
     permission-key="nwps"
-    :title="$t('gestlab.general.labels.nwps.page_title')"
+    :title="$t('lims.general.labels.nwps.page_title')"
     description="Procedimentos normativos de trabalho usados para demonstrar execução consistente e rastreável."
     entity-label="PNT"
     new-entity-label="Novo PNT"
-    :code-label="$t('gestlab.general.labels.nwps.code')"
-    :description-label="$t('gestlab.general.labels.nwps.description')"
+    :code-label="$t('lims.general.labels.nwps.code')"
+    :description-label="$t('lims.general.labels.nwps.description')"
 
   />
 </template>

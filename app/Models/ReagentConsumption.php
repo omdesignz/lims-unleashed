@@ -149,7 +149,7 @@ class ReagentConsumption extends Model
     {
         return [
             [
-                'name' => trans('gestlab.general.labels.reagent_consumption.date'),
+                'name' => trans('lims.general.labels.reagent_consumption.date'),
                 'value' => 'date',
                 'filter_field' => 'date',
                 'filterable' => true,
@@ -158,7 +158,7 @@ class ReagentConsumption extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.reagent_consumption.reagent_name'),
+                'name' => trans('lims.general.labels.reagent_consumption.reagent_name'),
                 'value' => 'reagent_name',
                 'filter_field' => 'reagent_name',
                 'filterable' => true,
@@ -167,7 +167,7 @@ class ReagentConsumption extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.reagent_consumption.quantity_used'),
+                'name' => trans('lims.general.labels.reagent_consumption.quantity_used'),
                 'value' => 'quantity_used',
                 'filter_field' => 'quantity_used',
                 'filterable' => true,
@@ -176,7 +176,7 @@ class ReagentConsumption extends Model
                 'filter' => '',
             ],
             [
-                'name' => trans('gestlab.general.labels.created_at'),
+                'name' => trans('lims.general.labels.created_at'),
                 'value' => 'created_at',
                 'filter_field' => 'created_at',
                 'filterable' => true,
@@ -185,7 +185,7 @@ class ReagentConsumption extends Model
                 'filter' => '',
             ],
             // [
-            //     'name' => trans('gestlab.actions.edit'),
+            //     'name' => trans('lims.actions.edit'),
             //     'value' => 'actions',
             //     'filter_field' => 'actions',
             //     'filterable' => false,

@@ -54,10 +54,10 @@ class DirectCollectionController extends Controller
 
         return Inertia::render('DirectCollections/Index', [
             'stats' => [
-                ['name' => trans('gestlab.stats.collections.total_number_collections'), 'value' => $total, 'unit' => null],
-                ['name' => trans('gestlab.stats.collections.total_number_analysed_collections'), 'value' => $completed, 'unit' => null],
-                ['name' => trans('gestlab.stats.collections.total_number_pending_collections'), 'value' => $total - $completed, 'unit' => null],
-                ['name' => trans('gestlab.stats.collections.execution_percentage'), 'value' => $total > 0 ? number_format($completed / $total * 100, 2) : 0, 'unit' => '%'],
+                ['name' => trans('lims.stats.collections.total_number_collections'), 'value' => $total, 'unit' => null],
+                ['name' => trans('lims.stats.collections.total_number_analysed_collections'), 'value' => $completed, 'unit' => null],
+                ['name' => trans('lims.stats.collections.total_number_pending_collections'), 'value' => $total - $completed, 'unit' => null],
+                ['name' => trans('lims.stats.collections.execution_percentage'), 'value' => $total > 0 ? number_format($completed / $total * 100, 2) : 0, 'unit' => '%'],
             ],
             'record' => CollectionProductResource::collection($records),
             'initialFilters' => request()->query('filter', ['code.code' => '', 'customer.name' => '', 'product.name' => '', 'bl' => '', 'lot' => '', 'comercial_brand' => '', 'collection_date' => '', 'qty' => '', 'globalFilter' => '']),
@@ -78,7 +78,7 @@ class DirectCollectionController extends Controller
             'model' => DirectCollection::MENU_NAME,
             'abilities' => method_exists(DirectCollection::class, 'getAbilities') ? collect(DirectCollection::ABILITIES)->map(function ($item) {
                 return $item.'_'.DirectCollection::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.DirectCollection::MENU_NAME;
             }),
             'query' => array_merge(request()->only(['search', 'trashed']), ['category' => $category]),
@@ -137,8 +137,8 @@ class DirectCollectionController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -156,7 +156,7 @@ class DirectCollectionController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'A colheita e a entrada de amostra foram arquivadas. Os dados analíticos foram preservados.',
             ],
         ]);
@@ -175,7 +175,7 @@ class DirectCollectionController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
+                'title' => trans('lims.toasts.notification'),
                 'message' => 'A colheita e a entrada de amostra foram restauradas.',
             ],
         ]);

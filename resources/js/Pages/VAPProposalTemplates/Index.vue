@@ -28,7 +28,7 @@ const props = defineProps({
   presets: { type: Array, required: true },
 })
 
-const text = (key, params) => trans('gestlab.general.labels.vap_proposal_templates.' + key, params)
+const text = (key, params) => trans('lims.general.labels.vap_proposal_templates.' + key, params)
 const page = usePage()
 const { hasPermission } = usePermission()
 const lab = computed(() => page.props.laboratory?.active_lab)
@@ -41,7 +41,7 @@ const categoryOptions = computed(() => [
   { value: 'all', label: text('filters.all_categories') },
   ...Array.from(new Set([...categories, ...props.categories])).map(value => ({ value, label: getCategoryLabel(value) })),
 ])
-const results = computed(() => trans('gestlab.general.labels.vap_proposal_templates.list.summary', {
+const results = computed(() => trans('lims.general.labels.vap_proposal_templates.list.summary', {
   from: props.templates.from || 0, to: props.templates.to || 0, total: props.templates.total,
 }))
 const search = debounce(() => applyFilters(), 250)
@@ -249,7 +249,7 @@ async function processImport() {
         </label>
         <p v-if="importError" role="alert" class="ds-field-error">{{ importError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <button type="button" :disabled="importer.processing" class="ds-button ds-button-ghost" @click="showImport = false">{{ $t('gestlab.general.buttons.cancel') }}</button>
+          <button type="button" :disabled="importer.processing" class="ds-button ds-button-ghost" @click="showImport = false">{{ $t('lims.general.buttons.cancel') }}</button>
           <button type="submit" class="ds-button ds-button-primary" :disabled="!importer.template_file || importer.processing">
             {{ text(importer.processing ? 'import.busy' : 'import.process') }}
           </button>

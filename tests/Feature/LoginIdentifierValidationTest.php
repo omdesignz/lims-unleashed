@@ -23,7 +23,7 @@ class LoginIdentifierValidationTest extends TestCase
     /** @return array<string, array{string}> */
     public static function invalidIdentifiers(): array
     {
-        return ['trailing punctuation' => ['demo@gestlab.test.'], 'tax identifier' => ['123456789'], 'username' => ['demo']];
+        return ['trailing punctuation' => ['demo@labinc.test.'], 'tax identifier' => ['123456789'], 'username' => ['demo']];
     }
 
     public function test_staff_email_login_still_checks_the_password(): void

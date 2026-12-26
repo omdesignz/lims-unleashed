@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class InventoryTransactionTypeRequest extends FormRequest
 {
@@ -17,7 +19,7 @@ class InventoryTransactionTypeRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -29,7 +31,7 @@ class InventoryTransactionTypeRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'name' => 'required|min:1|unique:itransaction_types,name,' . request()->type,
+                'name' => 'required|min:1|unique:itransaction_types,name,'.request()->type,
                 'description' => 'nullable',
                 'code' => 'required|min:1',
 
@@ -47,16 +49,16 @@ class InventoryTransactionTypeRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.itransaction_types.name'),
-            'code' => trans('gestlab.general.labels.itransaction_types.code'),
-            'description' => trans('gestlab.general.labels.itransaction_types.description'),
+            'name' => trans('lims.general.labels.itransaction_types.name'),
+            'code' => trans('lims.general.labels.itransaction_types.code'),
+            'description' => trans('lims.general.labels.itransaction_types.description'),
         ];
     }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

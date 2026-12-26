@@ -39,9 +39,9 @@ class VariableRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.variables.name'),
-            'value' => trans('gestlab.general.labels.variables.value'),
-            'formula_id' => trans('gestlab.general.labels.variables.formula_id'),
+            'name' => trans('lims.general.labels.variables.name'),
+            'value' => trans('lims.general.labels.variables.value'),
+            'formula_id' => trans('lims.general.labels.variables.formula_id'),
         ];
     }
 

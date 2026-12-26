@@ -42,18 +42,18 @@ class InventoryItemSupplierController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.isuppliers.name'),
+                    'name' => trans('lims.general.labels.isuppliers.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.isuppliers.address'),
+                    'name' => trans('lims.general.labels.isuppliers.address'),
                     'value' => 'address',
                 ],
             ],
             'model' => InventoryItemSupplier::MENU_NAME,
             'abilities' => method_exists(InventoryItemSupplier::class, 'getAbilities') ? collect(InventoryItemSupplier::ABILITIES)->map(function ($item) {
                 return $item.'_'.InventoryItemSupplier::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.InventoryItemSupplier::MENU_NAME;
             }),
             'query' => request()->only(['search', 'trashed']),
@@ -87,8 +87,8 @@ class InventoryItemSupplierController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
 
@@ -126,8 +126,8 @@ class InventoryItemSupplierController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }

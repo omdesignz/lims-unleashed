@@ -243,7 +243,7 @@ test('phone records reserve a selection column and keep the page checkbox visibl
   const records = read('resources/js/Components/records-table.vue')
   assert.match(records, /<th scope="col" class="md:w-10">/)
   assert.match(appCss, /\.pl-stack-table input\.ds-checkbox[^}]*width: 24px !important; height: 24px !important;/)
-  assert.match(records, /<label class="pl-stack-select">\s*<span class="md:sr-only">{{ \$t\("gestlab.general.buttons.select_all"\) }}/)
+  assert.match(records, /<label class="pl-stack-select">\s*<span class="md:sr-only">{{ \$t\("lims.general.buttons.select_all"\) }}/)
   assert.match(records, /:indeterminate="selectedRecordIds.length > 0 && !allVisibleSelected"/)
   assert.match(records, /<td class="pl-stack-check">\s*<label>\s*<CheckboxInput/)
   assert.doesNotMatch(appCss, /\.pl-stack-table > thead \{[^}]*clip-path:|td\.pl-stack-check \{[^}]*position: absolute/)

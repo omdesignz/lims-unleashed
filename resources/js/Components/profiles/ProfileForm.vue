@@ -176,25 +176,25 @@ const loadFormulas = (query, setOptions) => loadSelectOptions("/formulas/getForm
 
       <div class="grid gap-5 lg:grid-cols-2">
         <div class="ds-field-group">
-          <label for="profile-name" class="ds-field-label">{{ $t('gestlab.general.labels.profiles.name') }} <span class="ds-field-required" aria-hidden="true">*</span></label>
+          <label for="profile-name" class="ds-field-label">{{ $t('lims.general.labels.profiles.name') }} <span class="ds-field-required" aria-hidden="true">*</span></label>
           <BaseInput id="profile-name" v-model="form.name" class="ds-field" type="text" :aria-invalid="Boolean(form.errors.name)" placeholder="Nome do pacote analítico" />
           <p v-if="form.errors.name" class="ds-field-error">{{ form.errors.name }}</p>
         </div>
 
         <div class="ds-field-group">
-          <label for="profile-code" class="ds-field-label">{{ $t('gestlab.general.labels.profiles.code') }}</label>
+          <label for="profile-code" class="ds-field-label">{{ $t('lims.general.labels.profiles.code') }}</label>
           <BaseInput id="profile-code" v-model="form.code" class="ds-field font-mono" type="text" :aria-invalid="Boolean(form.errors.code)" placeholder="Código controlado" />
           <p v-if="form.errors.code" class="ds-field-error">{{ form.errors.code }}</p>
         </div>
 
         <div class="ds-field-group lg:col-span-2">
-          <label for="profile-description" class="ds-field-label">{{ $t('gestlab.general.labels.profiles.description') }}</label>
+          <label for="profile-description" class="ds-field-label">{{ $t('lims.general.labels.profiles.description') }}</label>
           <textarea id="profile-description" v-model="form.description" rows="2" class="ds-field resize-y" :aria-invalid="Boolean(form.errors.description)" placeholder="Finalidade, matriz e critério de utilização" />
           <p v-if="form.errors.description" class="ds-field-error">{{ form.errors.description }}</p>
         </div>
 
         <div class="ds-field-group lg:col-span-2">
-          <label id="profile-label-category" for="profile-category" class="ds-field-label">{{ $t('gestlab.general.labels.profiles.category_id_1') }} <span class="ds-field-required" aria-hidden="true">*</span></label>
+          <label id="profile-label-category" for="profile-category" class="ds-field-label">{{ $t('lims.general.labels.profiles.category_id_1') }} <span class="ds-field-required" aria-hidden="true">*</span></label>
           <Combobox id="profile-category" aria-labelledby="profile-label-category" v-model="form.category_id" :load-options="loadCategories" :has-error="Boolean(form.errors.category_id)" placeholder="Pesquisar categoria analítica" />
           <p v-if="form.errors.category_id" class="ds-field-error">{{ form.errors.category_id }}</p>
           <p v-else-if="form.category_id?.department_name" class="ds-field-hint">Departamento responsável: {{ form.category_id.department_name }}</p>
@@ -281,7 +281,7 @@ const loadFormulas = (query, setOptions) => loadSelectOptions("/formulas/getForm
 
           <div class="grid gap-3 px-4 pt-3 sm:grid-cols-2 sm:px-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)]">
             <div class="ds-field-group min-w-0">
-              <label :id="`profile-label-unit-id-${index}`" :for="`profile-unit-id-${index}`" class="ds-field-label">{{ $t('gestlab.general.labels.profiles.unit_id') }} <span class="ds-field-required" aria-hidden="true">*</span></label>
+              <label :id="`profile-label-unit-id-${index}`" :for="`profile-unit-id-${index}`" class="ds-field-label">{{ $t('lims.general.labels.profiles.unit_id') }} <span class="ds-field-required" aria-hidden="true">*</span></label>
               <Combobox :id="`profile-unit-id-${index}`" :aria-labelledby="`profile-label-unit-id-${index}`" v-model="parameter.unit_id" :load-options="loadUnits" :has-error="Boolean(form.errors[`parameters.${index}.unit_id`])" placeholder="Unidade" />
               <p v-if="form.errors[`parameters.${index}.unit_id`]" class="ds-field-error">{{ form.errors[`parameters.${index}.unit_id`] }}</p>
             </div>
@@ -344,7 +344,7 @@ const loadFormulas = (query, setOptions) => loadSelectOptions("/formulas/getForm
               </div>
 
               <div class="ds-field-group lg:col-span-6">
-                <label :for="`profile-dilutions-${index}`" class="ds-field-label">{{ form.category_id?.value === 1 ? 'Analitos' : $t('gestlab.general.labels.profiles.dilutions') }}</label>
+                <label :for="`profile-dilutions-${index}`" class="ds-field-label">{{ form.category_id?.value === 1 ? 'Analitos' : $t('lims.general.labels.profiles.dilutions') }}</label>
                 <BaseInput :id="`profile-dilutions-${index}`" v-model="parameter.dilutions" class="ds-field" type="text" :placeholder="form.category_id?.value === 1 ? 'Lista de analitos' : 'Plano geral de diluição'" />
               </div>
 

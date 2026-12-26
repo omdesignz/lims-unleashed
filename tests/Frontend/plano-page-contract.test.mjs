@@ -261,7 +261,7 @@ test('page navigation keeps the filter and rejects the current, fractional and o
   props.preserveState = true
   loadPage(119)
   assert.deepEqual(calls[1], [url, { page: 119 }, { preserveScroll: true, preserveState: true, replace: true }])
-  assert.match(source, /total === 1 \? \$t\('gestlab\.pagination\.record'\)/)
+  assert.match(source, /total === 1 \? \$t\('lims\.pagination\.record'\)/)
   assert.match(source, /@keydown\.enter\.stop\.prevent="loadPage\(target\)"/)
 })
 

@@ -26,13 +26,13 @@ const showActionConfirmation = ref(false);
 const totalRecords = computed(() => props.record.meta?.total ?? props.record.data.length);
 const taxableRecords = computed(() => props.record.data.filter((product) => product.charge_tax).length);
 const matrixCount = computed(() => new Set(props.record.data.map((product) => product.matrix_id).filter(Boolean)).size);
-const confirmationDialogTitle = computed(() => trans(`gestlab.actions.confirmation_dialog_title.${actionId.value}`));
-const confirmationDialogDescription = computed(() => trans(`gestlab.actions.confirmation_dialog_description.${actionId.value}`));
+const confirmationDialogTitle = computed(() => trans(`lims.actions.confirmation_dialog_title.${actionId.value}`));
+const confirmationDialogDescription = computed(() => trans(`lims.actions.confirmation_dialog_description.${actionId.value}`));
 
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 
 function openCreateForm() {

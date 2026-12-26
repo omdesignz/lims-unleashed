@@ -35,9 +35,9 @@ const rows = computed(() => props.record?.data ?? []);
 const selectedRecordIds = computed(() => rows.value.filter((row) => row.selected).map((row) => row.id));
 const activeCategory = computed(() => props.query?.category ?? "pending");
 const actions = [
-  { id: null, label: "gestlab.actions.bulk_actions_text" },
-  { id: "delete", label: "gestlab.actions.delete" },
-  { id: "restore", label: "gestlab.actions.restore" },
+  { id: null, label: "lims.actions.bulk_actions_text" },
+  { id: "delete", label: "lims.actions.delete" },
+  { id: "restore", label: "lims.actions.restore" },
 ];
 const actionConfirmation = {
   delete: {

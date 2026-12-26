@@ -2,11 +2,13 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class TaxTypeRequest extends FormRequest
 {
-      /**
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -17,7 +19,7 @@ class TaxTypeRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -31,7 +33,7 @@ class TaxTypeRequest extends FormRequest
             ];
         } else {
             $rules = [
-                'name' => 'required|min:3|unique:tax_types,name,' . request()->taxtype,
+                'name' => 'required|min:3|unique:tax_types,name,'.request()->taxtype,
                 'percent' => 'required',
                 'compound_tax' => 'required|boolean',
                 'collective_tax' => 'required|boolean',
@@ -51,18 +53,18 @@ class TaxTypeRequest extends FormRequest
     public function attributes()
     {
         return [
-            'name' => trans('gestlab.general.labels.tax_types.name'),
-            'percent' => trans('gestlab.general.labels.tax_types.percent'),
-            'compound_tax' => trans('gestlab.general.labels.tax_types.compound_tax'),
-            'collective_tax' => trans('gestlab.general.labels.tax_types.collective_tax'),
-            'description' => trans('gestlab.general.labels.tax_types.description'),
+            'name' => trans('lims.general.labels.tax_types.name'),
+            'percent' => trans('lims.general.labels.tax_types.percent'),
+            'compound_tax' => trans('lims.general.labels.tax_types.compound_tax'),
+            'collective_tax' => trans('lims.general.labels.tax_types.collective_tax'),
+            'description' => trans('lims.general.labels.tax_types.description'),
         ];
     }
 
     /**
      * Configure the validator instance.
      *
-     * @param  \Illuminate\Validation\Validator  $validator
+     * @param  Validator  $validator
      * @return void
      */
     public function prepareForValidation()

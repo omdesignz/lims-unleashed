@@ -59,14 +59,14 @@ class InventoryDeliveryRequest extends FormRequest
     public function attributes()
     {
         return [
-            'sales_date' => trans('gestlab.general.labels.ideliveries.sales_date'),
-            'customer_id' => trans('gestlab.general.labels.ideliveries.customer_id'),
-            'items' => trans('gestlab.general.labels.ideliverydetails.items'),
-            'items.*.item_id' => trans('gestlab.general.labels.ideliverydetails.item_id'),
-            'items.*.expected_date' => trans('gestlab.general.labels.ideliverydetails.expected_date'),
-            'items.*.actual_date' => trans('gestlab.general.labels.ideliverydetails.actual_date'),
-            'items.*.qty' => trans('gestlab.general.labels.ideliverydetails.qty'),
-            'items.*.warehouse_id' => trans('gestlab.general.labels.ideliverydetails.warehouse_id'),
+            'sales_date' => trans('lims.general.labels.ideliveries.sales_date'),
+            'customer_id' => trans('lims.general.labels.ideliveries.customer_id'),
+            'items' => trans('lims.general.labels.ideliverydetails.items'),
+            'items.*.item_id' => trans('lims.general.labels.ideliverydetails.item_id'),
+            'items.*.expected_date' => trans('lims.general.labels.ideliverydetails.expected_date'),
+            'items.*.actual_date' => trans('lims.general.labels.ideliverydetails.actual_date'),
+            'items.*.qty' => trans('lims.general.labels.ideliverydetails.qty'),
+            'items.*.warehouse_id' => trans('lims.general.labels.ideliverydetails.warehouse_id'),
         ];
     }
 

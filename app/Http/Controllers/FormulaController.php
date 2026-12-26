@@ -42,18 +42,18 @@ class FormulaController extends Controller
             'slideOverEdit' => true,
             'fields' => [
                 [
-                    'name' => trans('gestlab.general.labels.formulas.name'),
+                    'name' => trans('lims.general.labels.formulas.name'),
                     'value' => 'name',
                 ],
                 [
-                    'name' => trans('gestlab.general.labels.formulas.expression'),
+                    'name' => trans('lims.general.labels.formulas.expression'),
                     'value' => 'expression',
                 ],
             ],
             'model' => Formula::MENU_NAME,
             'abilities' => method_exists(Formula::class, 'getAbilities') ? collect(Formula::ABILITIES)->map(function ($item) {
                 return $item.'_'.Formula::MENU_NAME;
-            }) : collect(config('gestlab.default_abilities'))->map(function ($item) {
+            }) : collect(config('lims.default_abilities'))->map(function ($item) {
                 return $item.'_'.Formula::MENU_NAME;
             }),
             'query' => request()->only(['search', 'filter']) + ['filter' => null],
@@ -105,8 +105,8 @@ class FormulaController extends Controller
 
     //     return redirect()->back()->with([
     //         'toast' => [
-    //             'title' => trans('gestlab.toasts.notification'),
-    //             'message' => trans('gestlab.toasts.record_successfully_created'),
+    //             'title' => trans('lims.toasts.notification'),
+    //             'message' => trans('lims.toasts.record_successfully_created'),
     //         ]
     //     ]);
     // }
@@ -124,8 +124,8 @@ class FormulaController extends Controller
 
         return to_route('formulas.index')->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_created'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_created'),
             ],
         ]);
     }
@@ -163,8 +163,8 @@ class FormulaController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_updated'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_updated'),
             ],
         ]);
     }
@@ -193,8 +193,8 @@ class FormulaController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_deleted'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_deleted'),
             ],
         ]);
     }
@@ -216,8 +216,8 @@ class FormulaController extends Controller
 
         return redirect()->back()->with([
             'toast' => [
-                'title' => trans('gestlab.toasts.notification'),
-                'message' => trans('gestlab.toasts.record_successfully_restored'),
+                'title' => trans('lims.toasts.notification'),
+                'message' => trans('lims.toasts.record_successfully_restored'),
             ],
         ]);
     }
