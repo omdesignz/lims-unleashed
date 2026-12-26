@@ -34,7 +34,8 @@ $reports = getenv('CI_REPORT_DIR') ?: $scratch;
 $files->ensureDirectoryExists($reports);
 $schemas = [];
 $processes = [];
-$php = [PHP_BINARY, '-d', 'opcache.enable_cli=1'];
+// The JIT is off, as in PHP's defaults: CI's setup action turns it on, and PHP then crashed at random points.
+$php = [PHP_BINARY, '-d', 'opcache.enable_cli=1', '-d', 'opcache.jit=disable'];
 
 try {
     $discover = new Process([...$php, 'vendor/bin/phpunit', '--list-tests-xml', $scratch.'/suite.xml'], $root, $environment);
